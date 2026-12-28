@@ -65,6 +65,7 @@ import { WorkChatMenu } from './WorkChatMenu';
 import { WorkSearch } from './WorkSearch';
 import { Reply } from './Reply';
 import { AgentAvatar } from './AgentAvatar';
+import { Residents } from './Residents';
 import { Appearance, usePreferences } from './Appearance';
 import { sendsOnEnter } from './preferences';
 import { Connections, allowedServices } from './Connections';
@@ -1364,7 +1365,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       ].join(' ')}
     >
       {libraryScope===catalogKey && space?.agent && (
-        <WorkLibrary labels={labels} key={catalogKey} name={space.name} library={assigned} tools={skills} browser={canBrowse}
+        <WorkLibrary space={space} user={account.user} labels={labels} key={catalogKey} name={space.name} library={assigned} tools={skills} browser={canBrowse}
           computer={!!assigned?.computer_use} editable={currentMode[0]!=='read-only'} hasContext={!!files.length||!!record}
           close={()=>setLibraryScope('')} refresh={()=>{setCatalog(undefined);setLibrary(undefined);setReloadSkills(n=>n+1);}}
           useTool={name=>{
@@ -1453,10 +1454,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           )}
           {space?.agent && (
             <>
-              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 && <button className="work-mira" disabled={busy==='sending'} title={'Message '+(space.agent_name||'your agent')}
-                onClick={()=>{const latest=liveHistory.find(r=>!r.title.startsWith(bridgePrefix));if(latest)resume(latest.id,latest.avatar);else newChat();}}>
-                <AgentAvatar avatar={space.agent_avatar}/><span>{space.agent_name||'Agent'}</span>
-              </button>}
+              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
+                <Residents key={account.site_id + ':' + account.user + ':' + space.id} space={space} site={account.site_id}
+                  disabled={busy === 'sending'} onHome={setAccount}/>}
               <button type="button" aria-label={labels.search||'Search chats'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
                 title={(labels.search||"Search chats")+" (⌘K)"} onClick={openSearch} disabled={busy === 'sending'}>
                 <Search /><span>{labels.search||'Search chats'}</span>
@@ -1636,7 +1636,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
-        {space?.team && (active==='Team'||active==='Projects') && options.includes('Projects') && (
+        {space?.team && (active==='Team'||(active==='Projects' && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
           <div className="work-project-switch" role="group" aria-label={tabTitle('Projects')}>
             <button type="button" disabled={busy==='sending'} aria-pressed={active==='Projects'}
               onClick={()=>select(space.id,'Projects')}>{labels.board||'Board'}</button>
@@ -1706,7 +1706,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   refresh={() => load(undefined, true)}
                 />
               ) : active === 'Projects' && taskTool ? (
-                <FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus} />
+                space.implementation_room ?
+                <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id}
+                  discussion={space.team?<button type="button" onClick={()=>select(space.id,'Team')}>{tabTitle('Team')}</button>:undefined}
+                  openTask={setTaskFocus} openThread={chat=>resume(chat)} focusedTask={taskFocus}
+                  board={(discuss)=><FlowProject workspace={space.id} name={space.name} focus={taskFocus}
+                    boardScope={JSON.stringify([account.site_id,account.user,space.id])} discuss={discuss}/>} />
+                : <FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus} />
               ) : active === 'Projects' && rows.length ? (
                 <WorkspaceRoom labels={labels} key={`${account.user}:${space.id}`} workspace={space.id}
                   openTask={(task) => void load({ op: 'project', args: { task } })}

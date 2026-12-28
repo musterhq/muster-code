@@ -206,7 +206,7 @@ function BrowserPanel({ space, retry, onAsk, browserUse, onReviewPage }: Browser
     setTools(!tools);
   }
   const publicWeb = state?.publicWeb === true;
-  const search = publicWeb || state?.hosts.includes('html.duckduckgo.com');
+  const search = publicWeb || state?.hosts.some(host => host === 'html.duckduckgo.com');
   const tabs = state?.tabs ?? [];
   function navigateTabs(event: React.KeyboardEvent, index: number) {
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1

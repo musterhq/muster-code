@@ -1,10 +1,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {ManagedTasks} from './ManagedTasks';
 import {RefreshCw} from 'lucide-react';
 import {BoardTicket} from '../renderer/components/BoardTicket';
 import type {Result} from '../main/enterprise/session';
 import './ProjectBoard.css';
 
-type Props = {workspace: string; name: string; focus?: string};
+type Props = {workspace: string; name: string; focus?: string; boardScope?: string; discuss?:(id:string)=>void};
 type Tasks = Result['rows'];
 const statuses = ['Planned', 'In Progress', 'Waiting on Customer', 'Ready for Test', 'Done', 'Cancelled'];
 
@@ -13,7 +14,7 @@ export function FlowProject(props: Props) {
   return <ImplementationBoard key={props.workspace} {...props}/>;
 }
 
-function ImplementationBoard({workspace, name,focus}: Props) {
+function ImplementationBoard({workspace, name,focus,boardScope,discuss}: Props) {
   const [tasks, setTasks] = useState<Tasks | null>();
   const [kanban, setKanban] = useState(false);
   const generation = useRef(0);
@@ -49,11 +50,13 @@ function ImplementationBoard({workspace, name,focus}: Props) {
     groups.get(group)!.push(task);
     if (task.status === 'Done') done++;
   }
+  if (kanban) for(const state of statuses) if (!groups.has(state)) groups.set(state, []);
   const lanes = [...groups.keys()];
   if (kanban) {
     const rank = (status: string) => statuses.includes(status) ? statuses.indexOf(status) : statuses.length;
     lanes.sort((a,b) => rank(a) - rank(b));
   }
+  if (boardScope && tasks) return <ManagedTasks key={boardScope} scope={boardScope} name={name} tasks={tasks} focus={focus} discuss={discuss} refresh={load}/>;
   return (
     <section className="managed-board hw-board" aria-label="Implementation tasks" aria-busy={tasks === undefined}>
       <div className="project-overview">
@@ -63,7 +66,7 @@ function ImplementationBoard({workspace, name,focus}: Props) {
           {tasks && <p>{tasks.length ? `${done} of ${tasks.length} tasks completed` : 'No visible tasks yet.'}</p>}
         </div>
         <div className="project-actions">
-          {!!tasks?.length && <div className="board-layout" role="group" aria-label="Group tickets">
+          {tasks && <div className="board-layout" role="group" aria-label="Group tickets">
             <button type="button" aria-pressed={!kanban} onClick={() => setKanban(false)}>Milestones</button>
             <button type="button" aria-pressed={kanban} onClick={() => setKanban(true)}>Kanban</button>
           </div>}
@@ -78,10 +81,11 @@ function ImplementationBoard({workspace, name,focus}: Props) {
         <p role="alert">Couldn’t load tasks. Check your connection and project access.</p>
         <button type="button" onClick={() => void load()}>Retry</button>
       </div>}
-      {!!tasks?.length && <div className={kanban ? 'board-lanes' : 'board-stages'}>
+      {tasks && <div className={kanban ? 'board-lanes' : 'board-stages'}>
         {lanes.map(group => (
           <section key={group} className="hw-stage" data-lane={kanban ? group : undefined}>
             <h3>{group}{kanban && <span>{groups.get(group)!.length}</span>}</h3>
+            {!groups.get(group)?.length && <p className="lane-empty">No tasks</p>}
             <ul className="hw-tickets">
               {groups.get(group)!.map(task => (
                 <BoardTicket key={task.id} expanded={task.id===focus} state={task.status} code={task.id} title={task.title} owner={task.owner}

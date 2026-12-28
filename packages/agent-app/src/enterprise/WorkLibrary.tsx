@@ -1,13 +1,15 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,Boxes,CheckCircle2,ClipboardList,FilePenLine,FolderOpen,Globe,Layers,Monitor,RefreshCw,Search,Workflow} from 'lucide-react';
 import {workLabel} from './preferences';
-import type {Result} from '../main/enterprise/session';
+import type {Result,Space} from '../main/enterprise/session';
+import {LibraryConnections,libraryApps} from './LibraryConnections';
 import '../renderer/components/plugins-screen.css';
 import './WorkLibrary.css';
 
 type Row=Result['rows'][number];
 type Props={
   labels?:Record<string,string>;
+  space?:Space; user?:string;
   name:string; tools?:Row[]|null; library?:Result; browser:boolean; computer:boolean;
   editable:boolean; hasContext:boolean; close:()=>void; refresh:()=>void;
   useTool:(name:string)=>void; useSkill:(kind:'skill'|'plugin'|'assigned',id?:string)=>void;
@@ -49,6 +51,8 @@ export function WorkLibrary(props:Props){
   }
   const shown=cards.filter(c=>(filter==='All'||c.kind===filter)&&[c.title,c.description,c.note].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item=cards.find(c=>c.id===picked);
+  const showApps=!personal&&filter!=='Skills'&&!!props.space&&!!props.user;
+  const appCount=showApps?libraryApps(props.space,query).length:0;
   const leave=()=>item?select(''):props.close();
   const toggle=(person:boolean)=>{local(person);search('');select('');setFilter('All');};
   return <dialog ref={dialog} className="work-library settings-screen plugins-screen" aria-label={heading}
@@ -80,7 +84,8 @@ export function WorkLibrary(props:Props){
           <i><c.icon/></i><span className="plugins-card-text"><strong>{c.title}</strong><small>{c.description}</small><em>{c.note}</em></span>
           <CheckCircle2 className="work-grant" aria-label="Available"/>
         </button>)}</div>
-        {!shown.length&&<div className="plugins-empty" role="status"><strong>{query?'No matches':tools===undefined?'Loading…':'Nothing assigned here'}</strong>
+        {showApps&&<LibraryConnections space={props.space} user={props.user} query={query}/>}
+        {!shown.length&&!(query&&appCount)&&<div className="plugins-empty" role="status"><strong>{query?'No matches':tools===undefined?'Loading…':'Nothing assigned here'}</strong>
           <p>{query?'Try a different search.':'Your administrator can assign skills to this workspace, your group or just you.'}</p></div>}
       </>}
     </div>

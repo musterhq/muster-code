@@ -28,6 +28,8 @@ const services = {
     provider: 'Frappe',
     scope: 'Search the latest 100 messages from assigned groups in Frappe. Ask your administrator to change groups. No phone pairing is needed.',
   },
+  email: {name:'Work email',icon:Mail,provider:'Frappe',scope:'Search messages received by your linked mailbox.'},
+  outlook: {name:'Outlook',icon:Mail,provider:'Microsoft 365',scope:'Search messages synced to your work inbox.'},
   gmail: { name: 'Gmail', icon: Mail, provider: 'Google', scope: 'Search mail and read matching snippets. Read-only access to Gmail.' },
   gchat: {
     name: 'Google Chat',
@@ -239,7 +241,7 @@ function ServicePanel({
             {connected && phase === 'idle' && <CheckCircle2 aria-hidden />}{status}
           </small>
         </div>
-        {available && !managed && phase === 'idle' && (
+        {available && !managed && !(connected && (service==='email'||service==='outlook')) && phase === 'idle' && (
           <button type="button" className={connected ? 'disconnect' : 'primary'}
             aria-label={(connected ? 'Disconnect ' : 'Connect ') + name}
             disabled={busy}

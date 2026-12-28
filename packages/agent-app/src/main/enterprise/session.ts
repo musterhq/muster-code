@@ -1,6 +1,7 @@
 import { nativeRequest, nativeResponse } from './native-flow.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { isAgentAvatar } from '../../shared/agent-avatars.ts';
 
 export const redirect = 'http://127.0.0.1:41879/muster/callback';
 export const discoveryTimeout = 8000;
@@ -21,6 +22,7 @@ function transient(error: unknown) {
   return name === 'TimeoutError' || name === 'AbortError' || error instanceof TypeError;
 }
 export type Transport = (url: string, init: RequestInit) => Promise<unknown>;
+export type Resident = { id: string; name: string; avatar: string; task: string; interval: string; next_check: string; paused: boolean; updated: string };
 export type Space = {
   nativeFlow?: boolean;
   id: string;
@@ -43,13 +45,18 @@ export type Space = {
   files?: boolean;
   chat_access?: string;
   whatsapp?: boolean;
+  email?: boolean;
+  outlook?: boolean;
   gmail: boolean;
   gchat?: boolean;
   drive: boolean;
   documents: boolean;
   records: boolean;
   record_types: string[];
+  implementation_room?: boolean;
   resident_limit?: number;
+  resident_remaining?: number;
+  residents?: Resident[];
   industry: string;
   agent: boolean;
   agent_name: string;
@@ -132,9 +139,13 @@ export type Operation =
   | 'prepare'
   | 'record'
   | 'update_record'
-  | 'records';
+  | 'records'
+  | 'createResident'
+  | 'changeResident'
+  | 'residentTurns'
+  | 'residentSend';
 type Target = { origin: string; id: string; client: string; mcp: boolean };
-type Credentials = Target & { mattermost?: Map<string, string>; runnable?: Set<string>; token: string; refresh?: string };
+type Credentials = Target & { residents?: Map<string, Set<string>>; mattermost?: Map<string, string>; runnable?: Set<string>; token: string; refresh?: string };
 const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => randomBytes(32).toString('base64url');
@@ -174,6 +185,30 @@ function label(v: unknown, max: number) {
     .trim()
     .slice(0, max)
     .trim();
+}
+const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
+const stamp = (v: unknown) => (typeof v === 'string' && /^[0-9T:. +-]{0,40}$/.test(v) ? v : '');
+function residentFields(w: Record<string, unknown>, ids: Map<string, Set<string>>) {
+  const resident_limit = count(w.resident_limit);
+  const residents: Resident[] = resident_limit && Array.isArray(w.residents)
+    ? w.residents.slice(0, resident_limit).map((raw) => {
+        const r = record(raw);
+        const interval = typeof r.interval === 'number' ? String(r.interval) : r.interval;
+        if (typeof interval !== 'string' || !/^[1-9]\d{0,2}$/.test(interval) || Number(interval) > 168) throw invalid();
+        return {
+          id: string(r.id, 140),
+          name: label(r.name, 80) || 'Agent',
+          avatar: isAgentAvatar(r.avatar) ? r.avatar : 'robot',
+          task: label(r.task, 2000),
+          interval,
+          next_check: stamp(r.next_check),
+          paused: r.paused === true,
+          updated: stamp(r.updated),
+        };
+      })
+    : [];
+  ids.set(string(w.id), new Set(residents.map((r) => r.id)));
+  return { resident_limit, resident_remaining: Math.min(resident_limit, count(w.resident_remaining)), residents };
 }
 const runStates = ['queued', 'running', 'review', 'blocked', 'failed'];
 const roomKinds = ['member', 'task', 'event', 'capability'];
@@ -542,7 +577,8 @@ export class ManagedSession {
     );
   }
   async call(method: 'home'): Promise<Home>;
-  async call(method: Exclude<Operation, 'home'>, args: Record<string, string>): Promise<Result>;
+  async call(method: 'createResident' | 'changeResident', args: Record<string, string>): Promise<Home>;
+  async call(method: Exclude<Operation, 'home' | 'createResident' | 'changeResident'>, args: Record<string, string>): Promise<Result>;
   async call(method: Operation, args: Record<string, string> = {}): Promise<Home | Result> {
     const a = this.auth;
     if (
@@ -594,11 +630,37 @@ export class ManagedSession {
         'record',
         'records',
         'update_record',
+        'createResident',
+        'changeResident',
+        'residentTurns',
+        'residentSend',
       ].includes(method)
     )
       throw invalid();
     const fields: Record<string, string> = {};
     if (method !== 'home' && method !== 'access_version') fields.workspace = string(args.workspace);
+    if (method === 'createResident') {
+      const name = string(args.name, 80).trim();
+      const task = string(args.task, 2000).trim();
+      if (/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name) || /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(task) ||
+          !isAgentAvatar(args.avatar) || typeof args.interval !== 'string' || !/^[1-9]\d{0,2}$/.test(args.interval) || Number(args.interval) > 168)
+        throw invalid();
+      Object.assign(fields, { name, avatar: args.avatar, task, interval: args.interval });
+    }
+    if (method === 'changeResident' || method === 'residentTurns' || method === 'residentSend') {
+      if (typeof args.agent !== 'string' || !a.residents?.get(fields.workspace)?.has(args.agent)) throw invalid();
+      fields.agent = args.agent;
+      if (method === 'changeResident') {
+        if (!['pause', 'resume', 'delete'].includes(args.action)) throw invalid();
+        fields.action = args.action;
+      }
+      if (method === 'residentSend') {
+        fields.body = string(args.body, 4000);
+        if (typeof args.request_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(args.request_id))
+          throw invalid();
+        fields.request_id = args.request_id;
+      }
+    }
     if (method === 'chat_action') {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(args.conversation)
           || !['rename','archive','restore'].includes(args.action)) throw invalid();
@@ -702,7 +764,7 @@ export class ManagedSession {
         !(method !== 'search' && args.service === 'mattermost') &&
         !(method === 'search' && args.service === 'whatsapp') &&
         !(method !== 'search' && args.service === 'gchat') &&
-        !['gmail', 'drive', 'github', 'autodesk'].includes(args.service)
+        !['email','outlook','gmail', 'drive', 'github', 'autodesk'].includes(args.service)
       )
         throw invalid();
       fields.service = args.service;
@@ -824,13 +886,15 @@ export class ManagedSession {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + a.token, 'Content-Type': 'application/json' },
             body: JSON.stringify(fields),
+            ...(method === 'residentSend' ? { signal: AbortSignal.timeout(70000) } : {}),
           })
         ).message;
     const v = record(data);
     if (a !== this.auth || v.site_id !== a.id) throw invalid();
-    if (method === 'home') {
+    if (method === 'home' || method === 'createResident' || method === 'changeResident') {
       if (!Array.isArray(v.workspaces)) throw invalid();
       const origins = (a.mattermost = new Map<string, string>());
+      const residentIds = new Map<string, Set<string>>();
       const home = {
         ...(v.frontend && typeof v.frontend==='object' && typeof record(v.frontend).digest==='string' &&
             /^[a-f0-9]{64}$/.test(String(record(v.frontend).digest)) ?
@@ -867,14 +931,15 @@ export class ManagedSession {
             files: a.mcp && w.files === true,
             chat_access: typeof w.chat_access === 'string' ? w.chat_access : 'workspace',
             whatsapp: w.whatsapp === true,
-            gmail: w.gmail === true,
+            email:w.email===true, outlook:w.outlook===true, gmail: w.gmail === true,
             gchat: w.gchat === true,
             drive: w.drive === true,
             private: w.private === true,
             team: w.team === true,
             orders: w.orders === true,
             documents: w.documents === true && w.orders === true,
-            resident_limit: typeof w.resident_limit === 'number' ? w.resident_limit : 0,
+            implementation_room: w.implementation_room === true,
+            ...residentFields(w, residentIds),
             records: w.records === true,
             record_types: Array.isArray(w.record_types) ? w.record_types.map((x) => string(x, 100)) : [],
             agent: w.agent === true,
@@ -889,12 +954,23 @@ export class ManagedSession {
         }),
       };
       a.runnable = new Set(home.workspaces.filter((w) => w.projects && w.agent).map((w) => w.id));
+      a.residents = residentIds;
       return home;
     }
     if (method === 'disconnect') return { site_id: a.id, rows: [], revoked: v.revoked === true };
     if (method === 'connect') {
       const endpoint = new URL(string(v.url, 8192));
       const redirectURI = new URL(string(endpoint.searchParams.get('redirect_uri'), 1024));
+      if(fields.service==='outlook'||fields.service==='email'){
+        const microsoft=endpoint.origin==='https://login.microsoftonline.com' && /^\/[a-z0-9.-]+\/oauth2\/(?:v2\.0\/)?authorize$/i.test(endpoint.pathname);
+        const live=endpoint.origin==='https://login.live.com'&&endpoint.pathname==='/oauth20_authorize.srf';
+        const google=endpoint.origin==='https://accounts.google.com'&&['/o/oauth2/v2/auth','/o/oauth2/auth'].includes(endpoint.pathname);
+        if (!(fields.service==='outlook' ? (microsoft||live) : google) || endpoint.username || endpoint.password || endpoint.hash ||
+            endpoint.searchParams.getAll('redirect_uri').length!==1 || !endpoint.searchParams.get('state') ||
+            redirectURI.origin!==a.origin || redirectURI.username || redirectURI.password || redirectURI.hash || redirectURI.search ||
+            !/^\/api\/method\/frappe\.integrations\.doctype\.connected_app\.connected_app\.callback\/[a-zA-Z0-9_.%-]+$/.test(redirectURI.pathname)) throw invalid();
+        return {site_id:a.id,rows:[{url:endpoint.href}]};
+      }
       const approved =
         fields.service === 'mattermost'
           ? a.mattermost?.get(fields.workspace) + '/oauth/authorize'
@@ -938,6 +1014,14 @@ export class ManagedSession {
       return {site_id:a.id,rows};
     }
     if (!Array.isArray(v.rows)) throw invalid();
+    if (method === 'residentTurns' || method === 'residentSend') {
+      if (v.rows.length > 200) throw invalid();
+      const text = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
+      return { site_id: a.id, rows: v.rows.map((raw) => {
+        const r = record(raw);
+        return { owner: text(r.owner, 140), body: text(r.body, 20000), author: text(r.author, 140), creation: stamp(r.creation) };
+      }) };
+    }
     if (method === 'project_run') return { site_id: a.id, rows: projectRunRows(v.rows, fields.task) };
     if (method === 'project_room' || method === 'project_direct') return { site_id: a.id, rows: projectRoomRows(v.rows) };
     if (method === 'flow_pending' || method === 'flow_decide') return { site_id: a.id, rows: flowRows(v.rows) };

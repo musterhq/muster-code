@@ -1,27 +1,15 @@
 /** Shared pieces of the Paperclip-in-Muster surfaces (#115): status glyphs, agent monograms, chips, plain-language run
  *  errors and the per-turn Receipt. Muster tokens and components only. */
-import { ChevronRight, Circle, CircleCheck, CircleDashed, CircleDot, CircleEllipsis, CircleSlash, CircleX, ReceiptText } from 'lucide-react';
+import { ChevronRight, ReceiptText } from 'lucide-react';
 import React, { useState } from 'react';
-import type { AgentState, ApprovalDecision, InboxKind, LedgerEntry, RunState, WorkspaceStatus } from '../../shared/domains/paperclip-protocol';
-import { STATUS_LABEL } from '../../shared/domains/paperclip-protocol';
+import type { AgentState, ApprovalDecision, InboxKind, LedgerEntry, RunState } from '../../shared/domains/paperclip-protocol';
 import { formatUsd } from '../../shared/model-catalog';
 import { NAMES } from '../../shared/workspace-names';
 import { invoke } from '../bridge';
 import { refreshWorkspace } from '../hubStore';
 import { notifyError, notifySuccess } from '../store';
 
-const STATUS_ICON: Record<WorkspaceStatus, typeof Circle> = { backlog: CircleDashed, todo: Circle, in_progress: CircleDot, in_review: CircleEllipsis, blocked: CircleSlash, done: CircleCheck, cancelled: CircleX };
-export function TaskStatusIcon({ status, size = 14 }: { status: WorkspaceStatus; size?: number }): React.ReactElement {
-  const Icon = STATUS_ICON[status];
-  return <Icon size={size} className="ws-status-icon" data-status={status} aria-label={STATUS_LABEL[status]} role="img"/>;
-}
-
-/** Two-letter monogram ("CT", "EL"), neutral like the app's other avatars. */
-export function Monogram({ name, kind = 'agent' }: { name: string; kind?: 'agent' | 'user' | 'system' }): React.ReactElement {
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] ?? '?').slice(0, 2);
-  return <span className="ws-monogram" data-kind={kind} aria-hidden="true">{letters.toUpperCase()}</span>;
-}
+export { Monogram, TaskStatusIcon } from './TicketIdentity';
 
 export const AGENT_STATE_LABEL: Record<AgentState, string> = { active: 'Active', idle: 'Idle', running: 'Working', paused: 'Paused', error: 'Error', pending: 'Pending approval', terminated: 'Terminated' };
 export const RUN_STATE_LABEL: Record<RunState, string> = { queued: 'Queued', running: 'Running', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', timed_out: 'Timed out', interrupted: 'Interrupted' };

@@ -70,3 +70,91 @@ test('Skills and plugins opens a searchable work library without losing a draft'
     assert.deepEqual(JSON.parse(result),{loaded:true,filtered:true,used:true,sent:0});
   } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+async function runLibrary(script:string){
+  const dir=await mkdtemp(join(tmpdir(),'work-apps-'));
+  try {
+    await build({bundle:true,jsx:'automatic',outfile:join(dir,'app.js'),define:{'process.env.NODE_ENV':'"production"','import.meta.url':'undefined'},
+      loader:{'.png':'dataurl','.woff2':'dataurl'},stdin:{resolveDir:import.meta.dirname,loader:'tsx',contents:`
+        import React from 'react';
+        import {createRoot} from 'react-dom/client';
+        import {WorkLibrary} from './WorkLibrary';
+        const calls=[];
+        const tick=()=>new Promise(resolve=>setTimeout(resolve,60));
+        const space=(extra={})=>({id:'main',name:'Main',private:true,gmail:true,drive:true,github:true,autodesk:false,record_types:[],browser_hosts:[],...extra});
+        const mount=(props)=>{const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+          root.render(<WorkLibrary name="Main" tools={[]} browser={false} computer={false} editable hasContext={false}
+            close={()=>{}} refresh={()=>{}} useTool={()=>{}} useSkill={()=>{}} useDevice={()=>{}} {...props}/>);return root;};
+        const app=name=>document.querySelector('.library-app[aria-label="'+name+'"]');
+        const text=name=>app(name)?.innerText||'';
+        const press=async label=>{const b=document.querySelector('button[aria-label="'+label+'"]');b?.focus();b?.click();await tick();await tick();return !!b;};
+        const set=(el,val)=>{Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));};
+        const done=value=>{document.body.textContent=JSON.stringify(value);};
+        (async()=>{${script}})().catch(e=>done({error:String(e)}));
+      `}});
+    const page=join(dir,'test.html');
+    await writeFile(page,'<!doctype html><link rel="stylesheet" href="app.css"><div id="root"></div><script src="app.js"></script>');
+    const dom=execFileSync(chrome,['--headless','--disable-gpu','--window-size=900,820','--virtual-time-budget=4000','--user-data-dir='+join(dir,'profile'),'--dump-dom',pathToFileURL(page).href],
+      {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
+    const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
+    assert.ok(result,'library script completed');
+    return JSON.parse(result);
+  } finally {await rm(dir,{recursive:true,force:true});}
+}
+
+// Spec: MUS-SPEC-15-1171B (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1171b)
+test('First-time user connects Gmail from Skills & plugins and sees the confirmed account',
+  {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
+  const result=await runLibrary(`
+    let linked=false, attempts=0;
+    window.entry={run:async(op,args={})=>{
+      calls.push(op+':'+(args.service||args.workspace));
+      if(op==='connections')return {site_id:'s',rows:[{service:'gmail',connected:linked?'yes':'no',account:linked?'ana@example.test':''},{service:'drive',connected:'no'}]};
+      if(op==='connect'){attempts++;if(attempts===1)throw new Error('Sign-in was cancelled in the browser. Start again when you are ready.');linked=attempts>2;return {site_id:'s',rows:[]};}
+      return {site_id:'s',rows:[]};
+    }};
+    mount({space:space(),user:'ana@example.test'});
+    await tick();await tick();
+    const first=text('Gmail').includes('Not connected')&&text('Google Drive').includes('Not connected')&&!document.body.innerText.match(/password|token|api key/i);
+    await press('Connect Gmail');
+    const cancelled=text('Gmail').includes('cancelled')&&!text('Gmail').includes('Connected');
+    await press('Reconnect Gmail');
+    const pending=text('Gmail').includes('Waiting for approval')&&!/\\bConnected\\b/.test(text('Gmail'));
+    await press('Reconnect Gmail');
+    const confirmed=text('Gmail').includes('Connected · ana@example.test');
+    set(document.querySelector('.plugins-search'),'github');await tick();
+    const searched=!!app('GitHub')&&!app('Gmail')&&!document.querySelector('.plugins-empty');
+    done({first,cancelled,pending,confirmed,searched,rereads:calls.filter(c=>c==='connections:main').length>=3,connects:calls.filter(c=>c==='connect:gmail').length});
+  `);
+  assert.deepEqual(result,{first:true,cancelled:true,pending:true,confirmed:true,searched:true,rereads:true,connects:3});
+});
+
+// Spec: MUS-SPEC-15-1171C (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1171c)
+test('Workspace denial, expired access, shared workspaces and missing props never bypass permissions',
+  {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
+  const result=await runLibrary(`
+    window.entry={run:async(op,args={})=>{
+      calls.push(op+':'+(args.service||args.workspace));
+      if(op==='connections')return {site_id:'s',rows:[{service:'drive',connected:'expired'}]};
+      if(op==='connect')throw new Error('Not permitted: 403');
+      return {site_id:'s',rows:[]};
+    }};
+    const root=mount({});
+    await tick();
+    const silent=calls.length===0&&!document.querySelector('.library-apps');
+    root.unmount();document.body.innerHTML='';
+    mount({space:space({gmail:false}),user:'ana@example.test'});
+    await tick();await tick();
+    const adminOnly=text('Gmail').includes('Needs admin setup')&&text('Gmail').includes('administrator')&&!app('Gmail').querySelector('button');
+    const expired=text('Google Drive').includes('Access expired')&&!!document.querySelector('button[aria-label="Reconnect Google Drive"]');
+    await press('Reconnect Google Drive');
+    const denied=text('Google Drive').includes('Needs admin setup')&&!app('Google Drive').querySelector('button');
+    document.body.innerHTML='';
+    const before=calls.filter(c=>c.startsWith('connect:')).length;
+    mount({space:space({private:false}),user:'ana@example.test'});
+    await tick();await tick();
+    const shared=!!document.querySelector('.library-app button')&&!document.querySelector('.library-apps').innerText.includes('only available in private workspaces');
+    done({silent,adminOnly,expired,denied,shared,connects:calls.filter(c=>c.startsWith('connect:')).length-before});
+  `);
+  assert.deepEqual(result,{silent:true,adminOnly:true,expired:true,denied:true,shared:true,connects:0});
+});

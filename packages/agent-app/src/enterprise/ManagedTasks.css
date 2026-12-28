@@ -1,0 +1,50 @@
+:root {
+ --text:var(--fg); --text-dim:var(--dim); --text-faint:var(--dim); --bg-sunken:var(--soft); --bg-panel:var(--bg-raised);
+ --fs-11:11px;--fs-12:12px;--fs-13:13px;--fs-14:14px;--fs-15:15px;
+ --radius-6:6px;--radius-8:8px;--radius-10:10px;--radius-12:12px;--radius-16:16px;
+ --ok:light-dark(#18764e,#6bdbad);--warn:light-dark(#a05e00,#e6b056);--danger:light-dark(#aa3838,#ff8282);
+}
+.managed-tasks {display:flex; flex-direction:column; min-width:0; height:max(320px,calc(100dvh - 160px)); gap:14px; font-size:13px}
+.managed-tasks > .managed-heading {display:flex;align-items:center;gap:12px;font-size:14px}
+.managed-tasks > .managed-heading span,.managed-tasks .task-source-state,.managed-ticket :is(small,p,dt) {color:var(--dim);font-size:12px}
+.managed-tasks > .managed-heading button {margin-left:auto}
+.managed-tasks .icon-button {height:28px;min-width:28px;padding:5px;border-radius:7px;color:var(--dim)}
+.managed-tasks .icon-button:hover,.managed-tasks .icon-button[aria-checked=true] {background:var(--bg-active);color:var(--fg)}
+.managed-tasks .task-list,.managed-tasks .task-board,.managed-tasks .task-toolbar {min-width:0;max-width:100%}
+.managed-tasks .task-card[draggable=false]{cursor:default}
+.managed-tasks .task-card-open {align-items:stretch;text-align:left;min-width:0}
+.managed-tasks .task-card-title {overflow-wrap:anywhere}
+.managed-ticket {width:min(460px,94vw);padding:0; color:var(--fg);background:var(--bg-raised);border:1px solid var(--line);border-radius:16px}
+.managed-ticket::backdrop{background:rgb(0 0 0 / .34)}
+.managed-ticket article{padding:22px}
+.managed-ticket button{gap:7px;font-size:13px;border-radius:8px;padding:7px 10px}
+.managed-ticket .ticket-return{margin:0 0 20px -10px;color:var(--dim)}
+.managed-ticket h2{font-size:19px;line-height:1.35;margin:5px 0 18px;overflow-wrap:anywhere}
+.managed-ticket dl{display:grid;grid-template-columns:110px 1fr;gap:12px;margin:18px 0;padding:16px 0;border-block:1px solid var(--line)}
+.managed-ticket dd{margin:0;overflow-wrap:anywhere}
+.managed-ticket .ticket-discuss,.managed-ticket button:hover {background:var(--bg-active)}
+
+.thread:has(.workspace-room) {padding:10px 20px 14px}
+.thread .workspace-room {grid-template-columns:minmax(0,1fr);gap:16px}
+.thread .workspace-room .room-tabs {overflow:auto; gap:14px}
+.thread .workspace-room .room-tabs button {border-radius:0;white-space:nowrap;font-size:13px;padding:8px 4px}
+.thread .workspace-room .room-panel{grid-template-columns:minmax(0,1fr)}
+.thread .workspace-room .room-composer {min-width:0;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--soft)}
+.thread .workspace-room .room-composer label {min-width:0;white-space:nowrap;overflow-wrap:normal; margin:0;font-size:13px}
+.thread .workspace-room .room-composer select {width:auto;flex:1;min-width:0;text-overflow:ellipsis;padding:6px 8px}
+.thread .workspace-room .room-composer textarea {border:0; min-width:0;line-height:1.55; background:transparent; resize:vertical}
+.thread .managed-tasks .task-card {flex:none;gap:9px;padding:12px; border-radius:12px}
+.thread .managed-tasks .task-card-tags {display:none}
+.thread .managed-tasks .task-col {min-width:0; border:0}
+.thread .managed-tasks .task-board {grid-auto-columns:minmax(min(248px,85%),1fr)}
+.thread .managed-tasks .task-col-head {font-size:12px;letter-spacing:0;text-transform:none}
+.thread .managed-tasks .task-card-title {font-size:14px;line-height:1.4; font-weight:500}
+.thread .managed-tasks .task-card-top {font-size:12px;color:var(--dim)}
+.thread .managed-tasks .task-card-foot {font-size:12px;justify-content:start}
+.thread .managed-tasks .task-search input {min-height:24px;padding:0;border:0;background:transparent}
+@container (max-width:620px) {
+ .thread:has(.workspace-room) {padding:6px 12px 12px}
+ .managed-tasks .task-toolbar .task-search {flex-basis:100%}
+ .managed-tasks .task-toolbar-spacer {display:none}
+ .thread .workspace-room .room-tabs{gap:8px}
+}

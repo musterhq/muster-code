@@ -5,6 +5,12 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+## 0.3.23
+
+- Find approved apps in Skills & plugins. Start sign-in there and see when the connection is confirmed.
+- Open assigned implementation tasks in the same board and list used in personal projects. Inspect a ticket, ask the team and follow the handoff.
+- Set up a private scheduled agent when your organisation allows it. Pause, resume and review its checks without leaving the workspace.
+
 - Right-click an Enterprise chat, tap its menu or press Shift+F10. Rename and archive your own chats across devices, and manage local pins, unread flags and snoozes. (#1162)
 
 - Personal and Enterprise can open a local frontend build through View. The ordinary app stays available. Enterprise requires a System Manager to approve the exact version.

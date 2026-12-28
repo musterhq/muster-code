@@ -4,6 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 import { suites, runners, split as SPLIT } from './renderer-suites.mjs';
+// A single deterministic partition covers both entry types. Without CI flags, run every suite.
+const shards=Number(process.env.MUSTER_RENDERER_SHARDS ?? '1');
+const index=Number(process.env.MUSTER_RENDERER_INDEX ?? '0');
+if(!Number.isSafeInteger(shards)||!Number.isSafeInteger(index)||shards<1||index<0||index>=shards||shards>suites.length+runners.length)
+  throw new Error('Invalid renderer partition');
+const selected=position=>position%shards===index;
 let failed = 0;
 // DOM suites drive React through linkedom with real timers; a loaded CI runner occasionally starves the first
 // render past a suite's waits. A failing suite gets one clean re-run in a fresh process: a real regression fails
@@ -16,7 +22,7 @@ function runSuite(name, file) {
   }
   return false;
 }
-for (const name of suites) {
+for (const name of suites.filter((_,i)=>selected(i))) {
   // Suites that open Base UI menus/portals get a split build: their `await import()` of UI code stays a separate
   // chunk, so Base UI is evaluated after the suite installs its linkedom globals (not on its SSR no-op paths).
   const split = SPLIT.has(name);
@@ -27,5 +33,5 @@ for (const name of suites) {
   // without a cap that exhausted a 24 GB machine. Fail fast instead.
   if (!runSuite(name, outfile)) failed++;
 }
-for (const file of runners) if (!runSuite(file, path.join(root, file))) failed++;
+for (const file of runners.filter((_,i)=>selected(suites.length+i))) if (!runSuite(file, path.join(root, file))) failed++;
 process.exitCode = failed ? 1 : 0;

@@ -30,6 +30,10 @@ Boundaries:
 | [MUS-SPEC-15-1162M](15-settings-and-themes.md#mus-spec-15-1162m) | Switch workspaces using the keyboard and pointer without clipping the menu or closing the drawer on Escape. | [`Switch only between assigned workspaces from the desktop and narrow sidebar`](../../../packages/agent-app/src/enterprise/WorkspacePicker.test.ts) |
 | [MUS-SPEC-15-1162R](15-settings-and-themes.md#mus-spec-15-1162r) | Display image thumbnails, names, sizes and file types in the work composer and preserve the draft after removal. | [`Preview and remove local work attachment tiles without uploading the draft`](../../../packages/agent-app/src/enterprise/WorkAttachments.test.ts) |
 | [MUS-SPEC-15-1162Q](15-settings-and-themes.md#mus-spec-15-1162q) | Only invoke the approved bound task reader, discard unrequested data and reject stale receipts. | [`Managed sessions limit implementation reads to the authorized workspace task reader`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
+| [MUS-SPEC-15-1171A](15-settings-and-themes.md#mus-spec-15-1171a) | Keep the controls and empty lanes available. Clearing access removes all cards. | [`An approved Implementor workspace opens a read-only task board and clears unavailable work`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
+| [MUS-SPEC-15-1171B](15-settings-and-themes.md#mus-spec-15-1171b) | Confirm the connection only after the workspace reports success. | [`First-time user connects Gmail from Skills & plugins and sees the confirmed account`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-15-1171C](15-settings-and-themes.md#mus-spec-15-1171c) | Explain denied connections and enforce employee access independently of private notes. | [`Workspace denial, expired access, shared workspaces and missing props never bypass permissions`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-15-1171D](15-settings-and-themes.md#mus-spec-15-1171d) | Hide private scheduled agent controls for employees without permission. | [`24/7 agents stay hidden when the workspace has no allowance`](../../../packages/agent-app/src/enterprise/Residents.test.ts) |
 | [MUS-SPEC-15-1162O](15-settings-and-themes.md#mus-spec-15-1162o) | Read assigned Implementor tasks by milestone and status without project writes or stale results. | [`An approved Implementor workspace opens a read-only task board and clears unavailable work`](../../../packages/agent-app/src/enterprise/FlowProject.test.ts) |
 | [MUS-SPEC-15-1162L](15-settings-and-themes.md#mus-spec-15-1162l) | Edit a sent message into a follow-up draft without changing history, overwriting a draft or sending automatically. | [`Edit a work message as a follow-up and leave the original intact`](../../../packages/agent-app/src/enterprise/WorkMessageActions.test.ts) |
 | [MUS-SPEC-15-1162K](15-settings-and-themes.md#mus-spec-15-1162k) | Only approved skill names and descriptions are shown. The editable draft is never sent automatically. An attached file stays private and the picker explains restrictions. | [`Use only approved workspace skills and keep attachments in the signed-in conversation`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
@@ -767,3 +771,47 @@ Boundaries:
 - Environment: Isolated Chromium and synthetic chat actions.
 - Known gaps: No live user or account.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/WorkChatMenu.test.ts src/enterprise/WorkSearch.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 9c855b36b755cf05804285faa9694053562be727
+
+<a id="mus-spec-15-1171a"></a>
+#### MUS-SPEC-15-1171A: An approved Implementor workspace opens a read-only task board and clears unavailable work
+
+- Precondition: A signed-in employee has a managed workspace.
+- Action: Open the empty board and switch to Kanban.
+- Expected result: Keep the controls and empty lanes available. Clearing access removes all cards.
+- Test: `packages/agent-app/src/enterprise/FlowProject.test.ts::An approved Implementor workspace opens a read-only task board and clears unavailable work`
+- Environment: Isolated managed desktop fixtures.
+- Known gaps: No external provider grant in this check.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c
+
+<a id="mus-spec-15-1171b"></a>
+#### MUS-SPEC-15-1171B: First-time user connects Gmail from Skills & plugins and sees the confirmed account
+
+- Precondition: A signed-in employee has a managed workspace.
+- Action: Connect Gmail from Skills & plugins.
+- Expected result: Confirm the connection only after the workspace reports success.
+- Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::First-time user connects Gmail from Skills & plugins and sees the confirmed account`
+- Environment: Isolated managed desktop fixtures.
+- Known gaps: No external provider grant in this check.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c
+
+<a id="mus-spec-15-1171c"></a>
+#### MUS-SPEC-15-1171C: Workspace denial, expired access, shared workspaces and missing props never bypass permissions
+
+- Precondition: A signed-in employee has a managed workspace.
+- Action: Retry expired access after policy changes.
+- Expected result: Explain denied connections and enforce employee access independently of private notes.
+- Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::Workspace denial, expired access, shared workspaces and missing props never bypass permissions`
+- Environment: Isolated managed desktop fixtures.
+- Known gaps: No external provider grant in this check.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c
+
+<a id="mus-spec-15-1171d"></a>
+#### MUS-SPEC-15-1171D: 24/7 agents stay hidden when the workspace has no allowance
+
+- Precondition: A signed-in employee has a managed workspace.
+- Action: Open the sidebar without an agent allowance.
+- Expected result: Hide private scheduled agent controls for employees without permission.
+- Test: `packages/agent-app/src/enterprise/Residents.test.ts::24/7 agents stay hidden when the workspace has no allowance`
+- Environment: Isolated managed desktop fixtures.
+- Known gaps: No external provider grant in this check.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c

@@ -12,6 +12,7 @@ import {headlessChromePath} from '../../tests/a11y-sim-1294-driver.mjs';
 
 const chrome=headlessChromePath();
 // Spec: MUS-SPEC-15-1162O (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1162o)
+// Spec: MUS-SPEC-15-1171A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1171a)
 test('An approved Implementor workspace opens a read-only task board and clears unavailable work',
   {skip:chrome?false:'Requires headless Chromium'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'implementation-board-'));
@@ -57,7 +58,7 @@ test('An approved Implementor workspace opens a read-only task board and clears 
         mode='denied';await click('Refresh implementation tasks');
         results.cleared=!q('.hw-ticket')&&!document.body.innerText.includes('private server detail')&&!!q('.managed-board [role=alert]');
         mode='empty';await click('Retry');
-        results.empty=text().includes('No visible tasks')&&!q('.hw-ticket');
+        results.empty=text().includes('No visible tasks')&&!!q('[data-lane="Planned"]')&&!!q('[aria-label="Group tickets"]')&&!q('.hw-ticket');
         results.scoped=reads.length===3&&reads.every(args=>JSON.stringify(args)===JSON.stringify({workspace:'north'}));
         results.unexpected=unexpected;
         document.body.textContent=JSON.stringify(results);

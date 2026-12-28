@@ -259,6 +259,8 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         return url.href;
       }
       if (op === 'connections' || op === 'search' || op === 'disconnect') return await session.call(op, args);
+      if (op === 'createResident' || op === 'changeResident') return await session.call(op, args);
+      if (op === 'residentTurns' || op === 'residentSend') return await session.call(op, args);
       if (op === 'openRecord') {
         return await session.recordURL(args);
       }
