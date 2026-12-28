@@ -609,7 +609,8 @@ def review(workspace: str, lesson: str, decision: str, base: str):
 @frappe.whitelist(methods=["GET", "POST"])
 def available_models():
     frappe.only_for("System Manager")
-    return sorted((frappe.conf.get("muster_models") or {}).keys())
+    from muster_enterprise.assigned_models import available
+    return available()
 
 
 @frappe.whitelist(methods=["GET", "POST"])
@@ -621,7 +622,7 @@ def summary():
                          for k in ("gmail","drive","github","autodesk","mattermost")}, groups=frappe.db.count("User Group"),
                 workspaces=frappe.db.count("Muster Workspace", {"enabled": 1}),
                 limits=frappe.db.count("Muster Restriction"),
-                models=len(frappe.conf.get("muster_models") or {}),
+                models=len(available_models()),
                 pending=frappe.db.count("Muster Publication", {"status": "Failed"}))
 
 

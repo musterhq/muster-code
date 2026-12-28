@@ -70,6 +70,11 @@ The employee signs in with a domain. Muster obtains group membership and workspa
 
 ## Model profiles
 
+To use an existing OmniRoute connection, open **Muster Settings → Flow providers**. Check the enabled provider uses Chat Completions over HTTPS. In **Flow models**, select its non-embedding model, check the permitted roles and use **Test Connection**. The upstream model name is the part after the provider prefix. For example, a model ID of `main/executor` on provider `main` sends `executor`.
+
+In **Muster Settings → Agents & memory**, allow workspace agents. Set a positive site ceiling. Under **Workspaces → Agent**, offer a private agent conversation, choose **Agent setup → Choose model**, select the entry beginning with **Flow ·** and set a positive daily budget within that ceiling. Save and check access for the intended employee. The workspace stores the model name. Flow checks the signed-in employee’s access before resolving its provider credential. This does not grant record access or enable Flow tools. Disable the model or provider to revoke route access.
+
+
 On a compatible Mac, compile the included model helper using `swiftc -parse-as-library LocalModel.swift -o /absolute/trusted/path/muster-model`. Keep the executable writable only by the operator. The worker account needs access to the on-device model. Another option is an operator-approved chat-completions endpoint. Configure only approved destinations under the site's protected configuration. Example values below are placeholders.
 
 ```json
