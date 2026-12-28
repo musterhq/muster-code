@@ -1,3 +1,4 @@
+import { device } from '../../shared/device-noun.ts';
 import {randomUUID} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -128,7 +129,7 @@ export class WorkComputer {
 
         try {
           await consent('Start computer use on '+hostname()+'?',
-            'Muster will match the requested app on this Mac. Supported apps currently open: '+session.apps.map(a=>a.name).join(', ')+
+            'Muster will match the requested app on ' + device().lower + '. Supported apps currently open: '+session.apps.map(a=>a.name).join(', ')+
             '. Muster will read its front window once, as text only. Review the text before sharing it. Every input needs your approval.'+
             '\n\nYour task\n'+args.purpose,owner);
         } catch(error) {if(this.session===session)this.clear();throw error;}

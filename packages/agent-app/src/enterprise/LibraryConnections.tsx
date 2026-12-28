@@ -7,6 +7,8 @@ const apps={
   outlook:{name:'Outlook',icon:Mail,provider:'Microsoft 365',about:'Search your linked Microsoft 365 inbox.',featured:true},
   email:{name:'Work email',icon:Mail,provider:'Frappe',about:'Use your existing work mailbox. Only your own received messages are available.',featured:true},
   drive:{name:'Google Drive',icon:FolderClosed,provider:'Google',about:'Find files by name. File contents stay in Drive.',featured:true},
+  atlassian:{name:'Atlassian',icon:CheckCircle2,provider:'Atlassian',about:'Search Jira issues and Confluence pages in your project.',featured:false},
+  whatsapp:{name:'WhatsApp',icon:MessageCircle,provider:'WhatsApp',about:'Read messages from assigned groups. Your organisation handles the connection.',featured:false},
   github:{name:'GitHub',icon:GitPullRequest,provider:'GitHub',about:'Search issues and pull requests in the assigned repository.',featured:false},
   autodesk:{name:'Autodesk Docs',icon:DraftingCompass,provider:'Autodesk',about:'Find AutoCAD drawings in your assigned folder.',featured:false},
   gchat:{name:'Google Chat',icon:MessageCircle,provider:'Google',about:'Let your agent read new messages in your spaces.',featured:false},
@@ -74,6 +76,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
   const [problem,setProblem]=useState<Problem>('');
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
+  const managed=app==='whatsapp';
   const connected=report?.connected==='yes';
   const expired=report?.connected==='expired'||problem==='expired';
   const denied=!usable||problem==='denied'||report?.connected==='denied';
@@ -101,7 +104,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
       }finally{pending=false;}
     };
     const interval=setInterval(check,3500);
-    const end=setTimeout(()=>{if(live){setProblem('cancelled');setPhase('idle');}},120000);
+    const end=setTimeout(()=>{if(live){setProblem('failed');setPhase('idle');}},120000);
     window.addEventListener('focus',check);
     return ()=>{live=false;clearInterval(interval);clearTimeout(end);window.removeEventListener('focus',check);};
   },[phase,connected,app]);
@@ -117,7 +120,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
     }
     if(alive.current)await confirm(method);
   }
-  const status=denied?'Needs admin setup':loading?'Checking…':phase==='opening'?'Opening sign-in…':phase==='checking'?'Checking connection…'
+  const status=managed&&connected?'Managed by your organisation':denied?'Needs admin setup':loading?'Checking…':phase==='opening'?'Opening sign-in…':phase==='checking'?'Checking connection…'
     :phase==='removing'?'Disconnecting…':connected?'Connected':expired?'Access expired':phase==='waiting'?'Waiting for approval':'Not connected';
   const message=denied
     ?`Ask your administrator to enable ${name} for this workspace.`
@@ -127,7 +130,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
     :problem==='failed'?(connected?'Couldn’t confirm the change. Check again.':'Couldn’t connect. Check your browser and try again.')
     :phase==='waiting'?`Approve access in your browser with ${provider}, then check the connection.`:'';
   const account=connected?report?.account||report?.email:'';
-  return <article className="library-app" aria-label={name} data-state={denied?'denied':connected?'connected':'idle'}>
+  return <article className="library-app" data-service={app} aria-label={name} data-state={denied?'denied':connected?'connected':'idle'}>
     <i><Icon aria-hidden/></i>
     <div className="library-app-text">
       <strong>{name}</strong>
@@ -138,7 +141,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
       {message&&<p className="library-app-note">{message}</p>}
       {phase==='confirm'&&<p className="library-app-note">Disconnect {name}? You’ll need to approve access again to reconnect.</p>}
     </div>
-    {!denied&&!loading&&!(connected&&(app==='email'||app==='outlook'))&&<div className="library-app-actions">
+    {!managed&&!denied&&!loading&&!(connected&&(app==='email'||app==='outlook'))&&<div className="library-app-actions">
       {phase==='confirm'
         ?<><button type="button" className="library-app-link" onClick={()=>setPhase('idle')}>Keep</button>
           <button type="button" className="disconnect" onClick={()=>void change('disconnect')}>Disconnect</button></>

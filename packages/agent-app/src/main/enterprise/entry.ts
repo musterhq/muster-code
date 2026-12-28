@@ -245,6 +245,9 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
           url.username ||
           url.password ||
           !(
+            session.isMailboxLink(url) ||
+            (/^[a-z0-9-]+\.atlassian\.net$/.test(url.hostname) && !url.search && !url.hash &&
+              /^\/(?:browse\/[A-Z][A-Z0-9_]+-[0-9]+|wiki\/spaces\/[A-Za-z0-9_-]+\/pages\/[0-9]+|wiki\/pages\/[0-9]+)$/.test(url.pathname)) ||
             ['mail.google.com', 'docs.google.com', 'drive.google.com'].includes(url.hostname) ||
             (url.hostname === 'github.com' &&
               /^\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/(issues|pull)\/[1-9][0-9]*$/.test(url.pathname) &&

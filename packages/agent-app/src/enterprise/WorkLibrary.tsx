@@ -1,3 +1,4 @@
+import { device } from '../shared/device-noun.ts';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeft,BookOpen,Boxes,CheckCircle2,ClipboardList,FilePenLine,FolderOpen,Globe,Layers,Monitor,RefreshCw,Search,Workflow} from 'lucide-react';
 import {workLabel} from './preferences';
@@ -35,7 +36,7 @@ export function WorkLibrary(props:Props){
   },[]);
   const cards:{id:string;title:string;kind:string;description:string;note:string;icon:typeof Workflow;run:()=>void;blocked?:string}[]=[];
   if(personal){
-    if(library?.personal_skills)cards.push({id:'personal',title:'Personal skill',kind:'Skills',description:'Choose a Markdown instruction file on this Mac.',note:'Review before sending',icon:BookOpen,run:()=>props.useSkill('skill')});
+    if(library?.personal_skills)cards.push({id:'personal',title:'Personal skill',kind:'Skills',description:'Choose a Markdown instruction file on ' + device().lower + '.',note:'Review before sending',icon:BookOpen,run:()=>props.useSkill('skill')});
     if(library?.personal_plugins)cards.push({id:'plugin',title:'Plugin skill',kind:'Plugins',description:'Choose a plugin’s Markdown instructions. Scripts and linked accounts stay on your device.',note:'Instructions only',icon:FolderOpen,run:()=>props.useSkill('plugin')});
   }else{
     for(const skill of library?.rows??[])cards.push({id:'skill:'+skill.id,title:skill.name,kind:'Skills',description:skill.description||'Use this assigned skill in a private chat.',note:'Workspace skill',icon:BookOpen,run:()=>props.useSkill('assigned',skill.id)});
@@ -47,7 +48,7 @@ export function WorkLibrary(props:Props){
         run:()=>props.useTool(tool.name)});
     }
     if(props.browser)cards.push({id:'web',title:'Browser use',kind:'Plugins',description:'Open websites, search and review visible page text with your agent.',note:'Workspace browser',icon:Globe,run:()=>props.useDevice('browser')});
-    if(props.computer)cards.push({id:'computer',title:'Computer use',kind:'Plugins',description:'Work in an open, supported app on this Mac. Review each action before it runs.',note:'Full access required',icon:Monitor,run:()=>props.useDevice('computer')});
+    if(props.computer)cards.push({id:'computer',title:'Computer use',kind:'Plugins',description:'Work in an open, supported app on ' + device().lower + '. Review each action before it runs.',note:'Full access required',icon:Monitor,run:()=>props.useDevice('computer')});
   }
   const shown=cards.filter(c=>(filter==='All'||c.kind===filter)&&[c.title,c.description,c.note].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const item=cards.find(c=>c.id===picked);
@@ -77,7 +78,7 @@ export function WorkLibrary(props:Props){
         <p>{item.description}</p>
         {item.blocked?<p role="status">{item.blocked}</p>:<button className="plugins-primary" onClick={()=>{props.close();item.run();}}>Use in chat</button>}
       </section>:<>
-        <h2>{personal?'On this Mac':name}</h2>
+        <h2>{personal?'On ' + device().lower:name}</h2>
         {!personal&&<p>Choose a skill or tool to use in a private chat. Your administrator controls access in Frappe.</p>}
         {tools===null&&!personal&&<p role="status">Workspace tools couldn’t load. Refresh or ask your administrator to check access.</p>}
         <div className="plugins-grid">{shown.map(c=><button key={c.id} className="plugins-card" onClick={()=>select(c.id)}>
@@ -85,7 +86,7 @@ export function WorkLibrary(props:Props){
           <CheckCircle2 className="work-grant" aria-label="Available"/>
         </button>)}</div>
         {showApps&&<LibraryConnections space={props.space} user={props.user} query={query}/>}
-        {!shown.length&&!(query&&appCount)&&<div className="plugins-empty" role="status"><strong>{query?'No matches':tools===undefined?'Loading…':'Nothing assigned here'}</strong>
+        {!shown.length&&!appCount&&<div className="plugins-empty" role="status"><strong>{query?'No matches':tools===undefined?'Loading…':'Nothing assigned here'}</strong>
           <p>{query?'Try a different search.':'Your administrator can assign skills to this workspace, your group or just you.'}</p></div>}
       </>}
     </div>

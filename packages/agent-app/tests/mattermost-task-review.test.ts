@@ -6,7 +6,7 @@ const entry = readFileSync(new URL('../src/enterprise/entry.tsx', import.meta.ur
 const css = readFileSync(new URL('../src/enterprise/MattermostTask.css', import.meta.url), 'utf8');
 
 test('Mattermost task updates offer one review action only from the server record id', () => {
-  assert.match(entry, /const bridge = active === 'Agent' && chatTitle\.startsWith\(bridgePrefix\)/);
+  assert.match(entry, /const bridge = active === 'Agent' && !!listedTitle\?\.startsWith\(bridgePrefix\)/);
   assert.match(entry, /row\.author !== 'Muster'/);
   assert.match(entry, /row\.record_type !== 'Task'/);
   assert.match(entry, /item\.id !== row\.record_id/);
@@ -17,7 +17,7 @@ test('Mattermost task updates offer one review action only from the server recor
 });
 
 test('Mattermost task transitions keep raw text and recheck the live record', () => {
-  assert.match(entry, /\{row\.body && <div>\{row\.body\}<\/div>\}/);
+  assert.match(entry, /\{bridge && row\.body && <div>\{row\.body\}<\/div>\}/);
   assert.match(entry, /found\[1\] !== found\[2\]/);
   assert.match(entry, /\{bridge && <span className="mm-source">Mattermost<\/span>\}/);
   assert.match(entry, /space\.record_types, review\]\)\}/);
@@ -26,7 +26,7 @@ test('Mattermost task transitions keep raw text and recheck the live record', ()
 });
 
 test('bridged chats are read only and keep review controls', () => {
-  assert.match(entry, /\{chat && !bridge && \(\s*<form/);
+  assert.match(entry, /\{chat && !bridge && !archivedChat && \(\s*<form/);
   assert.match(entry, /Synced from Mattermost · Reply in the original thread/);
   assert.match(entry, /\{bridge && \(\s*<p className="mm-readonly"/);
 });

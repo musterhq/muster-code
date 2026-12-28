@@ -15,6 +15,13 @@ export function ManagedTasks({scope,name,tasks,focus,discuss,refresh}:{
   scope:string;name:string;tasks:Ticket[];focus?:string;discuss?:(id:string)=>void;refresh:()=>void;
 }) {
   const [id,select]=useState(focus);
+  const board=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const area=board.current?.querySelector<HTMLElement>('.task-board');
+    const first=area?.querySelector<HTMLElement>('.task-col:has(.task-card)');
+    if(area&&first&&first.getBoundingClientRect().left>=area.getBoundingClientRect().left+area.clientWidth/2)
+      area.scrollLeft=first.getBoundingClientRect().left-area.getBoundingClientRect().left;
+  },[scope]);
   const previous=useRef<HTMLElement|null>(null);
   const detail=tasks.find(t=>t.id===id);
   useEffect(()=>select(focus),[focus]);
@@ -26,7 +33,7 @@ export function ManagedTasks({scope,name,tasks,focus,discuss,refresh}:{
   })),[scope,tasks]);
   const close=()=>{select(undefined);previous.current?.focus()};
   const done=items.filter(t=>t.status==='done').length;
-  return <TipProvider><section className="managed-tasks" aria-label="Implementation tasks">
+  return <TipProvider><section ref={board} className="managed-tasks" aria-label="Implementation tasks">
     <div className="managed-heading"><strong>{name}</strong><span>{done} of {tasks.length} done</span>
       <button type="button" className="icon-button" aria-label="Refresh implementation tasks" onClick={refresh}><RefreshCw size={15}/></button>
     </div>

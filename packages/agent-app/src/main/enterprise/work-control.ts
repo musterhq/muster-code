@@ -1,3 +1,4 @@
+import { device } from '../../shared/device-noun.ts';
 import type {WorkComputer} from './work-computer.ts';
 import type {ManagedSession} from './session.ts';
 
@@ -29,7 +30,7 @@ export class WorkControl {
         if(job!==this.job||!('apps' in result))throw invalid();
         const normalize=(value:string)=>value.trim().toLowerCase().replace(/^microsoft /,'').replace(/\.app$/,'');
         const matches=result.apps.filter(a=>normalize(a.name)===normalize(job.target));
-        if(matches.length!==1){this.clear();return {summary:'Open one supported '+job.target+' app on this Mac, then ask again.'};}
+        if(matches.length!==1){this.clear();return {summary:'Open one supported '+job.target+' app on ' + device().lower + ', then ask again.'};}
         const app=matches[0];
         const view=await this.computer.run({...scope,action:'read',id:app.id});
         if(this.job!==job||!('text' in view)||view.id!==app.id)throw invalid();

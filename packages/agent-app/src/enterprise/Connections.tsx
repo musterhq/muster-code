@@ -38,6 +38,7 @@ const services = {
     scope: 'Event Watch can read new messages in your spaces. Search is unavailable here.',
   },
   drive: { name: 'Google Drive', icon: FolderClosed, provider: 'Google', scope: 'Search file names and metadata. This connection cannot read file contents.' },
+  atlassian: {name:'Atlassian',icon:GitPullRequest,provider:'Atlassian',scope:'Search Jira issues and Confluence pages in your assigned project.'},
   github: {
     name: 'GitHub',
     icon: GitPullRequest,

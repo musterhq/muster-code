@@ -1672,8 +1672,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 <Drafts space={space} cache={editors.current} />
               ) : active === 'Inbox' ? (
                 <Inbox
-                  canReview={account.can_review_flow!==false}
                   key={JSON.stringify([account.user, space.id, account.version])}
+                  canReview={account.can_review_flow!==false}
                   space={space}
                   open={showPreview}
                   observe={observeInbox}
@@ -1797,7 +1797,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                           <b>{change.to}</b>
                         </p>
                       )}
-                      {row.body && (active === 'Agent' && !mine ? (
+                      {bridge && row.body && <div>{row.body}</div>}
+                      {!bridge && row.body && (active === 'Agent' && !mine ? (
                         <Reply text={row.body} hosts={space.browser ? space.browser_hosts : []}
                           onOpen={(url) => {
                             const target = new URL(url);

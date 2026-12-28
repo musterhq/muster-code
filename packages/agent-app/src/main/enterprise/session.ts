@@ -32,6 +32,7 @@ export type Space = {
   orders: boolean;
   mattermost?: boolean;
   github: boolean;
+  atlassian?:boolean;
   autodesk: boolean;
   annotations: boolean;
   agent_avatar: string;
@@ -358,6 +359,9 @@ export class ManagedSession {
   private generation = 0;
   private pending?: Target & { state: string; verifier: string; url: string };
   private auth?: Credentials;
+  isMailboxLink(url:URL) {
+    return this.auth?.origin === url.origin && /^\/(?:desk|app)\/communication\/[a-zA-Z0-9_-]+$/.test(url.pathname) && !url.search && !url.hash;
+  }
   constructor(send: Transport = request) {
     this.send = send;
   }
@@ -764,7 +768,7 @@ export class ManagedSession {
         !(method !== 'search' && args.service === 'mattermost') &&
         !(method === 'search' && args.service === 'whatsapp') &&
         !(method !== 'search' && args.service === 'gchat') &&
-        !['email','outlook','gmail', 'drive', 'github', 'autodesk'].includes(args.service)
+        !['atlassian','email','outlook','gmail', 'drive', 'github', 'autodesk'].includes(args.service)
       )
         throw invalid();
       fields.service = args.service;
@@ -918,6 +922,7 @@ export class ManagedSession {
             name: string(w.name),
             mattermost: w.mattermost === true,
             github: w.github === true,
+            atlassian:w.atlassian===true,
             autodesk: w.autodesk === true,
             annotations: w.annotations === true && w.documents === true,
             agent_avatar: string(w.agent_avatar || 'robot'),
@@ -972,6 +977,7 @@ export class ManagedSession {
         return {site_id:a.id,rows:[{url:endpoint.href}]};
       }
       const approved =
+        fields.service === 'atlassian' ? 'https://auth.atlassian.com/authorize' :
         fields.service === 'mattermost'
           ? a.mattermost?.get(fields.workspace) + '/oauth/authorize'
           : fields.service === 'github'
@@ -979,7 +985,7 @@ export class ManagedSession {
           : fields.service === 'autodesk'
             ? 'https://developer.api.autodesk.com/authentication/v2/authorize'
             : 'https://accounts.google.com/o/oauth2/v2/auth';
-      const callback = ['github', 'autodesk', 'mattermost'].includes(fields.service) ? 'providers' : 'google';
+      const callback = ['github', 'autodesk', 'atlassian', 'mattermost'].includes(fields.service) ? 'providers' : 'google';
       if (
         endpoint.searchParams.getAll('redirect_uri').length !== 1 ||
         (fields.service === 'gchat'

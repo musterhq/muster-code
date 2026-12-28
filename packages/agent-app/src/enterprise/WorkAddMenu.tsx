@@ -1,3 +1,4 @@
+import { device } from '../shared/device-noun.ts';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {AppWindow, Boxes, DraftingCompass, Files, Folder, FolderKanban, Monitor, Paperclip} from 'lucide-react';
 import {ComposerMenuList, firstRow, nextRow, type MenuRow} from '../renderer/components/ComposerMenuList';
@@ -24,7 +25,7 @@ export function WorkAddMenu(props: Props) {
     add('capture','Capture window',<Monitor size={15}/>,props.capture,'Choose a window to attach');
   }
   add('web-action','Browser use',<AppWindow size={15}/>,props.webAction,'Use the workspace browser in this chat');
-  add('computer',props.labels?.computer||'Computer use',<Monitor size={15}/>,props.computer,props.computerAllowed?'Work in a native app on this Mac':'Requires Full access on macOS');
+  add('computer',props.labels?.computer||'Computer use',<Monitor size={15}/>,props.computer,props.computerAllowed?'Work in a native app on ' + device().lower:'Requires Full access on macOS');
   add('project','Work in a project',<FolderKanban size={15}/>,props.project,'Open the assigned board');
   add('skills',props.labels?.skills||'Skills & plugins',<Boxes size={15}/>,props.skills,'Choose a skill or approved workspace tool');
   add('record','Find a record',<Files size={15}/>,props.records);
