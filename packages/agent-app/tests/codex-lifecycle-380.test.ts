@@ -235,3 +235,22 @@ test('a resume that falls back to a fresh thread says so and seeds the earlier c
   assert.doesNotMatch(seed??'',/Population\?/,'the current request is sent once, after the digest');
   assert.ok((await items()).some(item=>item.data?.kind==='thread-reset'),'the user is told the provider conversation restarted');
 });
+
+// Spec: MUS-SPEC-02-1156S (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1156s)
+test('a lost acknowledgment never confirms or repeats a team steer',async t=>{
+  const fake=lifecycleCore();t.after(()=>fake.adapter.dispose());
+  const running=fake.adapter.run(providerInput('chat'));
+  await until(()=>fake.runs.length===1);
+  (fake.runs[0]!.args.onTurnAccepted as (identity:Record<string,unknown>)=>void)({threadId:'thread',turnId:'turn',dispatchState:'dispatched'});
+  const steer=()=>fake.adapter.steer!('chat','Revised team instructions',{requireConfirmation:true});
+  try {
+    for(const message of ['turn/steer timed out','socket hang up']){
+      fake.failSteer(new Error(message));
+      await assert.rejects(steer(),error=>error instanceof Error && error.message===message);
+    }
+    fake.setLive(false);
+    const refused=await steer();
+    assert.ok(typeof refused==='object' && refused.retryable);
+    assert.equal(fake.steerRetries,0);
+  } finally {fake.runs[0]!.result.resolve(complete);await running;}
+});

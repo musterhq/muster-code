@@ -27,6 +27,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1156O](23-mobile.md#mus-spec-23-1156o) | Editing is available while queued. Invalid lists cannot be sent. A check-only change reaches the same request, and the receipt explains the text mismatch separately from delivery. | [`a phone edits answer checks before the first reply`](../../../packages/mobile/tests/group-thread.test.tsx) |
+| [MUS-SPEC-23-1156N](23-mobile.md#mus-spec-23-1156n) | Identical attempts reuse a change ID, a conflict preserves the draft and requires explicit comparison, per-agent receipts distinguish misses from unknown delivery, and the earlier answer opens before review. View-only phones cannot edit, retry or keep. | [`a phone compares a draft with newer instructions before updating the team`](../../../packages/mobile/tests/group-thread.test.tsx) |
+| [MUS-SPEC-23-1156M](23-mobile.md#mus-spec-23-1156m) | The computer resolves the user row in the watched chat. View access allows reading alone. Replay delivers once, invalid checks are refused, a matching reply gets a text receipt, retry targets the miss, review requires the right task revision and switching chats invalidates the old row. | [`a paired phone updates only the open group request`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1100H](23-mobile.md#mus-spec-23-1100h) | Toggle the Chat grant and try unexpected OAuth scopes and callback URLs. | [`Google Chat is a separate read-only grant gated by the live flag, exact scope and callback`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1227A](23-mobile.md#mus-spec-23-1227a) | The managed Inbox shows the permitted origin and a plain sender name, falls back without them, and shows nothing stale after a workspace switch or revocation. | [`managed inbox shows permitted sender and origin, falls back without metadata and drops stale or revoked rows`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1112D](23-mobile.md#mus-spec-23-1112d) | The drawer is quota bound: Start agent is disabled at the limit and resident turns stay apart from chats. | [`resident agents have a separate quota-bound drawer and isolated turns`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3139,3 +3142,36 @@ Boundaries:
 - Environment: Mobile Jest with an isolated managed client and mocked fetch; no network connection, device or provider events.
 - Known gaps: Sender is a server-supplied display name, not a verified identity. No real Frappe site or device run.
 - Evidence: local; cd packages/mobile && jest --no-watchman tests/enterprise.test.tsx (macOS 27.2.1, uncommitted working tree); exit 0; 24 passed, 0 failed, 0 skipped; commit a469a40f078e82a404e8b785cfb75882916a7434
+
+<a id="mus-spec-23-1156m"></a>
+#### MUS-SPEC-23-1156M: a paired phone updates only the open group request
+
+- Precondition: A paired phone opens a project request with one completed answer and one running agent.
+- Action: Read with view access, try changing the request, grant act access, revise twice with the same change ID, retry a missed delivery, review the earlier answer and switch chats.
+- Expected result: The computer resolves the user row in the watched chat. View access allows reading alone. Replay delivers once, invalid checks are refused, a matching reply gets a text receipt, retry targets the miss, review requires the right task revision and switching chats invalidates the old row.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone updates only the open group request`
+- Environment: Local encrypted relay, isolated desktop service and fake provider.
+- Known gaps: No physical phone.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/mobile-326.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 52 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+<a id="mus-spec-23-1156n"></a>
+#### MUS-SPEC-23-1156N: a phone compares a draft with newer instructions before updating the team
+
+- Precondition: A group chat contains a running agent and an earlier answer.
+- Action: Edit the brief, lose a response, retry, compare a conflicting version, update, inspect delivery and review the earlier evidence.
+- Expected result: Identical attempts reuse a change ID, a conflict preserves the draft and requires explicit comparison, per-agent receipts distinguish misses from unknown delivery, and the earlier answer opens before review. View-only phones cannot edit, retry or keep.
+- Test: `packages/mobile/tests/group-thread.test.tsx::a phone compares a draft with newer instructions before updating the team`
+- Environment: React Native Jest with an isolated phone connection.
+- Known gaps: No device or simulator.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman (macOS 27.2.1, uncommitted working tree); exit 0; 209 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+<a id="mus-spec-23-1156o"></a>
+#### MUS-SPEC-23-1156O: a phone edits answer checks before the first reply
+
+- Precondition: A queued group request has a current brief and no replies.
+- Action: Open it, inspect existing checks, remove the required phrase and add a forbidden phrase. Try seven phrases before sending one.
+- Expected result: Editing is available while queued. Invalid lists cannot be sent. A check-only change reaches the same request, and the receipt explains the text mismatch separately from delivery.
+- Test: `packages/mobile/tests/group-thread.test.tsx::a phone edits answer checks before the first reply`
+- Environment: React Native Jest with an isolated phone connection.
+- Known gaps: No device or simulator.
+- Evidence: local; cd packages/mobile && jest --runInBand --no-watchman (macOS 27.2.1, uncommitted working tree); exit 0; 209 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00

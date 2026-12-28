@@ -34,3 +34,16 @@
 .brief-shortcut:hover,.brief-shortcut:focus-visible {background:var(--bg-hover);color:var(--text)}
 .brief-loading {margin:6px 0;color:var(--text-dim);font-size:var(--fs-12)}
 .group-thread:has(.brief-shortcut) {display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;row-gap:4px}
+
+.team-brief .checks-toggle {justify-self:start;font-weight:500}
+.checks-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.checks-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px;min-width:0}
+.checks-editor p{grid-column:1/-1}
+.checks-editor label{display:grid;min-width:0;gap:5px}
+.team-brief .checks-editor textarea{min-height:54px;font-size:var(--fs-13);padding:7px 9px}
+.checks-saved{overflow-wrap:anywhere}
+.checks-saved summary{cursor:pointer;padding:4px 0}
+.brief-remote>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:9px 2px;border-top:1px solid var(--hairline);overflow-wrap:anywhere}
+.brief-remote span,.brief-remote p{font-size:var(--fs-12);color:var(--text-dim)}
+.brief-remote p{grid-column:1/-1;margin:0}
+.group-thread-panel [data-problem=true]{color:var(--warn)}

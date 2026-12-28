@@ -12,7 +12,7 @@ const snapshot=()=>({version:1,chats:[chat],folders:[],projects:[],activeChatId:
  attention:{totalRequests:1,chats:[{chatId:'child',chatTitle:'Reviewer',questionCount:1,approvalCount:0,requests:[{itemId:'live-source',kind:'question',createdAt:chat.updatedAt}]}]}});
 const listeners=new Set<(e:any)=>void>();
 let briefWrites=0,briefReads=0,rejectBrief=false;
- let latestBrief='',reviewed=false,delivered=false;
+ let requestedChecks:any;let latestBrief='',reviewed=false,delivered=false;
 let reads=0;let wrongProject=false;
 const replies:Array<{command:string;input:any}>=[];
 let rejectNext=false,hold:Promise<void>|undefined;
@@ -22,7 +22,10 @@ window.muster={subscribe(fn){listeners.add(fn);return()=>{listeners.delete(fn);}
    const write=input.action==='revise';
    if(write)briefWrites++;else briefReads++;
    if(write&&rejectBrief){rejectBrief=false;throw Error('Connection failed');}
-   if(write)latestBrief=input.text;
+   if(write){latestBrief=input.text;requestedChecks=input.checks;}
+   if(requestedChecks?.include?.length)return {version:2,text:latestBrief,checks:requestedChecks,targets:[
+    {taskId:'root',name:'Ira',status:'sent',verification:'matched',live:false},
+    {taskId:'review',name:'Tara',status:'sent',verification:'mismatch',verificationNote:'1 excluded phrase is present',live:false}]};
    if(input.action==='retry')delivered=true;
    if(input.action==='keep'&&input.taskId==='draft'&&input.taskRevision===4&&input.version===1)reviewed=true;
    return {version:latestBrief?1:0,text:latestBrief,targets:[
@@ -224,6 +227,24 @@ async function run(){
    await click('.pending-question-option');await click('.pending-question-submit');
    expect(replies.at(-1)?.input.id==='parent-copy','the service must resolve the mirror');
  });
- return {ok:failures.length===0&&passed.length===8,passed,failures};
+ // Spec: MUS-SPEC-12-1156E (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1156e)
+ await check('edit text checks and inspect a hosted request before the first reply',async()=>{
+   latestBrief='';reviewed=false;delivered=false;
+   root.render(<GroupThread key="unbound" requestId="one" items={[request]}/>);await settle();
+   expect(!host.querySelector('.brief-shortcut'),'unscoped action');
+   root.render(<GroupThread key="hosted" requestId="one" projectId="ops" items={[request]}/>);await settle();
+   await click('.group-thread-trigger');await editBrief();await click('[data-brief-checks]');
+   const enter=async(name:string,t:string)=>{
+     const input=el('[aria-label="'+name+'"]');
+     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(input,t);
+     input.dispatchEvent(new Event('input',{bubbles:true}));await settle();
+   };
+   await enter('Must include','Internal draft');await enter('Must leave out','internal');
+   expect((el('[data-brief-submit]') as HTMLButtonElement).disabled,'impossible checks accepted');
+   await enter('Must leave out','Public release');await click('[data-brief-submit]');
+   expect(requestedChecks.include[0]==='Internal draft'&&requestedChecks.exclude[0]==='Public release','checks lost');
+   expect(host.innerText.includes('Text checks passed')&&host.innerText.includes('1 excluded phrase is present'),'delivery confused with compliance');
+ });
+ return {ok:failures.length===0&&passed.length===9,passed,failures};
 }
 (globalThis as any).testResult=run().catch(e=>({ok:false,reason:String(e)}));

@@ -175,6 +175,20 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     const chat = snapshot.chats.find(c => c.id === id);
     if (!chat || (writing ? !canWriteChat(v, chat) : !canSeeChat(v, chat))) deny('chat');
   };
+  if (command === 'project.team.brief') {
+    // The embedded runtime owns conversation assignments on both backends. Only it may
+    // resolve a request to runs. A caller cannot nominate a worker or another chat.
+    const chat = snapshot.chats.find(c => c.id === i.chatId);
+    if (typeof i.projectId !== 'string' || !canWriteProject(v, i.projectId) ||
+        !chat || chat.assistant || chat.archived || chat.projectId !== i.projectId ||
+        typeof i.requestId !== 'string' || !i.requestId) deny('team request');
+    const fields = ['projectId', 'chatId', 'requestId', 'action'];
+    if (i.action === 'revise') fields.push('version', 'changeId', 'text', 'checks');
+    else if (i.action === 'retry') fields.push('version');
+    else if (i.action === 'keep') fields.push('version', 'taskId', 'taskRevision');
+    else if (i.action !== 'read') deny('team request');
+    if (Object.keys(i).some(key => !fields.includes(key))) deny('team request');
+  }
   checkChat(i.chatId);
   // Any other field named like a chat id (parentChatId, sourceChatId, winnerChatId) is a chat reference too, whatever the command calls it.
   for (const [key, value] of Object.entries(i)) if (key !== 'chatId' && /ChatId$/.test(key)) checkChat(value);

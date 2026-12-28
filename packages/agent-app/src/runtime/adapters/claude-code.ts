@@ -192,6 +192,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         child = spawnOwned(launch.command, launch.args, {cwd: input.cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe']}, spawn);
       }
       catch (error) { cleanConfig(); resolve({status: 'failed', finalMessage: '', dispatchState: 'not-dispatched', errorMessage: `Claude Code could not start: ${error instanceof Error ? error.message : String(error)}`}); return; }
+      let parentText = false;
       let accepted = false, settled = false, final: {ok: boolean; text: string} | undefined, stderr = '', streamedText = false;
       /** #401: the turn settled at its result; the process stays (bounded) only to deliver its suggestion. */
       let lingerTimer: ReturnType<typeof setTimeout> | undefined, suggested = false;
@@ -329,6 +330,13 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         if (!event.parent_tool_use_id && ((type === 'system' && event.subtype === 'init') ||
             type === 'assistant' || type === 'stream_event' || (type === 'user' && event.isReplay !== true))) {
           if (grace) { clearTimeout(grace); grace = undefined; }
+          // A new parent phase may use complete blocks even when the previous phase
+          // used deltas. Its exit must never inherit an earlier successful result.
+          if (final || (parentText && type === 'system' && event.subtype === 'init')) {
+            input.onEvent('muster/steerBoundary', {threadId: sessionId, turnId});
+            streamedText = parentText = false;
+            final = undefined;
+          }
           if (!pending) pending = 1;
         }
         if (type === 'system' && event.subtype === 'init') { accept(); return; }
@@ -373,7 +381,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           if (!event.parent_tool_use_id && inner?.type === 'message_start') { streamId = typeof inner.message?.id === 'string' ? inner.message.id : undefined; observeUsage(streamId, inner.message?.usage); return; }
           if (!event.parent_tool_use_id && inner?.type === 'message_delta') { observeUsage(streamId ?? openMessage?.id, inner.usage, true); return; }
           if (event.parent_tool_use_id || inner?.type !== 'content_block_delta') return;
-          if (inner.delta?.type === 'text_delta' && typeof inner.delta.text === 'string') { streamedText = true; input.onDelta(inner.delta.text); }
+          if (inner.delta?.type === 'text_delta' && typeof inner.delta.text === 'string') { streamedText = parentText = true; input.onDelta(inner.delta.text); }
           if (inner.delta?.type === 'thinking_delta' && typeof inner.delta.thinking === 'string') input.onReasoning(inner.delta.thinking);
           return;
         }
@@ -387,7 +395,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
               if (body.trim()) input.onEvent('subagent/message', {threadId: threadFor(event.parent_tool_use_id), id: `${threadFor(event.parent_tool_use_id)}:${message?.id || text(event.uuid) || 'm'}:${index}`, role: block.type === 'text' ? 'assistant' : 'reasoning', text: body});
               continue;
             }
-            if (block?.type === 'text' && !streamedText && !event.parent_tool_use_id && typeof block.text === 'string') input.onDelta(block.text);
+            if (block?.type === 'text' && !streamedText && !event.parent_tool_use_id && typeof block.text === 'string') { parentText = true; input.onDelta(block.text); }
             if (block?.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string' && !tools.has(block.id)) {
               const args = block.input && typeof block.input === 'object' ? block.input as Record<string, unknown> : {};
               if (block.name === 'Agent' || block.name === 'Task') {

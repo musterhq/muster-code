@@ -588,6 +588,20 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
   // This check is intentionally synchronous and lives at the provider boundary.
   // The options hooks above may wait for credentials or a remote runtime.
   const preparedRuns=new Map<string,{runId:string;packetId:string}>();
+  ctx.hooks.setProjectSteerGuard?.((chat,message)=>{
+    if(disposed||!chat.projectId)return false;
+    const {tasks:store}=open(),projectId=chat.projectId,task=store.taskForChat(chat.id);
+    if(!task||task.projectId!==projectId||!team.canRevise(projectId))return false;
+    const target=store.groupRecipient(task),current=store.briefs.forTask(task.id);
+    if(!target||!current||current.status!=='sending'||current.run!==chat.id||
+        directive(current.version,current.text,current.checks)!==message)return false;
+    const member=team.member(projectId,target.memberId),run=ctx.store.chat(chat.id);
+    const grant=team.runAccess(projectId,task.owner,'user');
+    return !!run&&!run.archived&&run.projectId===projectId&&run.status==='running'&&!!member&&
+      !member.pausedAt&&!member.revokedAt&&!member.pendingAt&&grant.active&&grant.canDispatch&&
+      !team.dispatchBlock(projectId,task.id,task.owner)&&chatLead(projectId,target.chatId).group&&
+      (!target.allowEdits||roomAllowsWork(projectId,target.chatId));
+  });
   ctx.hooks.setProjectDelivery?.((chat,runId)=>{
     if(!chat.projectId || disposed)return;
     const store=open().tasks,task=store.taskForChat(chat.id);
@@ -604,7 +618,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const current=store.briefs.forTask(task.id);
     if(!current)return;
     store.briefs.receipt(chat.projectId,task.id,current.version,chat.id,'included');
-    return directive(current.version,current.text);
+    return directive(current.version,current.text,current.checks);
   });
   ctx.hooks.setToolPolicy?.((chat, method, params) => gov.decideTool(chat, method, params));
   ctx.hooks.setCommitIdentity?.(folderId => gov.identityForFolder(folderId));
@@ -661,7 +675,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
     gov.settled(chat, status);
     if(!task)return;
-    if(status==='completed'&&task.state==='implemented'&&gov.effectivePolicy(task)?.stages.length)return;
+    if(status==='completed'&&task.state==='implemented'&&gov.effectivePolicy(task)?.stages.length){
+      if(store.groupRecipient(task))store.briefs.checkResult(task.projectId,task.id,chat.id,ctx.store.lastAssistantItem(chat.id)?.text??'');
+      return;
+    }
     deliverGroup(task,status==='completed');
   });
 
@@ -701,11 +718,13 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     const outdated=store.briefs.outdated(task.id,source.id);
-    const answer=completed&&!outdated?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const raw=completed&&!outdated?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const mismatch=completed&&!outdated?store.briefs.checkResult(task.projectId,task.id,source.id,raw??''):undefined;
+    const answer=mismatch?undefined:raw;
     // A failed run says why and what to change, not only that something went wrong.
-    const failure=outdated?'The brief changed before this result was confirmed. Check the earlier work in the linked run.':
+    const failure=mismatch?'Reply check failed. '+mismatch+'. Open the run to inspect it.':outdated?'The brief changed before this result was confirmed. Check the earlier work in the linked run.':
       answer?undefined:failedReplyText(target.name,source.error??task.runError);
-    const link=store.settleGroup(task,target,answer??(outdated?failure! : ''),team.store().list(task.projectId),outdated||!completed,id=>gov.agentGov(task.projectId,id).capabilities);
+    const link=store.settleGroup(task,target,answer??(outdated||mismatch?failure! : ''),team.store().list(task.projectId),outdated||!!mismatch||!completed,id=>gov.agentGov(task.projectId,id).capabilities);
     if(!ctx.store.hasGroupReply(target.chatId,task.id)){
       const itemId=appendGroup(target.chatId,'assistant',answer||failure!,{
         ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
@@ -954,7 +973,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
           if(input.action==='revise'){
             const body=text(input.text,'instructions',2000).trim(),changeId=id(input.changeId);
             if(!body)throw Error('Describe what should change.');
-            const fresh=store.tx(()=>store.briefs.revise(scope,version,changeId,body));
+            const fresh=store.tx(()=>store.briefs.revise(scope,version,changeId,body,input.checks));
             if(!fresh)return store.briefs.read(scope);
             appendGroup(chatId,'notice',body,{groupRequestId:requestId,briefVersion:version+1});
             store.record(projectId,'task.brief-updated','Updated team instructions to revision '+(version+1),requestId,'user');
@@ -973,7 +992,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
             store.briefs.receipt(projectId,taskId,brief.version,run.id,'sending');
             let status:'sent'|'missed'|'uncertain'='uncertain';
             try {
-              const result=await ctx.invoke('chat.steer',{id:run.id,requestId:'brief-'+randomUUID(),text:directive(brief.version,brief.text)});
+              const result=await ctx.invoke('chat.steer',{id:run.id,requestId:'brief-'+randomUUID(),text:directive(brief.version,brief.text,brief.checks)});
               status=result.steered?'sent':'missed';
             } catch { /* Delivery may have happened. Do not retry it. */ }
             if(!disposed)store.briefs.receipt(projectId,taskId,brief.version,run.id,status);
@@ -1116,6 +1135,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setProjectDelivery?.(undefined); ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setProjectSteerGuard?.(undefined); ctx.hooks.setProjectDelivery?.(undefined); ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }

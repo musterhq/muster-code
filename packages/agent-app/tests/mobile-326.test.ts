@@ -1460,3 +1460,57 @@ test('paired ticket decisions require acting access and one fresh review per sta
   const answers=(await client.call('chat.open',{id:chatId})).items.filter(item=>item.kind==='assistant');
   assert.equal(answers.length,1);
 });
+
+// Spec: MUS-SPEC-23-1156M (docs/spec/clauses/23-mobile.md#mus-spec-23-1156m)
+test('a paired phone updates only the open group request',async t=>{
+  const gate=Promise.withResolvers<void>();
+  const fake=scripted(async input=>{
+    input.onTurnAccepted?.({threadId:'test',turnId:'run',dispatchState:'dispatched'});
+    if(input.prompt.includes('Project task: Bea'))await gate.promise;
+    return {status:'completed',finalMessage:'Earlier cost estimate'};
+  });
+  let sends=0;
+  fake.provider.steer=async()=>++sends>1;
+  const d=await desktop(t,fake.provider);
+  const path=await mkdtemp(join(tmpdir(),'phone-brief-'));
+  t.after(()=>rm(path,{recursive:true,force:true}));
+  const folder=await d.service.invoke('folder.add',{path});
+  const {id:projectId}=await d.service.invoke('project.create',{name:'Studio',goal:'Estimate',folderIds:[folder.id]});
+  const room=()=>d.service.invoke('chat.create',{projectId,folderId:folder.id});
+  const {id}=await room(),other=await room();
+  const add=(name:string)=>d.service.invoke('project.members.add',{projectId,kind:'agent',role:'agent',name,runner:{providerId:'fake',model:'fake-model'}});
+  const alan=await add('Alan'),bea=await add('Bea');
+  const {client}=await pair(t,d);
+  try{
+    const {tasks}=await d.service.invoke('project.team.message',{projectId,chatId:id,requestId:'estimate',memberIds:[alan.id,bea.id],text:'Check cost'});
+    await until(async()=>fake.prompts.length===2&&(await d.service.invoke('chat.timeline',{id})).items.some(i=>i.kind==='assistant'&&i.data?.taskId===tasks[0]),'earlier answer');
+    const {items}=await client.call('chat.open',{id});
+    const rootId=items.find(i=>i.kind==='user'&&i.groupRequestId==='estimate')!.id;
+    const revise={rootId,action:'revise' as const,version:0,text:'Exclude tax',changeId:'phone-1',checks:{include:['estimate'],exclude:['VAT']}};
+    assert.equal((await client.call('chat.brief',{rootId})).version,0);
+    assert.equal((await rejection(client.call('chat.updateBrief',revise))).code,'read-only');
+    await allowAct(d,client);
+    await rejection(client.call('chat.updateBrief',{...revise,rootId:items.find(i=>i.kind==='assistant')!.id}));
+    await rejection(client.call('chat.updateBrief',{...revise,checks:{include:['VAT'],exclude:['vat']}}));
+    const brief=await client.call('chat.updateBrief',revise);
+    assert.deepEqual(brief.checks,revise.checks);
+    assert.deepEqual((await client.call('chat.brief',{rootId})).checks,revise.checks);
+    await rejection(client.call('chat.updateBrief',{...revise,checks:{include:[],exclude:[]}}));
+    assert.equal(brief.targets.find(row=>row.taskId===tasks[1])?.status,'missed');
+    assert.equal((await client.call('chat.updateBrief',revise)).version,1);
+    assert.equal(sends,1);
+    const retried=await client.call('chat.updateBrief',{rootId,action:'retry',version:1});
+    assert.equal(retried.targets.find(row=>row.taskId===tasks[1])?.status,'sent');
+    assert.equal(sends,2);
+    const result=brief.targets.find(row=>row.taskId===tasks[0])!;
+    const keep={rootId,action:'keep' as const,version:1,taskId:result.taskId,taskRevision:result.revision};
+    await rejection(client.call('chat.updateBrief',{...keep,taskRevision:result.revision+1}));
+    assert.equal((await client.call('chat.updateBrief',keep)).targets.find(row=>row.taskId===result.taskId)?.status,'reviewed');
+    gate.resolve();
+    await until(async()=>(await client.call('chat.brief',{rootId})).targets.find(t=>t.taskId===tasks[1])?.verification==='matched','reply text matches');
+    await client.call('chat.open',{id:other.id});
+    await rejection(client.call('chat.brief',{rootId}));
+    await rejection(client.call('chat.updateBrief',{...revise,version:1,changeId:'phone-2',text:'Other chat'}));
+    assert.equal(sends,2);
+  }finally{gate.resolve();}
+});

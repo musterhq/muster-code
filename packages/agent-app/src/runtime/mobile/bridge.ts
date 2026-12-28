@@ -9,7 +9,7 @@ import {DEFAULT_AGENT_ID,keyPrefixOf} from '../../shared/domains/project-team-pr
  */
 import type {ApprovalData, Chat, PendingQuestion, ProviderInfo, Snapshot, TimelineItem} from '../../shared/protocol.ts';
 import {device} from '../../shared/device-noun.ts';
-import {ACTING_METHODS, MAX_SEND_ATTACHMENTS, TERMINAL_INPUT_MAX, TERMINAL_OPEN_BYTES, MOBILE_METHODS, MOBILE_PROTOCOL_VERSION, MobileError, type MobileAccess, type MobileApproval, type MobileChange, type MobileChat, type MobileReviewState, type MobileChatStatus, type MobileItem, type MobileMethod, type MobileMethods, type MobileNeed, type MobilePlace, type MobileProvider, type MobileQuestion, type MobilePullReview} from '../../shared/mobile/protocol.ts';
+import {ACTING_METHODS, MAX_SEND_ATTACHMENTS, TERMINAL_INPUT_MAX, TERMINAL_OPEN_BYTES, MOBILE_METHODS, MOBILE_PROTOCOL_VERSION, MobileError, type MobileAccess, type MobileBrief, type MobileBriefChecks, type MobileApproval, type MobileChange, type MobileChat, type MobileReviewState, type MobileChatStatus, type MobileItem, type MobileMethod, type MobileMethods, type MobileNeed, type MobilePlace, type MobileProvider, type MobileQuestion, type MobilePullReview} from '../../shared/mobile/protocol.ts';
 import type {DomainContext} from '../domains/types.ts';
 import {redactSecrets} from '../secret-redaction.ts';
 import type {PhoneUploads} from './uploads.ts';
@@ -145,6 +145,10 @@ export function mobileItem(item: TimelineItem, scrub: PathScrub = text => text):
   if (item.status) out.status = item.status;
   if(typeof item.data?.groupRequestId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(item.data.groupRequestId)){
     out.groupRequestId=item.data.groupRequestId;
+    if(item.kind==='notice'&&typeof item.data.briefVersion==='number'){
+      out.briefVersion=item.data.briefVersion;
+      out.text=redactSecrets(out.text);
+    }
     for(const k of ['taskId','parentTaskId'] as const){
       const v=item.data[k];if(typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v))out[k]=v;
     }
@@ -176,6 +180,7 @@ export interface BridgeContext {
   deviceId: string;
   /** Streams this chat's item events to the session (null stops). With `deltas`, changes wait until `streamFrom` says what
    *  the phone has, then go out as numbered deltas (phase 3). */
+  watching?(): string | null;
   watch(chatId: string | null, deltas?: boolean): void;
   /** The items the phone got from chat.open: deltas are computed against them from now on. Returns their stream number. */
   streamFrom?(chatId: string, items: MobileItem[]): number;
@@ -457,6 +462,54 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
         return {chat, items, revision: timeline.revision, ...(seq === undefined ? {} : {seq})} satisfies MobileMethods['chat.open']['result'];
       }
       case 'chat.close': ctx.watch(null); return {};
+      case 'chat.brief':
+      case 'chat.updateBrief': {
+        // Resolve both the project and request from this authenticated session's open conversation.
+        const chatId=ctx.watching?.(),rootId=id(p.rootId,'message');
+        const unavailable=()=>new MobileError('refused','Open this team request again on your phone.');
+        if(!chatId)throw unavailable();
+        const {items}=await ctx.invoke('chat.timeline',{id:chatId});
+        const root=items.find(row=>row.id===rootId&&row.kind==='user'&&Array.isArray(row.data?.groupTasks));
+        const requestId=root?.data?.groupRequestId;
+        if(typeof requestId!=='string'||!ID.test(requestId))throw unavailable();
+        const snapshot=await ctx.snapshot();
+        const chat=snapshot.chats.find(row=>row.id===chatId&&!row.archived);
+        const project=snapshot.projects.find(row=>row.id===chat?.projectId&&!row.archived);
+        if(!project||!chat?.folderId||chat.folderId!==(project.primaryFolderId??project.folderIds[0]))throw unavailable();
+        const scope={projectId:project.id,chatId,requestId};
+        const checkSession=()=>{recheck();if(ctx.watching?.()!==chatId)throw unavailable();};
+        const revision=(value:unknown)=>{
+          if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw new MobileError('bad-request','Invalid revision.');
+          return value;
+        };
+        const action=()=>{
+          if(m==='chat.brief')return {action:'read'} as const;
+          const version=revision(p.version);
+          if(p.action==='retry')return {action:'retry',version} as const;
+          if(p.action==='keep')return {action:'keep',version,taskId:id(p.taskId),taskRevision:revision(p.taskRevision)} as const;
+          if(p.action!=='revise')throw new MobileError('bad-request','Invalid brief action.');
+          const checks=p.checks as Partial<MobileBriefChecks> | undefined;
+          const list=(value:unknown)=>{
+            if(!Array.isArray(value)||value.length>6||value.some(v=>typeof v!=='string'||v.length>120))throw new MobileError('bad-request','Invalid answer checks.');
+            return value as string[];
+          };
+          return {action:'revise',version,changeId:id(p.changeId),text:text(p.text,'instructions',2000),
+            ...(checks===undefined?{}:{checks:{include:list(checks?.include),exclude:list(checks?.exclude)}})} as const;
+        };
+        checkSession();
+        const brief:MobileBrief=await ctx.invoke('project.team.brief',{...scope,...action()})
+          .catch(()=>{throw new MobileError('refused','Check this request and your project access on the computer.');});
+        checkSession();
+        const display=(v:string)=>redactSecrets(ctx.scrub?.(v)??v);
+        const body=display(brief.text);
+        const checks=brief.checks&&{include:brief.checks.include.map(display),exclude:brief.checks.exclude.map(display)};
+        const redacted=body!==brief.text||JSON.stringify(checks)!==JSON.stringify(brief.checks);
+        return {version:brief.version,text:body,checks,redacted,
+          targets:brief.targets.map(({taskId,revision,name,status,live,reviewable,summary,verification,verificationNote})=>({
+            taskId,revision,name:display(name).slice(0,120),status,live,reviewable,summary,verification,
+            ...(verificationNote?{verificationNote:display(verificationNote).slice(0,500)}:{})
+          }))} satisfies MobileBrief;
+      }
       case 'chat.agents':
       case 'chat.agentProfile':
       case 'chat.agentPrompt':

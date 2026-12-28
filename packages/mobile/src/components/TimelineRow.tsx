@@ -22,7 +22,7 @@ export const TimelineRow = memo(function TimelineRow({store, id, connection, can
   if (!item) return null;
   if (item.kind === 'approval') return <ApprovalCard connection={connection} itemId={item.id} {...(item.approval ? {approval: item.approval} : {})} {...(item.status ? {status: item.status} : {})} canAct={canAct} fallback={item.text} createdAt={item.createdAt} {...(offline ? {offline} : {})} />;
   if (item.kind === 'question') return <QuestionCard connection={connection} itemId={item.id} questions={item.questions ?? []} {...(item.status ? {status: item.status} : {})} canAct={canAct && !offline} {...(offline ? {note: offlineNote(offline)} : {})} />;
-  if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text>{item.groupRequestId?<ThreadForMessage root={item} store={store}/>:null}</View>;
+  if (item.kind === 'user') return <View style={styles.user}><Text style={styles.userText} selectable>{item.text}</Text>{item.groupRequestId?<ThreadForMessage key={item.id} root={item} store={store} connection={offline?undefined:connection} canAct={canAct}/>:null}</View>;
   if (item.kind === 'tool' || item.kind === 'reasoning') return <Text style={styles.step} numberOfLines={2}>{item.text}</Text>;
   if (item.kind === 'notice') return <Text style={styles.notice}>{item.text}</Text>;
 
@@ -40,8 +40,8 @@ const useStyles = themed(c => StyleSheet.create({
   notice: {color: c.muted, ...type.footnote, textAlign: 'center'},
 }));
 
-function ThreadForMessage({store,root}:{store:TimelineStore;root:MobileItem}){
+function ThreadForMessage({store,root,connection,canAct}:{store:TimelineStore;root:MobileItem;connection?:MobileConnection;canAct:boolean}){
   const ids=useTimelineIds(store);
   const rows=ids.flatMap(id=>{const message=store.getItem(id);return message?.groupRequestId===root.groupRequestId&&message?[message]:[];});
-  return <GroupThread root={root} items={rows}/>;
+  return <GroupThread root={root} items={rows} connection={connection} canAct={canAct}/>;
 }

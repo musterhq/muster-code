@@ -16,6 +16,10 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1156U](02-turns-streaming-and-queue.md#mus-spec-02-1156u) | The first wait ends with a retryable refusal. No write reaches the agent and the update stays unconfirmed. | [`a delayed input channel rechecks team access before writing`](../../../packages/agent-app/tests/steering-433.test.ts) |
+| [MUS-SPEC-02-1156T](02-turns-streaming-and-queue.md#mus-spec-02-1156t) | The closed turn receives no input. The continuation uses the newest instructions once on the original route without resending the initial task. | [`a brief revised during recovery reaches only the continuation`](../../../packages/agent-app/tests/brief-recovery.test.ts) |
+| [MUS-SPEC-02-1156S](02-turns-streaming-and-queue.md#mus-spec-02-1156s) | Surface unknown delivery without trying another writer. Only a definite pre-write refusal allows another attempt. | [`a lost acknowledgment never confirms or repeats a team steer`](../../../packages/agent-app/tests/codex-lifecycle-380.test.ts) |
+| [MUS-SPEC-02-1156R](02-turns-streaming-and-queue.md#mus-spec-02-1156r) | Retry at most twice on the current run. Record only one accepted message and leave the queue empty. An exhausted refusal remains visible. | [`a temporary refusal recovers once on the same team run`](../../../packages/agent-app/tests/brief-recovery.test.ts) |
 | [MUS-SPEC-02-1152D](02-turns-streaming-and-queue.md#mus-spec-02-1152d) | Input stays open until the live parent returns its own result. | [`a new parent phase stays steerable after the last child leaves`](../../../packages/agent-app/tests/background-steer-839.test.ts) |
 | [MUS-SPEC-02-1152C](02-turns-streaming-and-queue.md#mus-spec-02-1152c) | Until the steer resolves the question stays pending. A single acceptance settles it once. | [`two simultaneous replies share one live delivery and never report success early`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
 | [MUS-SPEC-02-1152B](02-turns-streaming-and-queue.md#mus-spec-02-1152b) | The refusal does not enqueue a message or mark the question answered. A retry reaches the provider once. | [`an answer refused by the live provider stays pending until a successful retry`](../../../packages/agent-app/tests/ask-user-nonblocking.test.ts) |
@@ -1121,4 +1125,48 @@ Boundaries:
 - Test: `packages/agent-app/tests/background-steer-839.test.ts::a new parent phase stays steerable after the last child leaves`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1156r"></a>
+#### MUS-SPEC-02-1156R: a temporary refusal recovers once on the same team run
+
+- Precondition: A team member is working on a request.
+- Action: Revise the brief while the provider explicitly declines input before writing.
+- Expected result: Retry at most twice on the current run. Record only one accepted message and leave the queue empty. An exhausted refusal remains visible.
+- Test: `packages/agent-app/tests/brief-recovery.test.ts::a temporary refusal recovers once on the same team run`
+- Environment: Local desktop runtime with scripted provider responses.
+- Known gaps: No live provider account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1156s"></a>
+#### MUS-SPEC-02-1156S: a lost acknowledgment never confirms or repeats a team steer
+
+- Precondition: A provider has opened the named turn for a team member.
+- Action: Lose the response to a steer through a timeout or closed connection, then simulate a missing transport owner.
+- Expected result: Surface unknown delivery without trying another writer. Only a definite pre-write refusal allows another attempt.
+- Test: `packages/agent-app/tests/codex-lifecycle-380.test.ts::a lost acknowledgment never confirms or repeats a team steer`
+- Environment: Local desktop runtime with scripted provider responses.
+- Known gaps: No live provider account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1156t"></a>
+#### MUS-SPEC-02-1156T: a brief revised during recovery reaches only the continuation
+
+- Precondition: A provider completed a tool and failed with a transient error.
+- Action: Change the team brief while the same thread waits to continue.
+- Expected result: The closed turn receives no input. The continuation uses the newest instructions once on the original route without resending the initial task.
+- Test: `packages/agent-app/tests/brief-recovery.test.ts::a brief revised during recovery reaches only the continuation`
+- Environment: Local desktop runtime with scripted provider responses.
+- Known gaps: No live provider account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1156u"></a>
+#### MUS-SPEC-02-1156U: a delayed input channel rechecks team access before writing
+
+- Precondition: A live team member's provider is opening its input channel.
+- Action: Let the initial input wait expire, retry while still authorized, then withdraw permission before input opens.
+- Expected result: The first wait ends with a retryable refusal. No write reaches the agent and the update stays unconfirmed.
+- Test: `packages/agent-app/tests/steering-433.test.ts::a delayed input channel rechecks team access before writing`
+- Environment: Local desktop runtime with a scripted CLI.
+- Known gaps: No live provider account.
 - Evidence: UNVERIFIED

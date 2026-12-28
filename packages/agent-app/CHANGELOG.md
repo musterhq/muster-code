@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Update team requests from paired phones and authorized server conversations. Add optional reply checks, see missed changes and keep superseded replies out of the final result. Retry only when the provider confirms it did not take the update. (#1156)
+
 - Change a project brief from the original request in desktop team chat. Check which assignments received it, retry misses and compare older work with the current instructions before verifying it. (#1154)
 
 - Answer a question directly while the agent works. If live delivery fails, the answer stays editable on its card without entering the queue. Background work finishing no longer cuts off follow-ups during the next phase. (#1152)
