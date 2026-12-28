@@ -100,12 +100,12 @@ frappe.ui.form.on("Muster Settings", {
 
 // Discovery is always an explicit administrator action. The provider owns its secret.
 function musterBrowseModels() {
-  let generation = 0;
+  let generation = 0, selected = "";
   const dialog = new frappe.ui.Dialog({
     title: __("Available models"),
     fields: [
       {fieldname:"provider",label:__("Flow provider"),fieldtype:"Link",options:"Flow Provider",reqd:1,
-        get_query:()=>({filters:{enabled:1}}),onchange:()=>{generation++;render([]);}},
+        get_query:()=>({filters:{enabled:1}}),onchange:()=>{if (selected!==dialog.get_value("provider")) {selected=dialog.get_value("provider");generation++;render([]);}}},
       {fieldname:"filter",label:__("Filter models"),fieldtype:"Data"},
       {fieldname:"results",fieldtype:"HTML"},
     ],
@@ -113,6 +113,7 @@ function musterBrowseModels() {
     primary_action: async values => {
       const provider=values.provider;
       if (!provider) return;
+      selected=provider;
       const current=++generation;
       const valid=()=>generation===current && dialog.get_value("provider")===provider;
       output.empty().text(__("Checking the provider…"));

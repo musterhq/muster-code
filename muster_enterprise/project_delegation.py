@@ -60,6 +60,9 @@ def _invalid(message):
 
 def _config():
     conf = (frappe.conf or {}).get(CONFIG)
+    if conf is None:
+        from muster_enterprise.implementation_room import configuration
+        conf = configuration()
     if not (isinstance(conf, dict) and conf.get("enabled") is True):
         return None
     limits = {}
@@ -127,7 +130,16 @@ def _live(user, workspace):
     if not frappe.get_doc("OAuth Client", site.oauth_client).user_has_allowed_role():
         _refuse()
     row = next((r for r in api.workspaces(user) if r.name == workspace), None)
-    if not (row and row.enabled and row.allow_projects and row.erp_project and api.agent_available(row)
+    if row and not row.erp_project and getattr(row, "flow_enabled", False):
+        from muster_enterprise import implementation_room as impl
+        row = impl.context(workspace)[2]
+        if (not row.enabled or row.chat_access == "read-only" or not row.allow_inbox
+                or getattr(row, "read_only", 0) or not row.flow_allow_changes):
+            _refuse()
+        # This is an identity for the delegation ledger only, never an ERPNext project.
+        row.erp_project = "Flow/" + row.flow_project
+        row.implementation_task = True
+    elif not (row and row.enabled and row.allow_projects and row.erp_project and api.agent_available(row)
             and getattr(row, "chat_access", None) != "read-only" and not getattr(row, "read_only", 0)
             and "Task" in set(records.allowed(row)).intersection(records.KINDS)
             and projects.assigned(row)):
@@ -141,6 +153,12 @@ def _task(row, user, task):
     """The Task is still in the assigned project and the employee may read and write it."""
     if not isinstance(task, str) or not task or len(task) > 140:
         _refuse()
+    if getattr(row, "implementation_task", False) is True:
+        from muster_enterprise import implementation_room as impl
+        impl.task(row, task)
+        if not frappe.has_permission("HI Task","write",doc=task,user=user):
+            _refuse()
+        return
     try:
         doc = frappe.get_doc("Task", task)
         if (doc.project != row.erp_project

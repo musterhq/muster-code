@@ -177,6 +177,14 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "resident_limit",
+      "permlevel": 1,
+      "fieldtype": "Int",
+      "label": "24/7 agents per employee",
+      "default": "0",
+      "description": "Private scheduled agents in this workspace. Zero turns them off. The organisation cap still applies."
+    },
+    {
       "fieldname": "agent_name",
       "label": "Agent name",
       "fieldtype": "Data",
@@ -280,7 +288,7 @@
       "fieldtype": "Check",
       "label": "Show Projects",
       "default": "0",
-      "description": "Requires an assigned ERPNext project and current Project and Task read permissions."
+      "description": "Use the approved Flow implementation project or the assigned ERPNext project."
     },
     {
       "fieldname": "allow_learning",
@@ -320,6 +328,22 @@
       "fieldname": "allow_gmail",
       "label": "Offer Gmail search",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_email",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Work email · linked Frappe inbox",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts.",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "allow_outlook",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Outlook · Microsoft 365",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts.",
+      "permlevel": 1
     },
     {
       "fieldname": "allow_drive",
@@ -533,6 +557,15 @@
       "description": "Needs exactly one active member without a manager."
     },
     {
+      "fieldname": "team_background",
+      "permlevel": 1,
+      "fieldtype": "Check",
+      "label": "Run team assignments in the background",
+      "default": "0",
+      "depends_on": "eval:doc.team_assignments && doc.team_configured",
+      "description": "Use the assigned model and project permissions. Team work stops when this is turned off."
+    },
+    {
       "fieldname": "team_enabled_roles",
       "fieldtype": "Small Text",
       "label": "Enabled role titles",
@@ -600,7 +633,7 @@
       "write": 1
     }
   ],
-  "modified": "2026-12-27 19:00:00.000000",
+  "modified": "2026-12-28 18:04:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -636,6 +669,7 @@
     "agent_tab",
     "agent_section",
     "allow_agent",
+    "resident_limit",
     "agent_name",
     "agent_avatar",
     "agent_description",
@@ -664,6 +698,8 @@
     "allow_whatsapp",
     "whatsapp_groups",
     "allow_gmail",
+    "allow_email",
+    "allow_outlook",
     "allow_drive",
     "allow_mattermost",
     "mattermost_channels",
@@ -688,6 +724,7 @@
     "team_section",
     "team_configured",
     "team_assignments",
+    "team_background",
     "team_enabled_roles",
     "team_max_roster",
     "team_max_concurrent",

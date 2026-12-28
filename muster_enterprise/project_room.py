@@ -99,15 +99,31 @@ def _owner(team, owner):
 def room(workspace):
     if not isinstance(workspace, str) or not workspace or len(workspace) > 140:
         api.deny()
-    site, row, _ = projects.scope(workspace)
+    from muster_enterprise import implementation_room as impl
+    with impl.selected(workspace):
+        return _room(workspace)
+
+
+def _room(workspace):
+    implementation = False
+    try:
+        site, row, _ = projects.scope(workspace)
+    except frappe.PermissionError:
+        from muster_enterprise import implementation_room as impl
+        if not impl.bound(workspace):
+            raise
+        api.member()
+        frappe.clear_last_message()
+        site, _, row, _, _ = impl.context(workspace)
+        implementation = True
     team = roster(workspace)
     rows = [_row(kind="member", **m) for m in team]
-    tasks = projects.board(workspace)["rows"][1:]
+    tasks = impl.tasks(workspace) if implementation else projects.board(workspace)["rows"][1:]
     runs = api.agent_available(row)
     events = []
     for task in tasks:
         try:
-            run = project_runs.run(workspace, task["id"])["rows"] if runs else []
+            run = project_runs.run(workspace, task["id"])["rows"] if runs and not implementation else []
         except frappe.PermissionError:
             frappe.clear_last_message()
             continue
@@ -145,7 +161,7 @@ def room(workspace):
             if item.get("phase") != "Delegated" or key != previous:
                 events.append(_row(kind="event", **item))
             previous = key
-    if runs and visible and project_delegation.enabled():
+    if runs and visible and project_delegation.enabled() and frappe.session.user not in ("Guest","Administrator"):
         from muster_enterprise.project_requests import available
         if available(workspace, team, visible):
             rows.append(_row(kind="capability", id="assignment", state="enabled"))

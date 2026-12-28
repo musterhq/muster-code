@@ -105,6 +105,13 @@
       "description": "Allow approved workspaces to run agents."
     },
     {
+      "fieldname": "resident_limit",
+      "fieldtype": "Int",
+      "label": "24/7 agents per employee",
+      "default": "0",
+      "description": "Across all workspaces. Zero turns scheduled agents off."
+    },
+    {
       "fieldname": "show_model",
       "label": "Show model names",
       "fieldtype": "Check",
@@ -216,6 +223,20 @@
       "fieldname": "allow_gmail",
       "label": "Allow employees to connect their Gmail",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "allow_email",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Work email · linked Frappe inbox",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts."
+    },
+    {
+      "fieldname": "allow_outlook",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Outlook · Microsoft 365",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts."
     },
     {
       "fieldname": "allow_drive",
@@ -710,7 +731,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 18:12:00.000000",
+  "modified": "2026-12-28 18:04:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -731,6 +752,7 @@
     "agents_tab",
     "section_2",
     "allow_agents",
+    "resident_limit",
     "show_model",
     "allow_routines",
     "allow_task_wake",
@@ -754,6 +776,8 @@
     "whatsapp_group_field",
     "whatsapp_text_field",
     "allow_gmail",
+    "allow_email",
+    "allow_outlook",
     "allow_drive",
     "connection_col",
     "allow_mattermost",

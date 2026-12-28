@@ -69,10 +69,10 @@ def workspaces(user):
     if not groups:
         return []
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
-                          fields=["name", "enabled", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
+                          fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
                                   "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -100,13 +100,15 @@ def access_version():
 
 @frappe.whitelist(methods=["GET","POST"])
 def home():
-    from muster_enterprise import branding, native_flow
+    from muster_enterprise import branding, native_flow, always_on
     from muster_enterprise.projects import assigned
     site, user = member()
     return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user,
                 labels=branding.labels(site), team_widgets=branding.team_widgets(site),
                 frontend=branding.frontend(site), can_review_flow=policy.can_review_flow(user), workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
+             resident_limit=resident["limit"], resident_remaining=resident["remaining"], residents=resident["agents"],
+             implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled and row.allow_records and row.allow_agent),
              native_flow=native_flow.visible(row, user),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry, work_function=guidance.function(row),
@@ -117,8 +119,9 @@ def home():
              agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
              mattermost=bool(getattr(row,"allow_mattermost",False)),
              mattermost_origin=frappe.conf.get("muster_mattermost_origin") if getattr(row,"allow_mattermost",False) else "",
-             whatsapp=bool(getattr(row,"allow_whatsapp",False)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
+             whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
         for row in workspaces(user)
+        for resident in [always_on.status(site,user,row)]
     ])
 
 
@@ -130,13 +133,13 @@ def _gchat(row):
 def access(workspace, visibility):
     site, user = member()
     row = next((w for w in workspaces(user) if w.name == workspace), None)
-    if not row or visibility not in ("Private", "Team", "Orders", "Agent", "Learning", "Connections","Drafts","Inbox","Drawings"):
+    if not row or visibility not in ("Resident","Private", "Team", "Orders", "Agent", "Learning", "Connections","Drafts","Inbox","Drawings"):
         deny()
     if visibility in ("Drafts","Inbox","Drawings") and not getattr(row,"allow_"+visibility.lower()):
         deny()
-    if visibility == "Agent" and not agent_available(row):
+    if visibility in ("Agent","Resident") and not agent_available(row):
         deny()
-    if visibility == "Connections" and not (getattr(row,"allow_mattermost",False) or getattr(row,"allow_whatsapp",False) or row.allow_gmail or row.allow_drive or row.allow_github or row.allow_autodesk or _gchat(row)):
+    if visibility == "Connections" and not (getattr(row,"allow_mattermost",False) or getattr(row,"allow_whatsapp",False) or getattr(row,"allow_email",0) or getattr(row,"allow_outlook",0) or row.allow_gmail or row.allow_drive or row.allow_github or row.allow_autodesk or _gchat(row)):
         deny()
     if visibility == "Learning" and not row.show_memory:
         deny()
@@ -711,6 +714,9 @@ def check_access(workspace: str, employee: str):
 
 
 def _adapter(service):
+    if service in ("email","outlook"):
+        from muster_enterprise import mailbox
+        return mailbox
     if service in ("github","autodesk","mattermost"):
         from muster_enterprise import providers
         return providers
@@ -720,7 +726,7 @@ def _adapter(service):
 
 def _service(workspace, service):
     site, user, row = access(workspace, "Connections")
-    if service not in ("gmail", "drive", "gchat", "github", "autodesk", "mattermost") or not getattr(row, "allow_" + service, False):
+    if service not in ("email","outlook","gmail", "drive", "gchat", "github", "autodesk", "mattermost") or not getattr(row, "allow_" + service, False):
         deny()
     if service == "gchat" and not _gchat(row):
         deny()
@@ -732,13 +738,15 @@ def connections(workspace: str):
     from muster_enterprise import google
     site, user, row = access(workspace, "Connections")
     state = google.status(user, row)
+    if getattr(row,"allow_email",0) or getattr(row,"allow_outlook",0):
+        state.update(_adapter("email").status(user,row))
     state["whatsapp"] = bool(getattr(row,"allow_whatsapp",False))
     state["gchat"] = bool(_gchat(row) and state.get("gchat"))
     if row.allow_github or row.allow_autodesk or getattr(row, "allow_mattermost", False):
         state.update(_adapter("github").status(user,row))
     return dict(site_id=site.site_id, rows=[
         dict(service=service, connected="yes" if state[service] else "no")
-        for service in ("gmail", "drive", "gchat", "github", "autodesk","whatsapp","mattermost")
+        for service in ("email","outlook","gmail", "drive", "gchat", "github", "autodesk","whatsapp","mattermost")
         if (_gchat(row) if service == "gchat" else getattr(row, "allow_" + service, False))])
 
 
@@ -767,6 +775,9 @@ def search(workspace: str, service: str, query: str):
         deny()
     result = _adapter(service).search(workspace, service, query)
     _service(workspace, service)
+    if service in ("email","outlook"):
+        return dict(site_id=result["site_id"],rows=[dict(title=evidence.text(r["title"]),
+            detail=evidence.text(r["detail"],500),url=frappe.utils.get_url(r["url"])) for r in result["rows"]])
     return dict(site_id=result["site_id"], rows=[dict(title=evidence.text(r["title"]), detail=evidence.text(r["body"],500), url=r["url"])
                                                  for r in result["rows"]])
 
@@ -1035,3 +1046,29 @@ def flow_interact(workspace: str, action: str, flow_session: str = "", prompt: s
                   challenge: str = "", screen: str = "", decision: str = "", password: str = ""):
     from muster_enterprise import native_flow
     return native_flow.interact(workspace, action, flow_session, prompt, request_id, challenge, screen, decision, password)
+
+# Private employee schedules. Never accept a user, project or model from the client.
+@frappe.whitelist(methods=["POST"])
+def createResident(workspace: str, name: str, avatar: str, task: str, interval: str):
+    from muster_enterprise import always_on
+    always_on.create(workspace,name,avatar,task,interval)
+    return home()
+
+
+@frappe.whitelist(methods=["POST"])
+def changeResident(workspace: str, agent: str, action: str):
+    from muster_enterprise import always_on
+    always_on.change(workspace,agent,action)
+    return home()
+
+
+@frappe.whitelist(methods=["POST", "GET"])
+def residentTurns(workspace: str, agent: str):
+    from muster_enterprise import always_on
+    return always_on.turns(workspace,agent)
+
+
+@frappe.whitelist(methods=["POST"])
+def residentSend(workspace: str, agent: str, body: str, request_id: str):
+    from muster_enterprise import always_on
+    return always_on.send(workspace,agent,body,request_id)
