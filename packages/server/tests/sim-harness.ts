@@ -39,6 +39,8 @@ const costUsd = (input: number, output: number) => Math.round((input * PRICE.inp
 
 export interface SimOptions {
   workers: number; projects?: number; hotShare?: number; rejectRate?: number; crashRate?: number; phones?: number; maxInflight?: number; reviewers?: number;
+  /** When set, only these workers' tickets go back on first review, independent of actor timing. */
+  sendBackWorkers?: ReadonlySet<number>;
   workMs?: [number, number]; seed?: number; log?: (line: string) => void;
   /** Soak only: an abandoned run is made to look 4 minutes old instead of waiting 60 s of real time for its lease and back-off to pass. */
   fastForwardCrashes?: boolean;
@@ -392,7 +394,8 @@ export class Sim {
       if (!item) { await sleep(40); continue; }
       const t = this.tasks.get(item.taskId)!;
       await sleep(10 + this.rand() * 40);
-      const back = t.sentBack === 0 && this.rand() < this.o.rejectRate, requestId = randomUUID();
+      const back = t.sentBack === 0 && (this.o.sendBackWorkers?.has(t.worker) ?? this.rand() < this.o.rejectRate);
+      const requestId = randomUUID();
       this.stamp(t.id, t.projectId, 'decision');
       const send = () => back
         ? this.rpcSession(who, 'project.tasks.setState', { projectId: item.projectId, id: item.taskId, revision: item.revision, state: 'todo', reason: 'Show the variance per line.', requestId }, 'decision.sendBack')
