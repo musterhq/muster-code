@@ -1,6 +1,5 @@
 """The workspace stores a name. Only an authorized server-side turn resolves a Flow key."""
 import re
-from urllib.parse import urlsplit
 
 import frappe
 
@@ -17,18 +16,31 @@ def _model(name):
     if doc.roles and not set(frappe.get_roles(frappe.session.user)).intersection(r.role for r in doc.roles):
         return None
     provider = frappe.get_doc("Flow Provider", doc.provider)
-    if not provider.enabled or provider.api != "chat_completions":
-        return None
-    # Never attach a provider's credential to a model-level URL override.
-    base = (provider.base_url or "").strip().rstrip("/")
-    url = urlsplit(base)
-    if (url.scheme != "https" or not url.hostname or url.username or url.password or url.query
-            or url.fragment or (doc.base_url and doc.base_url.rstrip("/") != base)):
+    if not provider.enabled or provider.name != doc.provider:
         return None
     owner, _, upstream = doc.model_id.partition("/")
-    if owner != provider.name or not re.fullmatch(r"[a-zA-Z0-9~][a-zA-Z0-9_./:~-]*", upstream):
+    if owner != provider.name or owner in ("codex", "mock"):
         return None
-    return dict(kind="flow", name=name, model=upstream, url=base+"/chat/completions")
+    # Only the configured provider (or the site's saved gateway) chooses a host.
+    base = (provider.base_url or "").rstrip("/")
+    if owner == "grove" and not provider.api:
+        from frappe.flow.lib.model import site_key
+        base = (site_key() or {}).get("gateway_url", "").rstrip("/")
+        if not base:
+            return None
+    if doc.base_url and doc.base_url.rstrip("/") != base:
+        return None
+    from muster_enterprise.provider_transport import endpoint
+    api, url = endpoint(provider, doc.model_id, base)
+    config = dict(kind="flow", name=name, model=upstream, url=url, api=api, provider=owner,
+                  custom=provider.api or "", base=base, user=frappe.session.user)
+    if owner == "azure":
+        deployment = doc.model_params().get("deployment")
+        if deployment:
+            if not isinstance(deployment, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,139}", deployment):
+                return None
+            config["deployment"] = deployment
+    return config
 
 
 def resolve(label):
@@ -60,15 +72,25 @@ def available():
     return sorted(labels)
 
 
+def check_route(config):
+    if resolve(PREFIX + config["name"]) != config:
+        raise ValueError("The assigned Flow model changed or is not available.")
+
+
 def transport(config):
     from frappe.flow.lib.model import model_config
 
-    # Always recheck the current user and live provider before asking Flow for credentials.
-    if resolve(PREFIX+config["name"]) != config:
-        raise ValueError("The assigned Flow model changed or is not available.")
+    check_route(config)
+    # Flow resolves only the current session's permitted model and native key.
+    # Azure names a deployment separately. Ignore arbitrary headers and all other extras.
     model = model_config(config["name"])
-    if (model.get("api") != "chat_completions" or
-            (model.get("api_base") or "").rstrip("/")+"/chat/completions" != config["url"] or
-            model.get("model", "").partition("/")[2] != config["model"]):
+    if ((model.get("api") or "") != config["custom"] or
+            (model.get("api_base") or "").rstrip("/") != config["base"] or
+            model.get("model") != config["provider"] + "/" + config["model"]):
         raise ValueError("The Flow provider changed. Check its settings.")
+    if config["provider"] == "azure":
+        deployment = (model.get("model_params") or {}).get("deployment") or None
+        if deployment != config.get("deployment"):
+            raise ValueError("The assigned deployment changed.")
+    check_route(config)
     return {**config, "key": model.get("api_key")}

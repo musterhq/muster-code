@@ -104,7 +104,8 @@ def home():
     from muster_enterprise.projects import assigned
     site, user = member()
     return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user,
-                labels=branding.labels(site), team_widgets=branding.team_widgets(site), workspaces=[
+                labels=branding.labels(site), team_widgets=branding.team_widgets(site),
+                frontend=branding.frontend(site), can_review_flow=policy.can_review_flow(user), workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              native_flow=native_flow.visible(row, user),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),

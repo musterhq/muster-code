@@ -5,6 +5,10 @@ frappe.ui.form.on("Muster Workspace", {
   refresh(frm) {
 
     if (!frm.is_new()) {
+      if (frappe.user.has_role("System Manager")) {
+        frm.add_custom_button(__("Assign model to user"),()=>frappe.new_doc("Muster Model Assignment",{workspace:frm.doc.name}),__("Agent setup"));
+        frm.add_custom_button(__("User assignments"),()=>frappe.set_route("List","Muster Model Assignment",{workspace:frm.doc.name}),__("Agent setup"));
+      }
       frm.add_custom_button(__("Check access"), () => {
         if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
         frappe.prompt([{label:__("Employee"),fieldname:"employee",fieldtype:"Link",options:"User",reqd:1}],async ({employee})=>{

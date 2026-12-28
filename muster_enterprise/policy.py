@@ -4,6 +4,11 @@ import json
 import frappe
 
 
+def can_review_flow(user):
+    """Identity eligibility only. A decision also needs the desktop grant and live workspace checks."""
+    return isinstance(user, str) and user not in ("", "Guest", "Administrator")
+
+
 def request_key(site, user, workspace, audience, nonce):
     return hashlib.sha256(json.dumps([site, user, workspace, audience, nonce]).encode()).hexdigest()
 
@@ -33,6 +38,7 @@ def restrict(row, rules):
 def effective(user, rows, site, groups):
     if not rows:
         return []
+    from muster_enterprise.model_assignments import apply_model
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user,
         "workspace": ["in", [r.name for r in rows]]}, fields=["workspace", "disabled", "deny_agent",
         "deny_memory_navigation", "deny_projects", "deny_browser","deny_inbox","deny_drawings","deny_drafts","deny_annotations","deny_mattermost", "deny_github", "deny_autodesk", "deny_documents", "deny_records", "deny_routines", "deny_task_wake", "deny_mattermost_mentions", "deny_gchat", "deny_event_watch", "deny_gmail", "deny_whatsapp", "deny_drive", "deny_memory", "deny_team", "deny_orders", "deny_notes", "daily_limit"])
@@ -102,7 +108,7 @@ def effective(user, rows, site, groups):
         from muster_enterprise import guidance
         row.industry = guidance.industry(row, site)
         row.work_function = guidance.function(row, site)
-        result.append(row)
+        result.append(apply_model(user, row))
     return result
 
 

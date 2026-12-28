@@ -1,4 +1,5 @@
 """Display-only labels. Never substitute these values into identifiers, prompts or permissions."""
+import re
 import unicodedata
 
 import frappe
@@ -57,9 +58,31 @@ def team_widgets(site):
             if type(value := getattr(site, field, None)) in (bool, int) and value == 1]
 
 
+def frontend(site, *, validate=False):
+    """Only identify the reviewed build. The desktop must independently verify its local bytes."""
+    enabled = getattr(site, "frontend_enabled", None)
+    name = getattr(site, "frontend_name", None)
+    digest = getattr(site, "frontend_digest", None)
+    active = type(enabled) in (bool, int) and enabled == 1
+    if not active and not validate:
+        return None
+    valid_name = (isinstance(name, str) and _safe(name)
+                  and all(c.isalnum() or unicodedata.category(c).startswith("M") or c in " ._-" for c in name))
+    valid_digest = isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+    if validate:
+        if enabled is not None and not (type(enabled) in (bool, int) and enabled in (0, 1)):
+            frappe.throw("Choose whether to approve a local frontend.")
+        if (active or name not in (None, "")) and not valid_name:
+            frappe.throw("Enter a plain build name of up to 40 characters without a path or URL.")
+        if (active or digest not in (None, "")) and not valid_digest:
+            frappe.throw("Enter the exact folder SHA-256 digest using 64 lowercase hexadecimal characters.")
+    return dict(name=name, digest=digest) if active and valid_name and valid_digest else None
+
+
 def validate(site):
     frappe.only_for("System Manager")
     labels(site, validate=True)
+    frontend(site, validate=True)
     for field in WIDGETS:
         value = getattr(site, field, None)
         if value is not None and not (type(value) in (bool, int) and value in (0, 1)):
