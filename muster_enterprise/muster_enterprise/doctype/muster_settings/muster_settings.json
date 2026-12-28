@@ -347,6 +347,330 @@
       "label": "Message text field",
       "fieldtype": "Data",
       "depends_on": "eval:doc.allow_whatsapp"
+    },
+    {
+      "fieldname": "branding_tab",
+      "fieldtype": "Tab Break",
+      "label": "Branding & labels"
+    },
+    {
+      "fieldname": "branding_identity",
+      "fieldtype": "Section Break",
+      "label": "App and navigation",
+      "description": "Leave a field blank to keep the default. Choose distinct names up to 40 characters. Labels change display text only."
+    },
+    {
+      "fieldname": "label_app",
+      "fieldtype": "Data",
+      "label": "App name",
+      "length": 40,
+      "placeholder": "Muster",
+      "description": "Default · Muster"
+    },
+    {
+      "fieldname": "label_workspace",
+      "fieldtype": "Data",
+      "label": "Workspace",
+      "length": 40,
+      "placeholder": "Workspace",
+      "description": "Default · Workspace"
+    },
+    {
+      "fieldname": "label_agent",
+      "fieldtype": "Data",
+      "label": "Agent label",
+      "length": 40,
+      "placeholder": "Agent",
+      "description": "The assigned agent keeps its own name."
+    },
+    {
+      "fieldname": "label_inbox",
+      "fieldtype": "Data",
+      "label": "Inbox",
+      "length": 40,
+      "placeholder": "Inbox",
+      "description": "Default · Inbox"
+    },
+    {
+      "fieldname": "branding_identity_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "label_new_chat",
+      "fieldtype": "Data",
+      "label": "New chat",
+      "length": 40,
+      "placeholder": "New chat",
+      "description": "Default · New chat"
+    },
+    {
+      "fieldname": "label_search",
+      "fieldtype": "Data",
+      "label": "Search chats",
+      "length": 40,
+      "placeholder": "Search chats",
+      "description": "Default · Search chats"
+    },
+    {
+      "fieldname": "label_pinned",
+      "fieldtype": "Data",
+      "label": "Pinned",
+      "length": 40,
+      "placeholder": "Pinned",
+      "description": "Default · Pinned"
+    },
+    {
+      "fieldname": "label_chats",
+      "fieldtype": "Data",
+      "label": "Chats",
+      "length": 40,
+      "placeholder": "Chats",
+      "description": "Default · Chats"
+    },
+    {
+      "fieldname": "branding_project",
+      "fieldtype": "Section Break",
+      "label": "Projects and work"
+    },
+    {
+      "fieldname": "label_projects",
+      "fieldtype": "Data",
+      "label": "Projects",
+      "length": 40,
+      "placeholder": "Projects",
+      "description": "Default · Projects"
+    },
+    {
+      "fieldname": "label_discussion",
+      "fieldtype": "Data",
+      "label": "Discussion",
+      "length": 40,
+      "placeholder": "Discussion",
+      "description": "Default · Discussion"
+    },
+    {
+      "fieldname": "label_board",
+      "fieldtype": "Data",
+      "label": "Board",
+      "length": 40,
+      "placeholder": "Board",
+      "description": "Default · Board"
+    },
+    {
+      "fieldname": "label_team",
+      "fieldtype": "Data",
+      "label": "Team",
+      "length": 40,
+      "placeholder": "Team",
+      "description": "Default · Team"
+    },
+    {
+      "fieldname": "label_notes",
+      "fieldtype": "Data",
+      "label": "My notes",
+      "length": 40,
+      "placeholder": "My notes",
+      "description": "Default · My notes"
+    },
+    {
+      "fieldname": "branding_project_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "label_memory",
+      "fieldtype": "Data",
+      "label": "Memory",
+      "length": 40,
+      "placeholder": "Memory",
+      "description": "Default · Memory"
+    },
+    {
+      "fieldname": "label_drafts",
+      "fieldtype": "Data",
+      "label": "Drafts",
+      "length": 40,
+      "placeholder": "Drafts",
+      "description": "Default · Drafts"
+    },
+    {
+      "fieldname": "label_records",
+      "fieldtype": "Data",
+      "label": "Records",
+      "length": 40,
+      "placeholder": "Records",
+      "description": "Default · Records"
+    },
+    {
+      "fieldname": "label_orders",
+      "fieldtype": "Data",
+      "label": "Purchase orders",
+      "length": 40,
+      "placeholder": "Purchase orders",
+      "description": "Default · Purchase orders"
+    },
+    {
+      "fieldname": "label_ledger",
+      "fieldtype": "Data",
+      "label": "Ledger",
+      "length": 40,
+      "placeholder": "Ledger",
+      "description": "Default · Ledger"
+    },
+    {
+      "fieldname": "branding_tools",
+      "fieldtype": "Section Break",
+      "label": "Chat and tools"
+    },
+    {
+      "fieldname": "label_message",
+      "fieldtype": "Data",
+      "label": "Message placeholder",
+      "length": 40,
+      "placeholder": "Do anything",
+      "description": "Default · Do anything"
+    },
+    {
+      "fieldname": "label_send",
+      "fieldtype": "Data",
+      "label": "Send",
+      "length": 40,
+      "placeholder": "Send",
+      "description": "Default · Send"
+    },
+    {
+      "fieldname": "label_files",
+      "fieldtype": "Data",
+      "label": "Files and folders",
+      "length": 40,
+      "placeholder": "Files and folders",
+      "description": "Default · Files and folders"
+    },
+    {
+      "fieldname": "label_computer",
+      "fieldtype": "Data",
+      "label": "Computer use",
+      "length": 40,
+      "placeholder": "Computer use",
+      "description": "Default · Computer use"
+    },
+    {
+      "fieldname": "label_browser",
+      "fieldtype": "Data",
+      "label": "Browser",
+      "length": 40,
+      "placeholder": "Browser",
+      "description": "Default · Browser"
+    },
+    {
+      "fieldname": "branding_tools_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "label_skills",
+      "fieldtype": "Data",
+      "label": "Skills & plugins",
+      "length": 40,
+      "placeholder": "Skills & plugins",
+      "description": "Default · Skills & plugins"
+    },
+    {
+      "fieldname": "label_connections",
+      "fieldtype": "Data",
+      "label": "My connections",
+      "length": 40,
+      "placeholder": "My connections",
+      "description": "Default · My connections"
+    },
+    {
+      "fieldname": "label_automations",
+      "fieldtype": "Data",
+      "label": "Automations",
+      "length": 40,
+      "placeholder": "Automations",
+      "description": "Default · Automations"
+    },
+    {
+      "fieldname": "label_commands",
+      "fieldtype": "Data",
+      "label": "Commands",
+      "length": 40,
+      "placeholder": "Commands",
+      "description": "Default · Commands"
+    },
+    {
+      "fieldname": "branding_preferences",
+      "fieldtype": "Section Break",
+      "label": "Settings and account"
+    },
+    {
+      "fieldname": "label_settings",
+      "fieldtype": "Data",
+      "label": "Settings",
+      "length": 40,
+      "placeholder": "Settings",
+      "description": "Default · Settings"
+    },
+    {
+      "fieldname": "label_appearance",
+      "fieldtype": "Data",
+      "label": "Appearance",
+      "length": 40,
+      "placeholder": "Appearance",
+      "description": "Default · Appearance"
+    },
+    {
+      "fieldname": "label_notifications",
+      "fieldtype": "Data",
+      "label": "Notifications",
+      "length": 40,
+      "placeholder": "Notifications",
+      "description": "Default · Notifications"
+    },
+    {
+      "fieldname": "branding_preferences_column",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "label_account",
+      "fieldtype": "Data",
+      "label": "Account",
+      "length": 40,
+      "placeholder": "Account",
+      "description": "Default · Account"
+    },
+    {
+      "fieldname": "label_access",
+      "fieldtype": "Data",
+      "label": "Access",
+      "length": 40,
+      "placeholder": "Access",
+      "description": "Default · Access"
+    },
+    {
+      "fieldname": "label_sign_out",
+      "fieldtype": "Data",
+      "label": "Sign out",
+      "length": 40,
+      "placeholder": "Sign out",
+      "description": "Default · Sign out"
+    },
+    {
+      "fieldname": "branding_widgets",
+      "fieldtype": "Section Break",
+      "label": "Team widgets",
+      "description": "Publish built-in widgets for employees who already have access to their content."
+    },
+    {
+      "fieldname": "widget_team_discussion",
+      "fieldtype": "Check",
+      "label": "Show team discussion",
+      "default": "0"
+    },
+    {
+      "fieldname": "widget_project_tasks",
+      "fieldtype": "Check",
+      "label": "Show project tasks",
+      "default": "0"
     }
   ],
   "permissions": [
@@ -358,7 +682,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-27 10:00:00.000000",
+  "modified": "2026-12-28 17:30:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -420,6 +744,51 @@
     "cli_client",
     "column_3",
     "oauth_client",
-    "mobile_client"
+    "mobile_client",
+    "branding_tab",
+    "branding_identity",
+    "label_app",
+    "label_workspace",
+    "label_agent",
+    "label_inbox",
+    "branding_identity_column",
+    "label_new_chat",
+    "label_search",
+    "label_pinned",
+    "label_chats",
+    "branding_project",
+    "label_projects",
+    "label_discussion",
+    "label_board",
+    "label_team",
+    "label_notes",
+    "branding_project_column",
+    "label_memory",
+    "label_drafts",
+    "label_records",
+    "label_orders",
+    "label_ledger",
+    "branding_tools",
+    "label_message",
+    "label_send",
+    "label_files",
+    "label_computer",
+    "label_browser",
+    "branding_tools_column",
+    "label_skills",
+    "label_connections",
+    "label_automations",
+    "label_commands",
+    "branding_preferences",
+    "label_settings",
+    "label_appearance",
+    "label_notifications",
+    "branding_preferences_column",
+    "label_account",
+    "label_access",
+    "label_sign_out",
+    "branding_widgets",
+    "widget_team_discussion",
+    "widget_project_tasks"
   ]
 }
