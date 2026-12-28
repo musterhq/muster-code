@@ -132,6 +132,11 @@ async function run(){
  });
  // Spec: MUS-SPEC-02-1144B (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1144b)
  await check('type or dismiss an inline question after a turn ends',async()=>{
+   await render(row('refused',{answers:{answer:{answers:['Hold delivery']}},answerDeliveryError:'refused'}));
+   expect(el('.pending-question-custom input') instanceof HTMLInputElement && (el('.pending-question-custom input') as HTMLInputElement).value==='Hold delivery','missing retained answer');
+   expect(host.innerText.includes('Nothing was queued')&&available(),'refused answer looks delivered');
+   await render({...row('prior',{delivered:'queued',answers:{answer:{answers:['A short post']}}}),status:'answered'});
+   expect(!host.innerText.includes('Answer sent') && host.innerText.includes('queued'),'old queued card claims delivery');
    chat.status='completed';snapshotEvent();await render(row('custom'));
    const input=host.querySelector<HTMLInputElement>('.pending-question-custom input')!;
    expect(!input.matches(':disabled'),'custom answer disabled');

@@ -261,8 +261,14 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       const backgroundRunning = () => backgroundTasks.size > 0 || [...agents.values()].some(run => run.background && run.state === 'running');
       // Stop (the abort signal) is what ends a background child that never reports back: there is no time limit, since a
       // long-running child is legitimate and a cut-off marked live work as interrupted.
-      const maybeClose = () => {
+      // A task notification can be followed by an empty list and a new parent init.
+      // Empty means the workers drained, not that the parent has stopped reading.
+      const maybeClose = (draining = false) => {
         if (pending > 0 || grace || backgroundRunning()) return;
+        if (draining && !settled && !inputClosed && !input.signal.aborted) {
+          grace = setTimeout(() => { grace = undefined; maybeClose(); }, graceMs);
+          return;
+        }
         closeInput();
       };
       const emitAgent = (run: AgentRun) => input.onEvent(run.launched ? 'item/completed' : 'item/started', {threadId: sessionId, turnId, item: {...run.base, ...(run.background ? {background: true} : {}),
@@ -274,7 +280,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       const settle = (toolUseId: string, state: AgentRun['state'], message?: string) => {
         const run = agents.get(toolUseId); if (!run || run.state !== 'running') return;
         run.state = state; run.endedAt ??= endTime(run); if (message) run.message = message.slice(0, 32768);
-        if (run.launched) { emitAgent(run); agents.delete(toolUseId); maybeClose(); }
+        if (run.launched) { emitAgent(run); agents.delete(toolUseId); maybeClose(true); }
       };
       const accept = () => { if (!accepted) { accepted = true; input.onThreadReady(sessionId); input.onTurnAccepted({threadId: sessionId, turnId}); } };
       const threadFor = (parent: unknown) => typeof parent === 'string' && parent ? `${sessionId}:${parent}` : sessionId;
@@ -318,13 +324,18 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           return;
         }
         if (settled) return;
+        // The CLI can re-enter the same session without a user write. The next
+        // result belongs to that parent phase. Child traffic must not extend it.
+        if (!event.parent_tool_use_id && ((type === 'system' && event.subtype === 'init') ||
+            type === 'assistant' || type === 'stream_event' || (type === 'user' && event.isReplay !== true))) {
+          if (grace) { clearTimeout(grace); grace = undefined; }
+          if (!pending) pending = 1;
+        }
         if (type === 'system' && event.subtype === 'init') { accept(); return; }
         accept();
         if (type === 'control_request') { void askPermission(event); return; }
         // #729: Claude Code echoes the message it expanded as a command; nothing else in a replay is new.
         if (type === 'user' && event.isReplay === true) { const command = claudeCommandRun(event); if (command) input.onEvent(CLAUDE_COMMAND_EVENT, command); return; }
-        // Work after a result means the unanswered steer started another turn: its result will follow.
-        if (grace && (type === 'assistant' || type === 'stream_event' || type === 'user')) { clearTimeout(grace); grace = undefined; }
         if (type === 'system' && (event.subtype === 'task_started' || event.subtype === 'task_notification')) {
           const toolUseId = text(event.tool_use_id) || taskTools.get(text(event.task_id)) || '', run = agents.get(toolUseId);
           if (event.subtype === 'task_started') {
@@ -340,12 +351,13 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           return;
         }
         if (type === 'system' && event.subtype === 'background_tasks_changed') {
+          const hadTasks = backgroundTasks.size > 0;
           backgroundTasks.clear();
           for (const task of Array.isArray(event.tasks) ? event.tasks.slice(0, 256) : []) {
             const id = task && typeof task === 'object' ? text((task as {task_id?: unknown}).task_id) : '';
             if (id) backgroundTasks.add(id);
           }
-          maybeClose();
+          maybeClose(hadTasks);
           return;
         }
         if (type === 'system' && event.subtype === 'task_updated') {
@@ -465,7 +477,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       child.stdin?.write(claudeStdin(input));
       input.onSteerable?.(message => {
         if (inputClosed && !settled && !input.signal.aborted && backgroundShell) return {refused: CLAUDE_BACKGROUND_REFUSAL};
-        if (settled || inputClosed || !child.stdin || input.signal.aborted) return false;
+        if (settled || inputClosed || !child.stdin?.writable || child.stdin.destroyed || input.signal.aborted) return false;
         pending++; unanswered++;
         try { child.stdin.write(claudeUserMessage(claudeSteerText(message))); if (grace) { clearTimeout(grace); grace = undefined; } return true; } catch { pending--; unanswered--; return false; }
       });

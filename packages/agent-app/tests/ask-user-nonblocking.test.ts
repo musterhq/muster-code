@@ -28,7 +28,7 @@ async function setup(t: {after(fn: () => unknown): void}, steerable = true) {
   t.after(() => rm(dataDir, {recursive: true, force: true}));
   const fake = gated(steerable);
   const service = createAgentService({dataDir, provider: fake.provider, onEvent() {}});
-  t.after(() => service.dispose());
+  t.after(() => { if(fake.open) fake.finish(); return service.dispose(); });
   const chat = await service.invoke('chat.create', {});
   await service.invoke('chat.send', {id: chat.id, text: 'build it', requestId: 'start'});
   await until(() => fake.open);
@@ -90,18 +90,20 @@ test('an answer while the run is going is delivered as a steer; answering twice 
 });
 
 // Spec: MUS-SPEC-02-476D (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-476d)
-test('an answer after the run ended is queued and starts the next turn', async t => {
+test('an answer after the run ended starts the next turn directly', async t => {
   const {service, fake, chat, items, ask} = await setup(t);
   await ask({question: 'Dark mode too?', default: 'No, light only'});
   const card = (await items()).find(item => item.kind === 'question')!;
   fake.finish();
   await until(async () => (await service.invoke('app.snapshot', undefined)).chats.find(c => c.id === chat.id)!.status === 'completed');
   assert.equal((await items()).find(item => item.id === card.id)!.status, 'pending', 'still answerable after the run');
+  await service.invoke('chat.update',{id:chat.id,draft:'draft for another task'});
   await service.invoke('question.respond', {id: card.id, answers: answer('Yes, add dark mode')});
   await until(() => fake.open && fake.inputs.length === 2);
   assert.match(fake.inputs[1]!.prompt, /Answer to your earlier question "Dark mode too\?": Yes, add dark mode/);
   assert.equal(fake.steers.length, 0);
-  assert.equal((await items()).find(item => item.id === card.id)!.data?.delivered, 'queued');
+  assert.equal((await service.invoke('app.snapshot',undefined)).chats.find(c=>c.id===chat.id)?.draft,'draft for another task');
+  assert.equal((await items()).find(item => item.id === card.id)!.data?.delivered, 'sent');
   await service.invoke('question.respond', {id: card.id, answers: answer('Yes, add dark mode')});
   await tick();
   assert.equal(fake.inputs.length, 2, 'answering twice does not start another turn');
@@ -109,16 +111,16 @@ test('an answer after the run ended is queued and starts the next turn', async t
 });
 
 // Spec: MUS-SPEC-02-476E (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-476e)
-test('a route that cannot steer gets the answer as the next turn', async t => {
+test('a route that cannot steer leaves the answer editable', async t => {
   const {service, fake, items, ask} = await setup(t, false);
   await ask({question: 'Port?', default: '3000'});
   const card = (await items()).find(item => item.kind === 'question')!;
-  await service.invoke('question.respond', {id: card.id, answers: answer('8080')});
-  assert.equal((await items()).find(item => item.id === card.id)!.data?.delivered, 'queued');
+  await assert.rejects(service.invoke('question.respond', {id: card.id, answers: answer('8080')}), /running agent/i);
+  assert.equal((await items()).find(item => item.id === card.id)!.status, 'pending');
+  assert.equal((await service.invoke('app.snapshot',undefined)).chats[0]?.queue?.length??0,0);
   fake.finish();
-  await until(() => fake.open && fake.inputs.length === 2);
-  assert.match(fake.inputs[1]!.prompt, /8080/);
-  fake.finish();
+  await until(async()=> (await service.invoke('app.snapshot',undefined)).chats[0]?.status==='completed');
+  assert.equal(fake.inputs.length,1);
 });
 
 // Spec: MUS-SPEC-02-476F (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-476f)
@@ -182,4 +184,41 @@ test('agent instructions prefer ask_user over ending the turn to ask (agent mode
   assert.ok(runInstructions('agent')!.includes(ASK_USER_RULE));
   assert.match(ASK_USER_RULE, /instead of ending your turn to ask/);
   assert.ok(!(runInstructions('ask') ?? '').includes(ASK_USER_RULE));
+});
+
+// Spec: MUS-SPEC-02-1152B (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1152b)
+test('an answer refused by the live provider stays pending until a successful retry',async t=>{
+  const {service,fake,items,ask}=await setup(t);
+  await ask({question:'Layout?',default:'A'});
+  const card=(await items()).find(row=>row.kind==='question')!;
+  const input={id:card.id,answers:answer('B')};
+  const original=fake.provider.steer;
+  fake.provider.steer=async()=>({refused:'closed input'});
+  await assert.rejects(service.invoke('question.respond',input),/running agent/i);
+  const pending=(await items()).find(row=>row.id===card.id)!;
+  assert.equal(pending.status,'pending');
+  assert.deepEqual(pending.data?.answers,input.answers);
+  assert.equal((await service.invoke('app.snapshot',undefined)).chats[0]?.queue?.length??0,0);
+  fake.provider.steer=original;
+  await service.invoke('question.respond',input);
+  assert.equal(fake.steers.length,1);
+  assert.equal((await items()).find(row=>row.id===card.id)?.data?.delivered,'steered');
+  fake.finish();
+});
+
+// Spec: MUS-SPEC-02-1152C (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1152c)
+test('two simultaneous replies share one live delivery and never report success early',async t=>{
+  const {service,fake,items,ask}=await setup(t);
+  await ask({question:'Layout?',default:'A'});
+  const card=(await items()).find(row=>row.kind==='question')!;
+  const input={id:card.id,answers:answer('B')},delivery=Promise.withResolvers<boolean>();
+  let count=0;
+  fake.provider.steer=async()=>{count++;return delivery.promise;};
+  const both=Promise.all([service.invoke('question.respond',input),service.invoke('question.respond',input)]);
+  await until(()=>count>0);
+  const before=(await items()).find(row=>row.id===card.id)?.status;
+  delivery.resolve(true);await both;
+  assert.equal(before,'pending');assert.equal(count,1);
+  assert.equal((await items()).filter(row=>row.data?.steered).length,1);
+  fake.finish();
 });

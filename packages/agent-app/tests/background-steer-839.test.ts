@@ -134,8 +134,8 @@ test('Claude Code: after the turn ends with a background shell running, a steer 
   await new Promise(resolve=>setTimeout(resolve,60));
   assert.equal(fake.ended,false,'the shell is still listed');
   fake.emit({type:'system',subtype:'background_tasks_changed',tasks:[]});
-  await new Promise(resolve=>setTimeout(resolve,10));
-  assert.equal(fake.ended,true,'stdin closes once no background task is left');
+  await new Promise(resolve=>setTimeout(resolve,45));
+  assert.equal(fake.ended,true,'stdin closes once no background task is left and the parent stays idle');
   fake.close(0);
   assert.equal((await run.running).status,'completed');
 });
@@ -153,4 +153,33 @@ test('Claude Code: when the session can no longer take a message during a backgr
   assert.match((outcome as {refused:string}).refused,/background command/);
   fake.close(0);
   assert.equal((await run.running).status,'completed');
+});
+
+// Spec: MUS-SPEC-02-1152A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1152a)
+test('a background completion starts another live phase without closing parent input',async()=>{
+  const fake=claudeChild(),run=claudeRun(fake);
+  await tick();
+  fake.emit({type:'system',subtype:'init'},backgroundBash,{type:'system',subtype:'background_tasks_changed',tasks:[{task_id:'shell-1'}]},bashLaunched,
+    {type:'result',subtype:'success',result:'Started.'},
+    {type:'system',subtype:'task_notification',task_id:'shell-1',task_type:'local_bash',status:'completed'},
+    {type:'system',subtype:'background_tasks_changed',tasks:[]});
+  await tick();
+  fake.emit({type:'system',subtype:'init'},{type:'assistant',message:{content:[{type:'text',text:'Checking.'}]}});
+  await new Promise(resolve=>setTimeout(resolve,35));
+  const accepted=run.send('use layout B');
+  fake.emit({type:'result',subtype:'success',result:'Done.'});fake.close(0);await run.running;
+  assert.equal(accepted,true);assert.equal(fake.messages()[1],claudeSteerText('use layout B'));
+});
+
+// Spec: MUS-SPEC-02-1152D (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1152d)
+test('a new parent phase stays steerable after the last child leaves',async()=>{
+  const fake=claudeChild(),run=claudeRun(fake);
+  await tick();
+  fake.emit({type:'system',subtype:'init'},backgroundBash,{type:'system',subtype:'background_tasks_changed',tasks:[{task_id:'shell-1'}]},bashLaunched,
+    {type:'result',subtype:'success',result:'Started.'},{type:'system',subtype:'init'},
+    {type:'system',subtype:'background_tasks_changed',tasks:[]});
+  await new Promise(resolve=>setTimeout(resolve,35));
+  const accepted=run.send('check the answer');
+  fake.emit({type:'result',subtype:'success',result:'Done.'});fake.close(0);await run.running;
+  assert.equal(accepted,true);
 });

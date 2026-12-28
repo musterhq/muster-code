@@ -27,7 +27,7 @@ function harness(){
   const input:AdapterRunInput={chat:{id:'chat',mode:'agent'} as AdapterRunInput['chat'],cwd:'/work',prompt:'go',model:'claude-code/sonnet',permissionMode:'full',signal:new AbortController().signal,
     onThreadReady:id=>{sessionId=id;},onTurnAccepted:()=>{},onDelta:t=>{deltas+=t;},onReasoning:()=>{},onEvent:(method,params)=>events.push({method,params})};
   const spawn:Spawn=()=>child as unknown as ChildProcess;
-  const running=claudeCodeAdapter({binary:'/bin/claude',spawn}).run(input);
+  const running=claudeCodeAdapter({binary:'/bin/claude',steerGraceMs:5,spawn}).run(input);
   const emit=(...lines:unknown[])=>{for(const line of lines)child.stdout.write(JSON.stringify(line)+'\n');};
   const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
   const close=(code=0)=>{child.stdout.end();child.stderr.end();setImmediate(()=>child.emit('close',code));};
