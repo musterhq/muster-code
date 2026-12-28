@@ -17,7 +17,21 @@ frappe.ui.form.on("Muster Workspace", {
     }
     frappe.call("muster_enterprise.api.available_models").then(({message})=>{
       if (!message || !frm.fields_dict.agent_profile) return;
-      frm.set_df_property("agent_profile","fieldtype","Select");
+      // Rebuild the control, not just the metadata of a Data input.
+      const field=frm.fields_dict.agent_profile;
+      frm.set_df_property("agent_profile","description",message.length
+        ? __("Choose an approved site profile or Flow model. Employees keep their own permissions.")
+        : __("No models available. Add an enabled chat provider and model in Flow, then reload."));
+      if (field.df.fieldtype!=="Select") {
+        frm.set_df_property("agent_profile","fieldtype","Select");
+      }
+      if (message.length) frm.add_custom_button(__("Choose model"),()=>{
+        frappe.prompt([{fieldname:"assigned",label:__("Assigned model"),fieldtype:"Select",options:["",...message].join("\n"),reqd:1,default:frm.doc.agent_profile||""}],
+          async ({assigned})=>{
+            await frm.set_value("agent_profile",assigned);
+            frappe.show_alert({message:__("Model selected. Review agent access and save this workspace."),indicator:"blue"});
+          },__("Choose model"),__("Use model"));
+      },__("Agent setup"));
       frm.set_df_property("agent_profile","options",["",...message].join("\n"));
       frm.refresh_field("agent_profile");
     });

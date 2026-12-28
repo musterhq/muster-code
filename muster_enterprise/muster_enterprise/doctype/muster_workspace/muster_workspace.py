@@ -24,7 +24,8 @@ class MusterWorkspace(Document):
         if self.erp_company and ("erpnext" not in frappe.get_installed_apps()
                                  or not frappe.db.exists("Company", self.erp_company)):
             frappe.throw("Choose an existing ERPNext company.")
-        if self.agent_profile and self.agent_profile not in (frappe.conf.get("muster_models") or {}):
+        from muster_enterprise.assigned_models import resolve
+        if self.agent_profile and resolve(self.agent_profile) is None:
             frappe.throw("Select a model provisioned on this site.")
         if self.allow_agent and not self.agent_profile and not (
                 (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):

@@ -3,10 +3,20 @@ frappe.ui.form.on("Muster Settings", {
     frm.add_custom_button(__("Add a workspace"), () => frappe.new_doc("Muster Workspace"));
     frm.add_custom_button(__("Schedules"), () => frappe.set_route("List", "Muster Routine"));
     frm.add_custom_button(__("Manage people"), () => frappe.set_route("List", "User"));
+    frm.add_custom_button(__("Flow providers"),()=>frappe.set_route("List","Flow Provider"),__("Model setup"));
+    frm.add_custom_button(__("Flow models"),()=>frappe.set_route("List","Flow Model"),__("Model setup"));
     const root = frm.fields_dict.start.$wrapper.empty();
     const {message: status} = await frappe.call("muster_enterprise.api.summary");
+    const guide=$("<div>").css({padding:"14px 16px",background:"var(--control-bg)",borderRadius:"12px",marginTop:"10px"}).appendTo(root);
+    $("<strong>").text(__("Connect a model")).appendTo(guide);
+    $("<div>").addClass("text-muted").css({marginTop:"4px"}).text(__("For OmniRoute, add a Chat Completions provider in Flow and enable its model. Choose it under Workspace → Agent. Existing Flow credentials stay on the server.")).appendTo(guide);
+    const actions=$("<div>").css({display:"flex",gap:"8px",flexWrap:"wrap",marginTop:"10px"}).appendTo(guide);
+    for(const [label,dt] of [[__("Flow providers"),"Flow Provider"],[__("Flow models"),"Flow Model"],[__("Assign to workspace"),"Muster Workspace"]]){
+      $('<button type="button" class="btn btn-sm btn-default">').text(label).appendTo(actions).on("click",()=>frappe.set_route("List",dt));
+    }
     const grid = $("<div>").css({display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"10px",marginTop:"10px"}).appendTo(root);
     for (const [label,count,dt,note] of [
+      [__("Models"),status.models,"Flow Model",__("Manage approved models")],
       [__("Groups"),status.groups,"User Group",__("Manage membership")],
       [__("Active workspaces"),status.workspaces,"Muster Workspace",__("Assign tools and agents")],
       [__("Individual limits"),status.limits,"Muster Restriction",__("Narrow group access")],

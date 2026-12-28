@@ -10,11 +10,14 @@ import frappe
 def profile(row):
     if not row.agent_profile:
         return {}
-    profiles = frappe.conf.get("muster_models") or {}
-    return profiles.get(row.agent_profile)
+    from muster_enterprise.assigned_models import resolve
+    return resolve(row.agent_profile)
 
 
 def complete(config, instructions, prompt, limit, *, tools=None):
+    if config.get("kind") == "flow":
+        from muster_enterprise.assigned_models import transport
+        config = transport(config)
     if config.get("kind") == "apple":
         binary = Path(config["binary"])
         if not binary.is_absolute() or not binary.is_file():
