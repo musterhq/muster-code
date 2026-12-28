@@ -72,7 +72,7 @@ def workspaces(user):
                           fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
                                   "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
-                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
+                                  "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_atlassian","atlassian_site","atlassian_project","atlassian_space","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
     return policy.effective(user, rows, settings(), groups)
 
@@ -119,7 +119,7 @@ def home():
              agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
              mattermost=bool(getattr(row,"allow_mattermost",False)),
              mattermost_origin=frappe.conf.get("muster_mattermost_origin") if getattr(row,"allow_mattermost",False) else "",
-             whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
+             whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), atlassian=bool(getattr(row,"allow_atlassian",0)), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
         for row in workspaces(user)
         for resident in [always_on.status(site,user,row)]
     ])
@@ -139,7 +139,7 @@ def access(workspace, visibility):
         deny()
     if visibility in ("Agent","Resident") and not agent_available(row):
         deny()
-    if visibility == "Connections" and not (getattr(row,"allow_mattermost",False) or getattr(row,"allow_whatsapp",False) or getattr(row,"allow_email",0) or getattr(row,"allow_outlook",0) or row.allow_gmail or row.allow_drive or row.allow_github or row.allow_autodesk or _gchat(row)):
+    if visibility == "Connections" and not (getattr(row,"allow_mattermost",False) or getattr(row,"allow_whatsapp",False) or getattr(row,"allow_email",0) or getattr(row,"allow_outlook",0) or row.allow_gmail or row.allow_drive or getattr(row,"allow_atlassian",0) or row.allow_github or row.allow_autodesk or _gchat(row)):
         deny()
     if visibility == "Learning" and not row.show_memory:
         deny()
@@ -680,7 +680,7 @@ def summary():
     frappe.only_for("System Manager")
     from muster_enterprise import providers, google
     return dict(sources={k:bool(google.configured(k) if k in ("gmail","drive") else providers.configured(k))
-                         for k in ("gmail","drive","github","autodesk","mattermost")}, groups=frappe.db.count("User Group"),
+                         for k in ("gmail","drive","github","autodesk","mattermost","atlassian")}, groups=frappe.db.count("User Group"),
                 workspaces=frappe.db.count("Muster Workspace", {"enabled": 1}),
                 limits=frappe.db.count("Muster Restriction"),
                 models=len(available_models()),
@@ -717,7 +717,7 @@ def _adapter(service):
     if service in ("email","outlook"):
         from muster_enterprise import mailbox
         return mailbox
-    if service in ("github","autodesk","mattermost"):
+    if service in ("github","autodesk","mattermost","atlassian"):
         from muster_enterprise import providers
         return providers
     from muster_enterprise import google
@@ -726,7 +726,7 @@ def _adapter(service):
 
 def _service(workspace, service):
     site, user, row = access(workspace, "Connections")
-    if service not in ("email","outlook","gmail", "drive", "gchat", "github", "autodesk", "mattermost") or not getattr(row, "allow_" + service, False):
+    if service not in ("atlassian","email","outlook","gmail", "drive", "gchat", "github", "autodesk", "mattermost") or not getattr(row, "allow_" + service, False):
         deny()
     if service == "gchat" and not _gchat(row):
         deny()
@@ -742,11 +742,11 @@ def connections(workspace: str):
         state.update(_adapter("email").status(user,row))
     state["whatsapp"] = bool(getattr(row,"allow_whatsapp",False))
     state["gchat"] = bool(_gchat(row) and state.get("gchat"))
-    if row.allow_github or row.allow_autodesk or getattr(row, "allow_mattermost", False):
+    if row.allow_github or row.allow_autodesk or getattr(row,"allow_atlassian",0) or getattr(row, "allow_mattermost", False):
         state.update(_adapter("github").status(user,row))
     return dict(site_id=site.site_id, rows=[
         dict(service=service, connected="yes" if state[service] else "no")
-        for service in ("email","outlook","gmail", "drive", "gchat", "github", "autodesk","whatsapp","mattermost")
+        for service in ("atlassian","email","outlook","gmail", "drive", "gchat", "github", "autodesk","whatsapp","mattermost")
         if (_gchat(row) if service == "gchat" else getattr(row, "allow_" + service, False))])
 
 
