@@ -15,6 +15,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-1163C](15-settings-and-themes.md#mus-spec-15-1163c) | Open a managed chat menu by pointer or keyboard, recover rejected changes and show only authorized actions. | [`Managed chat menus act on the chosen row and recover failed changes`](../../../packages/agent-app/src/enterprise/WorkChatMenu.test.ts) |
 | [MUS-SPEC-15-1163B](15-settings-and-themes.md#mus-spec-15-1163b) | Only the approved work version can open. A changed grant closes it. Host navigation accepts only visible chat IDs. The standard frontend is recoverable. | [`Custom frontends keep work authorization, restore and personal conversations separate`](../../../packages/agent-app/src/main/frontend-host.test.ts) |
 | [MUS-SPEC-15-11620E](15-settings-and-themes.md#mus-spec-15-11620e) | Preview and persist the font, and enable only available widgets on this device. | [`Work fonts and personal widgets follow local account preferences and workspace availability`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
 | [MUS-SPEC-15-11620C](15-settings-and-themes.md#mus-spec-15-11620c) | Only one project entry appears. Names and widgets do not grant access, and private and group drafts remain separate. | [`Admin labels and approved widgets preserve private chats and a single project entry`](../../../packages/agent-app/src/enterprise/WorkBranding.test.ts) |
@@ -755,3 +756,14 @@ Boundaries:
 - Environment: Temporary local directories and in-process Response objects.
 - Known gaps: No actual custom protocol or application window.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/main/frontend-snapshot.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 1 passed, 0 failed, 0 skipped; commit afa1f5c4d83db9c6618a5cac60ef13ab53c9e04a
+
+<a id="mus-spec-15-1163c"></a>
+#### MUS-SPEC-15-1163C: Use the chat menu on managed conversations
+
+- Precondition: A managed sidebar contains active, archived and read-only conversations.
+- Action: Right-click a title, dismiss with Escape, use the keyboard menu keys and the touch overflow button. Rename, retry a refused edit, pin, mark unread and read, snooze and wake, archive, unarchive, and copy the title, ID and visible messages.
+- Expected result: Escape restores the invoking row. Only supplied actions appear. A rejected rename retains the edited title for retry. A failed archive leaves the conversation available. Actions use the selected row, never a matching display name or a personal chat link.
+- Test: `packages/agent-app/src/enterprise/WorkChatMenu.test.ts::Managed chat menus act on the chosen row and recover failed changes`
+- Environment: Isolated Chromium and synthetic chat actions.
+- Known gaps: No live user or account.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/WorkChatMenu.test.ts src/enterprise/WorkSearch.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 2 passed, 0 failed, 0 skipped; commit 9c855b36b755cf05804285faa9694053562be727

@@ -87,7 +87,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
       const tasks=work.projects?(await session.call('project',args)).rows.slice(1):
         (await session.call('implementationTasks',args).catch(()=>undefined))?.rows??[];
       return {mode:'enterprise',name:home.labels?.app||'Muster',workspace:work.name,
-        chats:chats.rows.map(r=>({id:r.id,title:r.title,updated:r.updated})),
+        chats:chats.rows.filter(r=>r.archived!=='1').map(r=>({id:r.id,title:r.title,updated:r.updated})),
         tasks:tasks.map(t=>({id:t.id,title:t.title,status:t.status})),
         agents:[{id:work.id,name:work.agent_name}]};
     },
@@ -330,6 +330,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'messages' ||
         op === 'cad_versions' ||
         op === 'access_version' ||
+        op === 'chat_action' ||
         op === 'chats' ||
         op === 'project' ||
         op === 'project_priority' ||

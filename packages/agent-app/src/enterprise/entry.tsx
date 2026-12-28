@@ -61,6 +61,7 @@ import { useWorkShortcuts } from './WorkShortcuts';
 import { ComputerPane } from './ComputerPane';
 import { WorkLibrary } from './WorkLibrary';
 import { WorkAddMenu } from './WorkAddMenu';
+import { WorkChatMenu } from './WorkChatMenu';
 import { WorkSearch } from './WorkSearch';
 import { Reply } from './Reply';
 import { AgentAvatar } from './AgentAvatar';
@@ -571,6 +572,12 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const editors = useRef(new Map<string, DraftSession>());
   const [conversation, setConversation] = useState<string>(() => crypto.randomUUID());
   const [history, setHistory] = useState<Result['rows']>([]);
+  const liveHistory = React.useMemo(()=>history.filter(r=>r.archived!=='1'),[history]);
+  const archived = React.useMemo(()=>history.filter(r=>r.archived==='1'),[history]);
+  const [showArchive,setShowArchive]=useState(false);
+  const [changing,setChanging]=useState('');
+  const changingScope=useRef(0);
+  React.useLayoutEffect(()=>{changingScope.current++;setChanging('');setShowArchive(false);},[catalogKey]);
   const [searching, setSearching] = useState(false);
   const [faces, setFaces] = useState(false);
   const [avatar, setAvatar] = useState('');
@@ -749,6 +756,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const listedTitle = history.find((r) => r.id === conversation)?.title;
   const chatTitle = listedTitle || (active === 'Agent' && (rows.find(r => !r.author)?.body || failure?.args.body ||
     (busy === 'sending' && draft.trim()) || '').slice(0, 72)) || labels.new_chat || 'New chat';
+  const archivedChat=active==='Agent'&&history.some(row=>row.id===conversation&&row.archived==='1');
   const bridge = active === 'Agent' && !!listedTitle?.startsWith(bridgePrefix);
   const [review, setReview] = useState(0);
   const portrait = avatar || space?.agent_avatar || 'robot';
@@ -811,6 +819,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   function resume(id: string, icon = '') {
     if (busy === 'sending' || !space?.agent) return;
     closeDrawer();
+    if (flags[id]?.unread)setFlag(id,{unread:false});
     if (id === conversation && active === 'Agent') {
       if (!busy && history.find((r) => r.id === id)?.title.startsWith(bridgePrefix)) {
         if (preview) setReview((n) => n + 1);
@@ -865,7 +874,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   }
 
   function submitMessage() {
-    if (busy || reading || exhausted || (!draft.trim() && !files.length && !record)) return;
+    if (archivedChat || !!changing || busy || reading || exhausted || (!draft.trim() && !files.length && !record)) return;
     const args: Record<string,string> = {
       body: draft.trim() || (record ? 'Explain the selected record.' : 'Explain the attached material.'),
       ...(active === 'Agent' ? { access_mode: currentMode[0] } : {}),
@@ -1189,6 +1198,30 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const pinKey=JSON.stringify(['work-pins',account.site_id,account.user,space?.id]);
   const [pinState,setPinState]=useState<{key:string;ids:string[]}>();
   const pins=pinState?.key===pinKey?pinState.ids:[];
+  const flagsKey='chat-flags:'+pinKey;
+  type ChatFlag={unread?:boolean;snoozed?:string};
+  const [flagState,setFlagState]=useState<{key:string;flags:Record<string,ChatFlag>}>();
+  const flags = flagState?.key===flagsKey ? flagState.flags : {};
+  const [showSnoozed,setShowSnoozed]=useState(false);
+  useEffect(()=>{
+    const restored:Record<string,ChatFlag>={};
+    try{
+      const stored=JSON.parse(localStorage.getItem(flagsKey)||'{}');
+      for(const [id,data] of Object.entries(stored as Record<string,ChatFlag>).slice(0,1000)){
+        if(!/^(?:legacy|[a-f0-9-]{36})$/i.test(id)||!data)continue;
+        restored[id]={unread:data.unread===true,snoozed:typeof data.snoozed==='string'?data.snoozed:undefined};
+      }
+    }catch{/* Corrupt local preferences must not prevent signing in. */}
+    setFlagState({key:flagsKey,flags:restored});setShowSnoozed(false);
+  },[flagsKey]);
+  function setFlag(id:string,patch:ChatFlag) {
+    const next={...flags,[id]:{...flags[id],...patch}};
+    if(!next[id].unread&&!next[id].snoozed)delete next[id];
+    setFlagState({key:flagsKey,flags:next});
+    try{localStorage.setItem(flagsKey,JSON.stringify(next));}catch{/* Keep it until sign out. */}
+  }
+  const sleeping=(r:Result['rows'][number])=>!!r.updated&&flags[r.id]?.snoozed===r.updated;
+  const visibleHistory=liveHistory.filter(r=>!sleeping(r));
   const [showPinned,setShowPinned]=useState(true);
   const [recentFirst,setRecentFirst]=useState(true);
   const [taskFocus,setTaskFocus]=useState('');
@@ -1277,15 +1310,45 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     });
     return ()=>cancelAnimationFrame(handle);
   },[scope,busy,reading]);
-  const renderHistory=(row:Result['rows'][number])=>(
-    <div className="work-chat-row" key={row.id}>
-      <button title={row.title} aria-current={active==='Agent' && conversation===row.id} disabled={busy==='sending'}
-        onClick={()=>resume(row.id,row.avatar)}><MessageCircle/><span>{row.title}</span></button>
-      <button aria-label={(pins.includes(row.id)?'Unpin ':'Pin ')+row.title} onClick={()=>togglePin(row.id)}>
-        {pins.includes(row.id)?<PinOff/>:<Pin/>}
-      </button>
-    </div>
-  );
+  async function changeChat(row:Result['rows'][number],action:'rename'|'archive'|'restore',title='') {
+    if(!space?.agent || row.editable!=='1' || busy==='sending' || changing) throw Error('Chat unavailable');
+    const current=changingScope.current;
+    setChanging(row.id);
+    try{
+      const result=await window.entry.run('chat_action',{workspace:space.id,conversation:row.id,action,title}) as Result;
+      if (current!==changingScope.current)return;
+      const next=result.rows[0];
+      if(result.site_id!==account.site_id||!next||next.id!==row.id||!next.title||
+        !['0','1'].includes(next.archived))throw Error('The change was not confirmed.');
+      setHistory(items=>items.map(r=>r.id===row.id?{...r,title:next.title,archived:next.archived}:r));
+      if(action==='archive'){
+        if(pins.includes(row.id))togglePin(row.id);
+        setFlag(row.id,{unread:false,snoozed:undefined});
+      }
+      if(action==='restore')setShowArchive(false);
+      setHistoryVersion(v=>v+1);
+    }finally{if(current===changingScope.current)setChanging('');}
+  }
+  const renderHistory=(row:Result['rows'][number])=>{
+    const isArchived=row.archived==='1',editable=row.editable==='1'&&row.id!=='legacy'&&!row.title.startsWith(bridgePrefix);
+    return <WorkChatMenu key={JSON.stringify([pinKey,row.id])} title={row.title} active={active==='Agent'&&conversation===row.id}
+      disabled={busy==='sending'||!!changing} pinned={pins.includes(row.id)} archived={isArchived}
+      onOpen={()=>resume(row.id,row.avatar)} onPin={isArchived?undefined:()=>togglePin(row.id)}
+      onRename={editable?title=>changeChat(row,'rename',title):undefined}
+      onArchive={editable?()=>changeChat(row,isArchived?'restore':'archive'):undefined}
+      unread={!!flags[row.id]?.unread} snoozed={sleeping(row)}
+      onToggleUnread={!isArchived?()=>setFlag(row.id,{unread:!flags[row.id]?.unread}):undefined}
+      onSnooze={!isArchived&&row.updated?()=>setFlag(row.id,{snoozed:sleeping(row)?undefined:row.updated}):undefined}
+      onCopyId={()=>navigator.clipboard.writeText(row.id)}
+      onCopyMarkdown={async()=>{
+        const version=changingScope.current;
+        const messages=await loadMessages(row.id);
+        if(!messages.length||version!==changingScope.current)throw Error('Access changed');
+        const text=messages.map(m=>'**'+(m.author || 'You')+'**\n\n'+m.body).join('\n\n');
+        await navigator.clipboard.writeText('# '+row.title+'\n\n'+text);
+      }}
+      onCopyTitle={()=>navigator.clipboard.writeText(row.title)} onNewChat={newChat} labels={labels}/>;
+  };
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -1327,7 +1390,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               {id:'search-files',title:'Search files',shortcut:'⌘P',run:()=>filePicker.current?.click()},
             ]:[]),
           ]}
-          workspace={space.name} history={history} unavailable={listError} loadMessages={loadMessages}
+          workspace={space.name} history={liveHistory} unavailable={listError} loadMessages={loadMessages}
           onSelect={id => resume(id,history.find(r => r.id === id)?.avatar)}
           onClose={() => setSearching(false)}/>
       )}
@@ -1391,7 +1454,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           {space?.agent && (
             <>
               {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 && <button className="work-mira" disabled={busy==='sending'} title={'Message '+(space.agent_name||'your agent')}
-                onClick={()=>{const latest=history.find(r=>!r.title.startsWith(bridgePrefix));if(latest)resume(latest.id,latest.avatar);else newChat();}}>
+                onClick={()=>{const latest=liveHistory.find(r=>!r.title.startsWith(bridgePrefix));if(latest)resume(latest.id,latest.avatar);else newChat();}}>
                 <AgentAvatar avatar={space.agent_avatar}/><span>{space.agent_name||'Agent'}</span>
               </button>}
               <button type="button" aria-label={labels.search||'Search chats'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
@@ -1421,17 +1484,29 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               })}
           {space?.agent && (
             <>
-              {history.some(r=>pins.includes(r.id)) && <>
+              {visibleHistory.some(r=>pins.includes(r.id)) && <>
                 <button className="pin-label" aria-expanded={showPinned} onClick={()=>setShowPinned(!showPinned)}>
                   <ChevronDown/><Pin/>{labels.pinned||'Pinned'}
                 </button>
-                {showPinned && history.filter(r=>pins.includes(r.id)).map(renderHistory)}
+                {showPinned && visibleHistory.filter(r=>pins.includes(r.id)).map(renderHistory)}
               </>}
               <small>{labels.chats||'Chats'}</small>
-              {!listError && !history.length && <p className="history-hint">Your conversations will appear here.</p>}
+              {!listError && !liveHistory.length && <p className="history-hint">Your conversations will appear here.</p>}
               {listError && <button onClick={() => setHistoryVersion((v) => v + 1)}>Retry chat history</button>}
-              {(recentFirst ? history : [...history].sort((a,b)=>a.title.localeCompare(b.title)))
+              {(recentFirst ? visibleHistory : [...visibleHistory].sort((a,b)=>a.title.localeCompare(b.title)))
                 .filter(r=>!pins.includes(r.id)).map(renderHistory)}
+              {liveHistory.some(sleeping)&&<>
+                <button className="pin-label" aria-expanded={showSnoozed} onClick={()=>setShowSnoozed(!showSnoozed)}>
+                  <ChevronDown/>Snoozed <span>{liveHistory.filter(sleeping).length}</span>
+                </button>
+                {showSnoozed&&liveHistory.filter(sleeping).map(renderHistory)}
+              </>}
+              {!!archived.length && <>
+                <button className="pin-label" aria-expanded={showArchive} onClick={()=>setShowArchive(!showArchive)}>
+                  <ChevronDown/>Archived <span>{archived.length}</span>
+                </button>
+                {showArchive&&archived.map(renderHistory)}
+              </>}
             </>
           )}
         </nav>
@@ -1801,7 +1876,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   (budget.limit - budget.used).toLocaleString() + ' units left. Larger requests may need more.'}
               </p>
             )}
-            {chat && !bridge && (
+            {archivedChat&&<p className="budget-notice" role="status">Archived · Restore this chat from the sidebar to continue.</p>}
+            {chat && !bridge && !archivedChat && (
               <form
                 className="composer enterprise-compose" data-conversation={active}
                 onSubmit={(e) => {

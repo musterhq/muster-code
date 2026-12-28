@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Right-click an Enterprise chat, tap its menu or press Shift+F10. Rename and archive your own chats across devices, and manage local pins, unread flags and snoozes. (#1162)
+
 - Personal and Enterprise can open a local frontend build through View. The ordinary app stays available. Enterprise requires a System Manager to approve the exact version.
 - Keep shared discussions inside Projects. Choose fonts and personal widgets on your device. Administrators can set work labels and publish team widgets. (#1162)
 

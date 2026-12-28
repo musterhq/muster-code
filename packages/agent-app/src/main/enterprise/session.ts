@@ -106,6 +106,7 @@ export type Operation =
   | 'cad_versions'
   | 'access_version'
   | 'chats'
+  | 'chat_action'
   | 'messages'
   | 'post'
   | 'orders'
@@ -567,6 +568,7 @@ export class ManagedSession {
         'cad_versions',
         'access_version',
         'chats',
+        'chat_action',
         'post',
         'project',
         'project_priority',
@@ -597,6 +599,17 @@ export class ManagedSession {
       throw invalid();
     const fields: Record<string, string> = {};
     if (method !== 'home' && method !== 'access_version') fields.workspace = string(args.workspace);
+    if (method === 'chat_action') {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(args.conversation)
+          || !['rename','archive','restore'].includes(args.action)) throw invalid();
+      fields.conversation=args.conversation;
+      fields.action=args.action;
+      if(args.action==='rename'){
+        const title=string(args.title,140).trim();
+        if(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(title))throw invalid();
+        fields.title=title;
+      }
+    }
     if (method === 'post' || method === 'messages') {
       if (!['Private', 'Team', 'Agent'].includes(args.visibility)) throw invalid();
       fields.visibility = args.visibility;
@@ -797,7 +810,7 @@ export class ManagedSession {
       });
       return {site_id:a.id,rows};
     }
-    const data = a.mcp && method !== 'flow_pending' && method !== 'flow_decide'
+    const data = a.mcp && method !== 'chat_action' && method !== 'flow_pending' && method !== 'flow_decide'
       ? record(
           (
             await this.rpc(a, 'tools/call', {
@@ -977,8 +990,8 @@ export class ManagedSession {
         ? ['title', 'version', 'updated', 'image', 'current']
         : method === 'access_version'
           ? ['version']
-          : method === 'chats'
-            ? ['id', 'title', 'avatar', 'updated']
+          : method === 'chats' || method === 'chat_action'
+            ? ['id', 'title', 'avatar', 'updated','archived','editable']
             : method === 'attachments'
               ? ['id', 'title', 'updated', 'size']
               : method === 'drawing'
