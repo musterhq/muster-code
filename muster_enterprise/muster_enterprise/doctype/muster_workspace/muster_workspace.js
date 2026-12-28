@@ -124,3 +124,15 @@ frappe.ui.form.on("Muster Workspace", {
   },
   agent_avatar(frm){frm.paint_muster_icon?.();}
 });
+
+frappe.ui.form.on("Muster Workspace", {
+  refresh(frm) {
+    if (frm.is_new() || !frappe.user.has_role("System Manager")) return;
+    frm.add_custom_button(__("Skill assignments"), () =>
+      frappe.set_route("List", "Muster Skill Assignment", {workspace: frm.doc.name}), __("Skills"));
+    frm.add_custom_button(__("Assign skill"), () => {
+      if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+      frappe.new_doc("Muster Skill Assignment", {workspace: frm.doc.name});
+    }, __("Skills"));
+  },
+});

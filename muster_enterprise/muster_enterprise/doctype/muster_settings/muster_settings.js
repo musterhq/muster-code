@@ -81,3 +81,11 @@ frappe.ui.form.on("Muster Settings", {
     }
   }
 });
+
+frappe.ui.form.on("Muster Settings", {
+  refresh(frm) {
+    if (!frappe.user.has_role("System Manager")) return;
+    frm.add_custom_button(__("Skill library"), () => frappe.set_route("List", "Muster Skill"), __("Skills"));
+    frm.add_custom_button(__("Skill assignments"), () => frappe.set_route("List", "Muster Skill Assignment"), __("Skills"));
+  },
+});
