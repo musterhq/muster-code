@@ -27,7 +27,7 @@ import type {MobileDeviceView, MobileStatus} from '../../shared/domains/mobile-p
 import {equalBytes, fromBase64, fromUtf8, toBase64, utf8} from '../../shared/mobile/bytes.ts';
 import {checkCodeOf, keyFingerprint, MAX_PHONE_FRAME_BYTES, prologue, SecureChannel, MODE_BYTE, type ChannelMode} from '../../shared/mobile/channel.ts';
 import {Handshake, type KeyPair} from '../../shared/mobile/noise.ts';
-import {CLOSE, TERMINAL_BURST_BYTES, TERMINAL_BYTES_PER_SECOND, formatPairingLink, parsePairingLink, MOBILE_ACCESS, MOBILE_PROTOCOL_VERSION, MobileError, RELAY_NEEDS_TLS, relayUrlAllowed, type MobileAccess, type MobileEvent, type MobileFrame, type MobileItem, type PairRequest, type Welcome} from '../../shared/mobile/protocol.ts';
+import {CLOSE, TERMINAL_BURST_BYTES, TERMINAL_BYTES_PER_SECOND, formatPairingLink, MOBILE_ACCESS, MOBILE_PROTOCOL_VERSION, MobileError, RELAY_NEEDS_TLS, relayUrlAllowed, type MobileAccess, type MobileEvent, type MobileFrame, type MobileItem, type PairRequest, type Welcome} from '../../shared/mobile/protocol.ts';
 import {device} from '../../shared/device-noun.ts';
 import {normalizeSettings} from '../../shared/domains/settings-protocol.ts';
 import {activeSecretStore, openSecretStores, type SecretStore} from '../secret-store.ts';
@@ -121,8 +121,8 @@ export function createMobileDomain(context: DomainContext): DomainModule {
   const dir = join(context.dataDir, 'mobile');
   const configPath = join(dir, 'config.json'), devicesPath = join(dir, 'devices.json');
   /** `lan`: direct connections on the same network (on unless turned off); `lanPort`: kept so phones' saved addresses work after a restart. */
-  let config = readJson<{relayUrl: string | null; lan?: boolean; lanPort?: number}>(configPath, {relayUrl: null});
-  const saveConfig = () => writeJson(configPath, {version: 1, relayUrl: config.relayUrl, ...(config.lan === false ? {lan: false} : {}), ...(config.lanPort ? {lanPort: config.lanPort} : {})});
+  let config = readJson<{relayUrl: string | null; directOnly?: boolean; lan?: boolean; lanPort?: number}>(configPath, {relayUrl: null});
+  const saveConfig = () => writeJson(configPath, {version: 1, relayUrl: config.relayUrl, ...(config.directOnly ? {directOnly:true} : {}), ...(config.lan === false ? {lan: false} : {}), ...(config.lanPort ? {lanPort: config.lanPort} : {})});
   let devices = readJson<{devices: Device[]}>(devicesPath, {devices: []}).devices.filter(entry => entry && typeof entry.id === 'string' && typeof entry.publicKey === 'string');
   let pairing: Pairing | null = null;
   /** The last code a phone took, so a second phone using it is told "already used" instead of "wrong code". */
@@ -218,11 +218,12 @@ export function createMobileDomain(context: DomainContext): DomainModule {
 
   /** Opens or closes the relay link: on while a relay is set and this computer has its keys. */
   function syncLink(): RelayLink | null {
-    const want = accessOn && Boolean(config.relayUrl) && !disposed;
+    const want = accessOn && !!(config.relayUrl || (config.directOnly && config.lan !== false)) && !disposed;
     let id: Identity | null = null;
     identityError = null;
     if (want) { try { id = identity(false); } catch (error) { identityError = (error as Error).message; } }
     if (!want || !id) { stopLink(); return null; }
+    if (!config.relayUrl) { startLan(id); return null; }
     if (link) return link;
     const route = id.route;
     const relay: RelayLink = new RelayLink(config.relayUrl!, nonce => ({key: toBase64(route.publicKey), sig: toBase64(signWithRouteKey(route, utf8(`muster-relay/1 register ${nonce}`)))}), {
@@ -577,7 +578,8 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         requireAccess();
         const url = input.url === null || input.url === '' ? null : String(input.url ?? '').trim().replace(/\/+$/, '');
         if (url !== null && !relayUrlAllowed(url)) throw new Error(/^ws:\/\//.test(url) ? RELAY_NEEDS_TLS : 'Enter the relay address as wss:// followed by its host.');
-        config = {...config, relayUrl: url};
+        endPairing('cancelled');
+        config = {...config, relayUrl: url, directOnly:false};
         saveConfig();
         stopLink(); syncLink();
         changed();
@@ -585,25 +587,31 @@ export function createMobileDomain(context: DomainContext): DomainModule {
       },
       'mobile.pair.start': async () => {
         requireAccess();
-        if (!config.relayUrl) throw new Error('Set the relay address first.');
+        if (!config.relayUrl && config.lan === false) throw new Error('Enable same-network access or set up a relay first.');
         const id = identity(true)!;
+        endPairing('cancelled');
+        if (!config.relayUrl) {
+          config.directOnly = true;
+          saveConfig();
+        }
+        const current = syncLink();
+        const listener = lan;
+        await lanReady;
+        requireAccess();
+        if (disposed || listener !== lan || current !== link) throw new Error('Phone settings changed. Try pairing again.');
+        const addresses = lan?.addresses ?? [];
+        if (!addresses.length && !current) throw new Error('Join the same Wi-Fi network as your phone or configure a relay.');
+        if (current && !addresses.length) await current.ready();
+        requireAccess();
+        if (disposed || listener !== lan || current !== link) throw new Error('Phone settings changed. Try pairing again.');
         endPairing('cancelled');
         const code = crypto.randomBytes(32);
         const ttl = mobileSeams.pairingTtlMs ?? PAIRING_TTL_MS, expiresAt = Date.now() + ttl;
-        const text = formatPairingLink({relayUrl: config.relayUrl, route: routeOf(id.route.publicKey), desktopKey: toBase64(id.keys.publicKey, true), code: toBase64(code, true), desktopName: name});
+        const text = formatPairingLink({relayUrl: config.relayUrl || `ws://${addresses[0]}`, lan:addresses, route: routeOf(id.route.publicKey), desktopKey: toBase64(id.keys.publicKey, true), code: toBase64(code, true), desktopName: name});
         const timer = setTimeout(() => { if (pairing?.code === code) endPairing('expired'); }, ttl + 50);
         timer.unref?.();
         pairing = {code, link: text, expiresAt, pending: null, timer};
-        const current = syncLink();
         changed();
-        try { await current?.ready(); } catch (error) { throw new Error(`Can’t reach the relay at ${config.relayUrl}: ${(error as Error).message}`); }
-        // The link carries the addresses a phone on the same network dials first.
-        await lanReady;
-        const addresses = lan?.addresses ?? [];
-        if (addresses.length && pairing?.code === code) {
-          pairing.link = formatPairingLink({...parsePairingLink(text), lan: addresses});
-          return {link: pairing.link, expiresAt: new Date(expiresAt).toISOString()};
-        }
         return {link: text, expiresAt: new Date(expiresAt).toISOString()};
       },
       /** The QR panel's own read of the link (mobile.status never carries it). */
@@ -634,8 +642,8 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         if (typeof input.enabled !== 'boolean') throw new Error('Choose on or off.');
         config = {...config, lan: input.enabled};
         saveConfig();
-        if (!input.enabled) stopLan();
-        else { let id: Identity | null = null; try { id = link ? identity(false) : null; } catch { /* reported by status */ } if (id) startLan(id); await lanReady; }
+        if (!input.enabled) { endPairing('cancelled'); stopLan(); }
+        else { let id: Identity | null = null; try { id = link || config.directOnly ? identity(false) : null; } catch { /* reported by status */ } if (id) startLan(id); await lanReady; }
         changed();
         return status();
       },

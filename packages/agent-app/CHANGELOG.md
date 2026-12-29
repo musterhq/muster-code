@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Pair a personal phone on the same Wi-Fi without a relay. Remote connections still need a reachable relay.
+- Connect and search individual Gmail accounts in your work profile. Disconnect one mailbox without removing the others.
+
 - Ask a workspace agent in Discussion without opening a private chat. Select a handoff recipient to reply on the same open ticket.
 - Connect your phone from work account settings with a site QR code and your own organisation sign-in.
 - Find private drafts and scheduled agents in the workspace sidebar. Open recent attachments from an individual agent’s Files view.

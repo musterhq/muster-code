@@ -442,10 +442,10 @@ export class EnterpriseSession {
       }),
     };
   }
-  async consent(workspace: string, service: Service) {
+  async consent(workspace: string, service: Service, account?:string) {
     if (service === 'whatsapp') throw invalid();
     const grant = this.grant;
-    const data = await this.call('connect', {workspace, service});
+    const data = await this.call('connect', {workspace, service, ...(account && service==='gmail' ? {account} : {})});
     const raw = field(data.url, 8192);
     const provider = service === 'mattermost'
       ? {authorize: grant?.mattermost?.get(workspace) + '/oauth/authorize', callback: 'providers'}
@@ -468,12 +468,12 @@ export class EnterpriseSession {
       throw invalid();
     return endpoint.href;
   }
-  async disconnect(workspace: string, service: Service) {
-    return (await this.call('disconnect', {workspace, service})).revoked === true;
+  async disconnect(workspace: string, service: Service, account?:string) {
+    return (await this.call('disconnect', {workspace, service, ...(account && service==='gmail' ? {account} : {})})).revoked === true;
   }
-  async search(workspace: string, service: Service, query: string): Promise<Row[]> {
+  async search(workspace: string, service: Service, query: string, account?:string): Promise<Row[]> {
     if (service === 'gchat') throw invalid();
-    const data = await this.call('search', {workspace, service, query: field(query.trim(), 200)});
+    const data = await this.call('search', {workspace, service, ...(account && service==='gmail' ? {account} : {}), query: field(query.trim(), 200)});
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value) => {
       const row = record(value);
@@ -661,7 +661,7 @@ export class EnterpriseSession {
           : method === 'records'
             ? ['name', 'title', 'status', 'updated']
             : method === 'connections'
-              ? ['service', 'connected']
+              ? ['service', 'connected', 'account', 'address', 'primary']
               : method === 'order'
                 ? ['name', 'transaction_date', 'status', 'supplier', 'currency', 'grand_total', 'project']
                 : method === 'orders'
@@ -714,6 +714,6 @@ function source(service: Service, raw: string) {
     return raw;
   }
   if (service === 'gmail')
-    return /^https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/[a-zA-Z0-9_-]+$/.test(raw) ? raw : '';
+    return /^https:\/\/mail\.google\.com\/mail\/u\/(?:0|[a-zA-Z0-9._%-]+%40[a-zA-Z0-9.-]+)\/#all\/[a-zA-Z0-9_-]+$/.test(raw) ? raw : '';
   return /^https:\/\/drive\.google\.com\/open\?id=[a-zA-Z0-9_-]+$/.test(raw) ? raw : '';
 }
