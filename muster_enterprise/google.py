@@ -180,6 +180,8 @@ def _http(method, url, **kwargs):
     with requests.Session() as client:
         client.trust_env = False
         response = client.request(method, url, timeout=(3, 10), allow_redirects=False, **kwargs)
+        if method == "GET" and url == MAIL and response.status_code == 204 and not response.content:
+            return {"messages": []}
         if response.status_code != 200:
             raise OSError("Google request failed")
         return response.json() if response.content else {}
@@ -291,7 +293,7 @@ def disconnect(workspace, service, account=""):
 
 
 def _mail(query, read):
-    matches = read(MAIL, q=query, maxResults=5, fields="messages/id")
+    matches = read(MAIL, q=query, maxResults=5, fields="messages/id,resultSizeEstimate")
     rows = []
     for match in matches.get("messages", [])[:5]:
         key = match.get("id", "")
