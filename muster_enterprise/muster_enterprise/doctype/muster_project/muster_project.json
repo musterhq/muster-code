@@ -21,6 +21,31 @@
       "default": "1"
     },
     {
+      "fieldname": "workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "label": "Workspace",
+      "set_only_once": 1,
+      "description": "Employees of this workspace can see this project when the audience allows it."
+    },
+    {
+      "fieldname": "audience",
+      "fieldtype": "Select",
+      "options": "\nworkspace\nprivate",
+      "label": "Audience",
+      "set_only_once": 1,
+      "depends_on": "workspace"
+    },
+    {
+      "fieldname": "request_key",
+      "fieldtype": "Data",
+      "label": "Request key",
+      "hidden": 1,
+      "read_only": 1,
+      "unique": 1,
+      "no_copy": 1
+    },
+    {
       "fieldtype": "Text",
       "fieldname": "initial_tasks",
       "label": "Starting tasks",
@@ -32,6 +57,9 @@
   "field_order": [
     "project_name",
     "enabled",
+    "workspace",
+    "audience",
+    "request_key",
     "initial_tasks"
   ],
   "permissions": [

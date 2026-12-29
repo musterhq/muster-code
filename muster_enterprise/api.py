@@ -70,7 +70,7 @@ def workspaces(user):
         return []
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
                           fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
-                                  "allow_orders", "muster_project", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
+                                  "allow_orders", "muster_project", "allow_project_creation", "allow_project_discussion", "allow_project_orchestration", "allow_document_assistance", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
                                   "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
                                   "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_atlassian","atlassian_site","atlassian_project","atlassian_space","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
@@ -111,11 +111,12 @@ def home():
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              resident_limit=resident["limit"], resident_remaining=resident["remaining"], residents=resident["agents"],
              mail_origin=_adapter("email").origin(user,row) if getattr(row,"allow_email",0) else "",
-             implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled and row.allow_records and row.allow_agent),
+             implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled and row.allow_records and row.allow_agent and project_flags(row)["project_orchestration"]),
+             **project_flags(row),
              native_flow=native_flow.visible(row, user),
-             memory_navigation=bool(row.show_memory), projects=bool(assigned(row)),
+             memory_navigation=bool(row.show_memory), projects=bool(assigned(row)), project_catalog=bool(row.allow_projects),
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry, work_function=guidance.function(row),
-             browser=bool(row.allowed_hosts),browser_hosts=row.allowed_hosts,drawings=row.allow_drawings, drafts=row.allow_drafts, inbox=row.allow_inbox, agent=agent_available(row), documents=bool(row.allow_documents and can_read_orders(row)),
+             browser=bool(row.allowed_hosts),browser_hosts=row.allowed_hosts,drawings=row.allow_drawings, drafts=row.allow_drafts, inbox=row.allow_inbox, agent=agent_available(row), documents=bool(row.allow_documents and project_flags(row)["document_assistance"] and can_read_orders(row)),
              records=bool(types := panels.allowed(row)), record_types=types,
              files=bool(row.allow_agent and row.allow_context_files and row.agent_profile),
              chat_access=row.chat_access or "workspace",agent_name=row.agent_name or "Agent", agent_avatar=row.agent_avatar or "robot",
@@ -126,6 +127,18 @@ def home():
         for row in workspaces(user)
         for resident in [always_on.status(site,user,row)]
     ])
+
+
+PROJECT_FLAGS = dict(project_creation=False, project_discussion=True, project_orchestration=True,
+                     document_assistance=True)
+
+
+def project_flags(row):
+    # Existing workspaces keep their grants until an administrator narrows them.
+    result = {key: default if getattr(row, "allow_" + key, None) is None else bool(getattr(row, "allow_" + key))
+              for key, default in PROJECT_FLAGS.items()}
+    result["project_creation"] = bool(result["project_creation"] and getattr(row, "allow_projects", False))
+    return result
 
 
 def _gchat(row):
@@ -387,7 +400,7 @@ def chat_action(workspace: str, conversation: str, action: str, title: str = "")
 
 
 @frappe.whitelist(methods=["POST"])
-def messages(workspace: str, visibility: str, conversation: str = ""):
+def messages(workspace: str, visibility: str, conversation: str = "", receipt: str = ""):
     site, user, row = access(workspace, visibility)
     fields = ["owner", "body", "creation", "author", "document_id", "document_title", "document_format",
               "record_id", "record_type", "orders_used", "revisions_used"]
@@ -397,8 +410,21 @@ def messages(workspace: str, visibility: str, conversation: str = ""):
         filters = {"workspace": row.name, "visibility": visibility}
         if visibility == "Private":
             filters["owner"] = user
+        if receipt:
+            if visibility != "Team" or len(receipt) > 100:
+                deny()
+            fields.append("request_key")
         rows = frappe.get_all("Muster Message", filters=filters, fields=fields,
                               order_by="creation desc, name desc", limit_page_length=50)
+        if receipt:
+            key = policy.request_key(site.site_id, user, row.name, "Team", receipt)
+            for item in rows:
+                if item.pop("request_key", None) == key and item["owner"] == user and not item.get("author"):
+                    from muster_enterprise import discussion
+                    reply_key = policy.request_key(site.site_id, user, row.name, "Team", [key, "reply"])
+                    waiting = (getattr(row, "allow_agent", False) and discussion.directed(row, item["body"])
+                               and not frappe.db.exists("Muster Message", {"request_key": reply_key}))
+                    item["delivery"] = "waiting" if waiting else "sent"
         return dict(site_id=site.site_id, rows=rows[::-1])
 
     thread = _thread(site, user, workspace, conversation)
@@ -475,8 +501,11 @@ def live_revisions(row):
 @frappe.whitelist(methods=["POST"])
 def post(workspace: str, visibility: str, body: str, request_id: str = "",
          conversation: str = "", avatar: str = "", files: str = "", access_mode: str = "",
-         record_type: str = "", record: str = "", device_tools: str = ""):
+         record_type: str = "", record: str = "", device_tools: str = "", document_action: str = ""):
     site, user, row = access(workspace, visibility)
+    if document_action and (document_action != "draft" or visibility != "Agent" or access_mode != "read-only"
+                            or not row.allow_drafts or not project_flags(row)["document_assistance"] or device_tools):
+        deny()
     device_tool = None
     if device_tools:
         from muster_enterprise import device_tools as device
@@ -608,9 +637,29 @@ def _insert(workspace, visibility, body, key, author=None, units=0, sources=None
 
 
 @frappe.whitelist(methods=["POST"])
-def project(workspace: str, start: str = "0", task: str = ""):
+def project(workspace: str, start: str = "0", task: str = "", project: str = ""):
     from muster_enterprise.projects import board
-    return board(workspace, start, task)
+    return board(workspace, start, task, project)
+
+
+@frappe.whitelist(methods=["POST"])
+def project_catalog(workspace: str):
+    from muster_enterprise.projects import catalog
+    return catalog(workspace)
+
+
+@frappe.whitelist(methods=["POST"])
+def project_create(workspace: str, title: str, audience: str, request_id: str, tasks: str = ""):
+    from muster_enterprise.projects import create
+    return create(workspace, title, audience, request_id, tasks)
+
+
+def _granted(workspace, flag):
+    site, user = member()
+    row = next((w for w in workspaces(user) if w.name == workspace), None)
+    if not row or not project_flags(row)[flag]:
+        deny()
+    return row
 
 
 @frappe.whitelist(methods=["POST"])
@@ -920,15 +969,15 @@ def drawing(workspace: str, doctype: str, record: str, attachment: str, page: st
 
 
 @frappe.whitelist(methods=["POST"])
-def listDrafts(workspace: str):
+def listDrafts(workspace: str, project: str=""):
     from muster_enterprise import drafts
-    return drafts.list_drafts(workspace)
+    return drafts.list_drafts(workspace, project)
 
 
 @frappe.whitelist(methods=["POST"])
-def saveDraft(workspace: str, kind: str, title: str, recipient: str="", body: str="", remarks: str="", draft: str="", base: str=""):
+def saveDraft(workspace: str, kind: str, title: str, recipient: str="", body: str="", remarks: str="", draft: str="", base: str="", project: str=""):
     from muster_enterprise import drafts
-    return drafts.save(workspace,kind,title,recipient,body,remarks,draft,base)
+    return drafts.save(workspace,kind,title,recipient,body,remarks,draft,base,project)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -999,21 +1048,28 @@ def inbox_task(workspace: str, item: str, target: str = "", title: str = "", sta
 
 
 @frappe.whitelist(methods=["POST"])
-def project_run(workspace: str, task: str):
+def project_run(workspace: str, task: str, project: str = ""):
+    _granted(workspace, "project_orchestration")
     from muster_enterprise import project_runs
-    return project_runs.dashboard(workspace, task)
+    return project_runs.dashboard(workspace, task, *([project] if project else []))
 
 
 @frappe.whitelist(methods=["POST"])
-def project_room(workspace: str):
+def project_room(workspace: str, project: str = ""):
+    grant = _granted(workspace, "project_orchestration")
     from muster_enterprise import project_room as room
-    return room.room(workspace)
+    result = room.room(workspace, *([project] if project else []))
+    if not project_flags(grant)["project_discussion"]:
+        result["rows"] = [r for r in result["rows"] if r.get("kind") not in ("event", "capability")]
+    return result
 
 
 @frappe.whitelist(methods=["POST"])
-def project_direct(workspace: str, task: str, body: str, request_id: str, recipient: str = ""):
+def project_direct(workspace: str, task: str, body: str, request_id: str, recipient: str = "", project: str = ""):
+    _granted(workspace, "project_orchestration")
+    _granted(workspace, "project_discussion")
     from muster_enterprise import project_requests
-    return project_requests.submit(workspace, task, body, request_id, recipient)
+    return project_requests.submit(workspace, task, body, request_id, recipient, *([project] if project else []))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1057,6 +1113,7 @@ def flow_decide(workspace: str, request_id: str, decision: str):
 
 @frappe.whitelist(methods=["POST"])
 def flow_prepare_document(workspace: str, file: str, session_id: str):
+    _granted(workspace, "document_assistance")
     from muster_enterprise import flow_bridge
     return flow_bridge.prepare_document(workspace, file, session_id)
 

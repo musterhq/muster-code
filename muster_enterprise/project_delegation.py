@@ -120,7 +120,13 @@ def _now():
     return frappe.utils.now_datetime()
 
 
-def _live(user, workspace):
+def selected(doc):
+    """The catalog project a work item was opened for, or "" for the linked project."""
+    project = doc.get("project") or ""
+    return project[7:] if project.startswith("Muster/") else ""
+
+
+def _live(user, workspace, project=""):
     """The employee's live, project-enabled workspace row with budget left, or a refusal."""
     if not frappe.db.get_value("User", user, "enabled"):
         _refuse()
@@ -130,6 +136,12 @@ def _live(user, workspace):
     if not frappe.get_doc("OAuth Client", site.oauth_client).user_has_allowed_role():
         _refuse()
     row = next((r for r in api.workspaces(user) if r.name == workspace), None)
+    if row and getattr(row, "allow_project_orchestration", None) in (0, False):
+        _refuse()
+    if project and not (row and project == getattr(row, "muster_project", None)):
+        if not row:
+            _refuse()
+        row = projects.select(row, user, project)
     if row and getattr(row, "muster_project", None):
         if (not row.enabled or not projects.assigned(row) or not api.agent_available(row)
                 or row.chat_access == "read-only" or getattr(row, "read_only", 0)):
@@ -305,7 +317,7 @@ def _capacity(doc, team, policy):
 
 def _revalidate(user, conf, doc, member, running=False):
     """Live grant, Task, roster entry and assignment role before any change."""
-    row = _live(user, doc["workspace"])
+    row = _live(user, doc["workspace"], selected(doc))
     if row.erp_project != doc["project"]:
         _refuse()
     _task(row, user, doc["task"])
@@ -382,11 +394,11 @@ def open_root(workspace, task, body):
     return _open(user, workspace, task, body)
 
 
-def _open(user, workspace, task, body, request_id=None):
+def _open(user, workspace, task, body, request_id=None, project=""):
     """Only called after authenticating at the worker or project request boundary."""
     if not isinstance(workspace, str) or not workspace or len(workspace) > 140:
         _refuse()
-    row = _live(user, workspace)
+    row = _live(user, workspace, project)
     _task(row, user, task)
     team = _team(workspace)
     lead = _lead(team)
@@ -636,13 +648,16 @@ def hand_back(work, member):
     return _public(doc)
 
 
-def feed(workspace, user, tasks, team):
+def feed(workspace, user, tasks, team, project=""):
     """Read-only events of the employee's own delegated work for Tasks they can already see."""
     if (not tasks or not isinstance(user, str) or not user or user in ("Guest", "Administrator")
             or not enabled()):
         return []
     members = {m["id"] for m in team if m["state"] == "enabled"}
-    rows = frappe.get_all(EVENT, filters={"employee": user, "workspace": workspace, "task": ["in", list(tasks)]},
+    filters = {"employee": user, "workspace": workspace, "task": ["in", list(tasks)]}
+    if project:
+        filters["project"] = "Muster/" + project
+    rows = frappe.get_all(EVENT, filters=filters,
                           fields=["event_key", "root", "task", "kind", "actor", "recipient", "body", "at"],
                           order_by="creation asc", limit_page_length=FEED_LIMIT)
     return [dict(id="D:" + row["event_key"][:24], root=row.get("root"), task=row["task"], phase=PHASES.get(row["kind"], ""),

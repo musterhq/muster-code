@@ -90,9 +90,103 @@ def assigned(row):
     return matches[0] if matches else None
 
 
-def scope(workspace):
+def flags(row):
+    return api.project_flags(row)
+
+
+def member_row(workspace):
+    site, user = api.member()
+    row = next((r for r in api.workspaces(user) if r.name == workspace), None) if isinstance(workspace, str) else None
+    if not row:
+        api.deny()
+    return site, user, row
+
+
+def entry(project, linked=False):
+    return dict(id=project["name"], title=project.get("project_name") or project["name"],
+                audience=project.get("audience") or "workspace", workspace=project.get("workspace") or "",
+                linked="1" if linked else "0")
+
+
+def catalog_rows(row, user):
+    if not row.allow_projects:
+        return []
+    rows = []
+    linked = getattr(row, "muster_project", None) and assigned(row)
+    if linked:
+        rows.append(entry(linked, True))
+    for project in frappe.get_all("Muster Project", filters={"workspace": row.name, "enabled": 1},
+                                  fields=["name", "project_name", "workspace", "audience", "owner"],
+                                  order_by="project_name asc, name asc", limit_page_length=200):
+        if project.get("workspace") != row.name or any(r["id"] == project["name"] for r in rows):
+            continue
+        if project.get("audience") == "workspace" or (project.get("audience") == "private"
+                                                      and project.get("owner") == user):
+            rows.append(entry(project))
+    return rows[:200]
+
+
+def catalog(workspace):
+    site, user, row = member_row(workspace)
+    if not row.allow_projects:
+        api.deny()
+    return dict(site_id=site.site_id, rows=catalog_rows(row, user))
+
+
+def create(workspace, title, audience, request_id, tasks=""):
+    site, user, row = member_row(workspace)
+    if not flags(row)["project_creation"] or getattr(row, "read_only", False) or audience not in ("workspace", "private"):
+        api.deny()
+    title = title.strip() if isinstance(title, str) else ""
+    if not title or len(title) > 140 or not isinstance(request_id, str) or not 0 < len(request_id) <= 140:
+        api.deny()
+    try:
+        starters = json.loads(tasks) if tasks else []
+    except ValueError:
+        starters = None
+    if not isinstance(starters, list) or len(starters) > 100 or not all(isinstance(t, str) for t in starters):
+        api.deny()
+    starters = [t.strip() for t in starters if t.strip()]
+    if any(len(t) > 140 or len(t.splitlines()) != 1 for t in starters) or len({t.casefold() for t in starters}) != len(starters):
+        api.deny()
+    key = api.policy.request_key(site.site_id, user, row.name, "Project", request_id)
+    existing = frappe.db.get_value("Muster Project", {"request_key": key},
+                                   ["name", "project_name", "workspace", "audience", "owner", "initial_tasks"], as_dict=True)
+    if existing:
+        if (existing.get("workspace") != row.name or existing.get("owner") != user
+                or existing.get("audience") != audience or existing.get("project_name") != title
+                or existing.get("initial_tasks", "") != "\n".join(starters)):
+            api.deny()
+        result = entry(existing)
+        result["tasks"] = str(len(starters))
+        return dict(site_id=site.site_id, rows=[result])
+    # Membership and the workspace opt-in were checked above. Desk access stays manager-only.
+    doc = frappe.get_doc(dict(doctype="Muster Project", project_name=title, enabled=1, workspace=row.name,
+                              audience=audience, request_key=key, initial_tasks="\n".join(starters)))
+    doc.insert(ignore_permissions=True)
+    result = entry(dict(name=doc.name, project_name=title, workspace=row.name, audience=audience))
+    result["tasks"] = str(len(starters))
+    return dict(site_id=site.site_id, rows=[result])
+
+
+def select(row, user, selected):
+    """A per-request copy of ``row`` routed to a catalog project the user may use now, or a refusal."""
+    if not isinstance(selected, str) or not selected or len(selected) > 140:
+        api.deny()
+    match = next((p for p in catalog_rows(row, user) if p["id"] == selected), None)
+    if not match:
+        api.deny()
+    # The stored workspace and any agent reading it keep the linked project.
+    fields = dict(row) if isinstance(row, dict) else dict(vars(row))
+    fields.update(muster_project=selected, erp_project="")
+    return frappe._dict(fields) if isinstance(row, dict) else type(row)(**fields)
+
+
+def scope(workspace, selected=""):
     site, user = api.member()
     row = next((r for r in api.workspaces(user) if r.name == workspace), None)
+    if row and selected:
+        row = select(row, user, selected)
     project = assigned(row) if row else None
     if not project:
         api.deny()
@@ -152,8 +246,8 @@ def readable(name, project):
     return doc if doc.project == project else None
 
 
-def board(workspace, start="0", task=""):
-    site, row, project = scope(workspace)
+def board(workspace, start="0", task="", project=""):
+    site, row, project = scope(workspace, project)
     first = offset(start)
     if getattr(row, "muster_project", None):
         return standalone(site, row, project, first, task)

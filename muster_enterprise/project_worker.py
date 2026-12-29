@@ -188,7 +188,7 @@ def _run(name):
             if waiting(children):
                 return
             ident = doc["assignee"]
-            row = work._live(owner, doc["workspace"])
+            row = work._live(owner, doc["workspace"], work.selected(doc))
             team = work._team(row.name)
             if doc["state"] == "claimed":
                 # The previous provider outcome is unknown. Require an explicit resume rather than spending twice.
@@ -208,7 +208,7 @@ def _run(name):
                 raise frappe.PermissionError("Dispatch disabled")
             work.heartbeat(name, ident, lease)
             fresh = work._load(owner, name)
-            row = work._live(owner, fresh["workspace"])
+            row = work._live(owner, fresh["workspace"], work.selected(fresh))
             if agent.profile(row) != conf:
                 raise frappe.PermissionError("The provider changed")
             if reports:
@@ -299,7 +299,7 @@ def _review_turn(owner, name):
     doc = work._load(owner, name)
     if doc["state"] != "review" or not doc.get("parent_work") or doc.get("verifier"):
         return None
-    row = work._live(owner, doc["workspace"])
+    row = work._live(owner, doc["workspace"], work.selected(doc))
     if _said(doc, row, "review-start"):
         return None
     conf = work._config()
@@ -338,7 +338,7 @@ def review(owner, workspace, name):
             if not enabled():
                 return None
             fresh = work._load(owner, name)
-            row = work._live(owner, fresh["workspace"])
+            row = work._live(owner, fresh["workspace"], work.selected(fresh))
             if fresh["state"] != "review" or fresh.get("verifier") or fresh["lease_no"] != doc["lease_no"]:
                 return None
             if agent.profile(row) != config:
