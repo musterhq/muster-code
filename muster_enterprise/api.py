@@ -70,7 +70,7 @@ def workspaces(user):
         return []
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
                           fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
-                                  "allow_orders", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
+                                  "allow_orders", "muster_project", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
                                   "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
                                   "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_atlassian","atlassian_site","atlassian_project","atlassian_space","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
                           order_by="workspace_title asc")
@@ -499,7 +499,10 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
         deny()
     nonce = [thread, request_id] if thread else request_id
     key = policy.request_key(site.site_id, user, workspace, visibility, nonce) if request_id else None
-    if visibility == "Agent":
+    from muster_enterprise import discussion
+    if visibility == "Team" and getattr(row, "allow_agent", False) and (target := discussion.directed(row, body)):
+        discussion.reply(site, user, row, body.strip(), key, target)
+    elif visibility == "Agent":
         from muster_enterprise import agent
         lock = policy.request_key(site.site_id, user, workspace, visibility, "budget")
         with frappe.cache.lock(lock, timeout=65, blocking_timeout=1):

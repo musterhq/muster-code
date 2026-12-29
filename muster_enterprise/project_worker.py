@@ -104,7 +104,10 @@ def _turn(doc, team, children, row):
         reports = {m["id"]: m["role"] for m in team.values()
                    if m["manager"] == member["id"] and m["state"] == "enabled"
                    and work._role_on(limits, m["role"]) and "review" not in work._role_tools(conf, m)}
-    if getattr(row, "implementation_task", False) is True:
+    if getattr(row, "muster_project", None):
+        from muster_enterprise import projects
+        task = projects.native_task(row, doc["task"])
+    elif getattr(row, "implementation_task", False) is True:
         from muster_enterprise import implementation_room as impl
         task = impl.task(row, doc["task"])
     else:

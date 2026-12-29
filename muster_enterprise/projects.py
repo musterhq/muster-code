@@ -40,7 +40,46 @@ def due(value):
     return match.group(0) if match else ""
 
 
+def native_task(row, task):
+    if not row.allow_projects or not row.muster_project or not task:
+        api.deny()
+    item = frappe.db.get_value("Muster Task", {"name": task, "project": row.muster_project},
+                               ["name", "subject", "status", "priority"], as_dict=True)
+    if not item:
+        api.deny()
+    return item
+
+
+def standalone(site, row, project, first, task):
+    filters = {"project": row.muster_project}
+    if task:
+        if not isinstance(task, str) or len(task) > 140:
+            api.deny()
+        filters["name"] = task
+    # Membership was checked in scope. Desk access remains restricted to managers.
+    items = frappe.get_all("Muster Task", filters=filters, fields=["name", "subject", "status", "priority",
+                           "modified", "description", "due_date", "evidence"], start=first,
+                           limit_page_length=LIMIT + 1, order_by="modified desc, name asc")
+    more = len(items) > LIMIT
+    header = dict(id=project["name"], title=project["project_name"], start=str(first),
+                  next=str(first + LIMIT) if more else "", truncated="1" if more else "0",
+                  focus=task if items else "")
+    if task and not items:
+        header["notice"] = "This task is unavailable in this project."
+    rows = [header]
+    for item in items[:LIMIT]:
+        rows.append(dict(id=item["name"], title=item["subject"], status=item["status"],
+                         priority=item.get("priority") or "", due=due(item.get("due_date")),
+                         base=str(item["modified"]), description=text(item.get("description"), 4000),
+                         dependencies="[]", owner="", evidence=text(item.get("evidence"), 1500),
+                         priorities="[]", editable="0"))
+    return dict(site_id=site.site_id, rows=rows)
+
+
 def assigned(row):
+    if row.allow_projects and getattr(row, "muster_project", None):
+        return frappe.db.get_value("Muster Project", {"name": row.muster_project, "enabled": 1},
+                                   ["name", "project_name"], as_dict=True)
     if not (row.allow_projects and row.erp_project and "erpnext" in frappe.get_installed_apps()
             and frappe.has_permission("Project", "read") and frappe.has_permission("Task", "read")):
         return None
@@ -116,6 +155,8 @@ def readable(name, project):
 def board(workspace, start="0", task=""):
     site, row, project = scope(workspace)
     first = offset(start)
+    if getattr(row, "muster_project", None):
+        return standalone(site, row, project, first, task)
     filters = {"project": row.erp_project}
     if task:
         if not isinstance(task, str) or len(task) > 140:
@@ -156,6 +197,8 @@ def board(workspace, start="0", task=""):
 
 def change_priority(workspace, task, base, priority):
     _, row, _ = scope(workspace)
+    if getattr(row, "muster_project", None):
+        api.deny()
     # Reuse the native editor's MCP, field, origin, workflow and revision checks.
     outcome = site_records.update(row, "Task", task, base, json.dumps({"priority": priority}))
     result = board(workspace, task=task)

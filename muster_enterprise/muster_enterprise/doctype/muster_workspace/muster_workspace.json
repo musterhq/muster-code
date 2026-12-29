@@ -298,7 +298,15 @@
       "fieldtype": "Check",
       "label": "Show Projects",
       "default": "0",
-      "description": "Use the approved Flow implementation project or the assigned ERPNext project."
+      "description": "Select a Muster project below or use your existing external project."
+    },
+    {
+      "fieldname": "muster_project",
+      "fieldtype": "Link",
+      "label": "Muster project",
+      "options": "Muster Project",
+      "depends_on": "eval:doc.allow_projects",
+      "description": "All members with Projects access can see this board and its evidence."
     },
     {
       "fieldname": "allow_learning",
@@ -732,6 +740,7 @@
     "learning_section",
     "show_memory",
     "allow_projects",
+    "muster_project",
     "allow_learning",
     "recall_lessons",
     "column_4",

@@ -26,6 +26,24 @@
       "open_in_new_tab": 0
     },
     {
+      "label": "Projects",
+      "link_to": "Muster Project",
+      "icon": "folder",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Tasks",
+      "link_to": "Muster Task",
+      "icon": "check-square",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
       "label": "People",
       "link_to": "User",
       "icon": "users",

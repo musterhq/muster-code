@@ -20,7 +20,12 @@ class MusterWorkspace(Document):
                                           "'DocType: employee field'.").format(kind))
         if self.allow_learning and not self.reviewer_group:
             frappe.throw("Choose a reviewer group for shared knowledge.")
-        if (self.allow_orders or (self.allow_projects and not (self.flow_enabled and self.flow_project and not self.erp_project))) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
+        if self.get("muster_project") and self.allow_projects:
+            if self.erp_project or self.flow_project:
+                frappe.throw("Choose one board source. Clear the external project before linking a Muster project.")
+            if not frappe.db.exists("Muster Project", self.muster_project):
+                frappe.throw("Choose an existing Muster project.")
+        if (self.allow_orders or (self.allow_projects and not self.get("muster_project") and not (self.flow_enabled and self.flow_project and not self.erp_project))) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
                                   or not frappe.db.exists("Project", self.erp_project)):
             frappe.throw("Choose an existing ERPNext project for Projects or purchase orders.")
         if self.erp_company and ("erpnext" not in frappe.get_installed_apps()

@@ -130,7 +130,12 @@ def _live(user, workspace):
     if not frappe.get_doc("OAuth Client", site.oauth_client).user_has_allowed_role():
         _refuse()
     row = next((r for r in api.workspaces(user) if r.name == workspace), None)
-    if row and not row.erp_project and getattr(row, "flow_enabled", False):
+    if row and getattr(row, "muster_project", None):
+        if (not row.enabled or not projects.assigned(row) or not api.agent_available(row)
+                or row.chat_access == "read-only" or getattr(row, "read_only", 0)):
+            _refuse()
+        row.erp_project = "Muster/" + row.muster_project
+    elif row and not row.erp_project and getattr(row, "flow_enabled", False):
         from muster_enterprise import implementation_room as impl
         row = impl.context(workspace)[2]
         if (not row.enabled or row.chat_access == "read-only" or not row.allow_inbox
@@ -153,6 +158,10 @@ def _task(row, user, task):
     """The Task is still in the assigned project and the employee may read and write it."""
     if not isinstance(task, str) or not task or len(task) > 140:
         _refuse()
+    if getattr(row, "muster_project", None):
+        if projects.native_task(row, task)["status"] in ("Completed", "Cancelled"):
+            _refuse()
+        return
     if getattr(row, "implementation_task", False) is True:
         from muster_enterprise import implementation_room as impl
         impl.task(row, task)
