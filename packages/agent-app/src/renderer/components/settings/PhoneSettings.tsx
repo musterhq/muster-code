@@ -63,6 +63,7 @@ export function PhoneSettings(): React.ReactElement {
   const reset = () => run(async () => { setResetting(false); await invoke('mobile.reset', {}); });
   const revoke = (phone: MobileDeviceView) => run(async () => { setConfirming(null); await invoke('mobile.devices.revoke', {id: phone.id}); });
 
+  const wifiOnly = !!status?.relayUrl && status.relay==='offline' && !!status.lan?.addresses.length;
   const count=status?.devices.filter(d=>d.connected).length??0;
   return <section className="phone-panel" aria-label="Phone settings">
     {problem&&<p role="alert">{problem} <button onClick={()=>void reload()}>Retry</button></p>}
@@ -70,24 +71,24 @@ export function PhoneSettings(): React.ReactElement {
       <div className="phone-overview" aria-label="Connection status">
         <div aria-hidden="true" className="phone-symbol"><Laptop size={30}/><span/><Smartphone size={22}/></div>
         <div><strong>{status.desktopName||noun.title}</strong>
-          <p role="status">{count?count+(count===1?' phone connected':' phones connected'):status.pairing?.pending?'Compare the codes':status.pairing?'Waiting for a scan':!status.relayUrl?'Set up your connection':status.relay==='connecting'?'Connecting…':status.relay==='offline'?'Relay offline':status.devices.length?'Phones offline':'Ready to pair'}</p>
+          <p role="status">{count?count+(count===1?' phone connected':' phones connected'):status.pairing?.pending?'Compare the codes':status.pairing?'Waiting for a scan':!status.relayUrl?(status.lan?.enabled?'Same network only':'Set up your connection'):status.relay==='connecting'?'Connecting…':status.relay==='offline'?'Relay offline':status.devices.length?'Phones offline':'Ready to pair'}</p>
         </div>
         <button type="button" aria-label="Refresh connection" className="icon-button" disabled={busy} onClick={()=>void reload()}><RefreshCw size={16}/></button>
       </div>
       <p className="phone-note"><ShieldCheck size={15}/>End-to-end encrypted. New phones start with read-only access.</p>
       {expired&&<p role="status">Pairing code expired. Choose Pair a phone to get a new code.</p>}
       <div className="preference-group">
-        <Row title="Relay" description={<>{status.relayUrl ? status.relay === 'online' ? 'Connected.' : status.relay === 'connecting' ? 'Connecting…' : status.relayError ?? (status.relay === 'off' ? 'Not connected until you pair a phone.' : 'Not connected.') : 'Enter your own secure relay URL to pair.'}</>}>
+        <Row title="Relay" description={<>{status.relayUrl ? status.relay === 'online' ? 'Connected.' : status.relay === 'connecting' ? 'Connecting…' : status.relayError ?? (status.relay === 'off' ? 'Not connected until you pair a phone.' : 'Not connected.') : 'Optional on the same Wi-Fi. Add a secure relay to connect from another network.'}</>}>
           <input className="ws-input" aria-label="Relay address" value={relay} placeholder="wss://relay.example.com" onChange={event=>{dirty.current=true;setRelay(event.target.value);}}/>
           <button type="button" className="settings-button secondary" disabled={busy || relay.trim() === (status.relayUrl ?? '')} onClick={() => void run(async()=>{await invoke('mobile.relay.set',{url:relay.trim()||null});dirty.current=false;})}>Save</button>
         </Row>
         <Row title="On the same network" description={<>Use a direct connection on Wi-Fi. {status.lan?.enabled ? status.lan.addresses.length ? <>Phones reach {noun.lower} at <code>{status.lan.addresses.join(', ')}</code>.</> : status.relayUrl ? 'No private network address right now.' : 'Starts with phone access.' : 'Off: phones always use the relay.'}</>}>
           <button type="button" role="switch" className="preference-switch" aria-label="Connect directly on the same network" aria-checked={status.lan?.enabled !== false} disabled={busy} onClick={() => void run(() => invoke('mobile.lan.set', {enabled: status.lan?.enabled === false}))}><span/></button>
         </Row>
-        <Row title="Pair a phone" description={!status.secureStorage ? `Pairing needs ${noun.secretStore}, which is not available on ${noun.lower}.` : `Scan the one-time code in Muster on your phone. It lasts five minutes.`}>
+        <Row title="Pair a phone" description={!status.secureStorage ? `Pairing needs ${noun.secretStore}, which is not available on ${noun.lower}.` : `Scan the one-time code in Muster on your phone. It lasts five minutes.${wifiOnly?' The relay is offline. This pairing works on the same Wi-Fi only.':''}`}>
           {status.pairing
             ? <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void run(() => invoke('mobile.pair.cancel', {}))}>Cancel</button>
-            : <button type="button" className="settings-button" disabled={busy || !status.relayUrl || !status.secureStorage} onClick={() => void run(() => invoke('mobile.pair.start', {}))}>Pair a phone</button>}
+            : <button type="button" className="settings-button" disabled={busy || (!status.relayUrl && !status.lan?.enabled) || !status.secureStorage} onClick={() => void run(() => invoke('mobile.pair.start', wifiOnly ? {sameNetworkOnly:true} : {}))}>{wifiOnly?'Pair on Wi-Fi':'Pair a phone'}</button>}
         </Row>
       </div>
       {status.pairing?.pending ? <div className="preference-group" aria-label="Phone waiting to be added">

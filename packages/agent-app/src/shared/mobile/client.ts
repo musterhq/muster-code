@@ -242,6 +242,10 @@ export async function connectPhone(options: ConnectOptions): Promise<MobileConne
   const input: HandshakeInput = {desktopKey: fromBase64(record.desktopKey), keyPair: {publicKey: fromBase64(record.publicKey), privateKey: fromBase64(record.privateKey)}, mode: 'session', payload: {v: MOBILE_PROTOCOL_VERSION}, crypto: options.crypto};
   const lan = cleanLanAddresses(record.lan);
   if (lan) { const direct = await overLan(options.socket, lan.map(address => lanUrl(address, record.route)), input); if (direct) return direct; }
+  // A direct-only QR has no trusted relay to report revocation. Don't treat a different
+  // machine that now has the same local IP as authoritative.
+  if (lan?.some(address => record.relayUrl === 'ws://' + address))
+    throw new MobileError('offline', 'Join the same Wi-Fi as your computer. If its address changed, pair again.');
   const {connection} = await overRelay(options.socket, record.relayUrl, record.route, input, options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS);
   applyHello(connection, await connection.call('hello', {}));
   return connection;

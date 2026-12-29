@@ -772,6 +772,11 @@ export class ManagedSession {
       )
         throw invalid();
       fields.service = args.service;
+      if(args.account !== undefined){
+        if(fields.service !== 'gmail' || typeof args.account!=='string' ||
+           (method==='connect' ? args.account!=='new' : !/^[a-zA-Z0-9_-]{1,140}$/.test(args.account))) throw invalid();
+        fields.account=args.account;
+      }
     }
     if (['annotations', 'annotate', 'deleteAnnotation'].includes(method))
       fields.document = string(args.document, 2048);
@@ -1133,7 +1138,7 @@ export class ManagedSession {
                                   : method === 'search'
                                     ? ['title', 'detail', 'url']
                                     : method === 'connections'
-                                      ? ['service', 'connected']
+                                      ? ['service', 'connected', 'account', 'address', 'primary']
                                       : method === 'orders' || method === 'order'
                                         ? [
                                             'name',

@@ -1609,3 +1609,25 @@ test('work QR previews the site and waits for employee OAuth', async () => {
   await press('Continue in browser');
   expect(mockBrowser.mock.calls[0][0]).toMatch(/^https:\/\/factory\.example\//);
 });
+
+// Spec: MUS-SPEC-23-1182A (docs/spec/clauses/23-mobile.md#mus-spec-23-1182a)
+test('a second Gmail search selects only that mailbox and disconnects its exact grant',async()=>{
+  spaces=[{...workspace,gmail:true}];
+  let linked=true;
+  mockFetch.mockImplementation(async(url:string,init:RequestInit)=>{
+    if(url.endsWith('.connections'))return response({site_id:'org',rows:[
+      {service:'gmail',connected:'yes',address:'work@example.org',account:'one'},
+      ...(linked?[{service:'gmail',connected:'yes',address:'other@example.org',account:'two'}]:[]),
+      {service:'gmail',connected:'no',account:'new'}]});
+    if(url.endsWith('.search'))return response({site_id:'org',rows:[]});
+    if(url.endsWith('.disconnect')){linked=false;return response({site_id:'org',revoked:true});}
+    return answer(url,init);
+  });
+  await launch();await login();await tool('My connections');
+  await fireEvent.changeText(await screen.findByLabelText('Search Gmail · other@example.org'),'invoice');
+  await press('Search in Gmail · other@example.org');
+  expect(JSON.parse(calls().find(([op])=>op==='search')![1])).toEqual({workspace:'p1',service:'gmail',account:'two',query:'invoice'});
+  await press('Disconnect Gmail · other@example.org');
+  expect(JSON.parse(calls().find(([op])=>op==='disconnect')![1]).account).toBe('two');
+  expect(await screen.findByLabelText('Disconnect Gmail · work@example.org')).toBeTruthy();
+});
