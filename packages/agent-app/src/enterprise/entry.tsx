@@ -1556,7 +1556,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 );
               })}
           {space && (!space.agent||!(Number.isSafeInteger(space.resident_limit)&&(space.resident_limit??0)>0))&&
-            <button type="button" aria-label="Automations" title="Scheduled agents are unavailable in this workspace" onClick={()=>problem('Automations are unavailable. Ask your workspace administrator to enable agents and set a positive scheduled agent limit in Frappe.')}><ScheduleIcon/>Automations</button>}
+            <button type="button" aria-label="Automations" title="Scheduled agents are unavailable in this workspace" onClick={()=>problem(account.user==='Administrator'?'Scheduled agents require an employee account. Frappe does not run scheduled agents as Administrator.':'Automations are unavailable. Ask your workspace administrator to enable agents and set a positive scheduled agent limit in Frappe.')}><ScheduleIcon/>Automations</button>}
           {space?.agent && (
             <>
               {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
@@ -1790,8 +1790,17 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 />
               ) : active === 'Projects' && space.project_catalog ? (
                 <ProjectCatalog key={catalogKey} space={space} editors={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} refresh={catalogRefresh} openThread={resume} initialTask={pendingTask.current?.workspace===space.id?pendingTask.current.task:undefined}
-                  linked={taskTool?<FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus}/>:
-                    space.projects&&rows.length?<ProjectBoard rows={rows} busy={!!busy} open={args=>void load({op:'project',args})} change={args=>void load({op:'project_priority',args})}/>:undefined}/>
+                  linked={space.implementation_room||taskTool?space.implementation_room?
+                    <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id} allowDiscussion={space.project_discussion!==false}
+                      openTask={setTaskFocus} openThread={chat=>resume(chat)} focusedTask={taskFocus}
+                      board={discuss=>taskTool?<FlowProject workspace={space.id} name={space.name} focus={taskFocus}
+                        boardScope={JSON.stringify([account.site_id,account.user,space.id])} discuss={discuss}/>:<p>HI tasks require the assigned implementation skill. The team room is available.</p>}/>
+                    :<FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus}/>:
+                    space.projects&&rows.length?<WorkspaceRoom workspace={space.id} labels={labels}
+                      allowDiscussion={space.project_discussion!==false} openTask={task=>void load({op:'project',args:{task}})}
+                      openThread={chat=>resume(chat)} board={<ProjectBoard rows={rows} busy={!!busy}
+                      run={space.project_orchestration===false?undefined:{workspace:space.id,open:chat=>resume(chat)}}
+                      open={args=>void load({op:'project',args})} change={args=>void load({op:'project_priority',args})}/>}/>:undefined}/>
               ) : active === 'Projects' && taskTool ? (
                 space.implementation_room ?
                 <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id}

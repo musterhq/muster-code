@@ -10,7 +10,7 @@ import {build} from 'esbuild';
 import {headlessChromePath} from '../../tests/a11y-sim-1294-driver.mjs';
 
 const chrome=headlessChromePath();
-// Spec: MUS-SPEC-13-1197A (docs/spec/clauses/13-1197-team-discussion.md#mus-spec-13-1197a)
+// Spec: MUS-SPEC-13-1197A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1197a)
 test('Team discussion keeps the draft on failure, refreshes live and never duplicates a committed post',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'work-discussion-'));

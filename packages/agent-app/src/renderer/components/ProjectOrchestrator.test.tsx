@@ -46,6 +46,7 @@ async function mount() {
 const button = (host: Element, text: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
 const click = async (el: Element | undefined) => { assert.ok(el, 'control exists'); await act(async () => { el!.dispatchEvent(new window.Event('click', { bubbles: true })); }); await flush(); };
 
+// Spec: MUS-SPEC-13-1200A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1200a)
 test('MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, activity and run state', async () => {
   const { host, root } = await mount();
   const ada = host.querySelector('[aria-label="Worker Ada"]');
@@ -60,6 +61,7 @@ test('MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, acti
   await act(async () => root.unmount()); host.remove();
 });
 
+// Spec: MUS-SPEC-13-1200B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1200b)
 test('MUS-SPEC-13-1200A state controls call project.scheduler.set and project.members.pause', async () => {
   calls.length = 0;
   const { host, root } = await mount();
@@ -74,6 +76,7 @@ test('MUS-SPEC-13-1200A state controls call project.scheduler.set and project.me
   await act(async () => root.unmount()); host.remove();
 });
 
+// Spec: MUS-SPEC-13-1200C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1200c)
 test('MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column', async () => {
   const { host, root } = await mount();
   const toggle = button(host, 'Discussion alongside');

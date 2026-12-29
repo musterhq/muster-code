@@ -16,6 +16,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1200E](13-muster-server.md#mus-spec-13-1200e) | A blank presentation opens next to the prompt and changes only after review | [`A blank presentation opens next to the prompt and changes only after review`](../../../packages/agent-app/tests/project-studio.test.ts) |
+| [MUS-SPEC-13-1200D](13-muster-server.md#mus-spec-13-1200d) | MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment | [`MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment`](../../../packages/agent-app/tests/personal-files-1200.test.ts) |
+| [MUS-SPEC-13-1200C](13-muster-server.md#mus-spec-13-1200c) | MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column | [`MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column`](../../../packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx) |
+| [MUS-SPEC-13-1200B](13-muster-server.md#mus-spec-13-1200b) | MUS-SPEC-13-1200A state controls call project.scheduler.set and project.members.pause | [`MUS-SPEC-13-1200A state controls call project.scheduler.set and project.members.pause`](../../../packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx) |
+| [MUS-SPEC-13-1200A](13-muster-server.md#mus-spec-13-1200a) | MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, activity and run state | [`MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, activity and run state`](../../../packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx) |
+| [MUS-SPEC-13-1197A](13-muster-server.md#mus-spec-13-1197a) | Team discussion keeps the draft on failure, refreshes live and never duplicates a committed post | [`Team discussion keeps the draft on failure, refreshes live and never duplicates a committed post`](../../../packages/agent-app/src/enterprise/WorkDiscussion.test.ts) |
 | [MUS-SPEC-13-1178B](13-muster-server.md#mus-spec-13-1178b) | Click the mentioned recipient with an unsent reply. | [`composer renders, routes, refreshes, guards stale replies and hides without capability`](../../../packages/agent-app/src/enterprise/WorkspaceRoom.direct.test.ts) |
 | [MUS-SPEC-13-1178A](13-muster-server.md#mus-spec-13-1178a) | Select the workspace agent in a shared draft, then send. | [`Work slash commands and mentions never publish a private draft to the team`](../../../packages/agent-app/src/enterprise/WorkShortcuts.test.ts) |
 | [MUS-SPEC-13-1099N](13-muster-server.md#mus-spec-13-1099n) | Request the workspace through a managed session. | [`project_room goes through ManagedSession with only workspace and returns bounded all-string rows`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
@@ -6421,3 +6427,69 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Local isolated component or workflow test.
 - Known gaps: No live employee account or physical phone in this test.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 src/enterprise/*.test.ts; exit 0; 34 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+<a id="mus-spec-13-1197a"></a>
+#### MUS-SPEC-13-1197A: Team discussion keeps the draft on failure, refreshes live and never duplicates a committed post
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Send a post that times out after commit and retry a failed post.
+- Expected result: The message appears once. The alert clears on delivery and retries use the original request ID.
+- Test: `packages/agent-app/src/enterprise/WorkDiscussion.test.ts::Team discussion keeps the draft on failure, refreshes live and never duplicates a committed post`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1200a"></a>
+#### MUS-SPEC-13-1200A: MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, activity and run state
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Open Orchestrator and inspect the roster.
+- Expected result: Assignments and recent activity are visible.
+- Test: `packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx::MUS-SPEC-13-1200A orchestrator shows the real team, open assignments, activity and run state`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1200b"></a>
+#### MUS-SPEC-13-1200B: MUS-SPEC-13-1200A state controls call project.scheduler.set and project.members.pause
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Pause dispatch and the assigned worker.
+- Expected result: The scheduler and member actions use the selected project.
+- Test: `packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx::MUS-SPEC-13-1200A state controls call project.scheduler.set and project.members.pause`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1200c"></a>
+#### MUS-SPEC-13-1200C: MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Toggle discussion next to work.
+- Expected result: Discussion starts closed and toggles its own column.
+- Test: `packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx::MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1200d"></a>
+#### MUS-SPEC-13-1200D: MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Create a note, open a workbook and request a proposal. Edit and restore a version.
+- Expected result: The project stays visible. The proposal needs acceptance and restoring adds a revision.
+- Test: `packages/agent-app/tests/personal-files-1200.test.ts::MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1200e"></a>
+#### MUS-SPEC-13-1200E: A blank presentation opens next to the prompt and changes only after review
+
+- Precondition: A project is available in an isolated workspace.
+- Action: Create a presentation, request a deck and apply the suggestion.
+- Expected result: The slide starts blank and shows a proposed deck beside the conversation. Saving is explicit.
+- Test: `packages/agent-app/tests/project-studio.test.ts::A blank presentation opens next to the prompt and changes only after review`
+- Environment: Isolated renderer with synthetic workspace data.
+- Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
