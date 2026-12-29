@@ -1474,9 +1474,6 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           )}
           {space?.agent && (
             <>
-              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
-                <Residents key={account.site_id + ':' + account.user + ':' + space.id} space={space} site={account.site_id}
-                  disabled={busy === 'sending'} onHome={setAccount}/>}
               <button type="button" aria-label={labels.search||'Search chats'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
                 title={(labels.search||"Search chats")+" (⌘K)"} onClick={openSearch} disabled={busy === 'sending'}>
                 <Search /><span>{labels.search||'Search chats'}</span>
@@ -1504,6 +1501,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               })}
           {space?.agent && (
             <>
+              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
+                <Residents key={account.site_id + ':' + account.user + ':' + space.id} space={space} site={account.site_id}
+                  disabled={busy === 'sending'} onHome={setAccount}/>}
               {visibleHistory.some(r=>pins.includes(r.id)) && <>
                 <button className="pin-label" aria-expanded={showPinned} onClick={()=>setShowPinned(!showPinned)}>
                   <ChevronDown/><Pin/>{labels.pinned||'Pinned'}

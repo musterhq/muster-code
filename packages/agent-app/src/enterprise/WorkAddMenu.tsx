@@ -32,7 +32,7 @@ export function WorkAddMenu(props: Props) {
   add('drawing','Open DWG or DXF',<DraftingCompass size={15}/>,props.drawing);
   rows.sort((a,b)=>a.score-b.score);
   const active=rows[highlight]&&!rows[highlight].disabled?highlight:firstRow(rows);
-  return <div className="composer-popover composer-plus-popover work-add" ref={menu}
+  return <div className="composer-popover composer-plus-popover work-shortcut-menu" ref={menu}
     tabIndex={-1} role="dialog" aria-label="Add files and more"
     aria-activedescendant={active>=0?'work-add-options-'+active:undefined}
     onKeyDown={event=>{

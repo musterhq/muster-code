@@ -65,7 +65,7 @@ export function useWorkShortcuts(props:Props) {
     else return false;
     e.preventDefault();return true;
   }
-  return {track,dismiss,keyDown,panel:trigger&&<div className={'work-add composer-popover composer-caret-popover'+(slash?' is-slash':'')} role="dialog" aria-label={slash?'Commands':'Mentions'}>
+  return {track,dismiss,keyDown,panel:trigger&&<div className={'work-shortcut-menu composer-popover composer-caret-popover'+(slash?' is-slash':'')} role="dialog" aria-label={slash?'Commands':'Mentions'}>
     <ComposerMenuList rows={rows} active={active} onActive={select} id="work-shortcuts" label={slash?'Commands':'Mentions'} empty={slash?'No matching commands':'No matching mentions'}/>
     <p className="composer-menu-section">↑↓ to choose · Enter or Tab to insert · Esc to dismiss</p>
   </div>};
