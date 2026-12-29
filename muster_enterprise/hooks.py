@@ -20,3 +20,7 @@ for kind in ("Muster Project","Muster Task","Muster Settings","Muster Workspace"
 
 # Installed Python functions remain subject to the Flow agent's enabled tools and role checks.
 flow_tools = ["muster_enterprise.project_evidence.inspect_project_evidence"]
+
+doc_events["Muster Message"]["after_insert"] = ["muster_enterprise.inbox.wake", "muster_enterprise.device_sync.change"]
+for kind in ("Muster Draft", "Muster Chat", "Muster Resident Turn"):
+    doc_events[kind] = {"on_update": "muster_enterprise.device_sync.change"}
