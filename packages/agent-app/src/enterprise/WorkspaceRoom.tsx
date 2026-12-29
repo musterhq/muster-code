@@ -179,7 +179,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     return () => clearInterval(timer);
   }, [polling, workspace]);
   const pickable = tasks.filter(roomPickable);
-  const focusId = focusedTask || focus;
+  const focusId = focus || focusedTask;
   const valid = pickable.some((row) => row.id === pick);
   const preferred = pickable.some((row) => row.id === focusId) ? focusId : pickable.length === 1 ? pickable[0].id : '';
   useEffect(() => {
@@ -201,6 +201,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     : <span className="room-name">{label || 'Project activity'}</span>;
   const roster = members.filter((member) => memberSlug.test(member.id));
   const target = roster.some((member) => member.id === recipient && roomAvailable(member)) ? recipient : '';
+  const missingRecipient = !!recipient && !target;
   const mention = roomMention(body);
   const matches = mention
     ? roster.filter((member) => member.id.startsWith(mention.query) || (member.name || '').toLowerCase().includes(mention.query))
@@ -227,7 +228,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const ask = body.trim();
   const chosen = valid ? pick : '';
   const send = async () => {
-    if (!ask || ask.length > directLimit || sending) return;
+    if (!ask || ask.length > directLimit || sending || missingRecipient) return;
     if (!chosen) {
       setFailure('Choose a ticket before sending.');
       return;
@@ -248,7 +249,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
       }
       retry.current = undefined;
       const accepted = result.rows.filter((row) => row?.kind === 'task' && typeof row.id === 'string');
-      setTicket(accepted.find((row) => row.id === chosen) ?? accepted[0]);
+      setTicket(accepted.find((row) => row.id === chosen));
       setBody('');
       setRecipient('');
     } catch {
@@ -267,14 +268,14 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const composer = canAssign && <form className="room-composer" aria-label="Ask the team" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     <label>
       <span>Ticket</span>
-      <select value={chosen} required aria-required="true" aria-label="Ticket" onChange={(event) => { setPick(event.target.value); setFailure(''); }} disabled={sending}>
+      <select value={chosen} required aria-required="true" aria-label="Ticket" onChange={(event) => { setPick(event.target.value); setFocus(event.target.value); setFailure(''); }} disabled={sending}>
         <option value="" disabled>{pickable.length ? 'Choose a ticket…' : 'No open tickets'}</option>
         {pickable.map((row) => <option key={row.id} value={row.id}>{row.name ? `${row.name} · ${row.id}` : row.id}</option>)}
       </select>
     </label>
     <div className="room-recipient">
-      {target
-        ? <span className="room-chip">To @{nameOf(target)} <button type="button" className="room-link" aria-label="Clear recipient" onClick={() => setRecipient('')}>×</button></span>
+      {recipient
+        ? <span className="room-chip">{missingRecipient ? 'Agent unavailable. Choose another agent.' : 'To @'+nameOf(target)} <button type="button" className="room-link" aria-label="Clear recipient" onClick={() => setRecipient('')}>×</button></span>
         : <small>Untagged asks go to the lead. Type @ to choose a teammate.</small>}
     </div>
     <textarea ref={askField} aria-label="Ask" value={body} maxLength={directLimit} disabled={sending} placeholder="Ask the team…"
@@ -294,7 +295,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     </ul>}
     <div className="room-meta">
       <small>{body.length}/{directLimit}</small>
-      <button type="submit" disabled={!ask || !chosen || sending}>{sending ? 'Sending…' : failure && retry.current ? 'Retry' : 'Send'}</button>
+      <button type="submit" disabled={!ask || !chosen || sending || missingRecipient}>{sending ? 'Sending…' : failure && retry.current ? 'Retry' : 'Send'}</button>
     </div>
     {failure && <p className="room-error" role="alert">{failure}</p>}
     {liveTicket && <div className="room-ticket" aria-label="Active ticket" aria-live="polite">
