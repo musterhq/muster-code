@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1182D](23-mobile.md#mus-spec-23-1182d) | Run an independent relay with bounded admission. | [`an isolated relay advertises health and refuses excess sessions without interrupting an existing one`](../../../packages/relay/tests/service.test.ts) |
 | [MUS-SPEC-23-1178A](23-mobile.md#mus-spec-23-1178a) | Scan personal, malformed and valid organisation codes. | [`work QR previews the site and waits for employee OAuth`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1156O](23-mobile.md#mus-spec-23-1156o) | Editing is available while queued. Invalid lists cannot be sent. A check-only change reaches the same request, and the receipt explains the text mismatch separately from delivery. | [`a phone edits answer checks before the first reply`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1156N](23-mobile.md#mus-spec-23-1156n) | Identical attempts reuse a change ID, a conflict preserves the draft and requires explicit comparison, per-agent receipts distinguish misses from unknown delivery, and the earlier answer opens before review. View-only phones cannot edit, retry or keep. | [`a phone compares a draft with newer instructions before updating the team`](../../../packages/mobile/tests/group-thread.test.tsx) |
@@ -3187,3 +3188,14 @@ Boundaries:
 - Environment: Local isolated component or workflow test.
 - Known gaps: No live employee account or physical phone in this test.
 - Evidence: local; jest --runInBand tests/enterprise.test.tsx; exit 0; 26 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+<a id="mus-spec-23-1182d"></a>
+#### MUS-SPEC-23-1182D: an isolated relay advertises health and refuses excess sessions without interrupting an existing one
+
+- Precondition: An operator starts a separate relay with a one-connection cap.
+- Action: Probe health, open a valid connection, attempt another and release the slot.
+- Expected result: The health response reveals no route. A busy relay rejects new connections without interrupting existing ones. An invalid registration closes only its own connection.
+- Test: `packages/relay/tests/service.test.ts::an isolated relay advertises health and refuses excess sessions without interrupting an existing one`
+- Environment: Real isolated WebSockets on loopback.
+- Known gaps: Public hosting requires an operator and DNS.
+- Evidence: UNVERIFIED
