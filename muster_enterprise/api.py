@@ -1098,3 +1098,10 @@ def residentTurns(workspace: str, agent: str):
 def residentSend(workspace: str, agent: str, body: str, request_id: str):
     from muster_enterprise import always_on
     return always_on.send(workspace,agent,body,request_id)
+
+
+@frappe.whitelist(methods=["POST"])
+def fileReview(workspace: str, kind: str, reference: str, revision: str = "",
+               base: str = "", pins: str | None = None):
+    from muster_enterprise.file_pins import review
+    return review(workspace, kind, reference, revision, base, pins)
