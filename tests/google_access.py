@@ -59,6 +59,8 @@ class GoogleAccess(unittest.TestCase):
         frappe.delete_doc.side_effect = lambda kind, name, **kw: records.remove(value(kind, name, as_dict=True))
         self.scope = ""
         self.post_search = lambda: None
+        frappe.get_all.side_effect = lambda kind, filters, **kw: [r for r in records if all(r.get(k)==v for k,v in filters.items())]
+        self.email="first@example.test"
         def http(method, url, **kwargs):
             self.assertEqual(urlsplit(url).scheme, "https")
             if url.endswith("/token"):
@@ -66,6 +68,8 @@ class GoogleAccess(unittest.TestCase):
             if url.endswith("/revoke"):
                 return {}
             self.assertEqual(method, "GET")
+            if url.endswith("/profile"):
+                return {"emailAddress":self.email}
             self.post_search()
             if url.endswith("/messages"):
                 return {"messages": [{"id": "123abc"}]}
@@ -74,6 +78,25 @@ class GoogleAccess(unittest.TestCase):
             self.assertEqual(url, "https://www.googleapis.com/drive/v3/files")
             return {"files": [{"id": "drive-1", "name": "Quote.pdf", "webViewLink": "https://other.invalid/"}]}
         google._http = Mock(side_effect=http)
+
+    def test_two_mailboxes(self):
+        google.callback(self.begin("Gmail"),code="one")
+        self.email="second@example.test"
+        extra=google.connect("north","gmail","new")
+        state=parse_qs(urlsplit(extra["url"]).query)["state"][0]
+        google.callback(state,code="two")
+        accounts=google.mailboxes(self.site,"buyer","north")
+        self.assertEqual({a["address"] for a in accounts},{"first@example.test","second@example.test"})
+        key=next(a["account"] for a in accounts if a["address"]==self.email)
+        self.assertIn("second%40example.test",google.search("north","gmail","Quote",key)["rows"][0]["url"])
+        frappe.session.user="manager"
+        with self.assertRaises(PermissionError):
+            google.disconnect("north","gmail",key)
+        frappe.session.user="buyer"
+        google.disconnect("north","gmail",key)
+        with self.assertRaises(PermissionError):
+            google.search("north","gmail","Quote",key)
+        self.assertTrue(google.status("buyer",self.row)["gmail"])
 
     def begin(self, service):
         result = google.connect("north", service)

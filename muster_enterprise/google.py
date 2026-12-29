@@ -6,7 +6,7 @@ import json
 import re
 import secrets
 from datetime import timedelta
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 import frappe
 
@@ -66,15 +66,36 @@ def _access(workspace, service):
     return site, user, row
 
 
-def _key(site, user, workspace, service):
-    value = json.dumps([site.site_id, user, workspace, service])
+def _key(site, user, workspace, service, slot=""):
+    value = json.dumps([site.site_id, user, workspace, service] + ([slot] if slot else []))
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def mailboxes(site, user, workspace):
+    filters = dict(site_id=site.site_id, employee=user, workspace=workspace, service="gmail",
+                   connected=1, client_id=_client("gmail")[0])
+    rows = frappe.get_all(DOCTYPE, filters=filters, fields=["connection_key","account_slot","mail_address","name"],
+                          order_by="creation asc", limit_page_length=10)
+    return [dict(service="gmail", connected="yes", address=r.get("mail_address") or "Primary Gmail",
+                 account=r["name"], primary="no" if r.get("account_slot") else "yes")
+            for r in rows if r["connection_key"] == _key(site,user,workspace,"gmail",r.get("account_slot"))]
+
+
+def _selected(site, user, workspace, service, account, lock=False):
+    if not account:
+        return _lookup(site,user,workspace,service,lock=lock)
+    _require(service == "gmail" and isinstance(account,str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,140}",account))
+    filters = dict(name=account,site_id=site.site_id,employee=user,workspace=workspace,service=service,connected=1)
+    record = frappe.db.get_value(DOCTYPE,filters,["name","connected","client_id","mail_address","account_slot","connection_key"],
+                                 as_dict=True,for_update=lock)
+    _require(_active(record,service) and record.connection_key == _key(site,user,workspace,service,record.account_slot))
+    return record
 
 
 def _lookup(site, user, workspace, service, lock=False):
     filters = dict(connection_key=_key(site, user, workspace, service), site_id=site.site_id,
                    employee=user, workspace=workspace, service=service)
-    return frappe.db.get_value(DOCTYPE, filters, ["name", "connected", "client_id"],
+    return frappe.db.get_value(DOCTYPE, filters, ["name", "connected", "client_id", "mail_address"],
                                as_dict=True, for_update=lock)
 
 
@@ -97,10 +118,43 @@ def _delete(name):
     frappe.delete_doc(DOCTYPE, name, ignore_permissions=True, delete_permanently=True)
 
 
-def connect(workspace, service):
+def _address(token):
+    profile = _call("GET", "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+                    headers={"Authorization": "Bearer " + token}, params={"fields": "emailAddress"})
+    address = profile.get("emailAddress", "").strip().lower()
+    _require(len(address) <= 140 and re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+", address))
+    return address
+
+
+def connect(workspace, service, account=""):
     service = service.lower()
     site, user, _ = _access(workspace, service)
-    existing = _lookup(site, user, workspace, service, lock=True)
+    _require(not account or (service=="gmail" and account=="new"))
+    slot = ""
+    if account:
+        primary = _lookup(site, user, workspace, service)
+        _require(_active(primary, service))
+        if not primary.get("mail_address"):
+            # Upgrade a legacy grant only when adding a second mailbox. No new scope.
+            refresh = frappe.get_doc(DOCTYPE, primary.name).get_password("refresh_token")
+            address = _address(_tokens(service, grant_type="refresh_token", refresh_token=refresh)["access_token"])
+            frappe.db.rollback()
+            live_site, employee, _ = _access(workspace, service)
+            _require(live_site.site_id == site.site_id and user == employee)
+            current = _lookup(site, user, workspace, service, lock=True)
+            _require(_active(current, service) and current.name == primary.name)
+            frappe.db.set_value(DOCTYPE, primary.name, dict(mail_address=address,
+                                mail_identity=_key(site, user, workspace, service, address)))
+        current = _lookup(site, user, workspace, service, lock=True)
+        _require(_active(current, service) and current.name == primary.name)
+        _require(len(mailboxes(site, user, workspace)) < 10)
+        # One outstanding add-account flow per employee. Replacing it invalidates the old callback.
+        for pending in frappe.get_all(DOCTYPE, filters=dict(site_id=site.site_id, workspace=workspace,
+                                      service=service, employee=user, connected=0), fields=["name","connected"]):
+            if not frappe.db.get_value(DOCTYPE, pending["name"], "connected", for_update=True):
+                _delete(pending["name"])
+        slot = secrets.token_hex(16)
+    existing = None if slot else _lookup(site, user, workspace, service, lock=True)
     if existing:
         _require(not existing.connected)
         _delete(existing.name)
@@ -108,7 +162,7 @@ def connect(workspace, service):
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     client, _ = _client(service)
-    frappe.get_doc(dict(doctype=DOCTYPE, connection_key=_key(site, user, workspace, service),
+    frappe.get_doc(dict(doctype=DOCTYPE, connection_key=_key(site, user, workspace, service, slot), account_slot=slot,
                         workspace=workspace, employee=user, service=service, client_id=client,
                         site_id=site.site_id, state_hash=hashlib.sha256(state.encode()).hexdigest(),
                         expires_at=frappe.utils.now_datetime() + timedelta(minutes=5),
@@ -162,7 +216,7 @@ def _browser_access(doc):
     _require(user and user != "Guest" and user == doc.employee and site.site_id == doc.site_id
              and frappe.db.get_value("User", user, "enabled") and configured(doc.service)
              and doc.client_id == _client(doc.service)[0]
-             and doc.connection_key == _key(site, user, doc.workspace, doc.service))
+             and doc.connection_key == _key(site, user, doc.workspace, doc.service, doc.get("account_slot")))
     row = next((r for r in api.workspaces(user) if r.name == doc.workspace), None)
     _require(row and getattr(row, "allow_" + doc.service))
 
@@ -197,11 +251,21 @@ def callback(state: str, code: str = "", error: str = ""):
     result = _tokens(doc.service, grant_type="authorization_code", code=code,
                      redirect_uri=_redirect(), code_verifier=verifier)
     _require(result.get("refresh_token"))
+    address = _address(result["access_token"]) if doc.service == "gmail" else ""
+    # Serialize callbacks with disconnect and avoid taking locks in reverse order.
+    if doc.get("account_slot"):
+        _require(_active(_lookup(api.settings(), doc.employee, doc.workspace, "gmail", lock=True), "gmail"))
     # Disconnect or a new attempt during exchange invalidates this callback.
     _require(frappe.db.get_value(DOCTYPE, name, "name", for_update=True))
     doc = frappe.get_doc(DOCTYPE, name)
     _browser_access(doc)
     _require(not doc.state_hash and not doc.connected)
+    if address:
+        site = api.settings()
+        accounts = mailboxes(site,doc.employee,doc.workspace)
+        _require(len(accounts)<10 and all(a["address"]!=address for a in accounts))
+        doc.mail_address = address
+        doc.mail_identity = _key(site,doc.employee,doc.workspace,"gmail",address)
     doc.refresh_token = result["refresh_token"]
     doc.connected = 1
     doc.save(ignore_permissions=True)
@@ -209,10 +273,10 @@ def callback(state: str, code: str = "", error: str = ""):
     frappe.respond_as_web_page("Connected", "Return to Muster to search your account.", success=True)
 
 
-def disconnect(workspace, service):
+def disconnect(workspace, service, account=""):
     service = service.lower()
     site, user, _ = _access(workspace, service)
-    existing = _lookup(site, user, workspace, service, lock=True)
+    existing = _selected(site, user, workspace, service, account, lock=True)
     revoked = True
     if existing:
         token = frappe.get_doc(DOCTYPE, existing.name).get_password("refresh_token") if existing.connected else None
@@ -251,12 +315,12 @@ def _drive(query, read):
             for item in matches.get("files", [])[:10] if re.fullmatch(r"[A-Za-z0-9_-]+", item.get("id", ""))]
 
 
-def search(workspace, service, query):
+def search(workspace, service, query, account=""):
     service = service.lower()
     _require(service in SEARCHABLE)
     site, user, _ = _access(workspace, service)
     _require(isinstance(query, str) and query.strip() and len(query) <= 200)
-    record = _lookup(site, user, workspace, service)
+    record = _selected(site, user, workspace, service, account)
     _require(_active(record, service))
     refresh = frappe.get_doc(DOCTYPE, record.name).get_password("refresh_token")
     token = _tokens(service, grant_type="refresh_token", refresh_token=refresh)["access_token"]
@@ -267,7 +331,7 @@ def search(workspace, service, query):
         frappe.db.rollback()
         current, employee, _ = _access(workspace, service)
         _require(current.site_id == site.site_id and employee == user)
-        live = _lookup(current, user, workspace, service)
+        live = _selected(current, user, workspace, service, account)
         _require(_active(live, service) and live.name == record.name)
 
     def read(url, **params):
@@ -276,4 +340,7 @@ def search(workspace, service, query):
 
     rows = (_mail if service == "gmail" else _drive)(query.strip(), read)
     verify()
+    if service=="gmail" and record.get("mail_address"):
+        for row in rows:
+            row["url"] = row["url"].replace("/u/0/", "/u/"+quote(record.mail_address,safe="")+"/")
     return dict(site_id=site.site_id, rows=rows)

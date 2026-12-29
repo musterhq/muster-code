@@ -49,11 +49,13 @@ def _dispatch(workspace):
             submit(name)
 
 
+def unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Duplicate fields")
+    return dict(pairs)
+
+
 def plan(text, people, limit):
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError("Duplicate recipient")
-        return dict(pairs)
     try:
         result = json.loads(text, object_pairs_hook=unique)
         if not isinstance(result, dict) or not 0 < len(result) <= limit:
@@ -242,11 +244,31 @@ RISKY = re.compile(r"sign[- ]?off|customer (approval|acceptance)|deploy|publish|
                    r"merge|external|update (the )?(record|ticket|customer)", re.I)
 
 
+# Adapted from Microsoft Agensh core/board-service/verifier.py (MIT, LICENSE-Agensh.txt).
+# Text can disqualify a report, but never prove that a command actually ran.
+_PLACEHOLDER = re.compile(
+    r"^(?:tbd|pending|not verified|unverified|should work|should pass|looks right|looks correct|"
+    r"seems to work|to be verified|will verify|n/a|not tested|not run)(?![a-z])", re.I)
+
+
+def missing_evidence(report):
+    text = (report or "").strip()
+    if not text or _PLACEHOLDER.match(text):
+        return True
+    for line in text.splitlines():
+        label, colon, value = line.partition(":")
+        if colon and label.strip(" -*#\t").lower() == "evidence":
+            value = value.strip(" *\t")
+            if not value or _PLACEHOLDER.match(value):
+                return True
+    return False
+
+
 def verdict(text):
     """Strict reviewer output: {"verdict": "approve"|"hold", "note": "..."}; anything else is a hold."""
     try:
-        result = json.loads(text)
-    except (TypeError, ValueError):
+        result = json.loads(text, object_pairs_hook=unique)
+    except (TypeError, ValueError, RecursionError):
         return "hold", ""
     if (not isinstance(result, dict) or set(result) != {"verdict", "note"} or result["verdict"] not in ("approve", "hold")
             or not isinstance(result["note"], str) or not result["note"].strip() or len(result["note"]) > 600):
@@ -323,6 +345,8 @@ def review(owner, workspace, name):
                 raise frappe.PermissionError("The provider changed")
             work._revalidate(owner, work._config(), fresh, reviewer["id"])
             decision, note = verdict(reply)
+            if decision == "approve" and missing_evidence(fresh.get("result")):
+                decision, note = "hold", "Evidence is missing or still pending. Add the observed result before approval."
             if decision == "approve" and RISKY.search((fresh.get("result") or "") + " " + note):
                 decision, note = "hold", "Needs a person: the report involves external actions or sign-off."
             body = ("Approved: " if decision == "approve" else "Held for a person: ") + (note or "The review was not clear.")

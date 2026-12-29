@@ -750,26 +750,46 @@ def connections(workspace: str):
     state["gchat"] = bool(_gchat(row) and state.get("gchat"))
     if row.allow_github or row.allow_autodesk or getattr(row,"allow_atlassian",0) or getattr(row, "allow_mattermost", False):
         state.update(_adapter("github").status(user,row))
-    return dict(site_id=site.site_id, rows=[
-        dict(service=service, connected="yes" if state[service] else "no")
-        for service in ("atlassian","email","outlook","gmail", "drive", "gchat", "github", "autodesk","whatsapp","mattermost")
-        if (_gchat(row) if service == "gchat" else getattr(row, "allow_" + service, False))])
+    rows = []
+    for service in ("atlassian","email","outlook","gmail","drive","gchat","github","autodesk","whatsapp","mattermost"):
+        if not (_gchat(row) if service=="gchat" else getattr(row,"allow_"+service,False)):
+            continue
+        if service == "gmail" and google.configured("gmail"):
+            accounts = google.mailboxes(site,user,row.name)
+            primary = next((r for r in accounts if r["primary"]=="yes"), None)
+            rows.append(primary or dict(service="gmail",connected="no"))
+            rows.extend(r for r in accounts if r["primary"]=="no")
+            if primary and len(accounts)<10:
+                rows.append(dict(service="gmail",connected="no",account="new"))
+        else:
+            rows.append(dict(service=service,connected="yes" if state[service] else "no"))
+    return dict(site_id=site.site_id, rows=rows)
 
 
 @frappe.whitelist(methods=["POST"])
-def connect(workspace: str, service: str):
+def connect(workspace: str, service: str, account: str = ""):
     _service(workspace, service)
+    if account:
+        if service != "gmail":
+            deny()
+        return _adapter(service).connect(workspace, service, account)
     return _adapter(service).connect(workspace, service)
 
 
 @frappe.whitelist(methods=["POST"])
-def disconnect(workspace: str, service: str):
+def disconnect(workspace: str, service: str, account: str = ""):
     _service(workspace, service)
+    if account:
+        if service != "gmail":
+            deny()
+        return _adapter(service).disconnect(workspace, service, account)
     return _adapter(service).disconnect(workspace, service)
 
 
 @frappe.whitelist(methods=["POST"])
-def search(workspace: str, service: str, query: str):
+def search(workspace: str, service: str, query: str, account: str = ""):
+    if account and service != "gmail":
+        deny()
     from muster_enterprise import evidence
     if service in ("mattermost", "gchat"):
         deny()
@@ -779,7 +799,7 @@ def search(workspace: str, service: str, query: str):
     _service(workspace, service)
     if not query.strip() or len(query) > 200:
         deny()
-    result = _adapter(service).search(workspace, service, query)
+    result = _adapter(service).search(workspace, service, query, **({"account": account} if account else {}))
     _service(workspace, service)
     if service in ("email","outlook"):
         return dict(site_id=result["site_id"],rows=[dict(title=evidence.text(r["title"]),

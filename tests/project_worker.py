@@ -102,6 +102,19 @@ class Worker(unittest.TestCase):
         self.assertEqual(result,"hold")
         m[11].assert_not_called()
 
+    def test_missing_evidence_cannot_wake_parent(self):
+        for evidence in ("TBD", "Evidence: pending", "Summary: complete\nEvidence: should work", "Not verified.", ""):
+            result,_,m=self._run_review('{"verdict":"approve","note":"Fine."}',result=evidence)
+            self.assertEqual(result,"hold")
+            m[11].assert_not_called()
+            m[12].assert_not_called()
+            m[3].assert_not_called()
+
+    def test_ambiguous_verdict_is_held(self):
+        result,_,m=self._run_review('{"verdict":"hold","verdict":"approve","note":"Fine."}')
+        self.assertEqual(result,"hold")
+        m[11].assert_not_called()
+
     def test_started_review_is_not_repeated(self):
         result,_,m=self._run_review('{"verdict":"approve","note":"ok"}',said=True)
         self.assertIsNone(result)
