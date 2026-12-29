@@ -85,6 +85,7 @@ assert.deepEqual([hub.hubRoute().page,hub.hubRoute().arg],['task','t1'],'task ro
 
 await click(tab('Files'));
 assert.deepEqual(text('.ph-rows .ph-name'),['Launch brief'],'Files tab scoped to personal projects');
+assert.ok(!document.querySelector(".ph-rows")?.textContent?.includes("Invalid Date"),"version timestamps display as calendar dates");
 root.unmount();
 console.log('✓ projects home 1203');
 process.exit(0);
