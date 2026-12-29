@@ -399,6 +399,11 @@ function firstWorkspace(workspaces: Space[]) {
   return workspaces.find((w) => w.agent) ?? workspaces.find((w) => available(w).length) ?? workspaces[0];
 }
 
+function deviceRequest(message:string) {
+  const match = /^\s*(?:(?:please|can you|could you)\s+)?use\s+(?:my|this|the)\s+(computer|mac|browser)(?=\s|$|[,.!?])/i.exec(message);
+  return match ? match[1].toLowerCase()==='browser' ? 'browser' : 'computer' : undefined;
+}
+
 function Workspace({ home, origin, signOut }: { home: Home; origin: string; signOut: () => void }) {
   const [account, setAccount] = useState(home);
   const labels=account.labels ?? {};
@@ -474,7 +479,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   useEffect(() => {
     if (drawer) sidebarClose.current?.focus();
   }, [drawer]);
-  const [device,setDevice] = useState<{scope:string;mode:'computer'|'browser'}>();
+  const [device,setDevice] = useState<{scope:string;mode:'computer'|'browser';inferred?:boolean}>();
   const [action,setAction] = useState<{scope:string;requestId:string;tool:NonNullable<Result['device_tool']>}>();
   const canBrowse=!!(space?.browser || (assigned?.public_web && space?.agent));
   const [flowSpace,setFlowSpace] = useState('');
@@ -2000,6 +2005,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                     }}
                     onChange={(e) => {
                       shortcuts.track(e.currentTarget);
+                      // Infer only from the employee's own composer edits. Never from a tool result or restored draft.
+                      const intent = deviceRequest(e.target.value);
+                      if (intent !== deviceRequest(draft) && (!device || device.inferred)) {
+                        const eligible = active==='Agent' && !bridge && conversation!=='legacy' && !files.length && !record;
+                        setDevice(eligible && intent && (intent==='computer' ? computerAllowed : canBrowse)
+                          ? {scope,mode:intent,inferred:true} : undefined);
+                      }
                       drafts.current.set(scope, e.target.value);
                       setDraft(e.target.value);
                     }}

@@ -24,7 +24,7 @@ test('Work slash commands and mentions never publish a private draft to the team
         const home={user,site_id,name:'Company',workspaces:[
           {...base,id:'main',name:'Main'}, {...base,id:'work',name:'Studio',agent:true,agent_name:'Mira'}
         ]};
-        const work=home.workspaces[1];work.team=true;work.agent_name='Mira';home.workspaces=[work];
+        const work=home.workspaces[1];work.team=true;work.browser=true;work.browser_hosts=['example.test'];work.agent_name='Mira';home.workspaces=[work];
         let sent=0, posted='';
         window.entry={run:async (op,args)=>{
           if(op==='alongside')return true;
@@ -48,6 +48,13 @@ test('Work slash commands and mentions never publish a private draft to the team
           const type=async value=>{area().focus();set(area(),value,'input');await tick()};
           const menu=()=>document.querySelector('.composer-caret-popover')?.innerText||'';
           const key=async (key,isComposing=false)=>{area().dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,isComposing}));await tick()};
+          await type('Use my computer to open Notes');const denied=!document.querySelector('.work-tool-chip');
+          await type('Do not use my browser');const negative=!document.querySelector('.work-tool-chip');
+          await type('Please use my browser to read the dashboard');
+          const browser=!!document.querySelector('.work-tool-chip')?.textContent.includes('Browser use');
+          document.querySelector('.work-tool-chip')?.click();await tick();
+          await type('Please use my browser to read the dashboard today');
+          const removed=!document.querySelector('.work-tool-chip');
           await type('/');const slash=menu().includes('/new');await key('Escape');
           await type('@Mir');const agent=menu().includes('Mira');await key('Enter',true);const ime=area().value==='@Mir';await key('Enter');
           const inserted=area().value.includes('@Mira');
@@ -59,7 +66,7 @@ test('Work slash commands and mentions never publish a private draft to the team
           const inline=area().value==='Please @Mira '&&sent===0;
           await type(area().value+'review');area().closest('form').requestSubmit();await tick();
           const shared=document.body.innerText.includes('Review ready')&&posted==='Team Please @Mira review';
-          document.body.textContent=JSON.stringify({slash,agent,ime,inserted,team,scoped,inline,shared,sent});
+          document.body.textContent=JSON.stringify({denied,negative,browser,removed,slash,agent,ime,inserted,team,scoped,inline,shared,sent});
         })();
       `}});
     const page=join(dir,'test.html');
@@ -68,6 +75,6 @@ test('Work slash commands and mentions never publish a private draft to the team
       {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
     const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
     assert.ok(result,'browser completed the signed-in workspace workflow');
-    assert.deepEqual(JSON.parse(result),{slash:true,agent:true,ime:true,inserted:true,team:true,scoped:true,inline:true,shared:true,sent:1});
+    assert.deepEqual(JSON.parse(result),{denied:true,negative:true,browser:true,removed:true,slash:true,agent:true,ime:true,inserted:true,team:true,scoped:true,inline:true,shared:true,sent:1});
   } finally {await rm(dir,{recursive:true,force:true});}
 });
