@@ -1,0 +1,17 @@
+.native-catalog{display:grid;min-width:0;gap:14px;align-content:start;width:100%}
+.native-catalog .catalog-line,.native-catalog .catalog-item{display:flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
+.native-catalog .catalog-line input{flex:1;min-width:120px}.catalog-item small,.catalog-line small{margin-left:auto;color:var(--dim)}
+.native-catalog .catalog-item{width:100%;text-align:left;padding:14px 10px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.native-catalog .catalog-item:hover{background:var(--soft)}
+.native-catalog>form{display:grid;gap:18px;max-width:600px;width:100%;justify-self:center}
+.native-catalog>form label{display:grid;gap:6px}
+.native-catalog>form :is(textarea,input,select),.catalog-line input{border:1px solid var(--line);color:inherit;background:var(--soft);padding:10px;border-radius:10px;font:inherit}
+.workspace-room .room-tabs{overflow:auto;flex-wrap:wrap}
+.thread .workspace-room.paired{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.thread .workspace-room.paired>.room-tabs{grid-column:1/-1}
+.thread .workspace-room.paired>.room-panel{align-content:start;overflow:auto;max-height:70vh}
+.thread .workspace-room.paired .room-thread{border-left:1px solid var(--line);padding-left:12px}
+@media(max-width:940px){.thread .workspace-room.paired{display:flex;flex-direction:column}.thread .workspace-room.paired>.room-panel{max-height:none}}
+.project-drafts:has(.companion-editor){display:contents}
+.project-drafts:has(.companion-editor)>.return-project{display:none}
+.project-drafts>.return-project{display:inline-flex;gap:8px;align-items:center;color:var(--dim);padding:8px 0}

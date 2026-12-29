@@ -1,3 +1,4 @@
+import {FileFeedback} from '../renderer/components/FileFeedback';
 import { PlanModel } from './PlanModel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -16,6 +17,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import {FileTypeIcon} from '../renderer/components/FileTypeIcon';
 import { Annotations } from './Annotations';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import type { Result, Space } from '../main/enterprise/session';
@@ -62,13 +64,7 @@ export function attachment(row: Row, space: Space): Preview | undefined {
 export function FileCard({ item, open }: { item: Preview; open: (value: Preview) => void }) {
   return (
     <button className="file-card" onClick={() => open(item)} aria-label={'Open ' + item.title}>
-      {item.kind === 'document' && item.format === 'xlsx' ? (
-        <FileSpreadsheet />
-      ) : item.kind === 'document' && item.format === 'pptx' ? (
-        <Presentation />
-      ) : (
-        <FileText />
-      )}
+      {item.kind==='document'?<FileTypeIcon path={'file.'+item.format} size={20}/>:<FileText/>}
       <span>
         {item.title}
         <small>{item.kind === 'record' ? item.doctype : formats[item.format]}</small>
@@ -257,6 +253,7 @@ function PaneContents({
       aria-label="Preview"
       onKeyDown={(e) => {
         if (e.key === 'Escape') close();
+        if (showNotes && (e.metaKey||e.ctrlKey) && e.key==='.') {e.preventDefault();closeNotes();}
       }}
     >
       <div className="document-top">
@@ -265,15 +262,23 @@ function PaneContents({
             <ChevronLeft />
           </button>
         )}
+        {item.kind==='document'&&<FileTypeIcon path={'file.'+format} size={17}/>}
         <div>
           <small>{item.kind === 'record' ? item.doctype : 'Document'}</small>
           <h2 title={item.title}>{item.title}</h2>
         </div>
+        {canAnnotate&&sheet&&!showNotes&&<FileFeedback key={sheet.info.updated} identity={sheet} name={item.title} remote={{kind:'document',workspace,reference:item.id}} view={format} insertLabel="Save to annotations" insert={async value=>{
+          if(value.length>1000)return 'Save fewer comments at once. The limit is 1,000 characters.';
+          try{
+            await window.entry.run('annotate',{workspace,document:item.id,format,anchor:'Document',body:value});
+            setAnnotating(true);return true;
+          }catch{return 'Could not save. Check document access and try again.'}
+        }}/>}
         {canAnnotate && (
           <button
             className="annotation-toggle"
             ref={notesButton}
-            title="Annotations"
+            title="Saved annotations"
             aria-label="Annotations"
             aria-expanded={showNotes}
             onClick={() => setAnnotating((value) => !value)}

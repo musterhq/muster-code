@@ -1,3 +1,7 @@
+import {ProjectCatalog} from './ProjectCatalog';
+import {usePeek} from '../project-studio/usePeek';
+import {Zap as ScheduleIcon} from 'lucide-react';
+import {warehouse} from './warehouse-sample';
 import { CadPane, type LocalDrawing } from './CadPane';
 import { readPlan } from './dxf';
 import { NativeFlow } from './NativeFlow';
@@ -167,6 +171,7 @@ const tabs = {
     placeholder: '',
   },
 };
+const teamPollEvery = 4000;
 function available(w: Space): Tab[] {
   const grants = {
     Agent: w.agent,
@@ -176,7 +181,7 @@ function available(w: Space): Tab[] {
     Private: w.private,
     Orders: w.orders,
     Records: w.records && !!w.record_types?.length,
-    Projects: w.projects,
+    Projects: w.projects || w.project_catalog,
     Memory: w.learning,
     Connections: allowedServices(w).length > 0,
   };
@@ -186,7 +191,7 @@ function available(w: Space): Tab[] {
 function accessKey(space: Space) {
   return JSON.stringify([
     space.id,
-    available(space),
+    available(space),space.project_creation,space.project_discussion,space.project_orchestration,space.document_assistance,
     allowedServices(space),
     space.documents,
     space.chat_access,
@@ -448,15 +453,17 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   }, [catalogKey, reloadSkills]);
   const taskTool = !space?.projects && space?.agent && skills?.some(t => t.name === 'hybrowlabs_implementation__get_tasks' && t.confirmation === 'no');
   const options = space ? available(space) : [];
-  if (taskTool) options.push('Projects');
+  if (taskTool&&!options.includes('Projects')) options.push('Projects');
   const active = tab && options.includes(tab) ? tab : options[0];
   const detail = active && tabs[active];
   const [preview, setPreview] = useState<Preview>();
   const [expanded, setExpanded] = useState(false);
   const [compact, setCompact] = useState(() => window.innerWidth <= 720);
+  const [catalogRefresh,reloadProjects]=useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const folded = compact ? !drawer : collapsed;
+  const {peek,bindings}=usePeek(folded&&!compact);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const sidebarClose = useRef<HTMLButtonElement>(null);
   const [choosing, setChoosing] = useState(false);
@@ -483,10 +490,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const [action,setAction] = useState<{scope:string;requestId:string;tool:NonNullable<Result['device_tool']>}>();
   const canBrowse=!!(space?.browser || (assigned?.public_web && space?.agent));
   const [flowSpace,setFlowSpace] = useState('');
-  const flowOpen = !!(space?.nativeFlow && space.agent && flowSpace === space.id);
+  const [draftOpen,setDraftOpen]=useState(false);
+  const [fileHidden,setFileHidden]=useState(false);
+  const draftActive=(active==='Drafts'||active==='Projects')&&draftOpen;
+  const flowOpen = !draftActive && !!(space?.nativeFlow && space.agent && flowSpace === space.id);
   useEffect(()=>{setFlowSpace('')},[space?.id]);
   const [web, setWeb] = useState<{ url: string; workspace: string; key: number }>();
-  const webOpen = !!(web && space && canBrowse && web.workspace === space.id);
+  const webOpen = active!=='Drafts' && !!(web && space && canBrowse && web.workspace === space.id);
   const browserSpace = React.useMemo(
     () => (space && webOpen ? { ...space, browser:true, browser_home: web?.url } : null),
     [space, webOpen, web?.url]
@@ -564,6 +574,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     }
   }, [reviewScope, reviewSpace]);
   function showPreview(value?: Preview) {
+    setFileHidden(false);
     setWeb(undefined);
     setReviewScope(undefined);
     setAction(undefined);
@@ -630,7 +641,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       if (!drawing || current !== generation.current) return;
       const plan = readPlan(drawing.source);
       showPreview();
-      setCad({ name: drawing.name, plan });
+      setCad({ name: drawing.name, plan, source:drawing.source });
     } catch {
       if (current === generation.current)
         problem('Couldn’t show this plan. Try an ASCII DXF under 12 MB or check the DWG converter.');
@@ -755,7 +766,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const exhausted = !!budget && budget.used >= budget.limit;
   const usage = budget ? Math.floor(100 * budget.used / budget.limit) : 0;
   const [failed, setFailed] = useState<{
-    scope: string; message: string; args: Record<string, string>; previous: string;
+    scope: string; message: string; args: Record<string, string>; previous: string; posted?: boolean;
   }>();
   const failure = failed?.scope === scope ? failed : undefined;
   const [listError, setListError] = useState(false);
@@ -894,6 +905,21 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     setAction(undefined);
     void load({op:'post', args});
   }
+  function reconcileTeam(items: Result['rows']) {
+    if (!failure || active !== 'Team') return;
+    const posted = items.find(r => r.owner === account.user && r.body === failure.args.body && r.delivery);
+    if (!posted) return;
+    if (posted.delivery === 'waiting') {
+      if (!failure.posted) setFailed({...failure, posted:true, message:'Message posted. The agent has not replied. Retry to request only the reply.'});
+      return;
+    }
+    if (posted.delivery !== 'sent') return;
+    setFailed(undefined);
+    if (drafts.current.get(scope)?.trim() === failure.args.body) {
+      drafts.current.delete(scope);
+      setDraft('');
+    }
+  }
   async function load(change?: Mutation, refresh = false) {
     const current = ++epoch.current;
     if (change) follow.current = true;
@@ -919,7 +945,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         setFailed(previous => previous && scopeGranted(previous.scope) ? previous : undefined);
         setHistoryVersion((v) => v + 1);
         for (const id of editors.current.keys())
-          if (!granted.has(JSON.stringify([id, 'Drafts']))) editors.current.delete(id);
+          if (!next.workspaces.some(w=>w.drafts&&(w.id===id||(w.project_catalog&&id.startsWith('['+JSON.stringify(w.id)+','))))) editors.current.delete(id);
         const nextSpace = next.workspaces.find((w) => w.id === space?.id);
         if (active === 'Connections' && space && (!nextSpace || accessKey(space) !== accessKey(nextSpace))) {
           setRows([]);
@@ -949,7 +975,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         // Newly granted tools must not redirect an open conversation or its draft.
         setTab(active);
       }
-      if (!space || !active || (active === 'Projects' && taskTool) || active === 'Records' || active === 'Drafts' || active === 'Inbox') return;
+      if (!space || !active || (active === 'Projects' && (taskTool||space.project_catalog&&!space.projects)) || active === 'Records' || active === 'Drafts' || active === 'Inbox') return;
       const op =
         change?.op ??
         (active === 'Connections'
@@ -970,6 +996,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         ...(focus ? { task: focus } : {}),
         ...(op === 'messages' || op === 'post' ? { visibility: active } : {}),
         ...(active === 'Agent' ? { conversation, avatar: portrait } : {}),
+        ...(op === 'messages' && active === 'Team' && failure ? {receipt:failure.args.request_id} : {}),
         ...change?.args,
       })) as Result;
       if (epoch.current !== current) return;
@@ -1006,6 +1033,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               : undefined
           );
       }
+      if (!change) reconcileTeam(result.rows);
       if (change?.op === 'post') {
         setFailed(undefined);
         setDevice(undefined);
@@ -1033,7 +1061,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       setRows(result.rows);
     } catch (reason) {
       if (epoch.current !== current) return;
-      if (change?.op === 'post' && active === 'Agent' && space) {
+      if (change?.op === 'post' && (active === 'Agent' || active === 'Team') && space) {
         try {
           const fresh = (await window.entry.run('home')) as Home;
           if (epoch.current !== current) return;
@@ -1041,7 +1069,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           if (
             fresh.site_id === account.site_id &&
             fresh.user === account.user &&
-            verified?.agent &&
+            verified && (active === 'Agent' ? verified.agent : verified.team) &&
             accessKey(space) === accessKey(verified)
           ) {
             setAccount(fresh);
@@ -1115,6 +1143,30 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       window.removeEventListener('focus', check);
     };
   }, [scope, busy, access, account.version, account.sync]);
+  useEffect(() => {
+    if (active !== 'Team' || !space?.team || busy) return;
+    const workspace = space.id, at = epoch.current;
+    let alive = true, reading = false;
+    const timer = setInterval(async () => {
+      if (reading || document.visibilityState !== 'visible') return;
+      reading = true;
+      try {
+        const result = (await window.entry.run('messages', { workspace, visibility: 'Team', ...(failure ? {receipt:failure.args.request_id} : {}) })) as Result;
+        if (alive && epoch.current === at && result.site_id === account.site_id && Array.isArray(result.rows)) {
+          reconcileTeam(result.rows);
+          setRows(previous => JSON.stringify(previous) === JSON.stringify(result.rows) ? previous : result.rows);
+        }
+      } catch {
+        /* The next access check reports lost access. */
+      } finally {
+        reading = false;
+      }
+    }, teamPollEvery);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [scope, busy, account.site_id, failure]);
   async function chooseSkill(kind:'skill'|'plugin'|'assigned', id?:string) {
     if (!space || busy || reading || active!=='Agent' || bridge) return;
     const current=generation.current;
@@ -1208,7 +1260,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       project:!!space&&options.includes('Projects')&&['Open the project board',()=>select(space.id,'Projects')],
       inbox:!!space?.inbox&&['Open Inbox',()=>select(space.id,'Inbox')],
       team:!!space?.team&&active!=='Team'&&['Open shared team chat',()=>select(space.id,'Team')],
-      browser:!!space&&canBrowse&&['Open the work browser',()=>{showPreview();setWeb({workspace:space.id,url:'',key:Date.now()});}],
+      browser:!!space&&active!=='Drafts'&&canBrowse&&['Open the work browser',()=>{showPreview();setWeb({workspace:space.id,url:'',key:Date.now()});}],
       access:active==='Agent'&&['View chat permissions',()=>pop('access')],
       web:canBrowse&&active==='Agent'&&['Browser use',()=>useDevice('browser')],
       computer:active==='Agent'&&!!assigned?.computer_use&&['Computer use',()=>useDevice('computer')],
@@ -1370,6 +1422,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       }}
       onCopyTitle={()=>navigator.clipboard.writeText(row.title)} onNewChat={newChat} labels={labels}/>;
   };
+  const fileActive=!!(cadOpen||visibleLocal||draftActive);
+  const workPaneOpen=fileActive?!fileHidden:webOpen;
+  useEffect(()=>{if(!fileActive)setFileHidden(false)},[fileActive,scope]);
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -1379,7 +1434,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     <div
       className={[
         'shell',
-        preview || webOpen || cadOpen || flowOpen || visibleLocal ? 'with-preview' : '',
+        preview || webOpen || (!fileHidden&&(cadOpen || visibleLocal)) || flowOpen ? 'with-preview' : '',
+        fileActive&&fileHidden?'file-collapsed':'',
         expanded && (preview || webOpen || cadOpen || visibleLocal) ? 'expanded' : '',
         folded ? 'sidebar-folded' : '',
       ].join(' ')}
@@ -1416,7 +1472,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           onClose={() => setSearching(false)}/>
       )}
       {drawer && <div className="drawer-shade" aria-hidden onClick={closeDrawer} />}
-      <aside onKeyDown={(e) => {
+      <aside {...bindings} data-peek={peek} onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.currentTarget.querySelector('dialog[open]')) {
           if (choosing) setChoosing(false);
           else closeDrawer();
@@ -1428,7 +1484,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <button title="Sort chats" aria-label="Sort chats" aria-pressed={!recentFirst} onClick={()=>setRecentFirst(v=>!v)}><ListFilter/></button>
             <button title="Search (⌘K)" aria-label="Open search" onClick={openSearch}><Search/></button>
           </>}
-          <button title="Hide sidebar" aria-label="Hide sidebar" ref={sidebarClose} onClick={() => compact ? closeDrawer() : setCollapsed(true)}>
+          <button title={folded?"Pin sidebar":"Hide sidebar"} aria-label={folded?"Pin sidebar":"Hide sidebar"} ref={sidebarClose} onClick={() => compact ? closeDrawer() : setCollapsed(!collapsed)}>
             <PanelLeft />
           </button>
         </div>
@@ -1446,7 +1502,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             {badge?.space===space.id&&badge.count>0&&<small className="unread-count">{badge.count}</small>}</button>}
           {chatSpaces.length > 0 ? (
             <>
-              <button disabled={busy === 'sending'} aria-expanded={!space?.agent && chatSpaces.length > 1 ? choosing : undefined}
+              <button aria-label={labels.new_chat||"New chat"} title={labels.new_chat||"New chat"} disabled={busy === 'sending'} aria-expanded={!space?.agent && chatSpaces.length > 1 ? choosing : undefined}
                 aria-pressed={active==='Agent' && !listedTitle && !rows.length}
                 onClick={newChat}>
                 <SquarePen />
@@ -1499,6 +1555,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   </button>
                 );
               })}
+          {space && (!space.agent||!(Number.isSafeInteger(space.resident_limit)&&(space.resident_limit??0)>0))&&
+            <button type="button" aria-label="Automations" title="Scheduled agents are unavailable in this workspace" onClick={()=>problem('Automations are unavailable. Ask your workspace administrator to enable agents and set a positive scheduled agent limit in Frappe.')}><ScheduleIcon/>Automations</button>}
           {space?.agent && (
             <>
               {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
@@ -1546,7 +1604,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <LogOut />
           </button>
         </div>
-        {space?.agent && <button className="work-footer" disabled={busy==='sending'} onClick={openSkillMenu}>
+        {space?.agent && <button title={labels.skills||"Skills & plugins"} className="work-footer" disabled={busy==='sending'} onClick={openSkillMenu}>
           <Puzzle/>{labels.skills||'Skills & plugins'}
         </button>}
       </aside>
@@ -1591,7 +1649,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               {active === 'Team' && <small>Shared with workspace members</small>}
             </div>
           </div>
-          {space &&
+          {active==='Private'&&<button title="Write a private note" aria-label="New note" onClick={()=>composer.current?.focus()}><Plus/>New note</button>}
+          {space && active!=='Private'&&active!=='Drafts'&&
             ((space.nativeFlow && space.agent) || options.some((t) => (['Orders', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))) && (
               <div
                 className="conversation-tools"
@@ -1637,12 +1696,16 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 )}
               </div>
             )}
-          {space && canBrowse && !preview && (
+          {space && !preview && !flowOpen && (fileActive || (canBrowse && active!=='Drafts')) && (
             <button
-              title={webOpen ? 'Close work pane' : labels.browser || 'Open work pane'}
-              aria-label={webOpen ? 'Close work pane' : 'Open work pane'}
-              aria-pressed={webOpen}
-              onClick={() => (webOpen ? closeWeb() : setWeb({ workspace: space.id, url: '', key: Date.now() }))}
+              title={fileActive?(fileHidden?'Show file':'Hide file'):webOpen?'Close browser':labels.browser||'Open browser'}
+              aria-label={workPaneOpen?'Close work pane':'Open work pane'}
+              aria-pressed={workPaneOpen}
+              onClick={() => {
+                if(fileActive){setExpanded(false);setFileHidden(v=>!v);return;}
+                if(webOpen)closeWeb();
+                else setWeb({workspace:space.id,url:'',key:Date.now()});
+              }}
             >
               <PanelRight />
             </button>
@@ -1651,12 +1714,12 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             title="Refresh"
             aria-label="Refresh"
             disabled={!!busy}
-            onClick={() => void load(undefined, true)}
+            onClick={() => {if(active==='Projects'&&space?.project_catalog)reloadProjects(i=>i+1);void load(undefined,true)}}
           >
             <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
-        {space?.team && (active==='Team'||(active==='Projects' && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
+        {!draftActive&&space?.team && (active==='Team'||(active==='Projects' && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
           <div className="work-project-switch" role="group" aria-label={tabTitle('Projects')}>
             <button type="button" disabled={busy==='sending'} aria-pressed={active==='Projects'}
               onClick={()=>select(space.id,'Projects')}>{labels.board||'Board'}</button>
@@ -1689,7 +1752,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               }}
             >
               {active === 'Drafts' ? (
-                <Drafts space={space} cache={editors.current} />
+                <Drafts key={JSON.stringify([account.site_id,account.user,space.id])} space={space} cache={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} />
               ) : active === 'Inbox' ? (
                 <Inbox
                   key={JSON.stringify([account.user, space.id, account.version])}
@@ -1725,6 +1788,10 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   rows={rows}
                   refresh={() => load(undefined, true)}
                 />
+              ) : active === 'Projects' && space.project_catalog ? (
+                <ProjectCatalog key={catalogKey} space={space} editors={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} refresh={catalogRefresh} openThread={resume} initialTask={pendingTask.current?.workspace===space.id?pendingTask.current.task:undefined}
+                  linked={taskTool?<FlowProject key={catalogKey} workspace={space.id} name={space.name} focus={taskFocus}/>:
+                    space.projects&&rows.length?<ProjectBoard rows={rows} busy={!!busy} open={args=>void load({op:'project',args})} change={args=>void load({op:'project_priority',args})}/>:undefined}/>
               ) : active === 'Projects' && taskTool ? (
                 space.implementation_room ?
                 <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id}
@@ -1817,6 +1884,10 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                           <b>{change.to}</b>
                         </p>
                       )}
+                      {active==='Private' && mine && space.drafts && row.body && <button
+                        type="button" disabled={!!busy || editors.current.has(space.id) || row.body.length>50000}
+                        onClick={()=>{editors.current.set(space.id,{dirty:true,draft:{id:'',title:'Notes · '+row.creation.slice(0,10),kind:'minutes',recipient:'',body:row.body,remarks:'',base:'',updated:''}});select(space.id,'Drafts')}}>
+                        <SquarePen/> Turn into a draft</button>}
                       {bridge && row.body && <div>{row.body}</div>}
                       {!bridge && row.body && (active === 'Agent' && !mine ? (
                         <Reply text={row.body} hosts={space.browser ? space.browser_hosts : []}
@@ -1871,7 +1942,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               )}
               {failure && busy !== 'sending' && (
                 <>
-                  <div className="mine"><div>{failure.args.body}</div></div>
+                  {!failure.posted && <div className="mine"><div>{failure.args.body}</div></div>}
                   <p className="send-failure" role="alert">{exhausted ? 'Your message was not sent. Your draft is saved here.' : failure.message}</p>
                 </>
               )}
@@ -2058,6 +2129,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                             skills={() => pop('skills')}
                             project={options.includes('Projects') ? () => select(space.id,'Projects') : undefined}
                             records={space.records ? () => select(space.id,'Records') : undefined}
+                            sampleDrawing={space.drawings?()=>{pop(undefined);showPreview();setCad(warehouse())}:undefined}
                             drawing={space.drawings ? () => void pickDrawing() : undefined}
                           />
                         ) : popover && (
@@ -2195,7 +2267,14 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           </div>
         )}
       </article>
-      {visibleLocal && <LocalPreview key={visibleLocal.name} file={visibleLocal} expanded={expanded}
+      {visibleLocal && <LocalPreview workspace={space?.id} key={JSON.stringify([scope,visibleLocal.name])} file={visibleLocal} expanded={expanded}
+        insert={value=>{
+          if(busy||!canAdd||!files.includes(visibleLocal))return false;
+          const next=[draft,value].filter(Boolean).join('\n\n');
+          if(next.length>4000)return false;
+          drafts.current.set(scope,next);setDraft(next);setExpanded(false);
+          requestAnimationFrame(()=>composer.current?.focus());return true;
+        }}
         toggle={()=>setExpanded(value=>!value)} close={()=>{setLocal(undefined);setExpanded(false);}} />}
       {flowOpen && space && !webOpen && !preview && !cadOpen && <NativeFlow workspace={space.id} key={space.id}
         account={JSON.stringify([account.site_id,account.user])} close={()=>setFlowSpace('')} />}
@@ -2231,7 +2310,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             } : undefined} />}
         </section>
       )}
-      {cadOpen && cad && <CadPane key={cad.name} drawing={cad} close={() => setCad(undefined)} />}
+      {cadOpen && cad && <CadPane workspace={space?.id} key={cad.name} drawing={cad} expanded={expanded} toggle={()=>setExpanded(v=>!v)} close={() =>{setCad(undefined);setExpanded(false)}} />}
       {!cadOpen && !webOpen && preview?.kind === 'record' && reviewSpace && (
         <>
           <fieldset disabled className="review-scope" style={{ display: 'contents' }}>

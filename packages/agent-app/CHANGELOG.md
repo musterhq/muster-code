@@ -5,6 +5,11 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Open project files next to your work. Start a blank document, workbook or slide deck and review an agent’s proposed edits before applying them. Notes open directly.
+- Inspect assignments in Orchestrator and show Discussion when needed. Hover over the collapsed navigation rail to reveal the sidebar.
+- Enterprise workspaces can control native project creation, project discussions, orchestration and document assistance in Frappe. Private drafts keep revision history.
+- Recover shared discussion messages after interrupted delivery and retry missing agent responses without reposting the question.
+
 ## 0.3.24
 
 - Pair a personal phone on the same Wi-Fi without a relay. Remote connections still need a reachable relay.

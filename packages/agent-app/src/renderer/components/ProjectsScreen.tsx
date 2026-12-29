@@ -1,4 +1,5 @@
-import { ArrowDownUp, ArrowLeft, ChevronRight, Eye, EyeOff, FolderClosed, Plus } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ChevronRight, Eye, EyeOff, FolderClosed, Plus, Search } from 'lucide-react';
+import { Menu } from '@base-ui/react/menu';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../../shared/protocol';
 import type { ProjectDetails } from '../../shared/domains/projects-protocol';
@@ -96,6 +97,8 @@ function ProjectList({ projects, workspace, onOpen, onCreate: create }: { projec
   const [sort, setSort] = useState<ProjectSort>('name');
   const [showArchived, setShowArchived] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | null>(null);
   const stats = useMemo(() => new Map(workspace.map(p => [p.id, p])), [workspace]);
   const all = [
     ...projects.filter(p => showArchived || !p.archived).map(p => { const w = stats.get(p.id); return { id: p.id, name: p.name, detail: p.goal, source: 'local' as const, archived: p.archived, paused: w?.paused ?? false, tasks: w?.taskCount ?? null, open: w?.openCount ?? null, org: w?.org ?? null, edited: w?.editedHere ?? false, status: (PROJECT_STATUSES.includes(w?.status as ProjectStatus) ? w!.status : 'in_progress') as ProjectStatus, targetDate: w?.targetDate ?? null, starred: Boolean(w?.starred), hidden: Boolean(w?.hidden) }; }),
@@ -103,7 +106,8 @@ function ProjectList({ projects, workspace, onOpen, onCreate: create }: { projec
   ];
   // Starred projects first; hidden ones fold away behind a toggle (the sidebar is not touched).
   const hiddenCount = all.filter(r => r.hidden).length;
-  const rows = all.filter(r => showHidden || !r.hidden).sort((a, b) => Number(b.starred) - Number(a.starred) || (sort === 'name' ? a.name.localeCompare(b.name) : (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)));
+  const needle = query.trim().toLowerCase();
+  const rows = all.filter(r => (showHidden || !r.hidden) && (!statusFilter || r.status === statusFilter) && (!needle || `${r.name} ${r.detail ?? ''}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.starred) - Number(a.starred) || (sort === 'name' ? a.name.localeCompare(b.name) : (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)));
   const archived = projects.filter(p => p.archived).length;
   const mark = (id: string, patch: { starred?: boolean; hidden?: boolean }) => void invoke('work.star.set', { kind: 'project', id, ...patch }).then(() => refreshWorkspace(), notifyError);
   // Projects you made first; each Paperclip org (imported or linked) gets its own group, named for the org.
@@ -114,12 +118,22 @@ function ProjectList({ projects, workspace, onOpen, onCreate: create }: { projec
       <button type="button" className="settings-button secondary" onClick={() => setSort(s => s === 'name' ? 'recent' : 'name')}><ArrowDownUp size={14}/>Sort: {sort === 'name' ? 'Name' : 'Most open'}</button>
       {archived > 0 && <button type="button" className="ws-filter" aria-pressed={showArchived} onClick={() => setShowArchived(v => !v)}>Archived<span>{archived}</span></button>}
       {hiddenCount > 0 && <button type="button" className="ws-filter" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>Hidden<span>{hiddenCount}</span></button>}
+      <label className="pl-search"><Search size={14} aria-hidden="true"/><input type="search" aria-label="Search projects" placeholder="Search projects" value={query} onChange={e => setQuery(e.target.value)}/></label>
       <span className="task-toolbar-spacer"/>
       <RoleReason gate={createGate} id="new-project-reason"/>
-      <button type="button" className="settings-button secondary" onClick={onCreate} {...gatedProps(createGate, 'new-project-reason')}><Plus size={14}/>New project</button>
+      <Menu.Root>
+        <Menu.Trigger className="icon-button pl-create" aria-label="Create" {...gatedProps(createGate, 'new-project-reason')}><Plus size={16}/></Menu.Trigger>
+        <Menu.Portal><Menu.Positioner side="bottom" align="end" sideOffset={4} className="ui-menu-positioner"><Menu.Popup className="ui-menu">
+          <Menu.Item className="ui-menu-item" disabled={!createGate.allowed} onClick={onCreate}><FolderClosed size={14}/>New project</Menu.Item>
+        </Menu.Popup></Menu.Positioner></Menu.Portal>
+      </Menu.Root>
     </div>
-    {rows.length === 0 ? <ResourceState kind="empty" icon={<FolderClosed size={20}/>} title={hiddenCount ? 'Every project is hidden' : 'No projects yet'} message={hiddenCount ? 'Use the Hidden filter to bring them back.' : 'A project holds tasks, a Roster of agents that work on them, and the folders they work in.'}>
-        {!hiddenCount && <button type="button" className="settings-button" onClick={onCreate} {...gatedProps(createGate, 'new-project-reason')}><Plus size={14}/>New project</button>}
+    <div className="pl-filters" role="group" aria-label="Filter by status">
+      <button type="button" className="ws-filter" aria-pressed={statusFilter === null} onClick={() => setStatusFilter(null)}>All</button>
+      {PROJECT_STATUSES.map(st => <button key={st} type="button" className="ws-filter" aria-pressed={statusFilter === st} onClick={() => setStatusFilter(v => v === st ? null : st)}>{PROJECT_STATUS_LABEL[st]}</button>)}
+    </div>
+    {rows.length === 0 ? <ResourceState kind="empty" icon={<FolderClosed size={20}/>} title={needle || statusFilter ? 'No matching projects' : hiddenCount ? 'Every project is hidden' : 'No projects yet'} message={hiddenCount ? 'Use the Hidden filter to bring them back.' : 'A project holds tasks, a Roster of agents that work on them, and the folders they work in.'}>
+        {!hiddenCount && !needle && !statusFilter && <button type="button" className="settings-button" onClick={onCreate} {...gatedProps(createGate, 'new-project-reason')}><Plus size={14}/>New project</button>}
       </ResourceState>
       : groups.map(group => { const kindLabel = group.rows.some(r => r.source === 'paperclip') ? serverShort() : NAMES.server; return <section key={group.org ?? 'mine'} className="ws-section" aria-label={group.org ? `${group.org} · ${kindLabel}` : 'My projects'}>
         <div className="ws-section-head"><h2 className="ws-group-title">{group.org ? `${group.org} · ${kindLabel}` : 'My projects'}</h2><span className="ws-row-count">{group.rows.length} {group.rows.length === 1 ? 'project' : 'projects'}</span></div>

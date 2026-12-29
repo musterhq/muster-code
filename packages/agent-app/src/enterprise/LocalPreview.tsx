@@ -1,3 +1,4 @@
+import {FileFeedback} from '../renderer/components/FileFeedback';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ChevronLeft, ChevronRight, Maximize2, Minimize2, X, ZoomIn, ZoomOut} from 'lucide-react';
 import type {PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask} from 'pdfjs-dist';
@@ -13,10 +14,10 @@ import '../renderer/components/file-preview.css';
 import './LocalPreview.css';
 
 type Attachment = {name:string; data:string};
-type Props = {file:Attachment; expanded:boolean; toggle:()=>void; close:()=>void};
+type Props = {workspace?:string;insert?:(text:string)=>boolean;file:Attachment; expanded:boolean; toggle:()=>void; close:()=>void};
 const failure=<p className="local-error" role="alert">This file couldn’t be previewed. It may be damaged, password-protected or too large to display.</p>;
 
-export function LocalPreview({file,expanded,toggle,close}: Props) {
+export function LocalPreview({file,expanded,toggle,close,insert,workspace}: Props) {
   const panel=useRef<HTMLElement>(null);
   useEffect(()=>{
     const previous=document.activeElement;
@@ -29,6 +30,7 @@ export function LocalPreview({file,expanded,toggle,close}: Props) {
     <div className="document-top">
       <FileTypeIcon path={file.name} size={16}/>
       <div><h2 title={file.name}>{file.name}</h2></div>
+      <FileFeedback identity={file} name={file.name} remote={workspace?{workspace,kind:'upload',reference:file.data}:undefined} insert={insert}/>
       <button type="button" className="expand-preview" aria-label={sizeLabel} title={sizeLabel} onClick={toggle}>
         {expanded?<Minimize2/>:<Maximize2/>}
       </button>
@@ -182,7 +184,7 @@ function Grid({sheet}:{sheet:Sheet}){
       {!columns.length?<p>This worksheet is empty.</p>:<table aria-label={sheet.name}>
         <thead><tr><th/>{columns.map(c=><th key={c} scope="col">{c}</th>)}</tr></thead>
         <tbody>{Array.from({length:Math.min(count,sheet.rows.length-start)},(_,i)=>
-          <tr key={i}><th scope="row">{start+i+1}</th>{columns.map((c,j)=><td key={c}>{sheet.rows[start+i]?.[j]}</td>)}</tr>)}</tbody>
+          <tr key={i}><th scope="row">{start+i+1}</th>{columns.map((c,j)=><td key={c} data-pin-cell={c+(start+i+1)}>{sheet.rows[start+i]?.[j]}</td>)}</tr>)}</tbody>
       </table>}
     </div>
   </>;

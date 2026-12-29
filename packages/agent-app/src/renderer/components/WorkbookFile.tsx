@@ -140,7 +140,7 @@ export const WorkbookFile = React.memo(function WorkbookFile({workbook, onLocati
             const active=selected?.r===r && selected.c===c;
             const type=sheet.types?.[r]?.[c] ?? 'text';
             const cell=row?.[c] ?? '';
-            return <td key={c} data-type={type} data-selected={active} data-in-range={inRange}><button data-cell={`${r}:${c}`} tabIndex={active || (!selected && i===0 && c===0) ? 0 : -1} title={cell} aria-label={`${columnName(c)}${r+1}${cell ? ` (${type}): ${cell}` : ' (blank)'}`} onFocus={()=>{if(!selected)choose({r,c},false,false);}} onClick={event=>choose({r,c},event.shiftKey)}>{cell || '\u00a0'}</button></td>;
+            return <td key={c} data-type={type} data-selected={active} data-in-range={inRange}><button data-pin-cell={columnName(c)+(r+1)} data-cell={`${r}:${c}`} tabIndex={active || (!selected && i===0 && c===0) ? 0 : -1} title={cell} aria-label={`${columnName(c)}${r+1}${cell ? ` (${type}): ${cell}` : ' (blank)'}`} onFocus={()=>{if(!selected)choose({r,c},false,false);}} onClick={event=>choose({r,c},event.shiftKey)}>{cell || '\u00a0'}</button></td>;
           })}</tr>;
         })}</tbody></table>
     </div>

@@ -1,0 +1,14 @@
+.studio-deck{display:grid;gap:20px;padding:20px;align-content:start;min-width:0;container-type:inline-size}
+.studio-deck [data-slide]{padding:6%;aspect-ratio:16/9;box-shadow:0 4px 16px #0002;overflow-wrap:anywhere;overflow:auto}
+.studio-deck [data-slide] h2{color:inherit;font:600 clamp(22px,4.9cqw,44px)/1.15 system-ui;letter-spacing:-.035em;margin:6% 0 3%}
+.studio-deck [data-slide] p,.studio-prose{white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;line-height:1.55}
+.studio-deck [data-slide] p{font-size:clamp(14px,2.6cqw,24px)}
+.studio-prose{font:18px/1.7 Georgia,serif;padding:7%}
+.studio-build{overflow:auto;min-height:100%;background:#fff;color:#172335}
+.studio-build table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.studio-build td{padding:9px;min-width:96px;border:1px solid #dde3ea;height:38px;position:relative}
+.studio-build tr:first-child{background:#193a37;color:white}
+.studio-formula{padding:10px 14px;position:sticky;top:0;z-index:1;background:#f6f8fa;color:#12314c}
+.writing-pointer{display:inline-block;vertical-align:middle;filter:drop-shadow(0 1px 4px #3882ef);pointer-events:none;animation:writingTap .48s ease-in-out infinite}
+@keyframes writingTap{50%{transform:scale(.82) translate(-1px,-1px)}}
+@media(prefers-reduced-motion:reduce){.writing-pointer{animation:none}}

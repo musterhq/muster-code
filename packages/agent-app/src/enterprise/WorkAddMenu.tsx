@@ -6,7 +6,7 @@ import {scoreItem} from '../renderer/components/composerMenus';
 import '../renderer/components/composer-popover.css';
 
 type Action = () => void;
-type Props = {labels?:Record<string,string>; webAction?:Action; computer?:Action; computerAllowed?:boolean; canAdd:boolean; reading:boolean; pick:Action; folder:Action; capture:Action; skills:Action; project?:Action; records?:Action; drawing?:Action};
+type Props = {labels?:Record<string,string>; webAction?:Action; computer?:Action; computerAllowed?:boolean; canAdd:boolean; reading:boolean; pick:Action; folder:Action; capture:Action; skills:Action; project?:Action; records?:Action; sampleDrawing?:Action;drawing?:Action};
 
 export function WorkAddMenu(props: Props) {
   const menu=useRef<HTMLDivElement>(null);
@@ -30,6 +30,7 @@ export function WorkAddMenu(props: Props) {
   add('skills',props.labels?.skills||'Skills & plugins',<Boxes size={15}/>,props.skills,'Choose a skill or approved workspace tool');
   add('record','Find a record',<Files size={15}/>,props.records);
   add('drawing','Open DWG or DXF',<DraftingCompass size={15}/>,props.drawing);
+  add('sampleDrawing','Warehouse demo',<Boxes size={15}/>,props.sampleDrawing,'Layered DXF and 3D model');
   rows.sort((a,b)=>a.score-b.score);
   const active=rows[highlight]&&!rows[highlight].disabled?highlight:firstRow(rows);
   return <div className="composer-popover composer-plus-popover work-shortcut-menu" ref={menu}

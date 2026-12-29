@@ -1,3 +1,6 @@
+import {downloadDeck} from '../project-studio/Authoring';
+import { ReviewPane } from './ReviewPane';
+import { workbook } from './draft-math';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -6,7 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   History,
-  LockKeyhole,
+  LockKeyhole, Search, MessageSquare, MessageSquarePlus, Pencil, Check,
   Mail,
   NotebookPen,
   Plus,
@@ -37,7 +40,7 @@ type Draft = {
 };
 export type DraftSession = { draft: Draft; dirty: boolean };
 const emptySlide = () => ({ title: '', body: '' });
-const emptySheet = () => Array.from({ length: 4 }, () => ['', '', '']);
+const emptySheet = () => Array.from({ length: 12 }, () => Array(6).fill(''));
 function initial(kind: Kind): Draft {
   return {
     id: '',
@@ -72,9 +75,10 @@ function extension(kind: Kind) {
   return kind === 'sheet' ? 'xlsx' : kind === 'slides' ? 'pptx' : 'docx';
 }
 
-export function Drafts({ space, cache }: { space: Space; cache: Map<string, DraftSession> }) {
+export function Drafts({ space, cache,hidden=false,onOpenChange,project }: { project?:string; hidden?:boolean;onOpenChange?:(open:boolean)=>void;space: Space; cache: Map<string, DraftSession> }) {
   const workspace = space.id;
-  const [session, setSession] = useState<DraftSession | undefined>(() => cache.get(workspace));
+  const storage=project?JSON.stringify([workspace,project]):workspace;
+  const [session, setSession] = useState<DraftSession | undefined>(() => cache.get(storage));
   const [list, setList] = useState<Draft[]>();
   const [history, setHistory] = useState<Draft[]>();
   const [past, setPast] = useState<Draft>();
@@ -82,6 +86,10 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [copy, setCopy] = useState(false);
+  const [panel,setPanel] = useState<'comments'|'edit'|'download'>();
+  const panelRef=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(panel)panelRef.current?.showModal()},[panel]);
+  const [query,setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [discard, setDiscard] = useState(false);
   const current = useRef(true);
@@ -90,6 +98,8 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
   const draft = session?.draft;
   const dirty = !!session?.dirty;
   const editing = !!session;
+  const fileOpen=!!draft;
+  React.useLayoutEffect(()=>{onOpenChange?.(fileOpen);return()=>onOpenChange?.(false)},[fileOpen,onOpenChange]);
   useEffect(() => {
     current.current = true;
     return () => {
@@ -123,18 +133,19 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
     if (editing) form.current?.scrollIntoView({ block: 'start' });
   }, [editing]);
   async function read(op: string, args: Record<string, string> = {}) {
-    return ((await window.entry.run(op, { workspace, ...args })) as Result).rows as Draft[];
+    return ((await window.entry.run(op, { workspace,...(project&&(op==='drafts'||op==='saveDraft')?{project}:{}), ...args })) as Result).rows as Draft[];
   }
   function update(value: Draft, dirty = true) {
     const next = { draft: value, dirty };
     setSession(next);
-    if (dirty) cache.set(workspace, next);
-    else cache.delete(workspace);
+    if (dirty) cache.set(storage, next);
+    else cache.delete(storage);
     setNotice('');
     setError('');
   }
   function leave() {
-    cache.delete(workspace);
+    setPanel(undefined);
+    cache.delete(storage);
     setSession(undefined);
     setDiscard(false);
     setCreating(false);
@@ -204,6 +215,12 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
   function exportFile(format: string) {
     if (!draft?.id || dirty) return;
     void action(async () => {
+      if (format==='pptx' && draft.kind==='slides'){await downloadDeck(draft.body,draft.title);return}
+      if (format==='xlsx' && draft.kind==='sheet') {
+        await workbook(decode(draft.body,'sheet'),draft.title);
+        if(current.current)setNotice('Workbook download requested.');
+        return;
+      }
       const saved = await window.entry.run('exportDraft', {
         workspace,
         draft: draft.id,
@@ -215,7 +232,7 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
   }
   if (!draft)
     return (
-      <section className="drafts">
+      <section className="drafts draft-library">
         <div className="draft-heading">
           <span>
             <LockKeyhole />
@@ -250,22 +267,45 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
             </>
           )
         )}
-        {list?.map((value) => (
+        {!!list?.length && <>
+          <label className="search-drafts"><Search/><input type="search" aria-label="Search drafts" placeholder="Search drafts" value={query} onChange={e=>setQuery(e.target.value)} /></label>
+          <div className="draft-columns"><span>Name</span><span>Last edited</span></div>
+          {!list.some(d=>d.title.toLowerCase().includes(query.trim().toLowerCase())) && <p>No matching drafts</p>}
+        </>}
+        {list?.filter(d=>d.title.toLowerCase().includes(query.trim().toLowerCase())).map((value) => {
+          const Icon=types[value.kind]?.icon||FileText;
+          return (
           <button key={value.id} className="draft-row" disabled={busy} onClick={() => load(value.id)}>
-            <span>
-              {value.title}
-              <small>
-                {types[value.kind]?.label} · {value.updated.slice(0, 16)}
-              </small>
-            </span>
-            <ChevronRight />
+            <Icon className={'kind-'+value.kind}/>
+            <span>{value.title}<small>{types[value.kind]?.label}</small></span>
+            <time>{value.updated.slice(0,16).replace('T',' ')}</time><ChevronRight/>
           </button>
-        ))}
+        )})}
       </section>
     );
   const native = extension(draft.kind);
+  const isDeck=draft.kind==='slides';
+  const goBack=()=>dirty?setDiscard(true):leave();
+  const versions=()=>void action(async()=>{
+    const versions=await read('draftHistory',{draft:draft.id});
+    if(current.current)setHistory(versions);
+  },'Couldn’t load version history.');
+  const Icon=types[draft.kind].icon;
+  const toolbar=<>
+    <Icon className={'draft-icon kind-'+draft.kind}/>
+    <input className="doc-rename" aria-label="File name" title={draft.title||'Name this draft'} placeholder={'Untitled '+types[draft.kind].label.toLowerCase()} value={draft.title} maxLength={140} disabled={busy}
+      onChange={e=>update({...draft,title:e.target.value})}
+      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur()}}}/>
+    {dirty?<button type="button" className="save-change" disabled={busy||!draft.title.trim()||draft.body.length>50000}
+       title={draft.title.trim()?'Save a new version (⌘S)':'Name this draft before saving'} onClick={()=>save()}>Save</button>
+      :<span className="saved-check" title={'Saved '+draft.updated.slice(0,16)} aria-label="Saved"><Check/></span>}
+    {draft.kind!=='sheet'&&<button type="button" title="Edit text and recipient" aria-label="Edit text" onClick={()=>setPanel('edit')}><Pencil/></button>}
+    <button type="button" title="Private comments" aria-label="Private comments" className={draft.remarks?'has-remarks':''} onClick={()=>setPanel('comments')}><MessageSquare/></button>
+    {draft.id&&<><button type="button" disabled={busy||dirty} title={dirty?'Save changes to view history':'Version history'} aria-label="Version history" onClick={versions}><History/></button>
+    <button type="button" disabled={busy||dirty} title={dirty?'Save changes to download':'Download'} aria-label="Download" onClick={()=>setPanel('download')}><Download/></button></>}
+  </>;
   return (
-    <section className="drafts">
+    <section className="drafts draft-editor companion-editor">
       <form
         ref={form}
         onSubmit={(e) => {
@@ -279,38 +319,8 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
           }
         }}
       >
-        <div className="draft-heading">
-          <button type="button" disabled={busy} onClick={() => (dirty ? setDiscard(true) : leave())}>
-            <ArrowLeft />
-            Drafts
-          </button>
-          {draft.id && (
-            <button
-              type="button"
-              disabled={busy || dirty}
-              title={dirty ? 'Save your changes to see history' : 'Version history'}
-              aria-label="Version history"
-              onClick={() =>
-                void action(async () => {
-                  const versions = await read('draftHistory', { draft: draft.id });
-                  if (current.current) setHistory(versions);
-                }, 'Couldn’t load version history.')
-              }
-            >
-              <History />
-            </button>
-          )}
-          <button
-            className="primary"
-            disabled={!dirty || busy || !draft.title.trim() || draft.body.length > 50000}
-          >
-            Save draft
-          </button>
-        </div>
-        <small role="status">
-          {notice ||
-            (dirty ? 'Unsaved changes' : types[draft.kind].label + ' · Saved ' + draft.updated.slice(0, 16))}
-        </small>
+        <div className="companion-header"><button type="button" disabled={busy} onClick={goBack} title="Back to all drafts" aria-label="Back to drafts"><ArrowLeft/>Drafts</button>
+        <small role="status">{busy?'Working…':notice|| (dirty?'Unsaved changes':<><LockKeyhole/> Private</>)}</small></div>
         {error && (
           <div role="alert">
             {error}
@@ -321,24 +331,21 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
             )}
           </div>
         )}
-        <fieldset disabled={busy} className="draft-fields">
-          <DraftFields draft={draft} change={(patch) => update({ ...draft, ...patch })} />
-        </fieldset>
+        <ReviewPane hidden={hidden} onBack={goBack} toolbar={toolbar} key={workspace} space={space} doc={draft} locked={busy} change={patch=>update({...draft,...patch})}/>
         {draft.body.length > 50000 && (
           <p role="alert">Shorten the draft to 50,000 characters before saving.</p>
         )}
       </form>
-      {draft.id && (
-        <div className="draft-export">
-          <small>{dirty ? 'Save changes to export.' : 'Export saved version'}</small>
-          {(['pdf', native] as const).map((format) => (
-            <button key={format} disabled={busy || dirty} onClick={() => exportFile(format)}>
-              <Download />
-              {fileTypes[format]}
-            </button>
-          ))}
-        </div>
-      )}
+      {panel&&<dialog ref={panelRef} className="draft-dialog file-actions" onClose={()=>setPanel(undefined)} aria-label={panel==='download'?'Download':panel==='edit'?'Edit text':'Private comments'}>
+        <div className="draft-heading"><h2>{panel==='download'?'Download':panel==='edit'?'Edit text':'Private comments'}</h2>
+        <button type="button" aria-label="Close" onClick={()=>panelRef.current?.close()}><X/></button></div>
+        {panel==='download'?<><p>{draft.title}</p>{(['pdf',native] as const).map(format=><button className="draft-row" key={format} type="button" onClick={()=>{panelRef.current?.close();exportFile(format)}}><Download/>{fileTypes[format]} <small>.{format}</small></button>)}</>:
+         <><fieldset className="draft-fields" disabled={busy}>
+         {panel==='edit'&&isDeck?<DraftFields draft={draft} change={patch=>update({...draft,...patch})}/>:panel==='edit'?<><label>Recipient<input maxLength={500} value={draft.recipient} onChange={e=>update({...draft,recipient:e.target.value})}/></label>
+          <label>Body<textarea rows={12} maxLength={50000} value={draft.body} onChange={e=>update({...draft,body:e.target.value})}/></label></>:
+         <label>Only you can see these. Comments stay out of exports.<textarea rows={7} maxLength={4000} value={draft.remarks} placeholder="Add a comment…" onChange={e=>update({...draft,remarks:e.target.value})}/></label>}
+         </fieldset><button type="button" className="primary" onClick={()=>panelRef.current?.close()}>Done</button></>}
+      </dialog>}
       {(discard || history) && (
         <dialog
           className="draft-dialog"
@@ -390,7 +397,7 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
                   </fieldset>
                 </>
               ) : (
-                history?.map((value) => (
+                history?.map((value,index) => (
                   <button
                     key={value.base}
                     className="draft-row"
@@ -401,7 +408,7 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
                       {value.title}
                       <small>
                         {value.updated.slice(0, 16)}
-                        {value.base === draft.base ? ' · Current' : ''}
+                         · Version {(history?.length||0)-index} {value.base === draft.base ? ' · Current' : ''}
                       </small>
                     </span>
                     <ChevronRight />
@@ -446,6 +453,8 @@ function DraftFields({ draft, change }: { draft: Draft; change: (patch: Partial<
         <Grid rows={decode(draft.body, 'sheet')} set={(rows) => change({ body: JSON.stringify(rows) })} />
       ) : deck ? (
         <Slides
+          annotate={(index,note)=>change({remarks:[draft.remarks,'[Slide '+(index+1)+'] '+note].filter(Boolean).join('\n')})}
+          remaining={4000-draft.remarks.length}
           slides={decode(draft.body, 'slides')}
           set={(slides) => change({ body: JSON.stringify(slides) })}
         />
@@ -537,18 +546,20 @@ function Grid({ rows, set }: { rows: string[][]; set: (value: string[][]) => voi
   );
 }
 function Slides({
-  slides,
+  annotate,remaining,slides,
   set,
 }: {
-  slides: { title: string; body: string }[];
+  annotate:(index:number,note:string)=>void;remaining:number;slides: { title: string; body: string }[];
   set: (value: { title: string; body: string }[]) => void;
 }) {
+  const [index,select]=useState(-1),[comment,write]=useState('');
   return (
     <>
       {slides.map((slide, i) => (
         <section className="draft-slide" key={i}>
           <div className="draft-heading">
             <strong>Slide {i + 1}</strong>
+            <button type="button" aria-label={'Annotate slide '+(i+1)} title="Annotate slide" onClick={()=>{select(i===index?-1:i);write('')}}><MessageSquarePlus/></button>
             {slides.length > 1 && (
               <button
                 type="button"
@@ -559,6 +570,10 @@ function Slides({
               </button>
             )}
           </div>
+          {i===index&&<div className="mini-compose">
+            <input autoFocus placeholder="Add a comment…" aria-label="Add a comment" value={comment} onChange={e=>write(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();if(e.key==='Escape')select(-1)}}/>
+            <button type="button" aria-label="Save comment" disabled={!comment.trim()||comment.length+13>remaining} onClick={()=>{annotate(i,comment.trim());write('');select(-1)}}><Check/></button>
+          </div>}
           <input
             aria-label={'Slide ' + (i + 1) + ' title'}
             maxLength={140}

@@ -1,3 +1,4 @@
+import {FileFeedback} from './FileFeedback';
 import React, {useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback} from 'react';
 import {Menu} from '@base-ui/react/menu';
 import {Check, ChevronDown, ChevronUp, Copy, Slash, History as BlameIcon, MessageSquarePlus, Pencil, Search, TriangleAlert, WrapText, X as XIcon} from 'lucide-react';
@@ -423,6 +424,7 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
   const live = useOfficeLive(code, officeFile ? `file:${tab.folderId}:${tab.path}` : null, officeFile ? {kind: 'file', folderId: tab.folderId!, path: tab.path!} : null, liveSince, () => refreshFileBody(tab.folderId!, tab.path!, {keepOnError: true}));
   const canEdit = Boolean(ready) && !bypassesBody && !ready?.native && !ready?.document && !ready?.workbook && !ready?.asset;
   const revision = ready ? ready.document?.revision ?? ready.workbook?.revision ?? (delimited.workbook && !truncated ? textRevision : '') : '';
+  const pinFile=useMemo(()=>JSON.stringify(['file',tab.folderId,tab.path,revision||ready?.revision||ready?.asset?.dataUrl||text]),[tab.folderId,tab.path,revision,ready,text]);
   // Notebooks and diagrams bound themselves (shared/notebook.ts, the diagram source limit).
   const previewLimit = kind === 'html' || kind === 'notebook' || kind === 'mermaid' ? Infinity : MARKDOWN_LIMIT;
   const previewAllowed = Boolean(ready) && richText && (isDelimited || text.length <= previewLimit) && !truncated;
@@ -473,6 +475,10 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
 
   return <div className="file-view" ref={code}>
     <div className="file-head">
+      {!editing&&ready&&<FileFeedback key={tab.id} identity={ready} remote={{kind:'personal',workspace:'',reference:pinFile}} name={tab.path??tab.title} view={mode} insert={async text=>{
+        const result=await addReviewContext({label:tab.title+' comments',text,source:{kind:'file',folderId:tab.folderId,path:tab.path}});
+        return result==='added'?true:result==='copied'?'Copied. Paste into a chat.':false;
+      }}/>}
       <FileBreadcrumbs folderName={folder?.name ?? 'Files'} folderPath={folder?.path} path={tab.path ?? ''} onBrowse={browse}/>
       {/* One toggle, as in Codex: it names the other view in full ("View source" / "View preview" / "View tree"). */}
       {richText && !bypassesBody && <div className="file-view-switch" role="group" aria-label="Document view">

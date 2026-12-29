@@ -4,8 +4,8 @@ import { agentAvatarKey } from '../shared/agent-avatars';
 import './WorkspaceRoom.css';
 
 export type RoomRow = Record<string, string>;
-type View = 'Conversation' | 'Board' | 'Team';
-const views: View[] = ['Conversation', 'Board', 'Team'];
+type View = 'Orchestrator' | 'Conversation' | 'Board' | 'Team';
+const views: View[] = ['Board','Orchestrator','Conversation','Team'];
 const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const memberSlug = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const taskId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/;
@@ -88,15 +88,16 @@ function ReportText({ body }: { body: string }) {
   })}</>;
 }
 
-export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedTask, labels, discussion }: {
+export function WorkspaceRoom({ workspace, project, allowDiscussion=true, board, openTask, openThread, focusedTask, labels, discussion }: {
   labels?: Record<string,string>;
-  discussion?: ReactNode;
+  project?:string; allowDiscussion?:boolean; discussion?: ReactNode;
   workspace: string;
   board: ReactNode | ((discuss?: (id:string)=>void)=>ReactNode);
   openTask: (task: string) => void;
   openThread?: (conversation: string) => void;
   focusedTask?: string;
 }) {
+  const [paired,pair]=useState(false);
   const [view, setView] = useState<View>('Board');
   const [rows, setRows] = useState<RoomRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -131,7 +132,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     const refresh = async () => {
       const mine = ++sequence.current;
       try {
-        const result = (await window.entry.run('project_room', { workspace })) as { revoked?: boolean; rows?: RoomRow[] };
+        const result = (await window.entry.run('project_room', { workspace,...(project?{project}:{}) })) as { revoked?: boolean; rows?: RoomRow[] };
         if (!alive || mine !== sequence.current) return;
         if (result?.revoked || !Array.isArray(result?.rows)) {
           setRows([]);
@@ -156,7 +157,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
       load.current = async () => {};
       window.removeEventListener('focus', onFocus);
     };
-  }, [workspace]);
+  }, [workspace,project]);
   useEffect(() => {
     const change = () => {
       const shown = !document.hidden;
@@ -234,9 +235,10 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
       return;
     }
     const mine = epoch.current;
-    const key = JSON.stringify([workspace, chosen, ask, target]);
+    const key = JSON.stringify([workspace,project, chosen, ask, target]);
     if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
     const args: Record<string, string> = { workspace, task: chosen, body: ask, request_id: retry.current.id };
+    if(project)args.project=project;
     if (target) args.recipient = target;
     setSending(true);
     setFailure('');
@@ -335,13 +337,23 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   };
   const messages = events.filter((event) => !roomHandoff(event));
   const handoffs = roomHandoffs(events);
-  return <section className="workspace-room" aria-label="Workspace">
+  const orchestrating=view==='Orchestrator';
+  const talking=allowDiscussion&&(view==='Conversation'||(orchestrating&&paired));
+  return <section className={orchestrating&&talking?'workspace-room paired':'workspace-room'} aria-label="Workspace">
     <div className="room-tabs" role="tablist">
-      {views.map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name}</button>)}
-      {discussion}
+      {views.filter(name=>allowDiscussion||name!=='Conversation').map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name}</button>)}
+      {allowDiscussion&&discussion}
+      {orchestrating&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide discussion':'Show discussion'}</button>}
     </div>
     {view === 'Board' && (typeof board==='function' ? board(canAssign ? id=>{setPick(id);setFocus(id);openTask(id);setView('Conversation');} : undefined) : board)}
-    {view === 'Conversation' && <div className="room-panel">
+    {orchestrating&&<div className="room-panel">
+      <strong>Agensh · {tasks.filter(t=>roomOngoing(t)).length} active</strong>
+      {notice??<>{members.length>0&&<ul className="room-tree">{roots.map(member=>tree(member,new Set()))}</ul>}
+      {!talking&&composer}
+      {tasks.map(t=><div key={t.id} className="room-meta"><button type="button" className="room-link" onClick={()=>task(t.id)}>{t.name||t.id}</button>{t.actor&&person(t.actor)}<small>{t.state}</small></div>)}
+      {handoffs.map(group=><div key={group.task||'other'}><strong>{taskName(group.task)}</strong>{group.items.map(event=><div key={event.id} className="room-meta">{person(event.actor)} → @{replyTo(event)} {event.phase} {stamp(event.at)}</div>)}</div>)}</>}
+    </div>}
+    {talking && <div className="room-panel">
       {notice ?? <>{composer}{!events.length && !tasks.length ? <p className="room-empty">No work messages yet.</p> : <>
         {tasks.length > 0 && <ul className="room-tasks" aria-label="Tasks">
           {tasks.map((row) => {
