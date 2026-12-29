@@ -11,7 +11,7 @@ import {headlessChromePath} from '../../tests/a11y-sim-1294-driver.mjs';
 
 const chrome=headlessChromePath();
 // Spec: MUS-SPEC-15-1162V (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1162v)
-// Spec: MUS-SPEC-13-1178 (docs/spec/clauses/13-muster-server.md#mus-spec-13-1178)
+// Spec: MUS-SPEC-13-1178A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1178a)
 test('Work slash commands and mentions never publish a private draft to the team',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'work-chat-'));

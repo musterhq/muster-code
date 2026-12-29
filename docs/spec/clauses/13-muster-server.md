@@ -16,6 +16,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1178B](13-muster-server.md#mus-spec-13-1178b) | Click the mentioned recipient with an unsent reply. | [`composer renders, routes, refreshes, guards stale replies and hides without capability`](../../../packages/agent-app/src/enterprise/WorkspaceRoom.direct.test.ts) |
+| [MUS-SPEC-13-1178A](13-muster-server.md#mus-spec-13-1178a) | Select the workspace agent in a shared draft, then send. | [`Work slash commands and mentions never publish a private draft to the team`](../../../packages/agent-app/src/enterprise/WorkShortcuts.test.ts) |
 | [MUS-SPEC-13-1099N](13-muster-server.md#mus-spec-13-1099n) | Request the workspace through a managed session. | [`project_room goes through ManagedSession with only workspace and returns bounded all-string rows`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
 | [MUS-SPEC-13-1099O](13-muster-server.md#mus-spec-13-1099o) | Check the entry allowlist and the Projects surface. | [`project_room is on the entry IPC allowlist and the room wraps the existing board in Projects only`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
 | [MUS-SPEC-13-1099P](13-muster-server.md#mus-spec-13-1099p) | Switch permissions and simulate failure while the team room is mounted. | [`workspace room renders live conversation, team and tasks; clears on revoke and failure; keeps the board`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
@@ -6398,6 +6400,24 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
 
-### MUS-SPEC-13-1178
-Selecting the workspace agent in Discussion inserts a mention at the cursor. Only Send posts it. A directed question and its answer stay in Discussion. The agent sees shared messages only, with the same employee budget and a fresh grant check before publication. A retry cannot duplicate a turn. Ordinary team messages do not wake the agent.
-A workspace can select its own Muster Project without installing any other business app. Only members of its bound workspace see its tasks. Existing external boards keep their original permissions.
+<a id="mus-spec-13-1178a"></a>
+#### MUS-SPEC-13-1178A: Work slash commands and mentions never publish a private draft to the team
+
+- Precondition: A signed-in employee has access to a shared discussion.
+- Action: Select the workspace agent in a shared draft, then send.
+- Expected result: The draft stays in Discussion and one shared question and reply appear. Private chat titles stay out of the picker.
+- Test: `packages/agent-app/src/enterprise/WorkShortcuts.test.ts::Work slash commands and mentions never publish a private draft to the team`
+- Environment: Local isolated component or workflow test.
+- Known gaps: No live employee account or physical phone in this test.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 src/enterprise/*.test.ts; exit 0; 34 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+<a id="mus-spec-13-1178b"></a>
+#### MUS-SPEC-13-1178B: composer renders, routes, refreshes, guards stale replies and hides without capability
+
+- Precondition: An open ticket has a recorded handoff.
+- Action: Click the mentioned recipient with an unsent reply.
+- Expected result: The conversation stays open with the designated recipient and ticket selected. The draft survives.
+- Test: `packages/agent-app/src/enterprise/WorkspaceRoom.direct.test.ts::composer renders, routes, refreshes, guards stale replies and hides without capability`
+- Environment: Local isolated component or workflow test.
+- Known gaps: No live employee account or physical phone in this test.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 src/enterprise/*.test.ts; exit 0; 34 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c

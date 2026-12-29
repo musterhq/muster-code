@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-14-1178A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1178a) | Open recent attachments for the first agent. | [`returning to an agent shows only its recent attachments, once and newest first`](../../../packages/agent-app/tests/agent-files-1178.test.ts) |
 | [MUS-SPEC-14-1084A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084a) | A personal agent reports it can receive work only while a connection is fresh, and reading that status starts no run. | [`an agent is ready only with a fresh connection and reading its status starts no run`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
 | [MUS-SPEC-14-1084B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084b) | Pausing stops real wakes: held approvals close, later events stay queued untouched, and a restart keeps it paused. | [`pausing an agent stops wakes for waiting and new events, resume delivers once, and a restart stays paused`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
 | [MUS-SPEC-14-1084C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1084c) | Two agents stay separate, a duplicate event wakes once and a revoked connection is refused for that agent only. | [`two agents keep their own connections, a duplicate event wakes once and revoking one connection stops only that agent`](../../../packages/agent-app/tests/assistant-readiness.test.ts) |
@@ -2003,5 +2004,13 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Known gaps: Only the values the fake issued were searched for. Secrets held by a real Slack workspace and its audit log are outside this test. A connector wake into a PostgreSQL-hosted worker computer is unsupported by the server's turn runner (Connector execution is unsupported for PostgreSQL tasks) and is not covered.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
 
-### MUS-SPEC-14-1178
-An individual agent profile separates Activity, Files and Customize. Files opens a recent attachment in the existing right pane under the selected chat only. Repeated attachment IDs appear once, newest first. A file from another chat never appears.
+<a id="mus-spec-14-1178a"></a>
+#### MUS-SPEC-14-1178A: returning to an agent shows only its recent attachments, once and newest first
+
+- Precondition: Two agents have different files.
+- Action: Open recent attachments for the first agent.
+- Expected result: Only files from this agent appear, newest first, without duplicate IDs.
+- Test: `packages/agent-app/tests/agent-files-1178.test.ts::returning to an agent shows only its recent attachments, once and newest first`
+- Environment: Local isolated component or workflow test.
+- Known gaps: No live employee account or physical phone in this test.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/{agent-files-1178,assistant-readiness,mobile-326,assistant-monitoring,scoped-computers}.test.ts; exit 0; 88 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c

@@ -1593,7 +1593,7 @@ test('managed inbox shows permitted sender and origin, falls back without metada
   expect(screen.queryByLabelText('Inbox')).toBeNull();
 });
 
-// Spec: MUS-SPEC-23-1178 (docs/spec/clauses/23-mobile.md#mus-spec-23-1178)
+// Spec: MUS-SPEC-23-1178A (docs/spec/clauses/23-mobile.md#mus-spec-23-1178a)
 test('work QR previews the site and waits for employee OAuth', async () => {
   await launch();
   await press(signIn);

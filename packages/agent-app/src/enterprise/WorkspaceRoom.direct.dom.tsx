@@ -199,7 +199,6 @@ window.dispatchEvent(new window.Event('focus'));
 await act(async () => replies.shift()!.resolve({ site_id: 's', rows: team }));
 await act(async () => ([...host2.querySelectorAll('[role=tab]')].find((b: any) => b.textContent === 'Conversation') as HTMLElement).click());
 
-// Spec: MUS-SPEC-13-1178 (docs/spec/clauses/13-muster-server.md#mus-spec-13-1178)
 await say('What did you find?');
 await act(async () => q('.room-at button').click());
 assert.equal(q('[role=tab][aria-selected=true]').textContent,'Conversation');

@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1178A](23-mobile.md#mus-spec-23-1178a) | Scan personal, malformed and valid organisation codes. | [`work QR previews the site and waits for employee OAuth`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1156O](23-mobile.md#mus-spec-23-1156o) | Editing is available while queued. Invalid lists cannot be sent. A check-only change reaches the same request, and the receipt explains the text mismatch separately from delivery. | [`a phone edits answer checks before the first reply`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1156N](23-mobile.md#mus-spec-23-1156n) | Identical attempts reuse a change ID, a conflict preserves the draft and requires explicit comparison, per-agent receipts distinguish misses from unknown delivery, and the earlier answer opens before review. View-only phones cannot edit, retry or keep. | [`a phone compares a draft with newer instructions before updating the team`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1156M](23-mobile.md#mus-spec-23-1156m) | The computer resolves the user row in the watched chat. View access allows reading alone. Replay delivers once, invalid checks are refused, a matching reply gets a text receipt, retry targets the miss, review requires the right task revision and switching chats invalidates the old row. | [`a paired phone updates only the open group request`](../../../packages/agent-app/tests/mobile-326.test.ts) |
@@ -3176,5 +3177,13 @@ Boundaries:
 - Known gaps: No device or simulator.
 - Evidence: local; cd packages/mobile && jest --runInBand --no-watchman (macOS 27.2.1, uncommitted working tree); exit 0; 209 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
 
-### MUS-SPEC-23-1178
-Work account settings show a QR for the verified HTTPS site only. Scanning fills the work site address and leaves the employee in control of starting browser sign-in. A personal pairing code, credentials, query string, path, or non-HTTPS site cannot sign a user into work.
+<a id="mus-spec-23-1178a"></a>
+#### MUS-SPEC-23-1178A: work QR previews the site and waits for employee OAuth
+
+- Precondition: An employee opens organisation sign-in.
+- Action: Scan personal, malformed and valid organisation codes.
+- Expected result: Only the valid site fills the address. Opening the browser still requires the employee to continue.
+- Test: `packages/mobile/tests/enterprise.test.tsx::work QR previews the site and waits for employee OAuth`
+- Environment: Local isolated component or workflow test.
+- Known gaps: No live employee account or physical phone in this test.
+- Evidence: local; jest --runInBand tests/enterprise.test.tsx; exit 0; 26 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c

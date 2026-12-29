@@ -43,6 +43,7 @@ test('entry allowlists project_direct and the room UI stays free of engine names
   assert.match(room, /crypto\.randomUUID\(\)/);
 });
 
+// Spec: MUS-SPEC-13-1178B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1178b)
 test('composer renders, routes, refreshes, guards stale replies and hides without capability', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'room-check-'));
   const outfile = join(dir, 'dom.mjs');
