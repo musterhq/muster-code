@@ -605,6 +605,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const [local,setLocal] = useState<{name:string;data:string}>();
   const [files, setFiles] = useState<{ name: string; data: string }[]>([]);
   const [chatRecord, setChatRecord] = useState<{ space: string; item: Preview & { kind: 'record' } }>();
+  const [scheduleInfo,showScheduleInfo]=useState(false);
   const [fileProblem, problem] = useState('');
   const [reading, setReading] = useState(false);
 
@@ -1556,7 +1557,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 );
               })}
           {space && (!space.agent||!(Number.isSafeInteger(space.resident_limit)&&(space.resident_limit??0)>0))&&
-            <button type="button" aria-label="Automations" title="Scheduled agents are unavailable in this workspace" onClick={()=>problem(account.user==='Administrator'?'Scheduled agents require an employee account. Frappe does not run scheduled agents as Administrator.':'Automations are unavailable. Ask your workspace administrator to enable agents and set a positive scheduled agent limit in Frappe.')}><ScheduleIcon/>Automations</button>}
+            <><button type="button" aria-label="Automations" aria-expanded={scheduleInfo} title="Scheduled agents are unavailable in this workspace" onClick={()=>showScheduleInfo(open=>!open)}><ScheduleIcon/>Automations</button>
+            {scheduleInfo&&<p className="schedule-policy" role="status">{account.user==='Administrator'?'Scheduled agents require an employee account. Frappe does not run scheduled agents as Administrator.':'Automations are unavailable. Ask your workspace administrator to enable agents and set a positive scheduled agent limit in Frappe.'}</p>}</>}
           {space?.agent && (
             <>
               {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&

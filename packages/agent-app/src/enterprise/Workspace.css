@@ -191,3 +191,4 @@ article > header .agent-avatar { --avatar-size: 28px; }
  .shell.sidebar-folded>aside[data-peek=false] svg{width:17px;height:17px}
 }
 @media(min-width:721px) and (prefers-reduced-motion:no-preference){.shell.sidebar-folded>aside[data-peek]{transition:width .16s ease-out}}
+.conversation-list .schedule-policy{margin:4px 10px 12px;color:var(--dim);font-size:12px;line-height:1.5;white-space:normal}
