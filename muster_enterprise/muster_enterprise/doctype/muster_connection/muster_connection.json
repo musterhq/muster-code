@@ -78,6 +78,25 @@
       "fieldname": "access_token",
       "fieldtype": "Password",
       "label": "Access token"
+    },
+    {
+      "fieldname": "account_slot",
+      "label": "Mailbox slot",
+      "fieldtype": "Data",
+      "hidden": 1
+    },
+    {
+      "fieldname": "mail_address",
+      "label": "Mailbox address",
+      "fieldtype": "Data",
+      "hidden": 1
+    },
+    {
+      "fieldname": "mail_identity",
+      "label": "Mailbox identity",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "unique": 1
     }
   ],
   "permissions": [],
@@ -96,6 +115,9 @@
     "refresh_token",
     "connected",
     "resource_hash",
-    "access_token"
+    "access_token",
+    "account_slot",
+    "mail_address",
+    "mail_identity"
   ]
 }
