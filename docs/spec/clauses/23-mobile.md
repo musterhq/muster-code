@@ -27,6 +27,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-23-1182D](23-mobile.md#mus-spec-23-1182d) | Run an independent relay with bounded admission. | [`an isolated relay advertises health and refuses excess sessions without interrupting an existing one`](../../../packages/relay/tests/service.test.ts) |
 | [MUS-SPEC-23-1182C](23-mobile.md#mus-spec-23-1182c) | Add a second Gmail account from the work library. | [`Skills and plugins connects a second mailbox without changing the first account`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
 | [MUS-SPEC-23-1182B](23-mobile.md#mus-spec-23-1182b) | Pair on the same network without a relay. | [`a phone can pair over local Wi-Fi without a relay and loses access when direct connections stop`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1182A](23-mobile.md#mus-spec-23-1182a) | Select the second mailbox. | [`a second Gmail search selects only that mailbox and disconnects its exact grant`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3222,4 +3223,15 @@ Boundaries:
 - Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::Skills and plugins connects a second mailbox without changing the first account`
 - Environment: Headless browser and isolated workspace.
 - Known gaps: Google account approval is tested separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1182d"></a>
+#### MUS-SPEC-23-1182D: an isolated relay advertises health and refuses excess sessions without interrupting an existing one
+
+- Precondition: An operator starts a separate relay with a one-connection cap.
+- Action: Probe health, open a valid connection, attempt another and release the slot.
+- Expected result: The health response reveals no route. A busy relay rejects new connections without interrupting existing ones. An invalid registration closes only its own connection.
+- Test: `packages/relay/tests/service.test.ts::an isolated relay advertises health and refuses excess sessions without interrupting an existing one`
+- Environment: Real isolated WebSockets on loopback.
+- Known gaps: Public hosting requires an operator and DNS.
 - Evidence: UNVERIFIED
