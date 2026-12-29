@@ -69,6 +69,7 @@ await check('a Multica server is called Multica in the top bar, on an issue, on 
   assert.equal(document.body.textContent!.includes('Muster Server'),false);
   root.unmount();
   root=await mount(<ProjectsScreen onBack={()=>{}} onStartChat={()=>{}}/>);
+  for(const label of ['All projects','List view']){[...document.querySelectorAll('.ph-tab')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label)!.dispatchEvent(new window.Event('click',{bubbles:true}));await delay(60);}
   assert.ok(text('.ws-group-title').some(t=>t.startsWith('Acme · Multica')),'the org group in Projects says Multica');
   root.unmount();
   root=await mount(<OrgSidebar/>);

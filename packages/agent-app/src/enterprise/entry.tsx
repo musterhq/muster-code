@@ -1612,12 +1612,12 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       </aside>
       <article inert={drawer || undefined}>
         <header>
-          {folded && (
+          {compact && folded && (
             <button title="Show sidebar" aria-label="Show sidebar" ref={sidebarToggle} onClick={() => compact ? setDrawer(true) : setCollapsed(false)}>
               <PanelLeft />
             </button>
           )}
-          {folded && chatSpaces.length > 0 && (
+          {compact && folded && chatSpaces.length > 0 && (
             <button type="button" onClick={newChat} disabled={busy === 'sending'} aria-label={labels.new_chat||'New chat'} title={labels.new_chat||'New chat'}>
               <SquarePen />
             </button>
@@ -1721,7 +1721,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             <RefreshCw className={busy && busy !== 'sending' ? 'spin' : ''} />
           </button>
         </header>
-        {!draftActive&&space?.team && (active==='Team'||(active==='Projects' && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
+        {!draftActive&&space?.team && (active==='Team'||(active==='Projects'&&!space.project_catalog && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
           <div className="work-project-switch" role="group" aria-label={tabTitle('Projects')}>
             <button type="button" disabled={busy==='sending'} aria-pressed={active==='Projects'}
               onClick={()=>select(space.id,'Projects')}>{labels.board||'Board'}</button>
@@ -1791,7 +1791,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   refresh={() => load(undefined, true)}
                 />
               ) : active === 'Projects' && space.project_catalog ? (
-                <ProjectCatalog key={catalogKey} space={space} editors={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} refresh={catalogRefresh} openThread={resume} initialTask={pendingTask.current?.workspace===space.id?pendingTask.current.task:undefined}
+                <ProjectCatalog key={catalogKey} space={space} inbox={space.inbox?()=>select(space.id,'Inbox'):undefined} notes={space.private?()=>select(space.id,'Private'):undefined} team={space.team?()=>select(space.id,'Team'):undefined}
+                  schedules={space.agent&&Number(space.resident_limit)>0?<Residents space={space} site={account.site_id} onHome={setAccount}/>:<p>{account.user==='Administrator'?'Scheduled agents require an employee account. Frappe does not run scheduled agents as Administrator.':'Scheduled agents are disabled for this account.'}</p>} editors={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} refresh={catalogRefresh} openThread={resume} initialTask={pendingTask.current?.workspace===space.id?pendingTask.current.task:undefined}
                   linked={space.implementation_room||taskTool?space.implementation_room?
                     <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id} allowDiscussion={space.project_discussion!==false}
                       openTask={setTaskFocus} openThread={chat=>resume(chat)} focusedTask={taskFocus}

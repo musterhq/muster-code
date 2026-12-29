@@ -1,13 +1,13 @@
 import React from 'react';
-import {BookOpen,Inbox,SquarePen,Search,Zap,FolderKanban,Settings,Puzzle,UserRound,PanelLeft,ScrollText} from 'lucide-react';
+import {BookOpen,Inbox,SquarePen,Search,Zap,FolderKanban,Settings,Puzzle,UserRound,ScrollText} from 'lucide-react';
 import {openHub} from './hubStore';
 import {openNewChat} from './newChatDraft';
 import {openSpotlightSearch} from './components/SpotlightSearch';
-import {openMemoryScreen,activeChat,openProjectsScreen,openAutomationsScreen,openAppSettings,openProvidersTab,openPluginsScreen,setNavHidden} from './store';
+import {openMemoryScreen,activeChat,openProjectsScreen,openAutomationsScreen,openAppSettings,openProvidersTab,openPluginsScreen} from './store';
 import {isWebHost} from './webHost';
 export function ProjectRail(){
  const tools=[
- ['Show sidebar',PanelLeft,()=>setNavHidden(false)],['Inbox',Inbox,()=>openHub('inbox')],
+ ['Inbox',Inbox,()=>openHub('inbox')],
  ['New chat',SquarePen,()=>openNewChat()],['Search chats',Search,openSpotlightSearch],
  ['Memory',BookOpen,()=>openMemoryScreen(activeChat()?.folderId)],['Automations',Zap,openAutomationsScreen],
  ['Projects',FolderKanban,openProjectsScreen],['Ledger',ScrollText,()=>openHub('ledger')],

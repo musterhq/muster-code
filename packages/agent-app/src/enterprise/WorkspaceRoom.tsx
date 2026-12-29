@@ -88,9 +88,9 @@ function ReportText({ body }: { body: string }) {
   })}</>;
 }
 
-export function WorkspaceRoom({ workspace, project, allowDiscussion=true, board, openTask, openThread, focusedTask, labels, discussion }: {
+export function WorkspaceRoom({ workspace, initialView, project, allowDiscussion=true, board, openTask, openThread, focusedTask, labels, discussion }: {
   labels?: Record<string,string>;
-  project?:string; allowDiscussion?:boolean; discussion?: ReactNode;
+  initialView?:View; project?:string; allowDiscussion?:boolean; discussion?: ReactNode;
   workspace: string;
   board: ReactNode | ((discuss?: (id:string)=>void)=>ReactNode);
   openTask: (task: string) => void;
@@ -98,7 +98,7 @@ export function WorkspaceRoom({ workspace, project, allowDiscussion=true, board,
   focusedTask?: string;
 }) {
   const [paired,pair]=useState(false);
-  const [view, setView] = useState<View>('Board');
+  const [view, setView] = useState<View>(initialView||'Board');
   const [rows, setRows] = useState<RoomRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);

@@ -522,7 +522,7 @@ Boundaries:
 
 - Precondition: A work account has two private conversations with matching titles and one agent notification.
 - Action: Open the notification, collapse the sidebar and start a fresh conversation.
-- Expected result: The requested thread opens without a new send. The header action and work shortcut open fresh private chats.
+- Expected result: Collapsed desktop navigation retains New chat in the rail and omits duplicate sidebar and chat actions from the header. The requested thread opens without a new send. The header action and work shortcut open fresh private chats.
 - Test: `packages/agent-app/src/enterprise/Workspace.test.ts::Open the exact agent reply from Inbox then start a new work chat with the sidebar closed`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.

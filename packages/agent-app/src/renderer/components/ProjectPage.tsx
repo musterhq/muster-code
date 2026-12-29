@@ -77,7 +77,7 @@ export interface MusterProjectContext {
 }
 
 import Workspace from './ProjectWorkspace';
-export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'tasks', startSetup = false }: { snapshot: WorkspaceSnapshot | null; projectId: string; nav: HubNav; muster?: MusterProjectContext; initialTab?: ProjectPageTab; startSetup?: boolean }): React.ReactElement {
+export function ProjectPage({ snapshot, initialFile, projectId, nav, muster, initialTab = 'tasks', startSetup = false }: { initialFile?:string; snapshot: WorkspaceSnapshot | null; projectId: string; nav: HubNav; muster?: MusterProjectContext; initialTab?: ProjectPageTab; startSetup?: boolean }): React.ReactElement {
   const [working,setWorking]=useState(false);
   const [tab, setTab] = useState<ProjectPageTab>(startSetup ? 'dashboard' : initialTab);
   const [setup, setSetup] = useState(startSetup);
@@ -125,7 +125,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
       {muster && project && <div className="pp-actions">
         {!project.archived&&<button className="settings-button secondary pp-work-toggle" aria-pressed={working} onClick={()=>setWorking(v=>!v)}><PanelsTopLeft size={15}/>Workspace</button>}
         <StarButton starred={Boolean(summary?.starred)} label={project.name} onToggle={() => void invoke('work.star.set', { kind: 'project', id: project.id, starred: !summary?.starred }).then(() => refreshWorkspace(), notifyError)}/>
-        {!project.archived && <ProjectFileButton projectId={project.id}/>}
+        {!project.archived && <ProjectFileButton initialFile={initialFile} projectId={project.id}/>}
         <button type="button" className="settings-button secondary" onClick={() => { setTab('settings'); setSection('chats'); }}><MessagesSquare size={14}/>Discussions</button>
         {!project.archived && <button type="button" className="settings-button secondary" onClick={() => muster.onStartChat(project.folderIds[0])}><SquarePen size={14}/>New chat</button>}
         <Menu.Root>

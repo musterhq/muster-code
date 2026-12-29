@@ -75,10 +75,11 @@ function extension(kind: Kind) {
   return kind === 'sheet' ? 'xlsx' : kind === 'slides' ? 'pptx' : 'docx';
 }
 
-export function Drafts({ space, cache,hidden=false,onOpenChange,project }: { project?:string; hidden?:boolean;onOpenChange?:(open:boolean)=>void;space: Space; cache: Map<string, DraftSession> }) {
+export function Drafts({ space, cache,hidden=false,onOpenChange,project,initialFile,initialKind }: { initialFile?:string; initialKind?:Kind; project?:string; hidden?:boolean;onOpenChange?:(open:boolean)=>void;space: Space; cache: Map<string, DraftSession> }) {
   const workspace = space.id;
   const storage=project?JSON.stringify([workspace,project]):workspace;
-  const [session, setSession] = useState<DraftSession | undefined>(() => cache.get(storage));
+  const [session, setSession] = useState<DraftSession | undefined>(() => cache.get(storage)??(initialKind?{draft:initial(initialKind),dirty:true}:undefined));
+  useEffect(()=>{if(initialFile&&!cache.has(storage))void Promise.resolve().then(()=>{if(current.current)load(initialFile)})},[initialFile,storage]);
   const [list, setList] = useState<Draft[]>();
   const [history, setHistory] = useState<Draft[]>();
   const [past, setPast] = useState<Draft>();

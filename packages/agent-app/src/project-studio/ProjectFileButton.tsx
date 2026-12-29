@@ -106,13 +106,13 @@ function FilePane({file,projectId,onUpdate,onClose,onTab}:{file:PersonalFile;pro
  </section>;
 }
 
-export function ProjectFileButton({projectId}:{projectId:string}){
+export function ProjectFileButton({projectId,initialFile}:{projectId:string;initialFile?:string}){
  const anchor=useRef<HTMLSpanElement>(null);
  const [storageError,storageFailure]=useState(false);
  useEffect(()=>{const failed=()=>storageFailure(true);window.addEventListener('muster-file-storage-full',failed);return()=>window.removeEventListener('muster-file-storage-full',failed)},[]);
  const [files,setFiles]=useState<PersonalFile[]>(()=>load(projectId));
  const [openId,setOpenId]=useState<string>(),[menu,setMenu]=useState(false),[host,setHost]=useState<HTMLElement|null>(null);
- useEffect(()=>{setFiles(load(projectId));setOpenId(undefined)},[projectId]);
+ useEffect(()=>{setFiles(load(projectId));setOpenId(initialFile)},[projectId,initialFile]);
  const file=files.find(f=>f.id===openId);
  useEffect(()=>{
   const article=file?anchor.current?.closest<HTMLElement>('article.pp'):null;

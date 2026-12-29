@@ -165,11 +165,12 @@ test('Open the exact agent reply from Inbox then start a new work chat with the 
           await click('.inbox-open');
           const found=log.at(-1)===id&&document.body.innerText.includes('Original reply');
           await click('[aria-label="Hide sidebar"]');
-          await click('article header [aria-label="New chat"]');
+          const single=!document.querySelector('article header [aria-label="New chat"],article header [aria-label="Show sidebar"]')&&document.querySelectorAll('aside [aria-label="New chat"]').length===1;
+          await click('aside [aria-label="New chat"]');
           const fresh=!!log.at(-1)&&log.at(-1)!==id&&!document.body.innerText.includes('Original reply');
           const first=log.at(-1);shortcut?.();await tick();
           const key=log.at(-1)!==first&&!log.includes('unsafe');
-          document.body.textContent=JSON.stringify({found,fresh,key});
+          document.body.textContent=JSON.stringify({found,fresh,key,single});
         })();
       `}});
     const page=join(dir,'test.html');
@@ -178,7 +179,7 @@ test('Open the exact agent reply from Inbox then start a new work chat with the 
       {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
     const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
     assert.ok(result,'browser completed the signed-in workspace workflow');
-    assert.deepEqual(JSON.parse(result),{found:true,fresh:true,key:true});
+    assert.deepEqual(JSON.parse(result),{found:true,fresh:true,key:true,single:true});
   } finally {await rm(dir,{recursive:true,force:true});}
 });
 
