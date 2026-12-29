@@ -16,4 +16,4 @@ class MusterProject(Document):
 
     def after_insert(self):
         for title in self.starters():
-            frappe.get_doc(dict(doctype="Muster Task", project=self.name, subject=title, status="Open")).insert()
+            frappe.get_doc(dict(doctype="Muster Task", project=self.name, subject=title, status="Open")).insert(ignore_permissions=bool(self.flags.ignore_permissions))

@@ -309,6 +309,31 @@
       "description": "All members with Projects access can see this board and its evidence."
     },
     {
+      "fieldname": "allow_project_creation",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Employees can create workspace projects",
+      "depends_on": "allow_projects"
+    },
+    {
+      "fieldname": "allow_project_discussion",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow project discussion"
+    },
+    {
+      "fieldname": "allow_project_orchestration",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow project orchestration"
+    },
+    {
+      "fieldname": "allow_document_assistance",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow document assistance"
+    },
+    {
       "fieldname": "allow_learning",
       "label": "Allow reviewed guidance",
       "fieldtype": "Check"
@@ -700,6 +725,10 @@
     "private_notes",
     "allow_projects",
     "muster_project",
+    "allow_project_creation",
+    "allow_project_discussion",
+    "allow_project_orchestration",
+    "allow_document_assistance",
     "allow_orders",
     "column_2",
     "erp_company",

@@ -96,21 +96,23 @@ def _owner(team, owner):
     return owners[0] if len(owners) == 1 and owners[0] in ids else ""
 
 
-def room(workspace):
-    if not isinstance(workspace, str) or not workspace or len(workspace) > 140:
+def room(workspace, project=""):
+    if (not isinstance(workspace, str) or not workspace or len(workspace) > 140
+            or not isinstance(project, str) or len(project) > 140):
         api.deny()
     from muster_enterprise import implementation_room as impl
     with impl.selected(workspace):
-        return _room(workspace)
+        return _room(workspace, project)
 
 
-def _room(workspace):
+def _room(workspace, project=""):
     implementation = False
+    routed = (project,) if project else ()
     try:
-        site, row, _ = projects.scope(workspace)
+        site, row, _ = projects.scope(workspace, *routed)
     except frappe.PermissionError:
         from muster_enterprise import implementation_room as impl
-        if not impl.bound(workspace):
+        if project or not impl.bound(workspace):
             raise
         api.member()
         frappe.clear_last_message()
@@ -118,12 +120,12 @@ def _room(workspace):
         implementation = True
     team = roster(workspace)
     rows = [_row(kind="member", **m) for m in team]
-    tasks = impl.tasks(workspace) if implementation else projects.board(workspace)["rows"][1:]
+    tasks = impl.tasks(workspace) if implementation else projects.board(workspace, **dict(project=project) if project else {})["rows"][1:]
     runs = api.agent_available(row)
     events = []
     for task in tasks:
         try:
-            run = project_runs.run(workspace, task["id"])["rows"] if runs and not implementation else []
+            run = project_runs.run(workspace, task["id"], *routed)["rows"] if runs and not implementation else []
         except frappe.PermissionError:
             frappe.clear_last_message()
             continue
@@ -138,7 +140,7 @@ def _room(workspace):
     visible = [r["task"] for r in rows if r["kind"] == "task"]
     if runs and visible:
         try:
-            delegated = project_delegation.feed(workspace, getattr(frappe.session, "user", None), visible, team)
+            delegated = project_delegation.feed(workspace, getattr(frappe.session, "user", None), visible, team, *routed)
         except (frappe.PermissionError, frappe.ValidationError):
             frappe.clear_last_message()
             delegated = []
@@ -163,6 +165,6 @@ def _room(workspace):
             previous = key
     if runs and visible and project_delegation.enabled() and frappe.session.user not in ("Guest","Administrator"):
         from muster_enterprise.project_requests import available
-        if available(workspace, team, visible):
+        if available(workspace, team, visible, *routed):
             rows.append(_row(kind="capability", id="assignment", state="enabled"))
     return dict(site_id=site.site_id, rows=rows + events)

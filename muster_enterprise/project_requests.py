@@ -15,11 +15,11 @@ def _enabled(workspace, lock=False):
         api.deny()
 
 
-def available(workspace, team, visible):
+def available(workspace, team, visible, project=""):
     try:
         _enabled(workspace)
         user = frappe.session.user
-        row = work._live(user, workspace)
+        row = work._live(user, workspace, project)
         work._lead({m["id"]: m for m in team})
         for task in visible:
             try:
@@ -32,37 +32,37 @@ def available(workspace, team, visible):
     return False
 
 
-def submit(workspace, task, body, request_id, recipient=""):
+def submit(workspace, task, body, request_id, recipient="", project=""):
     from muster_enterprise import project_room
-    if (not all(isinstance(x, str) for x in (workspace, task, body, recipient, request_id))
-            or not workspace or len(workspace) > 140 or not task or len(task) > 140
+    if (not all(isinstance(x, str) for x in (workspace, task, body, recipient, request_id, project))
+            or not workspace or len(workspace) > 140 or len(project) > 140 or not task or len(task) > 140
             or not REQUEST.fullmatch(request_id) or not 1 <= len(body.strip()) <= 1500
             or (recipient and not project_room.SLUG.fullmatch(recipient))):
         api.deny()
     from muster_enterprise import implementation_room as impl
     with impl.selected(workspace):
-        return _submit(workspace, task, body, request_id, recipient)
+        return _submit(workspace, task, body, request_id, recipient, project)
 
 
-def _submit(workspace, task, body, request_id, recipient):
+def _submit(workspace, task, body, request_id, recipient, project=""):
     from muster_enterprise import project_room, implementation_room as impl
     if frappe.session.user in ("Guest","Administrator"):
         api.deny()
     try:
-        projects.scope(workspace)
+        projects.scope(workspace, project)
     except frappe.PermissionError:
-        if not impl.bound(workspace):
+        if project or not impl.bound(workspace):
             raise
         api.member()
         frappe.clear_last_message()
         visible = impl.tasks(workspace)
     else:
-        visible = projects.board(workspace)["rows"][1:]
+        visible = projects.board(workspace, project=project)["rows"][1:]
     _enabled(workspace, lock=True)
     if task not in {row["id"] for row in visible}:
         api.deny()
     message = ("@" + recipient + " " if recipient else "") + body.strip()
     from muster_enterprise import project_worker
-    ticket = work._open(frappe.session.user, workspace, task, message, request_id=request_id)
+    ticket = work._open(frappe.session.user, workspace, task, message, request_id=request_id, project=project)
     project_worker.submit(ticket["name"])
-    return project_room.room(workspace)
+    return project_room.room(workspace, project)
