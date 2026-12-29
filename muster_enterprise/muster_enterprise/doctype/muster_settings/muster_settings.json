@@ -177,7 +177,7 @@
       "fieldtype": "Check",
       "label": "Show Projects",
       "default": "0",
-      "description": "Requires an assigned ERPNext project and current Project and Task read permissions."
+      "description": "Choose a Muster project or a permitted external board in each workspace."
     },
     {
       "fieldname": "allow_learning",
@@ -344,6 +344,13 @@
       "fieldtype": "Link",
       "options": "OAuth Client",
       "read_only": 1
+    },
+    {
+      "fieldname": "disable_device_sync",
+      "label": "Turn off fast device refresh",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Signed-in work devices check this site for changes. Only a refresh signal is relayed. Personal computers and personal chats stay separate."
     },
     {
       "fieldname": "mobile_client",
@@ -752,6 +759,7 @@
     "block_team",
     "block_notes",
     "block_orders",
+    "allow_projects",
     "records_section",
     "allow_records",
     "allow_documents",
@@ -770,7 +778,6 @@
     "daily_limit",
     "memory_section",
     "show_memory",
-    "allow_projects",
     "allow_learning",
     "memory_mode",
     "memory_col",
@@ -805,6 +812,7 @@
     "column_3",
     "oauth_client",
     "mobile_client",
+    "disable_device_sync",
     "branding_tab",
     "branding_identity",
     "label_app",

@@ -94,8 +94,9 @@ def agent_available(row):
 
 @frappe.whitelist(methods=["GET", "POST"])
 def access_version():
-    site, _ = member()
-    return dict(site_id=site.site_id, rows=[dict(version=policy.version())])
+    from muster_enterprise.device_sync import marker
+    site, user = member()
+    return dict(site_id=site.site_id, rows=[dict(version=policy.version(), sync=marker(user))])
 
 
 @frappe.whitelist(methods=["GET","POST"])
@@ -103,7 +104,8 @@ def home():
     from muster_enterprise import branding, native_flow, always_on
     from muster_enterprise.projects import assigned
     site, user = member()
-    return dict(version=policy.version(), site_id=site.site_id, name=site.organisation_name, user=user,
+    from muster_enterprise.device_sync import marker
+    return dict(version=policy.version(), sync=marker(user), site_id=site.site_id, name=site.organisation_name, user=user,
                 labels=branding.labels(site), team_widgets=branding.team_widgets(site),
                 frontend=branding.frontend(site), can_review_flow=policy.can_review_flow(user), workspaces=[
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
