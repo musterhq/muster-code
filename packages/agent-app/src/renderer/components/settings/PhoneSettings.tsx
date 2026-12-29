@@ -63,6 +63,7 @@ export function PhoneSettings(): React.ReactElement {
   const reset = () => run(async () => { setResetting(false); await invoke('mobile.reset', {}); });
   const revoke = (phone: MobileDeviceView) => run(async () => { setConfirming(null); await invoke('mobile.devices.revoke', {id: phone.id}); });
 
+  const wifiOnly = !!status?.relayUrl && status.relay==='offline' && !!status.lan?.addresses.length;
   const count=status?.devices.filter(d=>d.connected).length??0;
   return <section className="phone-panel" aria-label="Phone settings">
     {problem&&<p role="alert">{problem} <button onClick={()=>void reload()}>Retry</button></p>}
@@ -84,10 +85,10 @@ export function PhoneSettings(): React.ReactElement {
         <Row title="On the same network" description={<>Use a direct connection on Wi-Fi. {status.lan?.enabled ? status.lan.addresses.length ? <>Phones reach {noun.lower} at <code>{status.lan.addresses.join(', ')}</code>.</> : status.relayUrl ? 'No private network address right now.' : 'Starts with phone access.' : 'Off: phones always use the relay.'}</>}>
           <button type="button" role="switch" className="preference-switch" aria-label="Connect directly on the same network" aria-checked={status.lan?.enabled !== false} disabled={busy} onClick={() => void run(() => invoke('mobile.lan.set', {enabled: status.lan?.enabled === false}))}><span/></button>
         </Row>
-        <Row title="Pair a phone" description={!status.secureStorage ? `Pairing needs ${noun.secretStore}, which is not available on ${noun.lower}.` : `Scan the one-time code in Muster on your phone. It lasts five minutes.`}>
+        <Row title="Pair a phone" description={!status.secureStorage ? `Pairing needs ${noun.secretStore}, which is not available on ${noun.lower}.` : `Scan the one-time code in Muster on your phone. It lasts five minutes.${wifiOnly?' The relay is offline. This pairing works on the same Wi-Fi only.':''}`}>
           {status.pairing
             ? <button type="button" className="settings-button secondary" disabled={busy} onClick={() => void run(() => invoke('mobile.pair.cancel', {}))}>Cancel</button>
-            : <button type="button" className="settings-button" disabled={busy || (!status.relayUrl && !status.lan?.enabled) || !status.secureStorage} onClick={() => void run(() => invoke('mobile.pair.start', {}))}>Pair a phone</button>}
+            : <button type="button" className="settings-button" disabled={busy || (!status.relayUrl && !status.lan?.enabled) || !status.secureStorage} onClick={() => void run(() => invoke('mobile.pair.start', wifiOnly ? {sameNetworkOnly:true} : {}))}>{wifiOnly?'Pair on Wi-Fi':'Pair a phone'}</button>}
         </Row>
       </div>
       {status.pairing?.pending ? <div className="preference-group" aria-label="Phone waiting to be added">

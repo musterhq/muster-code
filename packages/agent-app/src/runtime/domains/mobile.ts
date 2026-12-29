@@ -585,7 +585,7 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         changed();
         return status();
       },
-      'mobile.pair.start': async () => {
+      'mobile.pair.start': async input => {
         requireAccess();
         if (!config.relayUrl && config.lan === false) throw new Error('Enable same-network access or set up a relay first.');
         const id = identity(true)!;
@@ -600,14 +600,15 @@ export function createMobileDomain(context: DomainContext): DomainModule {
         requireAccess();
         if (disposed || listener !== lan || current !== link) throw new Error('Phone settings changed. Try pairing again.');
         const addresses = lan?.addresses ?? [];
-        if (!addresses.length && !current) throw new Error('Join the same Wi-Fi network as your phone or configure a relay.');
-        if (current && !addresses.length) await current.ready();
+        const local = !current || input?.sameNetworkOnly === true;
+        if (!addresses.length && local) throw new Error('Join the same Wi-Fi network as your phone or configure a relay.');
+        if (current && !local) await current.ready();
         requireAccess();
         if (disposed || listener !== lan || current !== link) throw new Error('Phone settings changed. Try pairing again.');
         endPairing('cancelled');
         const code = crypto.randomBytes(32);
         const ttl = mobileSeams.pairingTtlMs ?? PAIRING_TTL_MS, expiresAt = Date.now() + ttl;
-        const text = formatPairingLink({relayUrl: config.relayUrl || `ws://${addresses[0]}`, lan:addresses, route: routeOf(id.route.publicKey), desktopKey: toBase64(id.keys.publicKey, true), code: toBase64(code, true), desktopName: name});
+        const text = formatPairingLink({relayUrl: local ? `ws://${addresses[0]}` : config.relayUrl!, lan:addresses, route: routeOf(id.route.publicKey), desktopKey: toBase64(id.keys.publicKey, true), code: toBase64(code, true), desktopName: name});
         const timer = setTimeout(() => { if (pairing?.code === code) endPairing('expired'); }, ttl + 50);
         timer.unref?.();
         pairing = {code, link: text, expiresAt, pending: null, timer};
