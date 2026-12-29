@@ -199,6 +199,17 @@ window.dispatchEvent(new window.Event('focus'));
 await act(async () => replies.shift()!.resolve({ site_id: 's', rows: team }));
 await act(async () => ([...host2.querySelectorAll('[role=tab]')].find((b: any) => b.textContent === 'Conversation') as HTMLElement).click());
 
+await say('What did you find?');
+await act(async () => q('.room-at button').click());
+assert.equal(q('[role=tab][aria-selected=true]').textContent,'Conversation');
+assert.equal(q('select').value,'T-2');
+assert.equal(q('textarea').value,'What did you find?');
+assert.match(q('.room-recipient').textContent,/Engineer/);
+window.dispatchEvent(new window.Event('focus'));
+await act(async () => replies.shift()!.resolve({site_id:'s',rows:team.map(row=>row.id==='eng'?{...row,state:'disabled'}:row)}));
+assert.equal(q('button[type=submit]').disabled,true,'unavailable recipient must never redirect to the lead');
+await submit();
+assert.equal(replies.length,0);
 await act(async () => (host2.querySelector('[aria-label="View profile of Engineer"]') as HTMLElement).click());
 assert.equal(q('[role=tab][aria-selected=true]').textContent, 'Team', 'profile opens team view');
 assert.equal(q('[data-member="eng"]').getAttribute('aria-current'), 'true');

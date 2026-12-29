@@ -29,3 +29,6 @@
 .work-resident-send { display: flex; gap: 6px; margin-top: 12px; }
 .work-resident-send input { flex: 1; min-width: 0; }
 .work-resident-send button svg { width: 14px; height: 14px; }
+
+.work-automations svg:last-child {margin-inline-start:auto;}
+.work-automations[aria-expanded=false] svg:last-child {transform:rotate(-90deg);}

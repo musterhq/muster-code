@@ -51,3 +51,9 @@
 .assistant-profile .agent-computer small { font-size:var(--fs-12); }
 .assistant-profile .agent-computer-actions button { color:var(--text); }
 .assistant-profile .agent-computer-empty { line-height:1.5; }
+.assistant-sections {display:flex;gap:2px;margin:8px 0;padding:3px;background:var(--bg);border-radius:var(--radius-12)}
+.assistant-sections button {flex:1;min-width:0;font-size:var(--fs-12);padding:6px 2px;color:var(--text-dim);border-radius:var(--radius-8)}
+.assistant-sections button[aria-pressed=true],.assistant-sections button:hover {background:var(--bg-hover);color:var(--text)}
+.assistant-recent p {padding:4px 10px;line-height:1.5}
+.assistant-link bdi {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.assistant-link svg {flex-shrink:0}

@@ -138,7 +138,7 @@ article > header .agent-avatar { --avatar-size: 28px; }
 .composer-menu button[data-skill] > span { display: block; min-width: 0; padding: 0; text-transform: capitalize; overflow-wrap: anywhere; }
 .composer-menu button[data-skill] small { display: block; margin: 0; color: var(--dim); text-transform: none; }
 .enterprise-compose .file-chips { padding: 8px 6px 0; margin: 0; }
-.work-add {
+.work-shortcut-menu {
   --menu-bg: light-dark(#fff,#202020);
   --menu-hover: var(--bg-active);
   --shadow-ink: #000;
@@ -150,11 +150,11 @@ article > header .agent-avatar { --avatar-size: 28px; }
   --radius-10: 10px;
   --radius-16: 16px;
 }
-.work-add .composer-row { justify-content: flex-start; font-weight: 400; }
-.work-add .composer-row svg.lucide { width: 15px; height: 15px; }
-.work-add .composer-menu-section { margin: 0; text-align: left; }
-.work-add.composer-caret-popover { width: min(400px,calc(100% - 18px)); }
-.work-add .composer-menu-note { color: var(--dim); margin-inline: 12px; font-size: 13px; }
+.work-shortcut-menu .composer-row { justify-content: flex-start; font-weight: 400; }
+.work-shortcut-menu .composer-row svg.lucide { width: 15px; height: 15px; }
+.work-shortcut-menu .composer-menu-section { margin: 0; text-align: left; }
+.work-shortcut-menu.composer-caret-popover { width: min(400px,calc(100% - 18px)); }
+.work-shortcut-menu .composer-menu-note { color: var(--dim); margin-inline: 12px; font-size: 13px; }
 .shell { --sidebar-width: clamp(220px, 23vw, 274px); }
 .shell > aside { padding: 10px 8px 8px; }
 .managed-brand { padding-block: 5px 10px; }

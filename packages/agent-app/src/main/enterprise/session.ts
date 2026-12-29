@@ -72,7 +72,7 @@ export function displayLabels(data:unknown):Record<string,string> {
   return Object.fromEntries(Object.entries(data).filter(([key,v])=>labelKeys.has(key) && typeof v==='string' &&
     v.trim() && v===v.trim() && Array.from(v).length<=40 && !/[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)));
 }
-export type Home = { frontend?:{name:string;digest:string};can_review_flow?:boolean;labels?:Record<string,string>; team_widgets?:string[]; version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
+export type Home = { sync?: string; frontend?:{name:string;digest:string};can_review_flow?:boolean;labels?:Record<string,string>; team_widgets?:string[]; version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
 type DailyBudget = { used: number; limit: number; day: string };
 function readBudget(raw: unknown): DailyBudget | undefined {
   if (!raw || typeof raw !== 'object') return;
@@ -909,6 +909,7 @@ export class ManagedSession {
         ...(Array.isArray(v.team_widgets)?{team_widgets:v.team_widgets.filter((x:unknown)=>x==='discussion'||x==='tasks')}:{}),
         site_id: a.id,
         version: typeof v.version === 'string' ? v.version : undefined,
+        ...(typeof v.sync==='string' && /^[a-f0-9]{32}$/.test(v.sync) ? {sync:v.sync} : {}),
         user: string(v.user),
         name: string(v.name ?? a.origin),
         workspaces: v.workspaces.map((row) => {
@@ -1085,7 +1086,7 @@ export class ManagedSession {
         : method === 'cad_versions'
         ? ['title', 'version', 'updated', 'image', 'current']
         : method === 'access_version'
-          ? ['version']
+          ? ['version', 'sync']
           : method === 'chats' || method === 'chat_action'
             ? ['id', 'title', 'avatar', 'updated','archived','editable']
             : method === 'attachments'

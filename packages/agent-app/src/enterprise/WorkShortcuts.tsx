@@ -4,7 +4,7 @@ import {ComposerMenuList, firstRow, nextRow, type MenuRow} from '../renderer/com
 import {readSlashQuery, readMentionQuery, scoreItem} from '../renderer/components/composerMenus';
 
 type Props = {
-  draft:string; scope:string; enabled:boolean; agent:string; team:boolean; people:string[]; files:string[];
+  draft:string; scope:string; enabled:boolean; agent:string; team:boolean; people:string[]; specialists?:Record<string,string>[]; files:string[];
   assigned:{id:string;name:string;description:string}[];selectSkill:(id:string)=>void;
   tools:{name:string;description:string;insert:string}[];
   commands:Record<string, [string,()=>void] | false | undefined>;
@@ -41,8 +41,13 @@ export function useWorkShortcuts(props:Props) {
       if(!props.team)for(const tool of props.tools)
         add('Skills','/'+tool.name,tool.description,<Boxes size={15}/>,()=>replace(tool.insert+' '));
     }else{
-      if(props.agent) add('Agent','@'+props.agent,props.team?'Open a private chat':'This chat',<MessageSquare size={15}/>,
-        ()=>{if(props.team){replace('');if(props.commands.new)props.commands.new[1]();}else replace('@'+props.agent+' ');});
+      if(props.agent) add('Agent','@'+props.agent,props.team?'Reply here in Discussion':'This chat',<MessageSquare size={15}/>,
+        ()=>replace('@'+props.agent+' '));
+      if(props.team)for(const member of props.specialists ?? []){
+        if(member.id.toLowerCase()===props.agent.toLowerCase())continue;
+        add('Agent','@'+member.id,[member.name,member.role,'Reply here'].filter(Boolean).join(' · '),
+          <MessageSquare size={15}/>,()=>replace('@'+member.id+' '));
+      }
       if(props.team)for(const person of new Set(props.people))add('Team','@'+person,'Workspace participant',<AtSign size={15}/>,()=>replace('@'+person+' '));
       if(!props.team)for(const file of props.files)add('Files','@'+file,'Attached file',<Paperclip size={15}/>,()=>replace('@'+file+' '));
       if(!props.team)for(const tool of props.tools)add('Tools','@'+tool.name,tool.description,<Boxes size={15}/>,()=>replace(tool.insert+' '));
@@ -60,7 +65,7 @@ export function useWorkShortcuts(props:Props) {
     else return false;
     e.preventDefault();return true;
   }
-  return {track,dismiss,keyDown,panel:trigger&&<div className={'work-add composer-popover composer-caret-popover'+(slash?' is-slash':'')} role="dialog" aria-label={slash?'Commands':'Mentions'}>
+  return {track,dismiss,keyDown,panel:trigger&&<div className={'work-shortcut-menu composer-popover composer-caret-popover'+(slash?' is-slash':'')} role="dialog" aria-label={slash?'Commands':'Mentions'}>
     <ComposerMenuList rows={rows} active={active} onActive={select} id="work-shortcuts" label={slash?'Commands':'Mentions'} empty={slash?'No matching commands':'No matching mentions'}/>
     <p className="composer-menu-section">↑↓ to choose · Enter or Tab to insert · Esc to dismiss</p>
   </div>};

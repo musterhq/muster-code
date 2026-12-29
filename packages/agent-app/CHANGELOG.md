@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Ask a workspace agent in Discussion without opening a private chat. Select a handoff recipient to reply on the same open ticket.
+- Connect your phone from work account settings with a site QR code and your own organisation sign-in.
+- Find private drafts and scheduled agents in the workspace sidebar. Open recent attachments from an individual agent’s Files view.
+
 ## 0.3.23
 
 - Find approved apps in Skills & plugins. Start sign-in there and see when the connection is confirmed.

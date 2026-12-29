@@ -51,7 +51,7 @@ export type Space = {
   learning: boolean;
   reviewer: boolean;
 };
-export type Home = {version?: string; preferencesKey: string; user: string; name: string; workspaces: Space[]};
+export type Home = {sync?: string; version?: string; preferencesKey: string; user: string; name: string; workspaces: Space[]};
 export const services = ['whatsapp', 'gmail', 'gchat', 'drive', 'github', 'autodesk', 'mattermost'] as const;
 export type Service = (typeof services)[number];
 const google = {authorize: 'https://accounts.google.com/o/oauth2/v2/auth', callback: 'google'};
@@ -356,7 +356,8 @@ export class EnterpriseSession {
   async accessVersion() {
     const data = await this.call('access_version', {});
     if (!Array.isArray(data.rows)) throw invalid();
-    return field(record(data.rows[0]).version);
+    const row = record(data.rows[0]);
+    return {version: field(row.version), sync: optional(row.sync)};
   }
   async home(method: 'home' | 'createResident' | 'changeResident' = 'home', args: Row = {}): Promise<Home> {
     const grant = this.grant;
@@ -373,6 +374,7 @@ export class EnterpriseSession {
     const origins = (grant.mattermost = new Map<string, string>());
     return {
       version: optional(data.version),
+      sync: optional(data.sync),
       preferencesKey:
         'muster.enterprise.compact.' +
         toBase64Url(sha256(new TextEncoder().encode(JSON.stringify([grant.origin, grant.site, user])))),

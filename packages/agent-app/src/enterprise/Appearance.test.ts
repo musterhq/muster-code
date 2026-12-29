@@ -87,9 +87,12 @@ test('Work settings replace the conversation with the app settings layout and re
         else view.querySelector('[data-section=account]')?.click();
         await tick();
         const account=!!view.querySelector('[data-locked]')&&view.innerText.includes(user);
+        const phone=view.querySelector('.work-phone');
+        if(phone)phone.open=true;
+        const qr=!!phone?.querySelector('svg[data-qr-size]')&&phone.innerText.includes('studio.example')&&!phone.innerText.includes(user);
         view.querySelector('.settings-back')?.click();await tick();
         const restored=!view.open&&document.activeElement===trigger&&document.querySelector('textarea').value==='my draft';
-        document.body.textContent=JSON.stringify({fullHeight,segmented,account,restored});
+        document.body.textContent=JSON.stringify({fullHeight,segmented,account,qr,restored});
       })();
     `}});
     const page=join(dir,'test.html');
@@ -99,7 +102,7 @@ test('Work settings replace the conversation with the app settings layout and re
         '--user-data-dir='+join(dir,'profile-'+width),'--dump-dom',pathToFileURL(page).href],{encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
       const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
       assert.ok(result,'completed the entry workflow at '+width);
-      assert.deepEqual(JSON.parse(result),{fullHeight:true,segmented:true,account:true,restored:true});
+      assert.deepEqual(JSON.parse(result),{fullHeight:true,segmented:true,account:true,qr:true,restored:true});
     }
   } finally {await rm(dir,{recursive:true,force:true});}
 });

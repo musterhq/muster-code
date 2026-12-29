@@ -1727,8 +1727,9 @@ article header .agent-avatar {
   font-size: 24px;
 }
 .draft-types {
+  margin-top: 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 24px;
 }

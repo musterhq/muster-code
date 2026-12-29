@@ -1,5 +1,10 @@
 import {AgentPortrait,AvatarPicker} from './AgentPortrait';
 import {agentAvatarKey} from '../../shared/agent-avatars';
+import {useStoreSelector} from '../useStore';
+import {openAttachment} from '../attachmentOpen';
+import {recentAgentFiles} from '../agentFiles';
+import {openInboxTab,openPluginsScreen,setRightPaneMode} from '../store';
+import {FileText,Inbox,Puzzle} from 'lucide-react';
 import {AgentComputer} from './AgentComputer';
 import {browserScopeProfile,agentBrowserOwner} from '../../shared/browser-protocol';
 import {isWebHost} from '../webHost';
@@ -47,8 +52,23 @@ export function AssistantHome({people,current}:{people:Chat[];current?:string|nu
   </>;
 }
 
+function AssistantFiles({chat,close}:{chat:Chat;close:()=>void}){
+  const items=useStoreSelector(state=>state.timelines[chat.id]?.value);
+  const files=React.useMemo(()=>recentAgentFiles(chat.id,items??[]),[chat.id,items]);
+  return <>
+    {!isWebHost()&&<AgentComputer key={chat.id} chat={chat} onOpen={close}/>}
+    <section className="assistant-recent" aria-label="Recent attachments">
+      <p>Recent attachments</p>
+      {files.length===0&&<p>Files attached in this conversation will appear here.</p>}
+      {files.map(file=><button type="button" key={file.id} title={file.name} className="assistant-link"
+        onClick={()=>{close();openAttachment(chat.id,file);}}><FileText size={16}/><bdi>{file.name}</bdi></button>)}
+    </section>
+  </>;
+}
+
 export function AssistantProfile({chat}:{chat:Chat}){
   const [open,setOpen]=useState(false);
+  const [section,setSection]=useState<'Activity'|'Files'|'Customize'>('Activity');
   const [name,setName]=useState<string|null>(null);
   const [job,setJob]=useState<string|null>(null);
   const [choosing,choose]=useState(false);
@@ -99,8 +119,20 @@ export function AssistantProfile({chat}:{chat:Chat}){
             setSaving(true);
             void invoke('chat.update',{id:chat.id,assistantAvatar:avatar}).then(()=>choose(false),notifyError).finally(()=>setSaving(false));
           }}/>}
-          {open&&<AssistantReadiness key={chat.id} chat={chat}/>}
-          {open&&!isWebHost()&&<AgentComputer key={chat.id} chat={chat} onOpen={()=>setOpen(false)}/>}
+          <div className="assistant-sections" role="group" aria-label="Agent details">
+            {(['Activity','Files','Customize'] as const).map(label=>
+              <button key={label} type="button" aria-pressed={section===label} onClick={()=>setSection(label)}>{label}</button>)}
+          </div>
+          {open&&section==='Files'&&<AssistantFiles chat={chat} close={()=>setOpen(false)}/>}
+          {open&&section==='Activity'&&<>
+            <AssistantReadiness key={chat.id} chat={chat}/>
+            <button className="assistant-link" onClick={()=>{setOpen(false);setRightPaneMode('activity');}}><CalendarClock size={17}/>View activity<ArrowUpRight size={15}/></button>
+            <button className="assistant-link" onClick={()=>{setOpen(false);openInboxTab(chat.id,chat.title);}}><Inbox size={17}/>Open inbox<ArrowUpRight size={15}/></button>
+            {!isWebHost()&&<button className="assistant-link" onClick={browser}><Globe size={17}/>Open private browser<ArrowUpRight size={15}/></button>}
+            <button className="assistant-link" onClick={()=>{setOpen(false);openAssistantRoutine(chat.id);}}><CalendarClock size={17}/>Schedule a routine<ArrowUpRight size={15}/></button>
+          </>}
+          {section==='Customize'&&<>
+          <button className="assistant-link" onClick={()=>{setOpen(false);openPluginsScreen('plugins');}}><Puzzle size={17}/>Skills &amp; plugins<ArrowUpRight size={15}/></button>
           <details className="assistant-monitoring">
             <summary className="assistant-monitoring-title">
               <Globe size={16}/>Connections
@@ -125,10 +157,10 @@ export function AssistantProfile({chat}:{chat:Chat}){
               setSaving(true);
               void invoke('chat.update',{id:chat.id,assistantInstructions:job}).then(()=>setJob(null),notifyError).finally(()=>setSaving(false));
             }}>Save</button></section>}
-          <button className="assistant-link" onClick={()=>{setOpen(false);openAssistantRoutine(chat.id);}}><CalendarClock size={17}/>Schedule a routine<ArrowUpRight size={15}/></button>
           {isWebHost()?<HostedAssistantLink origin={window.location.origin}/>:<>
           <button className="assistant-link" onClick={browser}><Globe size={17}/>Open private browser<ArrowUpRight size={15}/></button>
           <button className="assistant-link" onClick={()=>{setOpen(false);openAppSettings(getState().settings['integrations.phoneAccess']?'phone':'general');}}><Smartphone size={17}/>Connected devices<ArrowUpRight size={15}/></button>
+          </>}
           </>}
         </Popover.Popup>
       </Popover.Positioner>

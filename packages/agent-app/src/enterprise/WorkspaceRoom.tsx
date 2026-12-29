@@ -101,6 +101,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const [rows, setRows] = useState<RoomRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
+  const askField=useRef<HTMLTextAreaElement>(null);
   const [pick, setPick] = useState('');
   const [focus, setFocus] = useState('');
   const [profile, setProfile] = useState('');
@@ -178,7 +179,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     return () => clearInterval(timer);
   }, [polling, workspace]);
   const pickable = tasks.filter(roomPickable);
-  const focusId = focusedTask || focus;
+  const focusId = focus || focusedTask;
   const valid = pickable.some((row) => row.id === pick);
   const preferred = pickable.some((row) => row.id === focusId) ? focusId : pickable.length === 1 ? pickable[0].id : '';
   useEffect(() => {
@@ -200,6 +201,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     : <span className="room-name">{label || 'Project activity'}</span>;
   const roster = members.filter((member) => memberSlug.test(member.id));
   const target = roster.some((member) => member.id === recipient && roomAvailable(member)) ? recipient : '';
+  const missingRecipient = !!recipient && !target;
   const mention = roomMention(body);
   const matches = mention
     ? roster.filter((member) => member.id.startsWith(mention.query) || (member.name || '').toLowerCase().includes(mention.query))
@@ -209,10 +211,24 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     if (mention) setBody(body.slice(0, mention.start));
     setRecipient(member.id);
   };
+  const replyTo = (event:RoomRow) => {
+    const member = byId.get(event.recipient);
+    if(!canAssign || !roomAvailable(member) || !pickable.some(t=>t.id===event.task))
+      return <span>{nameOf(event.recipient)}</span>;
+    return <button type="button" className="room-link room-name" disabled={sending}
+      aria-label={'Reply to '+nameOf(event.recipient)+' on '+event.task}
+      onClick={()=>{
+        setPick(event.task);
+        setFocus(event.task);
+        setRecipient(event.recipient);
+        setFailure('');
+        askField.current?.focus();
+      }}>{nameOf(event.recipient)}</button>;
+  };
   const ask = body.trim();
   const chosen = valid ? pick : '';
   const send = async () => {
-    if (!ask || ask.length > directLimit || sending) return;
+    if (!ask || ask.length > directLimit || sending || missingRecipient) return;
     if (!chosen) {
       setFailure('Choose a ticket before sending.');
       return;
@@ -233,7 +249,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
       }
       retry.current = undefined;
       const accepted = result.rows.filter((row) => row?.kind === 'task' && typeof row.id === 'string');
-      setTicket(accepted.find((row) => row.id === chosen) ?? accepted[0]);
+      setTicket(accepted.find((row) => row.id === chosen));
       setBody('');
       setRecipient('');
     } catch {
@@ -252,17 +268,17 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const composer = canAssign && <form className="room-composer" aria-label="Ask the team" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     <label>
       <span>Ticket</span>
-      <select value={chosen} required aria-required="true" aria-label="Ticket" onChange={(event) => { setPick(event.target.value); setFailure(''); }} disabled={sending}>
+      <select value={chosen} required aria-required="true" aria-label="Ticket" onChange={(event) => { setPick(event.target.value); setFocus(event.target.value); setFailure(''); }} disabled={sending}>
         <option value="" disabled>{pickable.length ? 'Choose a ticket…' : 'No open tickets'}</option>
         {pickable.map((row) => <option key={row.id} value={row.id}>{row.name ? `${row.name} · ${row.id}` : row.id}</option>)}
       </select>
     </label>
     <div className="room-recipient">
-      {target
-        ? <span className="room-chip">To @{nameOf(target)} <button type="button" className="room-link" aria-label="Clear recipient" onClick={() => setRecipient('')}>×</button></span>
+      {recipient
+        ? <span className="room-chip">{missingRecipient ? 'Agent unavailable. Choose another agent.' : 'To @'+nameOf(target)} <button type="button" className="room-link" aria-label="Clear recipient" onClick={() => setRecipient('')}>×</button></span>
         : <small>Untagged asks go to the lead. Type @ to choose a teammate.</small>}
     </div>
-    <textarea aria-label="Ask" value={body} maxLength={directLimit} disabled={sending} placeholder="Ask the team…"
+    <textarea ref={askField} aria-label="Ask" value={body} maxLength={directLimit} disabled={sending} placeholder="Ask the team…"
       onChange={(event) => setBody(event.target.value.slice(0, directLimit))} />
     {mention && <ul className="room-mentions" role="listbox" aria-label="Teammates">
       {matches.length ? matches.map((member) => {
@@ -279,7 +295,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     </ul>}
     <div className="room-meta">
       <small>{body.length}/{directLimit}</small>
-      <button type="submit" disabled={!ask || !chosen || sending}>{sending ? 'Sending…' : failure && retry.current ? 'Retry' : 'Send'}</button>
+      <button type="submit" disabled={!ask || !chosen || sending || missingRecipient}>{sending ? 'Sending…' : failure && retry.current ? 'Retry' : 'Send'}</button>
     </div>
     {failure && <p className="room-error" role="alert">{failure}</p>}
     {liveTicket && <div className="room-ticket" aria-label="Active ticket" aria-live="polite">
@@ -345,7 +361,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
               : <span className="room-handoff-task">No ticket</span>}
             <ol>
               {group.items.map((event) => <li key={event.id} className="room-handoff">
-                {person(event.actor)}<span aria-hidden="true">→</span><span className="room-at">@{person(event.recipient)}</span>
+                {person(event.actor)}<span aria-hidden="true">→</span><span className="room-at">@{replyTo(event)}</span>
                 {event.phase && <span className="room-chip">{event.phase}</span>}
                 {stamp(event.at)}
               </li>)}
@@ -364,7 +380,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
                   {head && <div className="room-meta">
                     {at > 0 && stamp(event.at)}
                     {event.phase && <span className="room-chip">{event.phase}</span>}
-                    {event.recipient && event.recipient !== event.actor && <span className="room-at">@{person(event.recipient)}</span>}
+                    {event.recipient && event.recipient !== event.actor && <span className="room-at">@{replyTo(event)}</span>}
                   </div>}
                   {event.body && <p><ReportText body={event.body} /></p>}
                   {(event.task || open) && <div className="room-meta">

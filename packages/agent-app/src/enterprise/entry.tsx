@@ -399,6 +399,11 @@ function firstWorkspace(workspaces: Space[]) {
   return workspaces.find((w) => w.agent) ?? workspaces.find((w) => available(w).length) ?? workspaces[0];
 }
 
+function deviceRequest(message:string) {
+  const match = /^\s*(?:(?:please|can you|could you)\s+)?use\s+(?:my|this|the)\s+(computer|mac|browser)(?=\s|$|[,.!?])/i.exec(message);
+  return match ? match[1].toLowerCase()==='browser' ? 'browser' : 'computer' : undefined;
+}
+
 function Workspace({ home, origin, signOut }: { home: Home; origin: string; signOut: () => void }) {
   const [account, setAccount] = useState(home);
   const labels=account.labels ?? {};
@@ -474,7 +479,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   useEffect(() => {
     if (drawer) sidebarClose.current?.focus();
   }, [drawer]);
-  const [device,setDevice] = useState<{scope:string;mode:'computer'|'browser'}>();
+  const [device,setDevice] = useState<{scope:string;mode:'computer'|'browser';inferred?:boolean}>();
   const [action,setAction] = useState<{scope:string;requestId:string;tool:NonNullable<Result['device_tool']>}>();
   const canBrowse=!!(space?.browser || (assigned?.public_web && space?.agent));
   const [flowSpace,setFlowSpace] = useState('');
@@ -1093,7 +1098,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       checking = true;
       try {
         const result = (await window.entry.run('access_version', {})) as Result;
-        if (activeCheck && result.rows[0]?.version !== account.version) check();
+        const cursor = result.rows[0];
+        if (activeCheck && (cursor?.version !== account.version || (cursor?.sync || '') !== (account.sync || ''))) check();
       } catch {
         if (activeCheck) check();
       } finally {
@@ -1108,7 +1114,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       clearInterval(timer);
       window.removeEventListener('focus', check);
     };
-  }, [scope, busy, access, account.version]);
+  }, [scope, busy, access, account.version, account.sync]);
   async function chooseSkill(kind:'skill'|'plugin'|'assigned', id?:string) {
     if (!space || busy || reading || active!=='Agent' || bridge) return;
     const current=generation.current;
@@ -1168,9 +1174,23 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     setTimeout(()=>window.removeEventListener('muster:work-browser-observed',receive),12000);
     window.dispatchEvent(new CustomEvent('muster:work-browser-observe',{detail:{workspace:space.id,requestId}}));
   }
+  const [speakers,setSpeakers] = useState<{key:string; members:Result['rows']}>();
+  const roomEnabled = active==='Team' && !!space?.agent && !!(space.projects || space.implementation_room);
+  useEffect(()=>{
+    if(!roomEnabled || !space)return;
+    let current=true;
+    void window.entry.run('project_room',{workspace:space.id}).then(data=>{
+      const result=data as Result;
+      if(current && result.site_id===account.site_id && !result.revoked){
+        setSpeakers({key:catalogKey,members:result.rows.filter(m=>m.kind==='member' && m.state==='enabled')});
+      }
+    }).catch(()=>{if(current)setSpeakers(undefined);});
+    return ()=>{current=false;};
+  },[roomEnabled,catalogKey]);
   const shortcuts = useWorkShortcuts({
+    specialists:roomEnabled && speakers?.key===catalogKey ? speakers.members : [],
     draft,scope,enabled: !popover && !busy && (active === 'Agent' || active === 'Team'),
-    team: active === 'Team',agent:space?.agent ? space.agent_name : '',
+    team: active === 'Team',agent:space?.agent ? space.agent_name || 'Agent' : '',
     people:active==='Team'?rows.map(r=>r.owner).filter(Boolean):[],
     files:files.map(f=>f.name),
     tools:files.length || record ? [] : (skills ?? []).filter(t=>t.confirmation==='no'||currentMode[0]!=='read-only')
@@ -1454,9 +1474,6 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           )}
           {space?.agent && (
             <>
-              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
-                <Residents key={account.site_id + ':' + account.user + ':' + space.id} space={space} site={account.site_id}
-                  disabled={busy === 'sending'} onHome={setAccount}/>}
               <button type="button" aria-label={labels.search||'Search chats'} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"
                 title={(labels.search||"Search chats")+" (⌘K)"} onClick={openSearch} disabled={busy === 'sending'}>
                 <Search /><span>{labels.search||'Search chats'}</span>
@@ -1465,7 +1482,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           )}
           {space &&
             options
-              .filter((t) => t === 'Private' || t === 'Projects' || t === 'Memory')
+              .filter((t) => t === 'Private' || t === 'Projects' || t === 'Memory' || t === 'Drafts')
               .map((t) => {
                 const Icon = tabs[t].icon;
                 return (
@@ -1484,6 +1501,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
               })}
           {space?.agent && (
             <>
+              {Number.isSafeInteger(space.resident_limit) && (space.resident_limit ?? 0) > 0 &&
+                <Residents key={account.site_id + ':' + account.user + ':' + space.id} space={space} site={account.site_id}
+                  disabled={busy === 'sending'} onHome={setAccount}/>}
               {visibleHistory.some(r=>pins.includes(r.id)) && <>
                 <button className="pin-label" aria-expanded={showPinned} onClick={()=>setShowPinned(!showPinned)}>
                   <ChevronDown/><Pin/>{labels.pinned||'Pinned'}
@@ -1572,7 +1592,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             </div>
           </div>
           {space &&
-            ((space.nativeFlow && space.agent) || options.some((t) => (['Orders', 'Drafts', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))) && (
+            ((space.nativeFlow && space.agent) || options.some((t) => (['Orders', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))) && (
               <div
                 className="conversation-tools"
                 onBlur={(e) => {
@@ -1596,7 +1616,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                       setTools(false); showPreview(undefined); setFlowSpace(flowOpen ? '' : space.id);
                     }}><Workflow/> Frappe Flow</button>}
                     {options
-                      .filter((t) => (['Orders', 'Drafts', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))
+                      .filter((t) => (['Orders', 'Records', 'Connections'].includes(t) || (t==='Team' && !options.includes('Projects'))))
                       .map((t) => {
                         const Icon = tabs[t].icon;
                         return (
@@ -1779,8 +1799,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   const mine = !row.author && row.owner === account.user;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} title={row.creation.slice(0, 16)} key={row.creation + index}>
-                      <small className={active === 'Agent' && row.author ? 'agent-author' : undefined}>
-                        {active === 'Agent' && row.author && <AgentAvatar avatar={portrait} />}
+                      <small className={row.author ? 'agent-author' : undefined}>
+                        {row.author && <AgentAvatar avatar={portrait} />}
                         {!mine && (row.author || row.owner)}
                         {active === 'Team' && mine && 'You'}
                         {(!mine || active === 'Team') && ' · '}
@@ -1985,6 +2005,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                     }}
                     onChange={(e) => {
                       shortcuts.track(e.currentTarget);
+                      // Infer only from the employee's own composer edits. Never from a tool result or restored draft.
+                      const intent = deviceRequest(e.target.value);
+                      if (intent !== deviceRequest(draft) && (!device || device.inferred)) {
+                        const eligible = active==='Agent' && !bridge && conversation!=='legacy' && !files.length && !record;
+                        setDevice(eligible && intent && (intent==='computer' ? computerAllowed : canBrowse)
+                          ? {scope,mode:intent,inferred:true} : undefined);
+                      }
                       drafts.current.set(scope, e.target.value);
                       setDraft(e.target.value);
                     }}
@@ -2141,7 +2168,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                 <small id="audience">
                   {active === 'Team' ? <UsersRound /> : <LockKeyhole />}
                   {active === 'Team'
-                    ? 'Everyone in ' + space.name + ' can read and reply'
+                    ? 'Everyone in ' + space.name + ' can read and reply' + (space.agent ? ' · Ask @' + (space.agent_name || 'Agent') + ' here' : '')
                     : active === 'Agent'
                       ? 'Private chat · ' + space.name
                       : 'Private note · No agent replies'}

@@ -4,6 +4,7 @@ import * as ReactNative from 'react-native';
 import {Text} from 'react-native';
 import {SettingsScreen} from '../src/screens/SettingsScreen';
 
+jest.mock('expo-camera', () => ({CameraView: (props: object) => require('react').createElement(require('react-native').View, {...props,testID:'work-camera'}), useCameraPermissions: () => [{granted: true}, jest.fn()]}));
 const mockPreview = jest.fn();
 const mockShare = jest.fn(),
   mockWrite = jest.fn(),
@@ -1590,4 +1591,21 @@ test('managed inbox shows permitted sender and origin, falls back without metada
   expect(screen.queryByText('Yard notice')).toBeNull();
   await press('Chat tools');
   expect(screen.queryByLabelText('Inbox')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1178A (docs/spec/clauses/23-mobile.md#mus-spec-23-1178a)
+test('work QR previews the site and waits for employee OAuth', async () => {
+  await launch();
+  await press(signIn);
+  await press('Scan work QR code');
+  for (const data of ['muster://pair?code=private', 'muster://work?site=http://bad.example', 'muster://work?site=https://example.test/path', 'muster://work?site=https://user@host.test']) {
+    await fireEvent(screen.getByTestId('work-camera'),'barcodeScanned',{data});
+    expect(screen.getByLabelText('Work site address').props.value).toBe('');
+    await press('Scan work QR code');
+  }
+  await fireEvent(screen.getByTestId('work-camera'), 'barcodeScanned', {data:'muster://work?site=https%3A%2F%2Ffactory.example'});
+  expect(screen.getByLabelText('Work site address').props.value).toBe('https://factory.example');
+  expect(mockBrowser).not.toHaveBeenCalled();
+  await press('Continue in browser');
+  expect(mockBrowser.mock.calls[0][0]).toMatch(/^https:\/\/factory\.example\//);
 });

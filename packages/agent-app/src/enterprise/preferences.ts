@@ -59,7 +59,7 @@ const catalogue: { id: SectionId; title: string; terms: string }[] = [
   { id: 'appearance', title: 'Appearance', terms: 'theme dark light system spacing compact density motion animation text size font typeface sans serif mono' },
   { id: 'chat', title: 'Chat', terms: 'enter send newline new line keyboard composer shortcut' },
   { id: 'notifications', title: 'Notifications', terms: 'banner inbox alert mute update' },
-  { id: 'account', title: 'Account', terms: 'user site device reset sign out permissions frappe' },
+  { id: 'account', title: 'Account', terms: 'user site device phone mobile qr scan reset sign out permissions frappe' },
   { id: 'connections', title: 'Connections', terms: 'personal connect provider accounts integrations' },
 ];
 
