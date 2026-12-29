@@ -46,7 +46,11 @@ test('project_room is on the entry IPC allowlist and the room wraps the existing
   assert.match(main, /op === 'project_room' \|\|/);
   const entry = readFileSync(new URL('../src/enterprise/entry.tsx', import.meta.url), 'utf8');
   assert.match(entry, /active === 'Projects' && rows\.length \? \(\s*<WorkspaceRoom/);
-  assert.equal(entry.match(/<WorkspaceRoom/g)?.length, 2);
+  const projectViews = entry.slice(entry.indexOf("active === 'Projects' && space.project_catalog ? ("),entry.indexOf("active === 'Memory' && busy !== 'loading'"));
+  assert.equal(projectViews.match(/<WorkspaceRoom/g)?.length, 4, 'catalog and legacy paths each support linked implementation and project boards');
+  assert.equal(entry.match(/<WorkspaceRoom/g)?.length, 4, 'no extra rooms outside Projects');
+  const catalog=readFileSync(new URL('../src/enterprise/ProjectCatalog.tsx', import.meta.url), 'utf8');
+  assert.match(catalog,/project=\{selected.id\} allowDiscussion/);
   assert.match(entry, /active === 'Projects' && taskTool \? \(\s*space\.implementation_room \?\s*<WorkspaceRoom key=\{catalogKey\}/);
   assert.match(entry, /board=\{\(discuss\)=><FlowProject workspace=\{space.id\}/);
   assert.match(entry, /board=\{<ProjectBoard key=\{`\$\{account\.user\}:\$\{space\.id\}`\} rows=\{rows\}/);

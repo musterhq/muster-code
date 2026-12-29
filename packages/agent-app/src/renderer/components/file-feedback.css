@@ -1,34 +1,57 @@
-button.file-feedback,.draft-tools button,.document-top button,.cad-head button{display:inline-flex;align-items:center;justify-content:center;flex:none;position:relative;min-width:30px;min-height:30px;padding:6px;border-radius:8px;color:var(--dim,var(--text-dim));border:0;background:none;cursor:pointer}
+:root{
+  --pin-accent: light-dark(#0c61cd,#8cc1ff);
+  --pin-wash: rgba(40,132,249,.15);
+  --pin-panel: light-dark(#fff,#262628);
+  --pin-text: light-dark(#252526,#fafafa);
+  --pin-author: light-dark(#1166cc,#8bc3ff);
+  --pin-success: light-dark(#147c55,#6bd1a7);
+  --pin-danger: light-dark(#b32f38,#fc8882);
+  --pin-warning: light-dark(#b45416,#f6ac69);
+  --pin-document: light-dark(#215bac,#88b5ff);
+  --pin-counter: #1675ed;
+  --pin-ink: #222;
+  --pin-hover: #8882;
+  --pin-focus: #338af7;
+  --pin-outline: #1378fa;
+  --pin-selection: #3593ff1c;
+  --pin-marker: #197cf3;
+  --pin-shadow: #0002;
+  --pin-panel-shadow: #0003;
+  --pin-line: #8883;
+  --pin-send: #1479f8;
+  --pin-white: #fff;
+}
+button.file-feedback,.draft-tools button,.document-top button,.cad-head button{display:inline-flex;align-items:center;justify-content:center;flex:none;position:relative;min-width:30px;min-height:30px;padding:6px;border-radius:var(--radius-8);color:var(--dim,var(--text-dim));border:0;background:none;cursor:pointer}
 button.file-feedback svg,.document-top button svg,.draft-tools button svg,.cad-head button svg{height:16px;width:16px;stroke-width:1.7}
 button.file-feedback:hover,.draft-tools button:hover,.document-top button:hover,.cad-head button:hover{background:color-mix(in srgb,currentColor 9%,transparent);color:var(--fg,var(--text))}
-button.file-feedback[aria-pressed=true],.document-top .annotation-toggle[aria-expanded=true]{color:light-dark(#0c61cd,#8cc1ff);background:rgba(40,132,249,.15)}
-.file-feedback sup{position:absolute;right:-2px;top:-2px;background:#1675ed;color:white;border-radius:9px;padding:1px 4px;font:10px/13px system-ui}
+button.file-feedback[aria-pressed=true],.document-top .annotation-toggle[aria-expanded=true]{color:var(--pin-accent);background:var(--pin-wash)}
+.file-feedback sup{position:absolute;right:-2px;top:-2px;background:var(--pin-counter);color:var(--pin-white);border-radius:var(--radius-8);padding:1px 4px;font:var(--fs-10)/13px system-ui}
 .annotating-file :is(.local-scroll,.local-scroll *,.file-document,.file-document *,.cad-sheet,.cad-sheet *,.pm-paper,canvas,.image-file img){cursor:crosshair}
 .annotating-file{position:relative;isolation:isolate}
-.pin-layer{pointer-events:none;position:absolute;inset:0;z-index:16;line-height:1.4;font:13px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--fg,var(--text,#222))}
+.pin-layer{pointer-events:none;position:absolute;inset:0;z-index:16;line-height:1.4;font:var(--fs-13) -apple-system,BlinkMacSystemFont,sans-serif;color:var(--fg,var(--text,var(--pin-ink)))}
 .pin-layer button,.pin-layer input,.pin-tray{pointer-events:auto}
-.pin-layer button{background:none;color:inherit;display:inline-flex;align-items:center;gap:6px;justify-content:center;border:none;border-radius:8px;cursor:pointer;padding:6px;font:inherit}
-.pin-layer button:hover{background:#8882}
-.pin-layer button:focus-visible,button.file-feedback:focus-visible{outline:2px solid #338af7;outline-offset:2px}
-.pin-bound{position:fixed;outline:1.5px solid #1378fa;background:#3593ff1c;pointer-events:none}
-.pin-layer button.pin-number{position:fixed;transform:translate(-50%,-65%);min-width:21px;height:21px;padding:0 4px;border-radius:12px 12px 12px 3px;background:#197cf3;color:white;border:1px solid #fff;box-shadow:0 1px 5px #0002;font-size:11px;font-weight:600}
-.pin-layer .pin-input,.pin-tray{box-shadow:0 6px 28px #0003,0 0 0 1px #8883;background:light-dark(#fff,#262628);color:light-dark(#252526,#fafafa)}
-.pin-layer .pin-input{position:fixed;display:flex;align-items:center;gap:3px;width:min(318px,94vw);padding:6px 8px 6px 14px;border-radius:24px;pointer-events:auto}
-.pin-layer .pin-input input{min-width:0;flex:1;border:none;outline:none!important;box-shadow:none;background:none;color:inherit;padding:5px 0;font:14px/1.45 -apple-system,BlinkMacSystemFont,sans-serif}
-.pin-input button:first-of-type{background:#1479f8;color:white;border-radius:100%;width:29px;height:29px}
-.pin-tray{position:absolute;right:12px;bottom:14px;padding:7px 10px;max-height:min(40%,300px);overflow:auto;border-radius:15px;max-width:min(305px,95%)}
-.pin-tray small{display:block;color:inherit;opacity:.72;padding:1px 6px 5px;font-size:11px}
-.pin-row,.pin-controls{display:flex;align-items:center;border-top:1px solid #8883;padding-top:4px;margin-top:4px;gap:4px}
+.pin-layer button{background:none;color:inherit;display:inline-flex;align-items:center;gap:6px;justify-content:center;border:none;border-radius:var(--radius-8);cursor:pointer;padding:6px;font:inherit}
+.pin-layer button:hover{background:var(--pin-hover)}
+.pin-layer button:focus-visible,button.file-feedback:focus-visible{outline:2px solid var(--pin-focus);outline-offset:2px}
+.pin-bound{position:fixed;outline:1.5px solid var(--pin-outline);background:var(--pin-selection);pointer-events:none}
+.pin-layer button.pin-number{position:fixed;transform:translate(-50%,-65%);min-width:21px;height:21px;padding:0 4px;border-radius:var(--radius-12) var(--radius-12) var(--radius-12) var(--radius-2);background:var(--pin-marker);color:var(--pin-white);border:1px solid var(--pin-white);box-shadow:0 1px 5px var(--pin-shadow);font-size:var(--fs-11);font-weight:600}
+.pin-layer .pin-input,.pin-tray{box-shadow:0 6px 28px var(--pin-panel-shadow),0 0 0 1px var(--pin-line);background:var(--pin-panel);color:var(--pin-text)}
+.pin-layer .pin-input{position:fixed;display:flex;align-items:center;gap:3px;width:min(318px,94vw);padding:6px 8px 6px 14px;border-radius:var(--radius-full);pointer-events:auto}
+.pin-layer .pin-input input{min-width:0;flex:1;border:none;outline:none!important;box-shadow:none;background:none;color:inherit;padding:5px 0;font:var(--fs-14)/1.45 -apple-system,BlinkMacSystemFont,sans-serif}
+.pin-input button:first-of-type{background:var(--pin-send);color:var(--pin-white);border-radius:50%;width:29px;height:29px}
+.pin-tray{position:absolute;right:12px;bottom:14px;padding:7px 10px;max-height:min(40%,300px);overflow:auto;border-radius:var(--radius-16);max-width:min(305px,95%)}
+.pin-tray small{display:block;color:inherit;opacity:.72;padding:1px 6px 5px;font-size:var(--fs-11)}
+.pin-row,.pin-controls{display:flex;align-items:center;border-top:1px solid var(--pin-line);padding-top:4px;margin-top:4px;gap:4px}
 .pin-controls{justify-content:space-between}
 .pin-row button:first-child{min-width:0;flex:1;text-align:left;display:block;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
-.pin-row b{display:block;color:light-dark(#1166cc,#8bc3ff);font-size:11px;margin-bottom:2px}
+.pin-row b{display:block;color:var(--pin-author);font-size:var(--fs-11);margin-bottom:2px}
 .pin-row button:last-child{flex:none}
 .pin-layer button:disabled{opacity:.4;cursor:default}
-.pin-layer .pin-quote{position:absolute;bottom:calc(100% + 4px);left:8px;max-width:90%;background:light-dark(#fff,#262628);color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 10px;box-shadow:0 2px 10px #0002;border-radius:9px;font-size:11px}
+.pin-layer .pin-quote{position:absolute;bottom:calc(100% + 4px);left:8px;max-width:90%;background:var(--pin-panel);color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 10px;box-shadow:0 2px 10px var(--pin-shadow);border-radius:var(--radius-8);font-size:var(--fs-11)}
 .file-dialog.artifact-viewer.annotating-file{position:fixed}
 .file-view .file-feedback{margin-inline:2px}
-.local-preview,.document-pane,.file-card,.draft-tools{--ok:light-dark(#147c55,#6bd1a7);--danger:light-dark(#b32f38,#fc8882);--warn:light-dark(#b45416,#f6ac69);--text-faint:var(--dim)}
+.local-preview,.document-pane,.file-card,.draft-tools{--ok:var(--pin-success);--danger:var(--pin-danger);--warn:var(--pin-warning);--text-faint:var(--dim)}
 .document-top .file-type-icon[data-kind=pdf],.file-card .file-type-icon[data-kind=pdf]{color:var(--danger)}
-.document-top .file-type-icon[data-kind=doc],.file-card .file-type-icon[data-kind=doc]{color:light-dark(#215bac,#88b5ff)}
+.document-top .file-type-icon[data-kind=doc],.file-card .file-type-icon[data-kind=doc]{color:var(--pin-document)}
 .document-top .file-type-icon[data-kind=sheet],.file-card .file-type-icon[data-kind=sheet]{color:var(--ok)}
 .document-top .file-type-icon[data-kind=slides],.file-card .file-type-icon[data-kind=slides]{color:var(--warn)}

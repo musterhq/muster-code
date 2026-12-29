@@ -139,8 +139,8 @@
 .po { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .po[data-discussion] { grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); }
 .po-main, .po-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.po-side { border-left: 1px solid var(--border, rgba(127,127,127,.25)); padding-left: 16px; }
+.po-side { border-left: 1px solid var(--hairline); padding-left: 16px; }
 .po-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.po-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.po-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); }
 .po-team .ws-row-meta { white-space: normal; }
 @media (max-width: 760px) { .po[data-discussion] { grid-template-columns: minmax(0, 1fr); } .po-side { border-left: 0; padding-left: 0; } }

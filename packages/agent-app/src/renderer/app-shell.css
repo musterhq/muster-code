@@ -64,10 +64,10 @@
 }
 .app[data-nav-hidden=true] .nav[data-peek]{padding:0;overflow:visible;position:relative;z-index:35;flex:none;background:var(--nav-solid)}
 .app .nav[data-peek] .nav-content[hidden]{display:none}
-.app .nav[data-peek=true] .nav-content{position:absolute;left:0;top:0;height:100%;padding:46px 8px 8px;background:var(--nav-solid);box-shadow:10px 0 28px #0002;box-sizing:content-box;height:calc(100% - 54px);overflow:auto;animation:rail-show .15s ease-out}
+.app .nav[data-peek=true] .nav-content{position:absolute;left:0;top:0;height:100%;padding:46px 8px 8px;background:var(--nav-solid);box-shadow:10px 0 28px color-mix(in srgb,var(--shadow-ink) 13%,transparent);box-sizing:content-box;height:calc(100% - 54px);overflow:auto;animation:rail-show .15s ease-out}
 .nav .pin-rail{position:absolute;top:12px;right:12px;-webkit-app-region:no-drag}
 .nav .project-rail{display:flex;flex-direction:column;align-items:center;gap:3px;padding:52px 0 10px;height:100%;overflow:auto;-webkit-app-region:no-drag}
-.nav .project-rail button{min-height:34px;width:36px;display:grid;place-items:center;color:var(--text-dim);border-radius:8px}
+.nav .project-rail button{min-height:34px;width:36px;display:grid;place-items:center;color:var(--text-dim);border-radius:var(--radius-8)}
 .nav .project-rail button:hover{background:var(--bg-hover);color:var(--text)}
 .nav .project-rail button[aria-label=Settings]{margin-top:auto}
 @keyframes rail-show{from{opacity:.75;transform:translateX(-8px)}}

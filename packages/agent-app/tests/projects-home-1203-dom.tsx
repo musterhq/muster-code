@@ -53,7 +53,12 @@ const click=async(el:Element|undefined|null)=>{assert.ok(el,'element exists');el
 const tab=(label:string)=>[...document.querySelectorAll('.ph-tab')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label);
 const root=createRoot(document.getElementById('root')!);
 root.render(<ProjectsScreen onBack={()=>{}} onStartChat={()=>{}}/>);
-for(let i=0;i<50&&!document.querySelector('.ph-tile');i++)await delay(40);
+// The shell renders snapshot IDs before the project.list response brings back names and archive flags.
+for(let i=0;i<100;i++){
+  const names=text('.ph-tile .ph-name');
+  if(names.includes('Spring campaign')&&names.includes('Checkout app')&&text('.ph-tag').includes('Paused'))break;
+  await delay(40);
+}
 
 assert.ok(document.querySelector('.ph-top h1'),'header heading');
 assert.ok(document.querySelector('.ph-top input[aria-label="Search projects"]'),'header search');
