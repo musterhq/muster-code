@@ -13,7 +13,7 @@ scheduler_events = {"cron": {"*/5 * * * *": ["muster_enterprise.always_on.dispat
 doc_events = {dt: {"after_insert": "muster_enterprise.inbox.wake"}
               for dt in ("Notification Log", "ToDo", "Muster Message")}
 # Notify only after a successful commit. The marker contains no tenant data.
-for kind in ("Muster Settings","Muster Workspace","Muster Restriction","Muster Connection",
+for kind in ("Muster Project","Muster Task","Muster Settings","Muster Workspace","Muster Restriction","Muster Connection",
              "Muster Lesson","User Group","User Permission","Role","User","Custom DocPerm",
              "DocShare","Workflow","Client Script","Server Script","Custom Field","Property Setter"):
     doc_events[kind] = {event: "muster_enterprise.policy.invalidate" for event in ("on_update","on_trash")}

@@ -72,7 +72,7 @@ def consumed_units(user, workspace):
         entry = frappe.qb.DocType(kind)
         filters = (entry.owner == user) & (entry.workspace == workspace) & (entry.sent_day == day)
         if kind == "Muster Message":
-            filters &= entry.visibility == "Agent"
+            filters &= entry.visibility.isin(["Agent", "Team"])
         total += int(frappe.qb.from_(entry).select(Sum(entry.units)).where(filters).run()[0][0] or 0)
     return total
 

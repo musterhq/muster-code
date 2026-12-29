@@ -60,8 +60,13 @@ def _steps(site, user, workspace, doc):
 
 def run(workspace, task):
     site, user, row = api.access(workspace, "Agent")
-    _task(row, task)
     empty = dict(site_id=site.site_id, rows=[])
+    if getattr(row, "muster_project", None):
+        if not projects.assigned(row) or not isinstance(task, str):
+            api.deny()
+        projects.native_task(row, task)
+        return empty
+    _task(row, task)
     doc = frappe.db.get_value(inbox_work.DOCTYPE, {"employee": user, "workspace": workspace, "task": task},
                               inbox_work.FIELDS, as_dict=True)
     if not doc and frappe.db.table_exists("Muster Work Order") is True:

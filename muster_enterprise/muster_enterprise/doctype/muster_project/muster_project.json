@@ -1,0 +1,46 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Project",
+  "module": "Muster Enterprise",
+  "autoname": "format:MP-{#####}",
+  "title_field": "project_name",
+  "track_changes": 1,
+  "fields": [
+    {
+      "fieldname": "project_name",
+      "label": "Project name",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Active",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "default": "1"
+    },
+    {
+      "fieldtype": "Text",
+      "fieldname": "initial_tasks",
+      "label": "Starting tasks",
+      "description": "Paste one task title per line. These tasks are created once when you save this project.",
+      "set_only_once": 1,
+      "depends_on": "eval:doc.__islocal"
+    }
+  ],
+  "field_order": [
+    "project_name",
+    "enabled",
+    "initial_tasks"
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "create": 1,
+      "write": 1,
+      "report": 1
+    }
+  ]
+}
