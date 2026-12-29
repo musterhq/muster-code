@@ -148,7 +148,7 @@ function ProjectList({ projects, workspace, tasks, chats, onOpenChat, onOpen, on
   const visible = rows.filter(r => !r.archived && !r.hidden);
   const suggested = [...visible].sort((a, b) => Number(b.starred) - Number(a.starred) || (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)).slice(0, 6);
   const tone = (r: Row) => r.archived ? 'faint' : r.paused ? 'warn' : r.status === 'completed' ? 'ok' : r.status === 'cancelled' || r.status === 'backlog' ? 'faint' : 'accent';
-  const stateLabel = (r: Row) => r.archived ? 'Archived' : r.paused ? 'Paused' : PROJECT_STATUS_LABEL[r.status];
+  const stateLabel = (r: Row) => r.archived ? 'Archived' : r.paused ? 'Paused' : r.status === 'in_progress' && r.tasks === 0 ? 'Not started' : PROJECT_STATUS_LABEL[r.status];
   const cards = (list: Row[]) => <div className="ph-tiles">{list.map(r => <button type="button" key={r.id} className="ph-tile" data-hidden={r.hidden || undefined} onClick={() => open(r)}>
     <span className="ph-cover"><ProjectCover title={r.name} id={r.id}/><span className="ph-tag" data-tone={tone(r)}><i aria-hidden="true"/>{stateLabel(r)}</span></span>
     <span className="ph-line"><span className="ph-grow"><span className="ph-name">{r.name}</span><small>{r.tasks === null ? (r.detail || 'No goal yet') : `${r.open ?? 0} open of ${r.tasks} ${r.tasks === 1 ? 'task' : 'tasks'}`}{r.org ? ` · ${r.org}` : ''}</small></span></span>

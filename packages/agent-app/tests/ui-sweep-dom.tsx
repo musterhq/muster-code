@@ -96,6 +96,13 @@ await check('ledger integrity jargon starts behind a details toggle',async()=>{
 // Spec: MUS-SPEC-12-398A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-398a)
 await check('a project with zero tasks does not claim work is in progress',async()=>{
   await render(<ProjectsScreen onBack={()=>{}} onStartChat={()=>{}}/>);
+  const card=document.querySelector('.ph-tile');
+  assert.match(card?.textContent??'',/0 tasks/);
+  assert.doesNotMatch(card?.textContent??'',/in progress/i);
+  for(const name of ['All projects','List view']){
+    const tab=Array.from(document.querySelectorAll<HTMLButtonElement>('.ph-tab')).find(b=>b.textContent===name||b.getAttribute('aria-label')===name);
+    assert.ok(tab);tab.click();await delay(30);
+  }
   assert.match(document.querySelector('.pp-list-row')?.textContent??'',/0 tasks/);
   assert.doesNotMatch(document.querySelector('.pp-list-row')?.textContent??'',/in progress/i);
 });
