@@ -1,3 +1,4 @@
+import {attachmentsOf,type AttachmentChip} from '../agentFiles';
 import {ProjectConversation,GroupReply,TeamFaces,LinkedThread} from './ProjectConversation';
 import {AssistantProfile} from './AssistantHome';
 import {InlineSession} from './ComputerPip';
@@ -71,8 +72,6 @@ import { useStreamHealth } from './streamHealth';
 import { NewChatScreen } from './NewChatScreen';
 import { useNewChatDraft } from '../newChatDraft';
 
-interface AttachmentChip {id:string;name:string;mime?:string;kind?:string}
-const attachmentsOf=(item:TimelineItem):AttachmentChip[]=>Array.isArray(item.data?.attachments)?(item.data.attachments as unknown[]).filter((value):value is AttachmentChip=>!!value&&typeof value==='object'&&typeof (value as AttachmentChip).id==='string'&&typeof (value as AttachmentChip).name==='string').slice(0,10):[];
 /** A sent attachment: click (or Enter/Space when focused) opens it in the resource pane, in its proper viewer. */
 function Attachment({chatId,attachment}:{chatId:string;attachment:AttachmentChip}) {
   const image=attachment.kind==='image'||attachment.mime?.startsWith('image/');

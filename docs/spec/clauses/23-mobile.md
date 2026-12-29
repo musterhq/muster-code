@@ -3175,3 +3175,6 @@ Boundaries:
 - Environment: React Native Jest with an isolated phone connection.
 - Known gaps: No device or simulator.
 - Evidence: local; cd packages/mobile && jest --runInBand --no-watchman (macOS 27.2.1, uncommitted working tree); exit 0; 209 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+### MUS-SPEC-23-1178
+Work account settings show a QR for the verified HTTPS site only. Scanning fills the work site address and leaves the employee in control of starting browser sign-in. A personal pairing code, credentials, query string, path, or non-HTTPS site cannot sign a user into work.

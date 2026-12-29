@@ -226,7 +226,7 @@ export function Workspace({initial, session, signOut}: Props) {
       pending = true;
       try {
         const next = await session.accessVersion();
-        if (activeCheck && next !== home.version) refresh();
+        if (activeCheck && (next.version !== home.version || next.sync !== (home.sync || ''))) refresh();
       } catch {
         if (activeCheck) refresh();
       } finally {
@@ -245,7 +245,7 @@ export function Workspace({initial, session, signOut}: Props) {
       clearInterval(timer);
       sub.remove();
     };
-  }, [target, failed, home.version]);
+  }, [target, failed, home.version, home.sync]);
   useEffect(
     () => () => {
       version.current++;

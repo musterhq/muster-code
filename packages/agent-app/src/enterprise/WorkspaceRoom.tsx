@@ -101,6 +101,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
   const [rows, setRows] = useState<RoomRow[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
+  const askField=useRef<HTMLTextAreaElement>(null);
   const [pick, setPick] = useState('');
   const [focus, setFocus] = useState('');
   const [profile, setProfile] = useState('');
@@ -209,6 +210,20 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
     if (mention) setBody(body.slice(0, mention.start));
     setRecipient(member.id);
   };
+  const replyTo = (event:RoomRow) => {
+    const member = byId.get(event.recipient);
+    if(!canAssign || !roomAvailable(member) || !pickable.some(t=>t.id===event.task))
+      return <span>{nameOf(event.recipient)}</span>;
+    return <button type="button" className="room-link room-name" disabled={sending}
+      aria-label={'Reply to '+nameOf(event.recipient)+' on '+event.task}
+      onClick={()=>{
+        setPick(event.task);
+        setFocus(event.task);
+        setRecipient(event.recipient);
+        setFailure('');
+        askField.current?.focus();
+      }}>{nameOf(event.recipient)}</button>;
+  };
   const ask = body.trim();
   const chosen = valid ? pick : '';
   const send = async () => {
@@ -262,7 +277,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
         ? <span className="room-chip">To @{nameOf(target)} <button type="button" className="room-link" aria-label="Clear recipient" onClick={() => setRecipient('')}>×</button></span>
         : <small>Untagged asks go to the lead. Type @ to choose a teammate.</small>}
     </div>
-    <textarea aria-label="Ask" value={body} maxLength={directLimit} disabled={sending} placeholder="Ask the team…"
+    <textarea ref={askField} aria-label="Ask" value={body} maxLength={directLimit} disabled={sending} placeholder="Ask the team…"
       onChange={(event) => setBody(event.target.value.slice(0, directLimit))} />
     {mention && <ul className="room-mentions" role="listbox" aria-label="Teammates">
       {matches.length ? matches.map((member) => {
@@ -345,7 +360,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
               : <span className="room-handoff-task">No ticket</span>}
             <ol>
               {group.items.map((event) => <li key={event.id} className="room-handoff">
-                {person(event.actor)}<span aria-hidden="true">→</span><span className="room-at">@{person(event.recipient)}</span>
+                {person(event.actor)}<span aria-hidden="true">→</span><span className="room-at">@{replyTo(event)}</span>
                 {event.phase && <span className="room-chip">{event.phase}</span>}
                 {stamp(event.at)}
               </li>)}
@@ -364,7 +379,7 @@ export function WorkspaceRoom({ workspace, board, openTask, openThread, focusedT
                   {head && <div className="room-meta">
                     {at > 0 && stamp(event.at)}
                     {event.phase && <span className="room-chip">{event.phase}</span>}
-                    {event.recipient && event.recipient !== event.actor && <span className="room-at">@{person(event.recipient)}</span>}
+                    {event.recipient && event.recipient !== event.actor && <span className="room-at">@{replyTo(event)}</span>}
                   </div>}
                   {event.body && <p><ReportText body={event.body} /></p>}
                   {(event.task || open) && <div className="room-meta">

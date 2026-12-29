@@ -235,6 +235,7 @@ export function Drafts({ space, cache }: { space: Space; cache: Map<string, Draf
           (creating || !list.length) && (
             <>
               <h2>What would you like to create?</h2>
+              <p>Export your work as Word, Excel or PowerPoint, or save any draft as a PDF.</p>
               <div className="draft-types">
                 {(Object.keys(types) as Kind[]).map((kind) => {
                   const { label, icon: Icon } = types[kind];

@@ -6397,3 +6397,7 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Loopback HTTP with a disposable PostgreSQL cluster, embedded runtime and scripted provider.
 - Known gaps: The provider is scripted. This test does not exercise production accounts or a third-party model.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test tests/hosted-brief-1156.test.ts (macOS 27.2.1, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit a8eefad6b8e6ccab6240d7e4992c668c5f976c00
+
+### MUS-SPEC-13-1178
+Selecting the workspace agent in Discussion inserts a mention at the cursor. Only Send posts it. A directed question and its answer stay in Discussion. The agent sees shared messages only, with the same employee budget and a fresh grant check before publication. A retry cannot duplicate a turn. Ordinary team messages do not wake the agent.
+A workspace can select its own Muster Project without installing any other business app. Only members of its bound workspace see its tasks. Existing external boards keep their original permissions.

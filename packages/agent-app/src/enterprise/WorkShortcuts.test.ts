@@ -11,6 +11,7 @@ import {headlessChromePath} from '../../tests/a11y-sim-1294-driver.mjs';
 
 const chrome=headlessChromePath();
 // Spec: MUS-SPEC-15-1162V (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1162v)
+// Spec: MUS-SPEC-13-1178 (docs/spec/clauses/13-muster-server.md#mus-spec-13-1178)
 test('Work slash commands and mentions never publish a private draft to the team',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'work-chat-'));
@@ -24,13 +25,13 @@ test('Work slash commands and mentions never publish a private draft to the team
           {...base,id:'main',name:'Main'}, {...base,id:'work',name:'Studio',agent:true,agent_name:'Mira'}
         ]};
         const work=home.workspaces[1];work.team=true;work.agent_name='Mira';home.workspaces=[work];
-        let sent=0;
+        let sent=0, posted='';
         window.entry={run:async (op,args)=>{
           if(op==='alongside')return true;
           if(op==='signin')return {origin:'https://example.test',opened:true};
           if(op==='home'||op==='complete')return home;
           if(op==='chats')return {site_id,rows:[{title:'Private issue',id:crypto.randomUUID()}]};
-          if(op==='post')sent++;
+          if(op==='post'){sent++;posted=args.visibility+' '+args.body;return {site_id,rows:[{author:'Mira',owner:user,body:'Review ready',creation:'2026-12-28 12:00:00'}]};}
           if(op==='messages'&&args.visibility==='Team')return {site_id,rows:[{owner:'sam@example.test',creation:'2026-12-28 11:00:00',body:'Hello'}]};
           return {site_id,rows:[]};
         }};
@@ -54,8 +55,11 @@ test('Work slash commands and mentions never publish a private draft to the team
           [...document.querySelectorAll('.conversation-tools button')].find(b=>b.innerText==='Discussion').click();await tick();
           await type('/');const team=menu().includes('/new');await key('Escape');
           await type('@');const scoped=menu().includes('sam@example.test')&&!menu().includes('Private issue');
-          await key('Enter');
-          document.body.textContent=JSON.stringify({slash,agent,ime,inserted,team,scoped,sent});
+          await type('Please @Mir');await key('Enter');
+          const inline=area().value==='Please @Mira '&&sent===0;
+          await type(area().value+'review');area().closest('form').requestSubmit();await tick();
+          const shared=document.body.innerText.includes('Review ready')&&posted==='Team Please @Mira review';
+          document.body.textContent=JSON.stringify({slash,agent,ime,inserted,team,scoped,inline,shared,sent});
         })();
       `}});
     const page=join(dir,'test.html');
@@ -64,6 +68,6 @@ test('Work slash commands and mentions never publish a private draft to the team
       {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
     const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
     assert.ok(result,'browser completed the signed-in workspace workflow');
-    assert.deepEqual(JSON.parse(result),{slash:true,agent:true,ime:true,inserted:true,team:true,scoped:true,sent:0});
+    assert.deepEqual(JSON.parse(result),{slash:true,agent:true,ime:true,inserted:true,team:true,scoped:true,inline:true,shared:true,sent:1});
   } finally {await rm(dir,{recursive:true,force:true});}
 });

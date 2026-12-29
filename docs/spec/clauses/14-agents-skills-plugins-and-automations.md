@@ -2002,3 +2002,6 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Real server logging and audit code against a loopback fake Slack.
 - Known gaps: Only the values the fake issued were searched for. Secrets held by a real Slack workspace and its audit log are outside this test. A connector wake into a PostgreSQL-hosted worker computer is unsupported by the server's turn runner (Connector execution is unsupported for PostgreSQL tasks) and is not covered.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/connector-slack-sim-1290.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 5 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+### MUS-SPEC-14-1178
+An individual agent profile separates Activity, Files and Customize. Files opens a recent attachment in the existing right pane under the selected chat only. Repeated attachment IDs appear once, newest first. A file from another chat never appears.

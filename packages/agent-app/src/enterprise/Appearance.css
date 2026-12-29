@@ -270,3 +270,9 @@ html[data-font]:not([data-font='system']) :is(.work-search,.work-settings,.work-
 .work-settings .font-preview { display: block; font-family: inherit; }
 .work-settings .widget-heading { padding-top: 22px; font-size: var(--fs-14); font-weight: 550; }
 .work-settings [aria-label='Font'].preference-segmented { flex-wrap: wrap; }
+
+.work-phone {padding: 16px 0;}
+.work-phone summary {cursor:pointer; font-weight:500;}
+.work-phone p {line-height:1.5; max-width:48ch;}
+.work-phone svg {display:block;max-width:100%;height:auto;border-radius:10px;margin:12px 0;}
+.work-phone small {overflow-wrap:anywhere;}

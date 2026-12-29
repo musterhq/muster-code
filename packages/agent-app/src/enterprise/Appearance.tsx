@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, Building2, Lock, MessageSquare, Palette, Plug, Search, Settings2, UserRound, X } from 'lucide-react';
+import { PairingQr } from '../renderer/components/settings/PairingQr';
 import { createPortal } from 'react-dom';
 import '../renderer/components/preferences-screen.css';
 import './Appearance.css';
@@ -129,6 +130,14 @@ export function Appearance({ home, origin, prefs, connections, inbox, drafts, op
     account: (
       <>
         <Row title={label('account', 'Work account')} hint={<><bdi>{home.user}</bdi><br/><bdi>{host ?? home.name}</bdi></>} />
+        {host && origin?.startsWith('https://') && (
+          <details className="work-phone">
+            <summary>Connect a phone</summary>
+            <p>On your phone, choose Sign in to your organisation → Scan work QR code. Check the site address, then sign in with your own account.</p>
+            <PairingQr text={'muster://work?site=' + encodeURIComponent('https://' + host)} />
+            <small>{host}</small>
+          </details>
+        )}
         <Row title="Access and permissions" locked hint={<>Managed by <bdi>{home.name}</bdi>. Ask your administrator to change them.</>}>
           <Lock aria-hidden />
         </Row>

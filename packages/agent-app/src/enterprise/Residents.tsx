@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Ellipsis, MessageCircle, Pause, Play, Plus, Send, Trash2 } from 'lucide-react';
+import { Zap, ChevronDown, Ellipsis, MessageCircle, Pause, Play, Plus, Send, Trash2 } from 'lucide-react';
 import { Menu } from '../renderer/components/AppMenu';
 import { ConfirmSheet } from '../renderer/components/ConfirmSheet';
 import { ModalSheet } from '../renderer/components/ModalSheet';
@@ -33,6 +33,7 @@ const every = (interval: string) => interval === '1' ? 'Every hour' : 'Every ' +
 
 export function Residents({ space, site, disabled, onHome }: { space: Space; site: string; disabled?: boolean; onHome(home: Home): void }) {
   const residents = space.residents ?? [];
+  const [expanded, setExpanded] = useState(true);
   const live = useRef(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -110,6 +111,10 @@ export function Residents({ space, site, disabled, onHome }: { space: Space; sit
   }[confirm.action];
 
   return <section className="work-residents" aria-label="24/7 agents">
+    <button type="button" className="work-automations" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      <Zap size={16}/>Automations<ChevronDown size={14} aria-hidden/>
+    </button>
+    {expanded && <>
     <div className="work-residents-head">
       <span>24/7 agents</span>
       {canCreateResident(space) && <button type="button" className="work-residents-add" aria-label="Create 24/7 agent" title="Create 24/7 agent"
@@ -142,6 +147,7 @@ export function Residents({ space, site, disabled, onHome }: { space: Space; sit
         </Menu.Root>
       </li>)}
     </ul>
+    </>}
     {error && !creating && !open && !confirm && <p className="work-residents-error" role="alert">{error}</p>}
 
     <ConfirmSheet open={!!confirm} title={action?.title ?? ''} description={action?.description ?? ''} busy={busy}

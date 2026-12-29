@@ -5,7 +5,7 @@ import {CameraView, useCameraPermissions} from 'expo-camera';
 import {Button} from './Button';
 import {space, themed, type} from '../theme';
 
-export function QrScanner({onScan}: {onScan(text: string): void}) {
+export function QrScanner({onScan, work = false}: {work?: boolean; onScan(text: string): void}) {
   const styles = useStyles();
   const [permission, request] = useCameraPermissions();
   const done = useRef(false);
@@ -17,7 +17,7 @@ export function QrScanner({onScan}: {onScan(text: string): void}) {
     </View>
   );
   return <CameraView style={StyleSheet.absoluteFill} barcodeScannerSettings={{barcodeTypes: ['qr']}}
-    onBarcodeScanned={({data}) => { if (!done.current && data.startsWith('muster://pair?')) { done.current = true; onScan(data); } }} />;
+    onBarcodeScanned={({data}) => { if (!done.current && (work || data.startsWith('muster://pair?'))) { done.current = true; onScan(data); } }} />;
 }
 const useStyles = themed(colors => StyleSheet.create({
   ask: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.l},

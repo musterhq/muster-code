@@ -10,6 +10,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {KeyboardFit} from '../components/KeyboardFit';
+import {QrScanner} from '../components/QrScanner';
 import {MusterMark} from '../components/MusterMark';
 import {Button} from '../components/Button';
 import {Choice, useStyles} from './ui';
@@ -39,6 +40,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
     c = useTheme();
   const [mode, setMode] = useState<'loading' | 'personal' | 'pick' | 'site' | 'wait'>('loading');
   const [existing, setExisting] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [site, setSite] = useState(''),
     [error, setError] = useState('');
   const [home, setHome] = useState<Home>();
@@ -62,6 +64,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
     };
   }, [session]);
   function leave() {
+    setScanning(false);
     generation.current++;
     session.clear();
     setSite('');
@@ -126,9 +129,28 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
                   <>
                     <Text style={s.title}>Find your organisation</Text>
                     <Text style={s.body}>
-                      Enter the address you use to open Frappe or ERPNext at work. You’ll sign in on that
-                      site.
+                      Scan the code in desktop Settings → Account, or enter your work site below.
+                      Check the address before signing in.
                     </Text>
+                    {scanning && <View style={{height:240, overflow:'hidden', borderRadius:16}}>
+                      <QrScanner work onScan={(code) => {
+                        setScanning(false);
+                        setSite('');
+                        try {
+                          const match = /^muster:\/\/work\?site=([^&?#]+)$/.exec(code);
+                          if (!match || code.length > 1024) throw Error();
+                          const raw = decodeURIComponent(match[1]);
+                          const url = new URL(raw);
+                          if (url.protocol !== 'https:' || url.origin !== raw || raw.length > 512) throw Error();
+                          setSite(raw);
+                          setError('');
+                        } catch {
+                          setError('Scan the work QR code from Settings → Account, or type your work site.');
+                        }
+                      }}/>
+                    </View>}
+                    <Button label={scanning ? 'Cancel scan' : 'Scan work QR code'} kind="plain"
+                      disabled={mode === 'wait'} onPress={() => {setError('');setScanning(!scanning);}}/>
                     <Text style={s.heading}>Work site address</Text>
                     <TextInput
                       accessibilityLabel="Work site address"
@@ -154,7 +176,7 @@ export function EnterpriseGate({children}: {children: ReactNode}) {
                     <Button
                       label="Continue in browser"
                       kind="primary"
-                      disabled={!site.trim()}
+                      disabled={scanning || !site.trim()}
                       busy={mode === 'wait'}
                       onPress={() => void login()}
                     />
