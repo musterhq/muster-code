@@ -1,9 +1,26 @@
 # @muster/relay
 
-The dev relay for the Muster phone link (#326). It forwards end-to-end encrypted frames between a paired phone and a desktop
+The standalone relay for the Muster phone link (#326). It forwards end-to-end encrypted frames between a paired phone and a desktop
 and never holds keys or reads content. See [docs/mobile/DESIGN.md](../../docs/mobile/DESIGN.md) §2 and §8.
 
-Development and tests only. Where the production relay runs (Muster-hosted, inside Muster Server, or both) is not decided yet.
+This repository does not supply a public endpoint. Use a separate operator-controlled host for off-network access. The Frappe employee site is not a public relay. Personal pairing on the same Wi-Fi works without this service on clients with direct-only pairing support.
+
+## Container deployment
+
+Build from the repository root. The image uses Node 24, runs as a non-root user, and expects a TLS certificate and private key mounted read-only. Do not put key material in the image. Configure the hostname and TLS chain for the host you control. A phone and desktop must both reach the same instance. Do not put independent replicas behind a round-robin load balancer.
+
+```sh
+docker build -f packages/relay/Dockerfile -t muster-relay:local .
+docker run -d --name muster-relay --restart unless-stopped --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --memory 256m --cpus 1 \
+  -v /etc/muster/relay-tls:/tls:ro -p 443:7480 muster-relay:local
+```
+
+Mount fullchain.pem and privkey.pem readable by the container user. Use an HTTPS GET on /healthz to check for status 204. Enter the corresponding secure WebSocket origin in desktop Phone settings. New phones receive that address through the QR. Restart the container after rotating the certificate. The desktop and phone reconnect automatically after a short interruption.
+
+The service defaults to 512 concurrent sockets and 16 phones per route. Override with MUSTER_RELAY_CONNECTIONS and MUSTER_RELAY_PHONES. These are admission limits, not throughput guarantees. Registration authenticates a route, not an organisation. Restrict ingress to intended clients and enforce connection and traffic limits upstream. Never log request paths containing route IDs. Keep the development recording option off.
+
+## Local development
 
 ```sh
 npm start                      # ws://127.0.0.1:7480

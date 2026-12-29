@@ -56,22 +56,30 @@ export function LibraryConnections({space,user,query}:Props){
       return undefined;
     }
   }
-  useEffect(()=>{void load();return ()=>{live.current++;};},[space?.id,user]);
+  useEffect(()=>{setRows(undefined);void load();return ()=>{live.current++;};},[space?.id,user]);
   const shown=libraryApps(space,query);
   if(!ready||!shown.length)return null;
   return <section className="library-apps" aria-labelledby="library-apps-title">
     <h3 id="library-apps-title">Apps</h3>
     <p>Sign in once with each app. Only you can use your connections here.</p>
     {rows===null&&<p role="status">Couldn’t load app status. <button type="button" className="library-app-link" onClick={()=>void load()}>Try again</button></p>}
-    <div className="library-app-list">{shown.map(app=>
-      <AppRow key={JSON.stringify([space.id,user,app])} app={app} space={space} usable={approved(space,app)}
-        report={rows?.find(row=>row.service===app)} loading={rows===undefined} reload={load}/>)}
+    <div className="library-app-list">{shown.map(app=>{
+      const entries=rows?.filter(row=>row.service===app)??[];
+      const accounts=app==='gmail'&&entries.length?entries:[entries[0]];
+      return accounts.map(report=>
+        <AppRow key={JSON.stringify([space.id,user,app,report?.account,report?.account==='new'?entries.length:0])}
+          app={app} space={space} usable={approved(space,app)} report={report}
+          loading={rows===undefined} reload={load}/>);
+    })}
     </div>
   </section>;
 }
 
 function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;usable:boolean;report?:Record<string,string>;loading:boolean;reload:()=>Promise<Result['rows']|undefined>}){
-  const {name,icon:Icon,provider,about}=apps[app];
+  const {name:label,icon:Icon,provider,about}=apps[app];
+  const grant=app==='gmail' && (report?.account==='new'||report?.address) ? report?.account : undefined;
+  const name=grant==='new'?'Another Gmail account':grant && report?.address ? label+' · '+report.address : label;
+  const match=(row:Record<string,string>)=>row.service===app && (!grant || row.account===grant);
   const [phase,setPhase]=useState<Phase>('idle');
   const [problem,setProblem]=useState<Problem>('');
   const alive=useRef(true);
@@ -85,7 +93,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
     setPhase('checking');
     const next=await reload();
     if(!alive.current)return;
-    const now=next?.find(row=>row.service===app)?.connected;
+    const now=next?.find(match)?.connected;
     if(!next){setPhase(after==='connect'?'waiting':'idle');setProblem('failed');return;}
     if(after==='connect'&&now!=='yes'){setPhase('waiting');setProblem(now==='expired'?'expired':now==='denied'?'denied':'pending');return;}
     if(after==='disconnect'&&now==='yes'){setPhase('idle');setProblem('failed');return;}
@@ -100,7 +108,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
       pending=true;
       try{
         const next=await reload();
-        if(live&&next?.some(r=>r.service===app&&r.connected==='yes')){setProblem('');setPhase('idle');}
+        if(live&&next?.some(r=>match(r)&&r.connected==='yes')){setProblem('');setPhase('idle');}
       }finally{pending=false;}
     };
     const interval=setInterval(check,3500);
@@ -112,7 +120,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
     setProblem('');
     setPhase(method==='connect'?'opening':'removing');
     try{
-      await window.entry.run(method,{workspace:space.id,service:app});
+      await window.entry.run(method,{workspace:space.id,service:app,...(grant?{account:grant}:{})});
     }catch(error){
       if(!alive.current)return;
       setPhase('idle');setProblem(classify(error));
@@ -129,7 +137,7 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
     :problem==='pending'?`Finish signing in with ${provider}. This screen will update automatically.`
     :problem==='failed'?(connected?'Couldn’t confirm the change. Check again.':'Couldn’t connect. Check your browser and try again.')
     :phase==='waiting'?`Approve access in your browser with ${provider}, then check the connection.`:'';
-  const account=connected?report?.account||report?.email:'';
+  const account=connected&&!grant?(report?.account||report?.email):'';
   return <article className="library-app" data-service={app} aria-label={name} data-state={denied?'denied':connected?'connected':'idle'}>
     <i><Icon aria-hidden/></i>
     <div className="library-app-text">

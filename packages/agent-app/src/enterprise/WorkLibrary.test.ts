@@ -158,3 +158,25 @@ test('Workspace denial, expired access, shared workspaces and missing props neve
   `);
   assert.deepEqual(result,{silent:true,adminOnly:true,expired:true,denied:true,shared:true,connects:0});
 });
+
+// Spec: MUS-SPEC-23-1182C (docs/spec/clauses/23-mobile.md#mus-spec-23-1182c)
+test('Skills and plugins connects a second mailbox without changing the first account',
+  {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
+  const result=await runLibrary(`
+    let linked=false;
+    window.entry={run:async(op,args={})=>{
+      if(op==='connections')return {site_id:'s',rows:[
+        {service:'gmail',connected:'yes',account:'one',address:'work@example.test'},
+        ...(linked?[{service:'gmail',connected:'yes',account:'two',address:'second@example.test'}]:[]),
+        {service:'gmail',connected:'no',account:'new'}]};
+      calls.push([op,args.account]);
+      if(op==='connect' && args.account==='new')linked=true;
+      return {site_id:'s',rows:[]};
+    }};
+    mount({space:space(),user:'employee@example.test'});
+    await tick();await tick();
+    await press('Connect Another Gmail account');
+    done({first:!!app('Gmail · work@example.test'),second:!!app('Gmail · second@example.test'),calls});
+  `);
+  assert.deepEqual(result,{first:true,second:true,calls:[['connect','new']]});
+});

@@ -1,7 +1,6 @@
 /**
- * Dev relay for the phone link (#326, docs/mobile/DESIGN.md §2). It forwards opaque base64 strings between a phone and the
- * desktop it asks for, and nothing else: no accounts, no storage, no keys. Development and tests only; where the production
- * relay runs is a later decision.
+ * Standalone relay for the phone link (#326, docs/mobile/DESIGN.md §2). It forwards opaque base64 strings between a phone and the
+ * desktop it asks for, and nothing else: no accounts, no storage, no keys. Routing state is local to this process.
  *
  *   desktop:  GET /v1/desktop          relay → {t:'challenge', nonce}; desktop → {t:'register', key, sig} where key is its raw
  *                                      Ed25519 route public key and sig signs "muster-relay/1 register <nonce>";
@@ -53,6 +52,8 @@ export const REGISTER_TIMEOUT_MS = 10_000;
 const isLoopback = (host: string) => host === 'localhost' || host === '::1' || /^127\./.test(host);
 
 export interface RelayOptions {
+  maxConnections?: number;
+  maxPhonesPerDesktop?: number;
   host?: string; port?: number; log?: (line: string) => void;
   /** Serve wss:// with this PEM certificate and key. Without it the relay listens on loopback only (put a TLS tunnel or
    *  proxy in front), unless it is a test relay. */
@@ -65,6 +66,9 @@ export interface RelayOptions {
 }
 
 export async function startRelay(options: RelayOptions = {}): Promise<DevRelay> {
+  const capacity = options.maxConnections ?? 512;
+  const phonesPerDesktop = options.maxPhonesPerDesktop ?? 16;
+  if (![capacity,phonesPerDesktop].every(value=>Number.isSafeInteger(value)&&value>0)) throw Error('Invalid relay capacity');
   const host = options.host ?? '127.0.0.1';
   if (!options.tls && !options.test && !isLoopback(host)) throw new Error(`Refusing to serve plain ws:// on ${host}: phones and desktops need TLS (wss://) off this computer. Pass a TLS certificate (MUSTER_RELAY_TLS_CERT and MUSTER_RELAY_TLS_KEY), or listen on 127.0.0.1 behind a TLS tunnel such as cloudflared.`);
   const desktops = new Map<string, {socket: WsConnection; phones: Map<number, WsConnection>}>();
@@ -80,10 +84,17 @@ export async function startRelay(options: RelayOptions = {}): Promise<DevRelay> 
     }
   };
 
-  const notFound = (_req: http.IncomingMessage, res: http.ServerResponse) => { res.writeHead(404).end(); };
+  const notFound = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.setHeader('Cache-Control','no-store');
+    res.writeHead(req.url==='/healthz' && (req.method==='GET'||req.method==='HEAD') ? 204 : 404).end();
+  };
   const server = options.tls ? https.createServer({cert: options.tls.cert, key: options.tls.key}, notFound) : http.createServer(notFound);
   server.on('upgrade', (req, socket, head) => {
-    const path = new URL(req.url ?? '/', 'http://relay').pathname;
+    if (all.size >= capacity) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    const path = req.url ?? '/';
     const phone = /^\/v1\/phone\/([a-f0-9]{32})$/.exec(path);
     if (path !== '/v1/desktop' && !phone) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
     const ws = acceptUpgrade(req, socket, head);
@@ -107,6 +118,7 @@ export async function startRelay(options: RelayOptions = {}): Promise<DevRelay> 
       if (text.length > MAX_DESKTOP_MESSAGE) { ws.close(1009, 'message too big'); return; }
       let message: {t?: string; key?: unknown; sig?: unknown; c?: unknown; d?: unknown; code?: unknown; reason?: unknown};
       try { message = JSON.parse(text); } catch { ws.close(1003, 'bad message'); return; }
+      if (!message || typeof message!=='object' || Array.isArray(message)) {ws.close(1003,'bad message'); return;}
       if (message.t === 'register') {
         const key = route ? null : verified((message as {key?: unknown}).key, (message as {sig?: unknown}).sig, nonce);
         if (!key) { ws.close(4401, 'bad signature'); return; }
@@ -117,7 +129,7 @@ export async function startRelay(options: RelayOptions = {}): Promise<DevRelay> 
         if (old && old.socket !== ws) { for (const p of old.phones.values()) p.close(4404, 'offline'); old.socket.close(4409, 'replaced'); }
         desktops.set(route, {socket: ws, phones: new Map()});
         ws.send(JSON.stringify({t: 'registered', route}));
-        log(`desktop registered ${route}`);
+        log('desktop registered');
         return;
       }
       const entry = route ? desktops.get(route) : undefined;
@@ -143,6 +155,7 @@ export async function startRelay(options: RelayOptions = {}): Promise<DevRelay> 
   function attachPhone(ws: WsConnection, route: string) {
     const entry = ROUTE.test(route) ? desktops.get(route) : undefined;
     if (!entry) { ws.close(4404, 'offline'); return; }
+    if (entry.phones.size >= phonesPerDesktop) { ws.close(4429,'busy'); return; }
     const conn = nextConn++;
     entry.phones.set(conn, ws);
     entry.socket.send(JSON.stringify({t: 'open', c: conn}));

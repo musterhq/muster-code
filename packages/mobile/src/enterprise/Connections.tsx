@@ -25,7 +25,7 @@ const scope: Partial<Record<Service, string>> = {
 };
 export function Connections({space, session, rows, refresh}: Props) {
   const s = useStyles();
-  const [warnings, setWarnings] = useState<Partial<Record<Service, boolean>>>({});
+  const [warnings, setWarnings] = useState<Record<string, boolean>>({});
   return (
     <>
       <Text style={s.sub}>
@@ -33,27 +33,33 @@ export function Connections({space, session, rows, refresh}: Props) {
         browser.
       </Text>
       {services.map((service) => {
-        const status = rows.find((row) => row.service === service)?.connected;
+        const entries=rows.filter(row=>row.service===service);
+        return entries.slice(0,service==='gmail'?11:1).map(report=>{
+        const account=service==='gmail'?report.account:undefined;
+        const status=report.connected;
         if (!space[service] || (status !== 'yes' && status !== 'no')) return null;
         // A status or permission change discards the entire search, including any pending reply.
         return (
           <Panel
-            key={service + status}
+            key={JSON.stringify([space.id,service,status,account,report.address,account==='new'?entries.length:0])}
+            account={account} address={report.address}
             workspace={space.id}
             session={session}
             service={service}
             connected={status === 'yes'}
             refresh={refresh}
-            warning={warnings[service]}
-            warn={(value) => setWarnings((old) => ({...old, [service]: value}))}
+            warning={warnings[account || service]}
+            warn={(value) => setWarnings((old) => ({...old, [account || service]: value}))}
           />
         );
+        });
       })}
     </>
   );
 }
 
 function Panel({
+  account, address,
   workspace,
   session,
   service,
@@ -62,6 +68,7 @@ function Panel({
   warning,
   warn,
 }: {
+  account?:string; address?:string;
   workspace: string;
   session: EnterpriseSession;
   service: Service;
@@ -72,7 +79,7 @@ function Panel({
 }) {
   const s = useStyles(),
     c = useTheme(),
-    name = names[service],
+    name = account==='new'?'Another Gmail account':account && address ? 'Gmail · '+address : names[service],
     provider = service === 'mattermost' ? 'Mattermost' : service === 'github' ? 'GitHub' : service === 'autodesk' ? 'Autodesk' : 'Google';
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<Row[]>(),
@@ -100,12 +107,12 @@ function Panel({
     setWaiting(false);
     try {
       if (connected) {
-        const revoked = await session.disconnect(workspace, service);
+        const revoked = await session.disconnect(workspace, service,account);
         if (generation.current !== request) return;
         warn(!revoked);
         refresh();
       } else {
-        const url = await session.consent(workspace, service);
+        const url = await session.consent(workspace, service,account);
         if (generation.current !== request) return;
         warn(false);
         setWaiting(true);
@@ -132,7 +139,7 @@ function Panel({
     setError('');
     setResults(undefined);
     try {
-      const matches = await session.search(workspace, service, query);
+      const matches = await session.search(workspace, service, query,account);
       if (generation.current === request) setResults(matches);
     } catch {
       if (generation.current !== request) return;

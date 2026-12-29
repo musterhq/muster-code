@@ -62,13 +62,13 @@ type Props = { space: Space; user?: string; rows: Result['rows']; refresh: () =>
 export function Connections({ space, user, rows, refresh }: Props) {
   // The status refresh remounts each service panel to discard its search state.
   // Keep an unconfirmed revocation visible after that refresh.
-  const [warnings, setWarnings] = useState<Partial<Record<Service, boolean>>>({});
-  async function changeConnection(service: Service, connected: boolean) {
+  const [warnings, setWarnings] = useState<Record<string, boolean>>({});
+  async function changeConnection(service: Service, connected: boolean, account?:string) {
     const result = (await window.entry.run(connected ? 'disconnect' : 'connect', {
       workspace: space.id,
-      service,
+      service, ...(account ? {account} : {}),
     })) as { revoked?: boolean } | undefined;
-    setWarnings((previous) => ({ ...previous, [service]: connected && result?.revoked !== true }));
+    setWarnings((previous) => ({ ...previous, [account || service]: connected && result?.revoked !== true }));
   }
   return (
     <section className="connections">
@@ -79,22 +79,26 @@ export function Connections({ space, user, rows, refresh }: Props) {
           <small>Only apps approved for this workspace appear here. Your searches and results are private to you.</small>
         </div>
       </div>
-      {allowedServices(space).map((service) => {
-        const report = rows.find((row) => row.service === service);
+      {allowedServices(space).flatMap((service) => {
+        const entries=rows.filter(row=>row.service===service);
+        const reports=service==='gmail' && entries.length ? entries : [entries[0]];
+        return reports.map(report=>{
+        const account=service==='gmail' ? report?.account : undefined;
         const status = report?.connected;
         return (
           <ServicePanel
-            key={JSON.stringify([space.id, user, service, status])}
+            key={JSON.stringify([space.id, user, service, status,account,report?.address,account==="new"?entries.length:0])}
             hosts={space.browser ? space.browser_hosts : []}
             workspace={space.id}
             service={service}
             connected={status === 'yes'}
             report={report}
             refresh={refresh}
-            changeConnection={() => changeConnection(service, status === 'yes')}
-            unconfirmed={warnings[service]}
+            changeConnection={() => changeConnection(service, status === 'yes',account)}
+            unconfirmed={warnings[account || service]}
           />
         );
+        });
       })}
     </section>
   );
@@ -119,7 +123,9 @@ function ServicePanel({
   unconfirmed?: boolean;
   refresh: Props['refresh'];
 }) {
-  const { name, icon: Icon, provider, scope } = services[service];
+  const { name: original, icon: Icon, provider, scope } = services[service];
+  const additional=service==='gmail' && report?.account==='new';
+  const name=additional?'Another Gmail account':service==='gmail' && report?.address ? 'Gmail · '+report.address : original;
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Result['rows']>();
   const [busy, setBusy] = useState(false);
@@ -204,7 +210,7 @@ function ServicePanel({
     setResults(undefined);
     setError('');
     try {
-      const value = (await window.entry.run('search', { workspace, service, query: term })) as Result;
+      const value = (await window.entry.run('search', { workspace, service, query: term, ...(service==='gmail' && report?.account ? {account:report.account} : {}) })) as Result;
       if (current === request.current) setResults(value.rows);
     } catch {
       if (current !== request.current) return;
@@ -251,7 +257,7 @@ function ServicePanel({
           </button>
         )}
       </div>
-      <small className="connection-scope" id={service + '-scope'}>
+      <small className="connection-scope" id={(report?.account || service) + '-scope'}>
         {managed && <strong>Read only · </strong>}{scope}
       </small>
       {phase === 'confirm' && (
@@ -304,7 +310,7 @@ function ServicePanel({
               autoCorrect="off"
               placeholder={'Search ' + name}
               aria-label={'Search ' + name}
-              aria-describedby={scope ? service + '-scope' : undefined}
+              aria-describedby={scope ? (report?.account || service) + '-scope' : undefined}
               value={query}
               onChange={(e) => reset(e.target.value)}
             />

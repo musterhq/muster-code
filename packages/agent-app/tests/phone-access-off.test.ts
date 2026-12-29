@@ -57,6 +57,9 @@ test('phone access off by default: no relay link, no same-network listener, pair
   await assert.rejects(service.invoke('mobile.pair.start', {}), (error: Error) => !OFF.test(error.message));
   let on = await service.invoke('mobile.status', {});
   for (let i = 0; i < 200 && !on.lan.addresses.length; i++) { await delay(10); on = await service.invoke('mobile.status', {}); }
+  const local=await service.invoke('mobile.pair.start',{sameNetworkOnly:true});
+  assert.equal(new URL(local.link).searchParams.get('r'), 'ws://'+on.lan.addresses[0]);
+  assert.equal((await service.invoke('mobile.status',{})).relayUrl,'wss://127.0.0.1:9');
   assert.notEqual(on.relay, 'off', 'with phone access on the relay link starts');
   assert.equal(on.lan.addresses.length, 1, `with phone access on the same-network listener starts (${on.lan.addresses.join(', ')})`);
 });

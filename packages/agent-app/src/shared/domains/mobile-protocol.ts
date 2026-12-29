@@ -38,7 +38,7 @@ export interface MobileCommands {
   /** The relay address (ws:// or wss://); null turns phone access off and closes every session. */
   'mobile.relay.set': {input: {url: string | null}; output: MobileStatus};
   /** Connects to the relay and makes a one-time pairing code (5 minutes, one phone). Replaces an open pairing. */
-  'mobile.pair.start': {input: Record<string, never> | undefined; output: MobilePairing};
+  'mobile.pair.start': {input: {sameNetworkOnly?: boolean} | undefined; output: MobilePairing};
   /** The link for the QR panel while pairing is open. */
   'mobile.pair.link': {input: Record<string, never> | undefined; output: MobilePairing | null};
   /** Adds the waiting phone after the owner checked both show `checkCode`. */

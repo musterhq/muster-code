@@ -1514,3 +1514,21 @@ test('a paired phone updates only the open group request',async t=>{
     assert.equal(sends,2);
   }finally{gate.resolve();}
 });
+
+// Spec: MUS-SPEC-23-1182B (docs/spec/clauses/23-mobile.md#mus-spec-23-1182b)
+test('a phone can pair over local Wi-Fi without a relay and loses access when direct connections stop', async t=>{
+  const d=await desktop(t,quick().provider,{lan:true});
+  await d.service.invoke('mobile.relay.set',{url:null});
+  const {client, record}=await pair(t,d);
+  assert.equal(client.via,'lan');
+  assert.equal(client.access,'read-only');
+  client.close();
+  const again=await connectPhone({record,crypto,socket});
+  t.after(()=>again.close());
+  assert.equal(again.via,'lan');
+  await d.service.invoke('mobile.lan.set',{enabled:false});
+  await until(()=>again.closed,'closed direct link');
+  await assert.rejects(connectPhone({record,crypto,socket}));
+  await assert.rejects(d.service.invoke('mobile.pair.start',{}));
+  assert.equal(d.relay.frames.length,0);
+});
