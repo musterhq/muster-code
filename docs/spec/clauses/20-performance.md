@@ -523,7 +523,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a backup is stored compressed and its manifest records the database hash and both sizes`
 - Environment: Node test runner, temporary data folder, small fixture databases.
 - Known gaps: Measured once by hand on a real 1.45 GB chat database (7.5x smaller); the test uses a small fixture.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1216b"></a>
 #### MUS-SPEC-20-1216B: Compressed and older uncompressed backups both verify and restore
@@ -534,7 +534,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::compressed and older uncompressed backups both verify, and a restore of either puts the same data back`
 - Environment: Node test runner, temporary data folder; the restore is applied the way the app applies it at start.
 - Known gaps: A restore staged by an older version is applied from the backup folder; that path only reads uncompressed backups, which is what an older version could stage.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1216c"></a>
 #### MUS-SPEC-20-1216C: A scheduled backup is skipped when nothing changed
@@ -545,7 +545,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a scheduled backup is skipped when nothing changed, and a change or a manual backup always makes one`
 - Environment: Node test runner, temporary data folder, a fake clock for the domain timer.
 - Known gaps: The signal is the sha256 of a fresh snapshot, so an unchanged run still takes the snapshot and compresses it before throwing it away.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1216d"></a>
 #### MUS-SPEC-20-1216D: Older backups are compressed in the background, safely
@@ -556,7 +556,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`
 - Environment: Node test runner, temporary data folders; a stop is a thrown error between steps, with no clean-up code run.
 - Known gaps: A real power cut between writing a file and its rename is not simulated; the files are flushed with fsync before each rename.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1216e"></a>
 #### MUS-SPEC-20-1216E: Taking a backup does not block the app
@@ -567,7 +567,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::taking a backup keeps the event loop turning`
 - Environment: Node test runner on the machine that runs the suite; the timing bound is generous for shared CI machines.
 - Known gaps: Checking a backup before a restore still runs SQLite's integrity check on the main thread; that is a rare, user-started step.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1216f"></a>
 #### MUS-SPEC-20-1216F: Older backups are compressed only with enough free disk
@@ -578,7 +578,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::an older backup is compressed only when there is enough free disk, and is left as it was otherwise`
 - Environment: Node test runner, temporary data folder; free space comes from an injected function, the app reads it with statfs on the backup folder.
 - Known gaps: Free space is read once per backup, before it is compressed; a disk filled by something else during that backup is not watched.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 8cd72a09d3acca84967ac5706c675aec0c0ce652
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
 
 <a id="mus-spec-20-1218a"></a>
 #### MUS-SPEC-20-1218A: Built-in browser caches are kept under a limit
