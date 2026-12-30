@@ -66,7 +66,8 @@ def consumed_units(user, workspace):
 
     day = frappe.utils.today()
     total = 0
-    for kind in ("Muster Message", "Muster Resident Turn", "Muster Native Run", "Muster Computer Usage"):
+    for kind in ("Muster Message", "Muster Resident Turn", "Muster Native Run", "Muster Computer Usage",
+                 "Muster Project Message"):
         if kind != "Muster Message" and not frappe.db.table_exists(kind):
             continue  # A pre-upgrade site has no resident ledger yet.
         entry = frappe.qb.DocType(kind)

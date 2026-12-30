@@ -649,6 +649,18 @@ def project_catalog(workspace: str):
 
 
 @frappe.whitelist(methods=["POST"])
+def project_messages(workspace: str, project: str, receipt: str = ""):
+    from muster_enterprise import project_messages as room
+    return room.history(workspace, project, receipt)
+
+
+@frappe.whitelist(methods=["POST"])
+def project_message(workspace: str, project: str, body: str, request_id: str):
+    from muster_enterprise import project_messages as room
+    return room.post(workspace, project, body, request_id)
+
+
+@frappe.whitelist(methods=["POST"])
 def project_create(workspace: str, title: str, audience: str, request_id: str, tasks: str = ""):
     from muster_enterprise.projects import create
     return create(workspace, title, audience, request_id, tasks)
