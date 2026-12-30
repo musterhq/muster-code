@@ -24,6 +24,10 @@ on:
         description: "Commit to gate and build. Defaults to the tag's commit (or the tip of main when there is no tag)."
         required: false
         type: string
+      create_tag:
+        description: "Create a missing agent tag after all builds pass (current main SHA only)"
+        type: boolean
+        default: false
       prerelease:
         description: "Mark the release as a prerelease"
         required: false
@@ -128,6 +132,9 @@ jobs:
           if [[ "$TAG" != agent-v* ]]; then echo "::error::Tag $TAG must start with agent-v."; exit 1; fi
           if [[ "$EXISTS" != true && "$DRY_RUN" != true && "$CREATE_TAG" != true ]]; then
             echo "::error::Tag $TAG does not exist. Push it, or run the auto-release workflow."; exit 1
+          fi
+          if [[ "$EVENT" == workflow_dispatch && "$CREATE_TAG" == true ]]; then
+            [[ "$SHA" == "$(gh api "repos/$REPO/commits/main" --jq .sha)" ]] || { echo "::error::Tag creation requires the current main commit."; exit 1; }
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -506,6 +513,30 @@ jobs:
       - name: Build the agent runtime and renderer
         working-directory: packages/agent-app
         run: npm ci --no-audit --no-fund && npm run build
+      - name: Prepare server integration test prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Match the isolated worker setup in agent-app-ci.yml.
+            command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq bubblewrap; }
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            bwrap --ro-bind / / --unshare-all /usr/bin/true
+            bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          else
+            bin=""
+            for formula in postgresql@17 postgresql@16 postgresql@15 postgresql@14 postgresql@18; do
+              candidate="$(brew --prefix)/opt/$formula/bin"
+              if [[ -x "$candidate/initdb" ]]; then bin="$candidate"; break; fi
+            done
+            if [[ -z "$bin" ]]; then
+              brew install postgresql@17
+              bin="$(brew --prefix postgresql@17)/bin"
+            fi
+          fi
+          "$bin/initdb" --version
+          "$bin/pg_ctl" --version
+          echo "$bin" >> "$GITHUB_PATH"
       - name: Verify and build the server
         working-directory: packages/server
         run: |
@@ -551,7 +582,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Create the tag (after the gate and the builds passed)
-        # Only the automatic release creates tags. A tag made with GITHUB_TOKEN triggers no workflow, which is why this
+        # A tag made with GITHUB_TOKEN triggers no workflow, which is why this
         # runs inside the same workflow run rather than starting another through the tag.
         if: needs.gate.outputs.tag_exists != 'true' && inputs.create_tag == true
         env:
