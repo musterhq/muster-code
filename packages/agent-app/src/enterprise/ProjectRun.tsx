@@ -87,8 +87,8 @@ function Lane({ actor, steps }: { actor: string; steps: RunStep[] }) {
   );
 }
 
-export function ProjectRun({ workspace, task, agent, open }: {
-  workspace: string;
+export function ProjectRun({ workspace, project, task, agent, open }: {
+  workspace: string; project?:string;
   task: string;
   agent?: RunAgent;
   open?: (conversation: string) => void;
@@ -111,7 +111,7 @@ export function ProjectRun({ workspace, task, agent, open }: {
       pending = true;
       clearTimeout(timer);
       try {
-        const result = (await window.entry.run('project_run', { workspace, task })) as { revoked?: boolean; rows?: Run[] };
+        const result = (await window.entry.run('project_run', { workspace, task,...(project?{project}:{}) })) as { revoked?: boolean; rows?: Run[] };
         if (!alive) return;
         const row = result?.revoked ? undefined : result?.rows?.[0];
         last = row && row.task === task && labels[row.state] ? row : undefined;
@@ -132,7 +132,7 @@ export function ProjectRun({ workspace, task, agent, open }: {
       clearTimeout(timer);
       window.removeEventListener('focus', focus);
     };
-  }, [workspace, task]);
+  }, [workspace, task,project]);
   if (!run) return null;
   const steps = parseSteps(run.steps);
   const { lead, specialists, reviewer } = runLanes(steps);

@@ -1,3 +1,4 @@
+import {FileFeedback} from '../renderer/components/FileFeedback';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -41,7 +42,7 @@ type Geometry = {
 type Sheet = Geometry & { version: string; pages: number };
 type Sketch = Pick<Geometry, 'scale' | 'metres' | 'parts'> & { trace: Point[] };
 type View = 'Isometric' | 'Top' | 'Front';
-type SceneActions = {
+export type SceneActions = {
   fit: (view?: View, index?: number) => void;
   download: () => void;
   highlight: (selected: number, hover: number) => void;
@@ -452,6 +453,7 @@ function Editor({
           <strong>{title}</strong>
           <small>Plan model</small>
         </div>
+        {sheet&&<FileFeedback identity={sheet} name={title} remote={{kind:'plan',workspace:scope.workspace,reference:JSON.stringify([scope.doctype,scope.record,attachment,String(page)]),revision:sheet.version}} view={'Page '+page}/>}
         <span className="pm-notice" role="status">
           {notice}
         </span>
@@ -833,7 +835,7 @@ function groundContact(parts: Part[], ratio: number, center: THREE.Vector3, size
   return mesh;
 }
 
-function Scene({
+export function Scene({
   parts,
   ratio,
   actions,
@@ -960,6 +962,8 @@ function Scene({
       // Fade the cast shadow when looking straight down so that it cannot
       // be mistaken for a footprint in the measured top view.
       if (shadow) shadow.opacity = 0.17 * (1 - THREE.MathUtils.smoothstep(direction.current.y, 0.75, 0.99));
+      const pose=[...camera.position.toArray(),...controls.target.toArray(),camera.zoom].map(v=>v.toFixed(4)).join(',');
+      if(node.dataset.pinView!==pose)node.dataset.pinView=pose;
       renderer.render(scene, camera);
     };
     let framed: number | undefined;

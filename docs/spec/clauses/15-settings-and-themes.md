@@ -15,6 +15,14 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-15-1196A](15-settings-and-themes.md#mus-spec-15-1196a) | The work pane toggle restores the current draft | [`The work pane toggle restores the current draft`](../../../packages/agent-app/src/enterprise/Workspace.test.ts) |
+| [MUS-SPEC-15-1194B](15-settings-and-themes.md#mus-spec-15-1194b) | Inspect the same warehouse in plan and 3D | [`Inspect the same warehouse in plan and 3D`](../../../packages/agent-app/tests/warehouse-preview.test.ts) |
+| [MUS-SPEC-15-1194A](15-settings-and-themes.md#mus-spec-15-1194a) | Restore private annotations after reopening a file | [`Preview selected work files locally and remove them without sending or opening links`](../../../packages/agent-app/src/enterprise/LocalPreview.test.ts) |
+| [MUS-SPEC-15-1193A](15-settings-and-themes.md#mus-spec-15-1193a) | Annotate a preview without sending the file | [`Preview selected work files locally and remove them without sending or opening links`](../../../packages/agent-app/src/enterprise/LocalPreview.test.ts) |
+| [MUS-SPEC-15-1192C](15-settings-and-themes.md#mus-spec-15-1192c) | A draft opens beside its conversation | [`One editable workbook beside draft controls`](../../../packages/agent-app/tests/enterprise-draft-review.test.ts) |
+| [MUS-SPEC-15-1192B](15-settings-and-themes.md#mus-spec-15-1192b) | One editable workbook beside draft controls | [`One editable workbook beside draft controls`](../../../packages/agent-app/tests/enterprise-draft-review.test.ts) |
+| [MUS-SPEC-15-1192A](15-settings-and-themes.md#mus-spec-15-1192a) | Review a private document edit in place | [`Review a private document edit in place`](../../../packages/agent-app/tests/enterprise-draft-review.test.ts) |
+| [MUS-SPEC-15-1191A](15-settings-and-themes.md#mus-spec-15-1191a) | Opening an unread message updates the badge before navigating | [`Opening an unread message updates the badge before navigating`](../../../packages/agent-app/tests/enterprise-inbox-sender-1227-dom.tsx) |
 | [MUS-SPEC-15-1163C](15-settings-and-themes.md#mus-spec-15-1163c) | Open a managed chat menu by pointer or keyboard, recover rejected changes and show only authorized actions. | [`Managed chat menus act on the chosen row and recover failed changes`](../../../packages/agent-app/src/enterprise/WorkChatMenu.test.ts) |
 | [MUS-SPEC-15-1163B](15-settings-and-themes.md#mus-spec-15-1163b) | Only the approved work version can open. A changed grant closes it. Host navigation accepts only visible chat IDs. The standard frontend is recoverable. | [`Custom frontends keep work authorization, restore and personal conversations separate`](../../../packages/agent-app/src/main/frontend-host.test.ts) |
 | [MUS-SPEC-15-11620E](15-settings-and-themes.md#mus-spec-15-11620e) | Preview and persist the font, and enable only available widgets on this device. | [`Work fonts and personal widgets follow local account preferences and workspace availability`](../../../packages/agent-app/src/enterprise/Appearance.test.ts) |
@@ -514,7 +522,7 @@ Boundaries:
 
 - Precondition: A work account has two private conversations with matching titles and one agent notification.
 - Action: Open the notification, collapse the sidebar and start a fresh conversation.
-- Expected result: The requested thread opens without a new send. The header action and work shortcut open fresh private chats.
+- Expected result: Collapsed desktop navigation retains New chat in the rail and omits duplicate sidebar and chat actions from the header. The requested thread opens without a new send. The header action and work shortcut open fresh private chats.
 - Test: `packages/agent-app/src/enterprise/Workspace.test.ts::Open the exact agent reply from Inbox then start a new work chat with the sidebar closed`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
@@ -827,3 +835,91 @@ Boundaries:
 - Environment: Isolated desktop session.
 - Known gaps: Provider responses are fixtures. Real authorization remains a pilot check.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test src/enterprise/Residents.test.ts (macOS, uncommitted working tree); exit 0; 6 passed, 0 failed, 0 skipped; commit 0d2fa3dcdfab39375c68ed5e318c01825671c4a1
+
+<a id="mus-spec-15-1191a"></a>
+#### MUS-SPEC-15-1191A: Opening an unread message updates the badge before navigating
+
+- Precondition: A workspace has an unread agent reply.
+- Action: Open the notification, refocus during the save, reopen and manually mark unread.
+- Expected result: One read is persisted before navigation. The badge reflects the returned rows. Reopening leaves the read state alone and explicit unread remains available.
+- Test: `packages/agent-app/tests/enterprise-inbox-sender-1227-dom.tsx::Opening an unread message updates the badge before navigating`
+- Environment: Desktop DOM with synthetic employee notifications.
+- Known gaps: No external account.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1192a"></a>
+#### MUS-SPEC-15-1192A: Review a private document edit in place
+
+- Precondition: A signed-in workspace allows drafts and a private agent.
+- Action: Create a report, ask for text, preview it, accept and save.
+- Expected result: The right pane shows the proposal before a write. Only Save creates a private revision.
+- Test: `packages/agent-app/tests/enterprise-draft-review.test.ts::Review a private document edit in place`
+- Environment: Synthetic employee DOM.
+- Known gaps: Sign-in is tested separately.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1192b"></a>
+#### MUS-SPEC-15-1192B: One editable workbook beside draft controls
+
+- Precondition: An employee opens a spreadsheet from Drafts.
+- Action: Select and edit a cell, then expand the document.
+- Expected result: A single grid lives in the right-hand pane, ordinary clicks select without opening comments and full view retains access to editing.
+- Test: `packages/agent-app/tests/enterprise-draft-review.test.ts::One editable workbook beside draft controls`
+- Environment: Isolated employee desktop renderer.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1192c"></a>
+#### MUS-SPEC-15-1192C: A draft opens beside its conversation
+
+- Precondition: A workspace allows private drafts.
+- Action: Open a workbook, inspect file controls and use the draft conversation.
+- Expected result: The companion pane contains a conversation log and a single composer. Renaming, exporting and versions live in the file toolbar. Opening a draft never sends an agent request.
+- Test: `packages/agent-app/tests/enterprise-draft-review.test.ts::One editable workbook beside draft controls`
+- Environment: Isolated Enterprise renderer.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1193a"></a>
+#### MUS-SPEC-15-1193A: Annotate a preview without sending the file
+
+- Precondition: A private conversation has an unsent message and a file attached.
+- Action: Turn on annotation mode, mark a point or region, write a private comment, toggle the mode, reopen the file, then remove it.
+- Expected result: The numbered comment stays scoped to that attachment. Switching files shows no previous notes and nothing sends or modifies the unsent message.
+- Test: `packages/agent-app/src/enterprise/LocalPreview.test.ts::Preview selected work files locally and remove them without sending or opening links`
+- Environment: Isolated Chromium with sample attachments.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1194a"></a>
+#### MUS-SPEC-15-1194A: Restore private annotations after reopening a file
+
+- Precondition: An authorized employee opens a file in a workspace.
+- Action: Pin a comment, close the preview, remove and reattach identical content, then open a different file.
+- Expected result: The saved marker is reloaded from the organization on the same version only. No attachment contents or selected excerpts are transmitted. Desktop files occupy the right column.
+- Test: `packages/agent-app/src/enterprise/LocalPreview.test.ts::Preview selected work files locally and remove them without sending or opening links`
+- Environment: Local browser with a mock organization and database integration tests on both databases.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1194b"></a>
+#### MUS-SPEC-15-1194B: Inspect the same warehouse in plan and 3D
+
+- Precondition: A demo workspace permits drawing previews.
+- Action: Open the warehouse, hide and restore storage, switch to 3D, change orientation and fit the model.
+- Expected result: Both views use the same 24 by 16 metre plan and layer choices. The pane stays on the right or fills a compact window.
+- Test: `packages/agent-app/tests/warehouse-preview.test.ts::Inspect the same warehouse in plan and 3D`
+- Environment: Synthetic DXF and rendered desktop preview.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1196a"></a>
+#### MUS-SPEC-15-1196A: The work pane toggle restores the current draft
+
+- Precondition: The signed-in workspace permits the browser and drafts.
+- Action: Open a workbook, type an unsent request, collapse the pane and reopen it.
+- Expected result: The same grid and unsent request return. No browser view or browser command is created.
+- Test: `packages/agent-app/src/enterprise/Workspace.test.ts::The work pane toggle restores the current draft`
+- Environment: Chromium using a synthetic signed-in workspace.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.

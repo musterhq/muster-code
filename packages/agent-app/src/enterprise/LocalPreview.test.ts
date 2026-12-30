@@ -47,6 +47,8 @@ async function fixtures(){
 }
 
 // Spec: MUS-SPEC-15-1162N (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1162n)
+// Spec: MUS-SPEC-15-1193A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1193a)
+// Spec: MUS-SPEC-15-1194A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1194a)
 test('Preview selected work files locally and remove them without sending or opening links',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'work-local-preview-'));
@@ -55,8 +57,18 @@ test('Preview selected work files locally and remove them without sending or ope
       const files=${JSON.stringify(await fixtures())},site_id='studio.example',user='maya@studio.example';
       const home={user,site_id,name:'Studio',workspaces:[{id:'work',name:'Studio',agent:true,files:true,agent_name:'Mira',browser_hosts:[],record_types:[]}]};
       let blocked=0;
+      const stored=new Map();
+
       Object.defineProperty(window,'muster',{get(){blocked++;return undefined;}});
       window.entry={run:async(op,args)=>{
+        if(op==='fileReview'){
+          if(args.kind!=='upload'||!/^[a-f0-9]{64}$/.test(args.reference)||args.workspace!=='work'||args.data||args.files)throw Error('Unexpected upload');
+          if(args.pins){
+            if(args.pins.includes('"quote"')||args.pins.includes('Two, items'))blocked++;
+            stored.set(args.reference,{base:'a'.repeat(32),pins:args.pins});
+          }
+          return {site_id,rows:[stored.get(args.reference)||{base:'',pins:'[]'}]};
+        }
         if(op==='alongside')return true;
         if(op==='signin')return {origin:'https://studio.example',opened:true};
         if(op==='home'||op==='complete')return home;
@@ -105,6 +117,26 @@ test('Preview selected work files locally and remove them without sending or ope
         else if(name==='quote.tsv')await expect(()=>text().includes('Travel'));
         else if(name==='plain.txt')await expect(()=>text().includes('neverRun()')&&!panel().querySelector('script'));
         else await expect(()=>!!panel().querySelector('[role=alert]'));
+        if(name!=='broken.docx'&&!panel().querySelector('[role=alert]')){
+          if(!button('Annotate'))throw Error('Missing annotation action on '+name);
+          button('Annotate').click();await tick();
+          await expect(()=>text().includes('Private · Frappe'));
+          if(panel().querySelector('.pin-number'))throw Error('Note leaked to '+name);
+          const point=panel().querySelector('canvas, .local-grid td, .document-page, .local-text, .image-file img, .local-scroll');
+          if(!point)throw Error('No surface '+name);
+          const rect=point.getBoundingClientRect();
+          for(const event of ['pointerdown','pointerup'])point.dispatchEvent(new PointerEvent(event,{bubbles:true,clientX:rect.left+6,clientY:rect.top+6,pointerId:4,button:0}));
+          await expect(()=>panel().querySelector('[aria-label="Add a comment"]'));
+          set(panel().querySelector('[aria-label="Add a comment"]'),'Check '+name);await tick();
+          button('Save comment').click();await expect(()=>panel().querySelector('.pin-number')&&text().includes('Private · Frappe')&&text().includes('Check '+name));
+          button('Annotate').click();await tick();
+          button('Remove '+name).click();await tick();
+          const fresh=new DataTransfer();fresh.items.add(new File([Uint8Array.from(atob(files[name]),c=>c.charCodeAt(0))],name));
+          const current=document.querySelector('input[type=file][multiple][accept]');
+          current.files=fresh.files;current.dispatchEvent(new Event('change',{bubbles:true}));
+          if(!await wait(()=>button('Preview '+name)))throw Error('No repeat preview for '+name);button('Preview '+name).click();await expect(()=>button('Annotate'));
+          button('Annotate').click();await expect(()=>text().includes('Check '+name));
+        }
         button('Remove '+name).click();await tick();
         if(panel())throw Error('removed preview still visible');
       };
@@ -114,7 +146,7 @@ test('Preview selected work files locally and remove them without sending or ope
         set(document.querySelector('textarea'),'Keep my draft');await tick();
         for(const name of Object.keys(files))await check(name);
         return {blocked,draft:document.querySelector('textarea').value};
-      })().then(report,e=>report({error:e.message}));
+      })().then(report,e=>report({error:e.message,trace:e.stack?.slice(0,300)}));
       function report(value){console.log('preview-result='+JSON.stringify(value));}
     `;
     await build({absWorkingDir:import.meta.dirname,bundle:true,minify:true,platform:'browser',target:'es2022',

@@ -70,6 +70,7 @@ const root=createRoot(document.getElementById('root')!,{onUncaughtError:e=>{(err
 root.render(<ProjectsScreen onBack={()=>{}} onStartChat={()=>{}}/>);
 for(let i=0;i<40&&!document.querySelector('.pp-list');i++)await delay(40);
 await delay(100);
+for(const label of ['All projects','List view']){[...document.querySelectorAll('.ph-tab')].find(b=>b.textContent===label||b.getAttribute('aria-label')===label)!.dispatchEvent(new window.Event('click',{bubbles:true}));await delay(60);}
 assert.deepEqual(text('.ws-group-title'),['My projects','OtherOrg · Server','RagnarDataOps · Server']);
 const group=(label:string)=>[...document.querySelectorAll('section.ws-section')].find(s=>s.getAttribute('aria-label')===label)!;
 assert.deepEqual(text('.ws-row-title',group('My projects')),['My own project'],'a project you made shows as before');

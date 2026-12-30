@@ -1,7 +1,7 @@
 :root {
  --text:var(--fg); --text-dim:var(--dim); --text-faint:var(--dim); --bg-sunken:var(--soft); --bg-panel:var(--bg-raised);
- --fs-11:11px;--fs-12:12px;--fs-13:13px;--fs-14:14px;--fs-15:15px;
- --radius-6:6px;--radius-8:8px;--radius-10:10px;--radius-12:12px;--radius-16:16px;
+ --fs-10:10px;--fs-11:11px;--fs-12:12px;--fs-13:13px;--fs-14:14px;--fs-15:15px;
+ --radius-2:2px;--radius-6:6px;--radius-8:8px;--radius-10:10px;--radius-12:12px;--radius-16:16px;
  --ok:light-dark(#18764e,#6bdbad);--warn:light-dark(#a05e00,#e6b056);--danger:light-dark(#aa3838,#ff8282);
 }
 .managed-tasks {display:flex; flex-direction:column; min-width:0; height:max(320px,calc(100dvh - 160px)); gap:14px; font-size:13px}

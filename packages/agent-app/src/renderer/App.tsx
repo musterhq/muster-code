@@ -1,3 +1,5 @@
+import {ProjectRail} from './ProjectRail';
+import {usePeek} from '../project-studio/usePeek';
 import './sharingMask.css';
 import {useNoticePlacement} from './noticePlacement';
 import {transitionLayout} from './layoutMotion';
@@ -114,6 +116,7 @@ export function App(): React.ReactElement {
     [state.navWidth],
   );
 
+  const {peek,bindings}=usePeek(state.navHidden);
   if (state.boot.phase === 'error') {
     return (
       <div className="app-fault" role="alert">
@@ -131,11 +134,13 @@ export function App(): React.ReactElement {
     <TipProvider><div className="app" data-nav-hidden={state.navHidden} data-screen={state.screen}>
       <nav
         className="nav"
-        hidden={state.navHidden}
-        style={{ width: state.navHidden?0:state.navWidth }}
+        {...bindings} data-peek={peek}
+        style={{ width: state.navHidden?52:state.navWidth }}
         aria-label="Chats and folders"
       >
-        <div className="nav-content" style={{width:state.navWidth-16}}>
+        {state.navHidden&&!peek&&<ProjectRail/>}
+        <div className="nav-content" hidden={state.navHidden&&!peek} style={{width:state.navWidth-16}}>
+          {peek&&<button type="button" className="icon-button pin-rail" aria-label="Pin sidebar" title="Pin sidebar" onClick={()=>setNavHidden(false)}><PanelLeft size={17}/></button>}
           {/* Settings takes over the one sidebar (Codex): its sections render into this slot; the chat list stays mounted but hidden. */}
           {state.screen==='settings'&&<div id="settings-sidebar-slot" className="settings-sidebar"/>}
           <div className="nav-chats" hidden={state.screen==='settings'}><AreaBoundary area="the sidebar" scope="pane"><Sidebar /></AreaBoundary></div>

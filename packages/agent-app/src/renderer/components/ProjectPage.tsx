@@ -13,7 +13,9 @@
  */
 import { ProjectCheckoutRow } from './OrgsCard';
 import { Menu } from '@base-ui/react/menu';
-import { PanelsTopLeft, LayoutDashboard, UsersRound, Files, ReceiptText, Wallet, Search, Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react';
+import { PanelsTopLeft, LayoutDashboard, UsersRound, Files, ReceiptText, Wallet, Search, Archive, ArchiveRestore, Clipboard, Download, FolderClosed, ListChecks, MoreHorizontal, Settings2, SquarePen, Trash2, Workflow, MessagesSquare } from 'lucide-react';
+import { ProjectFileButton } from '../../project-studio/ProjectFileButton';
+import { ProjectOrchestrator } from './ProjectOrchestrator';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Chat, Folder } from '../../shared/protocol';
 import type { DashboardData, WorkspaceProject, WorkspaceSnapshot } from '../../shared/domains/paperclip-protocol';
@@ -58,8 +60,8 @@ import { useGate } from '../serverRole';
 import { RoleReason, gatedProps } from './RoleReason';
 import { onProjectAction, takeProjectAction } from '../projectActionIntent';
 
-export type ProjectPageTab = 'dashboard' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
-const TAB_ICONS={dashboard:LayoutDashboard,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
+export type ProjectPageTab = 'dashboard' | 'orchestrator' | 'tasks' | 'roster' | 'outputs' | 'ledger' | 'budget' | 'settings';
+const TAB_ICONS={dashboard:LayoutDashboard,orchestrator:Workflow,tasks:ListChecks,roster:UsersRound,outputs:Files,ledger:ReceiptText,budget:Wallet,settings:Settings2};
 const TABS: { id: ProjectPageTab; label: string }[] = [{ id: 'dashboard', label: NAMES.dashboard }, { id: 'tasks', label: NAMES.tasks }, { id: 'roster', label: NAMES.roster }, { id: 'outputs', label: NAMES.outputs }, { id: 'ledger', label: NAMES.ledger }, { id: 'budget', label: NAMES.budget }, { id: 'settings', label: NAMES.settings }];
 type SettingsSection = 'general' | 'folders' | 'members' | 'mail' | 'chats' | 'knowledge' | 'runs' | 'governance' | 'secrets' | 'goals' | 'labels' | 'feedback' | 'activity';
 const SECTIONS: { id: SettingsSection; label: string }[] = [
@@ -75,7 +77,7 @@ export interface MusterProjectContext {
 }
 
 import Workspace from './ProjectWorkspace';
-export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'tasks', startSetup = false }: { snapshot: WorkspaceSnapshot | null; projectId: string; nav: HubNav; muster?: MusterProjectContext; initialTab?: ProjectPageTab; startSetup?: boolean }): React.ReactElement {
+export function ProjectPage({ snapshot, initialFile, projectId, nav, muster, initialTab = 'tasks', startSetup = false }: { initialFile?:string; snapshot: WorkspaceSnapshot | null; projectId: string; nav: HubNav; muster?: MusterProjectContext; initialTab?: ProjectPageTab; startSetup?: boolean }): React.ReactElement {
   const [working,setWorking]=useState(false);
   const [tab, setTab] = useState<ProjectPageTab>(startSetup ? 'dashboard' : initialTab);
   const [setup, setSetup] = useState(startSetup);
@@ -105,8 +107,9 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
   const where = summary?.repo ?? summary?.cwd ?? (muster ? muster.allFolders.find(f => f.id === project?.primaryFolderId)?.path ?? null : null);
   const save = async (patch: { name?: string; goal?: string }) => { if (project) muster!.onUpdated(await invoke('project.update', { id: project.id, ...patch })); await refreshWorkspace(); };
   const restore = async () => { if (!project) return; try { muster!.onUpdated(await invoke('project.restore', { id: project.id })); setStatus('Project restored. Task runs can start again.'); } catch (err) { setStatus(errorText(err)); } };
+  const tabs = muster ? [TABS[0], { id: 'orchestrator' as const, label: 'Orchestrator' }, ...TABS.slice(1)] : TABS;
   const tabKeys = (e: React.KeyboardEvent) => {
-    const i = TABS.findIndex(t => t.id === tab), next = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : -1;
+    const TABS = tabs, i = TABS.findIndex(t => t.id === tab), next = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : -1;
     if (next < 0) return;
     e.preventDefault(); setTab(TABS[next].id); (e.currentTarget.querySelectorAll('[role="tab"]')[next] as HTMLElement | undefined)?.focus();
   };
@@ -122,6 +125,8 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
       {muster && project && <div className="pp-actions">
         {!project.archived&&<button className="settings-button secondary pp-work-toggle" aria-pressed={working} onClick={()=>setWorking(v=>!v)}><PanelsTopLeft size={15}/>Workspace</button>}
         <StarButton starred={Boolean(summary?.starred)} label={project.name} onToggle={() => void invoke('work.star.set', { kind: 'project', id: project.id, starred: !summary?.starred }).then(() => refreshWorkspace(), notifyError)}/>
+        {!project.archived && <ProjectFileButton initialFile={initialFile} projectId={project.id}/>}
+        <button type="button" className="settings-button secondary" onClick={() => { setTab('settings'); setSection('chats'); }}><MessagesSquare size={14}/>Discussions</button>
         {!project.archived && <button type="button" className="settings-button secondary" onClick={() => muster.onStartChat(project.folderIds[0])}><SquarePen size={14}/>New chat</button>}
         <Menu.Root>
           <Menu.Trigger className="icon-button" aria-label="Project actions"><MoreHorizontal size={16}/></Menu.Trigger>
@@ -141,7 +146,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
     {status && <p className="project-status" role="status">{status}</p>}
     {working&&muster&&!project?.archived&&<Workspace key={projectId} context={muster}/>}
     <div className="pp-tabs" role="tablist" aria-label="Project views" onKeyDown={tabKeys}>
-      {TABS.map(t => <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pp-panel" tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>{React.createElement(TAB_ICONS[t.id],{size:15,'aria-hidden':true})}{t.label}</button>)}
+      {tabs.map(t => <button key={t.id} type="button" role="tab" id={`pp-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pp-panel" tabIndex={tab === t.id ? 0 : -1} className="pp-tab" onClick={() => setTab(t.id)}>{React.createElement(TAB_ICONS[t.id],{size:15,'aria-hidden':true})}{t.label}</button>)}
     </div>
     <div className="pp-panel" role="tabpanel" id="pp-panel" aria-labelledby={`pp-tab-${tab}`} data-tab={tab}>
       {!scoped ? <ResourceState kind="loading" label="Loading the project" rows={5}/>
@@ -149,6 +154,7 @@ export function ProjectPage({ snapshot, projectId, nav, muster, initialTab = 'ta
         : tab === 'tasks' ? <TaskList snapshot={scoped} tasks={scoped.tasks} scope={projectId} onOpenTask={nav.onOpenTask} onNewTask={project?.archived ? undefined : () => setCreating(true)} emptyMessage={local ? 'No tasks yet. Create one, give it an owner from the Roster, and start it in its own worktree.' : 'No tasks in this project yet.'}/>
         : tab === 'roster' ? <RosterPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}>{muster && <WorkingNow projectId={projectId} chats={muster.chats} onOpenChat={muster.onOpenChat}/>}</RosterPanel>
         : tab === 'outputs' ? <div className="pp-outputs"><OutputsPanel snapshot={scoped} projectId={projectId} local={local} nav={nav}/>{muster && <ProjectChangesSection folders={muster.allFolders.filter(f => muster.project.folderIds.includes(f.id))} onReview={f => { openChangesTab(f.id, f.name); muster.onLeave(); }}/>}</div>
+        : tab === 'orchestrator' && muster && project ? <ProjectOrchestrator projectId={projectId} archived={project.archived} chats={muster.chats} onOpenChat={muster.onOpenChat} onStartChat={() => muster.onStartChat(project.folderIds[0])}/>
         : tab === 'dashboard' ? <div className="pp-stack"><PausedBanner project={summary}/>
           {board && project ? <>
             {project.goal && <p className="hw-goal">{project.goal}</p>}

@@ -103,5 +103,32 @@ await check('a late reply for the previous workspace never shows its sender afte
   assert.doesNotMatch(text(), /Mira/);
 });
 
+// Spec: MUS-SPEC-15-1191A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1191a)
+await check('Opening an unread message updates the badge before navigating', async () => {
+  const events: string[] = [];
+  const message = row({ source: 'Agent', conversation: 'thread' });
+  const seen = { ...message, read: '1' };
+  await act(async () => root.render(<Inbox canReview={false} space={{...space('c','Sales'), agent:true}} open={()=>{}}
+    observe={items=>events.push('badge '+items.filter(i=>i.read==='0').length)}
+    go={(workspace,id)=>events.push(workspace+' '+id)} />));
+  await answer({rows:[message]});
+  const click = async (query:string) => act(async () => document.querySelector<HTMLElement>(query)!.click());
+  await click('.inbox-open');
+  const pending = replies.length;
+  assert.equal(replies.at(-1)!.method,'mark');
+  assert.deepEqual(replies.at(-1)!.args,{workspace:'c',item:'n1',read:'1'});
+  await act(async()=>{window.dispatchEvent(new window.Event('focus'));});
+  assert.equal(replies.length,pending);
+  assert.deepEqual(events,['badge 1']);
+  await answer({rows:[seen]});
+  assert.deepEqual(events,['badge 1','badge 0','c thread']);
+  await click('.inbox-open');
+  assert.equal(replies.length,pending);
+  await click('[aria-label="Mark unread"]');
+  assert.equal(replies.at(-1)!.args.read,'0');
+  await answer({rows:[message]});
+  assert.equal(events.at(-1),'badge 1');
+});
+
 await act(async () => root.unmount());
 process.exit(0);

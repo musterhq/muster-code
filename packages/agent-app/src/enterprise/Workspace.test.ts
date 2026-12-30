@@ -165,11 +165,12 @@ test('Open the exact agent reply from Inbox then start a new work chat with the 
           await click('.inbox-open');
           const found=log.at(-1)===id&&document.body.innerText.includes('Original reply');
           await click('[aria-label="Hide sidebar"]');
-          await click('article header [aria-label="New chat"]');
+          const single=!document.querySelector('article header [aria-label="New chat"],article header [aria-label="Show sidebar"]')&&document.querySelectorAll('aside [aria-label="New chat"]').length===1;
+          await click('aside [aria-label="New chat"]');
           const fresh=!!log.at(-1)&&log.at(-1)!==id&&!document.body.innerText.includes('Original reply');
           const first=log.at(-1);shortcut?.();await tick();
           const key=log.at(-1)!==first&&!log.includes('unsafe');
-          document.body.textContent=JSON.stringify({found,fresh,key});
+          document.body.textContent=JSON.stringify({found,fresh,key,single});
         })();
       `}});
     const page=join(dir,'test.html');
@@ -178,7 +179,7 @@ test('Open the exact agent reply from Inbox then start a new work chat with the 
       {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
     const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
     assert.ok(result,'browser completed the signed-in workspace workflow');
-    assert.deepEqual(JSON.parse(result),{found:true,fresh:true,key:true});
+    assert.deepEqual(JSON.parse(result),{found:true,fresh:true,key:true,single:true});
   } finally {await rm(dir,{recursive:true,force:true});}
 });
 
@@ -239,4 +240,42 @@ test('Use only approved workspace skills and keep attachments in the signed-in c
     assert.ok(result,'browser completed the signed-in workspace workflow');
     assert.deepEqual(JSON.parse(result),{files:true,approval:true,draft:true,sent:0,attached:true});
   } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+// Spec: MUS-SPEC-15-1196A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-1196a)
+test('The work pane toggle restores the current draft',{skip:chrome?false:'Headless Chromium required'},async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'muster-work-pane-'));
+ try{
+  const setup=`
+    const site_id='sample.invalid', space={id:'work',name:'Launch',drafts:true,browser:true,browser_hosts:['sample.invalid'],agent:true,agent_name:'Mira',record_types:[]};
+    const doc={id:'book',title:'Scope check',kind:'sheet',body:'[["Budget","20"]]',base:'revision',updated:'2026-12-29',remarks:''};
+    let browsers=0;
+    window.entry={run:async(op,args)=>{
+      if(op==='alongside')return true;
+      if(op==='signin')return {origin:'https://sample.invalid',opened:true};
+      if(op==='home'||op==='complete')return {site_id,user:'test',name:'Demo',workspaces:[space]};
+      if(op==='browser')browsers++;
+      return {site_id,rows:op==='drafts'||op==='loadDraft'?[doc]:[]}
+    }};
+    window.addEventListener('load',async()=>{
+      const tick=()=>new Promise(r=>setTimeout(r,100)),q=s=>document.querySelector(s);
+      const fill=(e,t)=>{Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}))};
+      await tick();fill(q('#site'),site_id);await tick();q('form').requestSubmit();await tick();
+      q('[aria-label="Drafts"]').click();await tick();q('.draft-row').click();await tick();
+      const toggle=()=>q('article header [aria-label$="work pane"]');
+      const grid=q('.review-grid');fill(q('.draft-prompt textarea'),'Keep this request');await tick();
+      toggle().click();await tick();
+      const blank=!!q('.managed-browser')||browsers>0,collapsed=!grid.offsetWidth;
+      toggle().click();await tick();
+      document.body.textContent=JSON.stringify({blank,collapsed,restored:q('.review-grid')===grid&&grid.offsetWidth>0,kept:q('.draft-prompt textarea').value==='Keep this request',browsers});
+    });
+  `;
+  await build({bundle:true,jsx:'automatic',entryPoints:[join(import.meta.dirname,'entry.tsx')],outfile:join(dir,'app.js'),banner:{js:setup},define:{'process.env.NODE_ENV':'"production"','import.meta.url':'undefined'}});
+  const page=join(dir,'test.html');
+  await writeFile(page,'<!doctype html><link rel="stylesheet" href="app.css"><div id="root"></div><script src="app.js"></script>');
+  const dom=execFileSync(chrome,['--headless','--disable-gpu','--window-size=1024,736','--virtual-time-budget=3200','--user-data-dir='+join(dir,'profile'),'--dump-dom',pathToFileURL(page).href],{encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
+  const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
+  assert.ok(result,'complete the pane workflow');
+  assert.deepEqual(JSON.parse(result),{blank:false,collapsed:true,restored:true,kept:true,browsers:0});
+ }finally{await rm(dir,{recursive:true,force:true,maxRetries:4})}
 });

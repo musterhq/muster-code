@@ -19,7 +19,7 @@ export function followUp(project: Row, task: Row) {
 
 export function ProjectBoard({ rows, busy, team, agent, change, open, follow, run }: {
   rows: Row[];
-  run?: { workspace: string; agent?: RunAgent; open?: (conversation: string) => void };
+  run?: { workspace: string; project?:string; agent?: RunAgent; open?: (conversation: string) => void };
   busy: boolean;
   open?: (args: Row) => void;
   follow?: (text: string) => void;
@@ -72,7 +72,7 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow, ru
           <BoardTicket key={id} state={task.status} title={task.title} code={id} owner={task.owner}
             expanded={!!project.focus && project.focus === id}
             status={kanban ? null : <span className="ticket-status">{task.status}</span>}>
-            {run && project.focus === id && <ProjectRun key={`${run.workspace}:${id}`} workspace={run.workspace} task={id} agent={run.agent} open={run.open} />}
+            {run && project.focus === id && <ProjectRun key={`${run.workspace}:${id}`} workspace={run.workspace} project={run.project} task={id} agent={run.agent} open={run.open} />}
             {task.description && <p>{task.description}</p>}
             {dependencies.length > 0 && <p>Depends on {dependencies.join(', ')}</p>}
             {task.due && <p>Due {task.due}</p>}

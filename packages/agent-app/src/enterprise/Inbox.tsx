@@ -34,7 +34,10 @@ export function Inbox({
   )?.id;
   const [busy, setBusy] = useState(true);
   const version = useRef(0);
+  const saving = useRef(false);
   async function reload(row?: Item) {
+    if (saving.current) return false;
+    saving.current = !!row;
     const id = ++version.current;
     setBusy(true);
     try {
@@ -42,17 +45,21 @@ export function Inbox({
         workspace: space.id,
         ...(row ? { item: row.id, read: row.read === '1' ? '0' : '1' } : {}),
       })) as Result;
-      if (id !== version.current) return;
+      if (id !== version.current) return false;
       setRows(result.rows);
       observe(result.rows);
       setError(false);
+      return true;
     } catch {
       if (id === version.current) {
         setRows([]);
         setError(true);
       }
     } finally {
-      if (id === version.current) setBusy(false);
+      if (id === version.current) {
+        saving.current = false;
+        setBusy(false);
+      }
     }
   }
   useEffect(() => {
@@ -66,11 +73,12 @@ export function Inbox({
     window.addEventListener('focus', refresh);
     return () => {
       version.current++;
+      saving.current = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
   }, [space.id]);
-  const visible = unread ? rows.filter((r) => r.read !== '1') : rows;
+  const visible = unread ? rows.filter((r) => r.read !== '1' || r.id === selected) : rows;
   return (
     <div className="inbox-list">
       {space.mattermost && <Mattermost key={space.id} workspace={space.id} />}
@@ -111,7 +119,10 @@ export function Inbox({
               className="inbox-open"
               aria-expanded={thread ? undefined : selected === r.id}
               title={thread ? 'Open chat' : undefined}
-              onClick={() => {
+              disabled={saving.current}
+              onClick={async () => {
+                const expanding = selected !== r.id;
+                if (expanding && r.read === '0' && !(await reload(r))) return;
                 if (thread && go) {
                   go(space.id, thread);
                   return;

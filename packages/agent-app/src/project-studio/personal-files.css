@@ -1,0 +1,47 @@
+.pp.pf-open{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,44%);column-gap:20px;align-content:start;max-width:none}
+.pp.pf-open>*{grid-column:1;min-width:0}
+.pp.pf-open>.pf-pane{grid-column:2;grid-row:1/span 40;min-height:0;overflow:auto;border-left:1px solid var(--border,#dde3ea);padding-left:16px;position:sticky;top:0;max-height:100vh}
+.pf-actions{display:inline-flex;gap:6px;align-items:center}
+.pf-menu-wrap{position:relative}
+.pf-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;min-width:170px;padding:4px;background:var(--bg,#fff);border:1px solid var(--border,#dde3ea);border-radius:8px;box-shadow:0 6px 20px #0002}
+.pf-menu button{text-align:left}
+.pf-panel{display:grid;gap:10px;padding-block:8px}
+.pf-tabs{display:none;gap:6px}
+.pf-head,.pf-row,.pf-ask{display:flex;gap:8px;align-items:center}
+.pf-head input{flex:1;font-weight:600}
+.pf-ask textarea{flex:1;min-height:56px}
+.pf-text{min-height:320px;font:16px/1.6 Georgia,serif}
+.pf-grid{border-collapse:collapse;width:100%}.pf-grid td{padding:0;border:1px solid #dde3ea}.pf-grid input{width:100%;border:0;padding:6px}
+.pf-edit fieldset{display:grid;gap:6px}
+.pf-proposal{border:1px solid #3882ef66;border-radius:8px;max-height:420px;overflow:auto}
+.pf-error{color:var(--danger,#b42318)}
+@container project (max-width:760px){
+ .pp.pf-open>*,.pp.pf-open>.pf-pane{grid-column:1/-1;grid-row:auto;border-left:0;padding-left:0;position:static;max-height:none}
+ .pf-tabs{display:flex}
+ .pp[data-pf-tab=file]>:not(.pp-head):not(.pf-pane),.pp[data-pf-tab=project]>.pf-pane{display:none}
+ .pp[data-pf-tab=project]>.pf-pane:has(.pf-tabs){display:block;height:auto}
+}
+.pf-live-editor{padding:0;margin:0;min-width:0;border:0}
+.pf-panel .studio-prose{padding:18px;background:white;color:#1a2530}
+.pf-panel button,.pf-actions>button,.pf-menu-wrap>button{border-radius:9px;padding:7px 10px;background:var(--bg-hover);color:var(--text)}
+.pf-panel :is(input,textarea){padding:8px;border:1px solid var(--hairline);border-radius:8px;color:var(--text);background:var(--bg)}
+.pf-actions{flex-wrap:wrap}.pf-actions select{max-width:160px}.pf-panel{container-type:inline-size}
+.pp.pf-open>.pf-pane{max-height:calc(100dvh - 84px)}
+@media(max-width:1000px){.pp.pf-open{display:flex;flex-direction:column}.pp.pf-open>.pf-pane{position:static;order:-1;width:100%;border:none}.pf-tabs{display:flex}.pp[data-pf-tab=file]>:not(.pp-head):not(.pf-pane),.pp[data-pf-tab=project] .pf-panel>:not(.pf-tabs){display:none}}
+.pp.pf-open .pp-actions{flex-wrap:wrap;max-width:100%}
+.pf-panel{padding:10px 8px 32px;grid-template-columns:minmax(0,1fr);gap:16px;font-size:13px}
+.pf-panel .pf-head{flex-wrap:wrap}.pf-panel .pf-head input{font-weight:550;border:none;background:transparent;font-size:15px}
+.pf-panel .pf-ask{background:var(--bg-hover);padding:9px;border-radius:18px;align-items:end}
+.pf-panel .pf-ask textarea{background:none;resize:vertical;border:0}
+.pf-panel .pf-ask button,.pf-panel .pf-row button:first-child{color:var(--bg);background:var(--text);border-radius:18px;padding:7px 15px}
+.pf-panel .pf-sheet{overflow:auto;max-height:55vh;background:#fff;color:#15263a}.pf-panel .pf-grid th{font-weight:500;font-size:11px;color:#53626e;background:#eff2f7;padding:5px 8px}
+.pf-panel .pf-grid input{min-width:86px;border:none;border-radius:0;background:none;color:inherit}
+.pf-panel .pf-grid tbody tr:first-child{background:#18433c;color:white}
+.pf-panel .pf-grid output{display:block;background:#ebf7f0;color:#186249;padding:5px 8px;font-weight:600}
+.pf-panel .pf-grid td{vertical-align:top}
+.pf-panel .pf-sheet .pf-row button{background:none;color:#31405a}
+.pf-panel .pf-live-editor[hidden]{display:none}.pf-panel .pf-text{background:#fff;color:#142134;min-height:45vh;padding:8%;width:100%;border:0}
+.pf-panel .pf-comments{display:flex;gap:8px;flex-wrap:wrap}.pf-comments ul{width:100%;margin:0}.pf-comments textarea{flex:1;min-width:0}
+.pf-versions summary{cursor:pointer;color:var(--text-dim)}.pf-panel .pf-versions li{margin-block:5px}
+.pf-panel .pf-head small{color:var(--text-dim)}
+.pf-panel .pf-proposal>.pf-row{position:sticky;bottom:0;background:var(--bg);padding:8px}

@@ -62,6 +62,11 @@ export type Space = {
   agent: boolean;
   agent_name: string;
   projects: boolean;
+  project_catalog?: boolean;
+  project_creation?: boolean;
+  project_discussion?: boolean;
+  project_orchestration?: boolean;
+  document_assistance?: boolean;
   learning: boolean;
   reviewer: boolean;
   model: string;
@@ -95,6 +100,7 @@ function toolResult(value:unknown,mode:string):DeviceTool|undefined {
 }
 export type Result = { device_tool?: DeviceTool; computer_use?: boolean; public_web?: boolean; personal_skills?: boolean; personal_plugins?: boolean; budget?: DailyBudget; revoked?: boolean; site_id: string; rows: Record<string, string>[] };
 export type Operation =
+  | 'fileReview'
   | 'listDrafts'
   | 'draftHistory'
   | 'saveDraft'
@@ -120,6 +126,7 @@ export type Operation =
   | 'orders'
   | 'order'
   | 'project'
+  | 'project_catalog' | 'project_create'
   | 'project_priority'
   | 'project_run'
   | 'project_room'
@@ -588,6 +595,7 @@ export class ManagedSession {
     if (
       !a ||
       ![
+        'fileReview',
         'listDrafts',
         'draftHistory',
         'saveDraft',
@@ -611,6 +619,7 @@ export class ManagedSession {
         'chat_action',
         'post',
         'project',
+        'project_catalog','project_create',
         'project_priority',
         'project_run',
         'project_room',
@@ -643,6 +652,25 @@ export class ManagedSession {
       throw invalid();
     const fields: Record<string, string> = {};
     if (method !== 'home' && method !== 'access_version') fields.workspace = string(args.workspace);
+    if (method === 'fileReview') {
+      if (!['draft','upload','document','cad','plan'].includes(args.kind)) throw invalid();
+      fields.kind=args.kind;
+      fields.reference=string(args.reference,2048);
+      if(args.revision) fields.revision=string(args.revision,140);
+      if(args.pins!==undefined){
+        fields.pins=string(args.pins,64000);
+        if(args.base) fields.base=string(args.base,32);
+      }
+      const response=record(await this.send(a.origin+api+'fileReview',{
+        method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},
+        body:JSON.stringify(fields)
+      }));
+      const result=record(response.message);
+      if(this.auth!==a||result.site_id!==a.id||!Array.isArray(result.rows)||result.rows.length!==1)throw invalid();
+      const row=record(result.rows[0]);
+      if(typeof row.base!=='string'||! /^(?:[a-f0-9]{32})?$/.test(row.base))throw invalid();
+      return {site_id:a.id,rows:[{base:row.base,pins:string(row.pins,64000)}]};
+    }
     if (method === 'createResident') {
       const name = string(args.name, 80).trim();
       const task = string(args.task, 2000).trim();
@@ -679,6 +707,8 @@ export class ManagedSession {
     if (method === 'post' || method === 'messages') {
       if (!['Private', 'Team', 'Agent'].includes(args.visibility)) throw invalid();
       fields.visibility = args.visibility;
+      if (method === 'messages' && args.visibility === 'Team' && args.receipt)
+        fields.receipt = string(args.receipt, 100);
       if (args.conversation || args.avatar) {
         if (
           args.visibility !== 'Agent' ||
@@ -762,6 +792,7 @@ export class ManagedSession {
       if (args.record_type) fields.record_type = string(args.record_type, 100);
       if (args.record) fields.record = string(args.record, 140);
     }
+    if (method === 'post' && args.document_action==='draft' && args.visibility==='Agent') fields.document_action='draft';
     if (method === 'post' && args.request_id) fields.request_id = string(args.request_id, 100);
     if (['connect', 'disconnect', 'search'].includes(method)) {
       if (
@@ -801,6 +832,11 @@ export class ManagedSession {
       fields.format = args.format;
     }
     if (method === 'cad_versions') fields.item = string(args.item, 200);
+    if (method === 'project_create'){
+      if(!['workspace','private'].includes(args.audience)||!/^[a-f0-9-]{36}$/.test(args.request_id))throw invalid();
+      fields.title=string(args.title,140);fields.audience=args.audience;fields.tasks=string(args.tasks,16000);fields.request_id=args.request_id;
+    }
+    if(['project','project_run','project_room','project_direct','listDrafts','saveDraft'].includes(method)&&args.project)fields.project=string(args.project,140);
     if (method === 'project') {
       if (args.start) fields.start = /^\d{1,6}$/.test(args.start) ? args.start : '0';
       if (args.task) fields.task = string(args.task, 140);
@@ -881,7 +917,7 @@ export class ManagedSession {
       });
       return {site_id:a.id,rows};
     }
-    const data = a.mcp && method !== 'chat_action' && method !== 'flow_pending' && method !== 'flow_decide'
+    const data = a.mcp && !['project_catalog','project_create'].includes(method) && method !== 'chat_action' && method !== 'flow_pending' && method !== 'flow_decide'
       ? record(
           (
             await this.rpc(a, 'tools/call', {
@@ -962,6 +998,9 @@ export class ManagedSession {
             industry: string(w.industry || 'General'),
             model: w.model ? string(w.model) : '',
             projects: w.projects === true,
+            project_catalog:w.project_catalog===true,project_creation:w.project_creation===true,
+            project_discussion:w.project_discussion!==false,project_orchestration:w.project_orchestration!==false,
+            document_assistance:w.document_assistance!==false,
             learning: w.learning === true && w.memory_navigation === true,
             reviewer: w.memory_navigation === true && w.learning === true && w.reviewer === true,
           };
@@ -1083,7 +1122,7 @@ export class ManagedSession {
         }),
       };
     }
-    const keys = method === 'project' || method === 'project_priority'
+    const keys = method==='project_catalog'||method==='project_create'?['id','title','audience','workspace','linked','tasks']:method === 'project' || method === 'project_priority'
         ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice', 'start', 'next', 'focus']
         :
       method === 'mattermost_read' || method === 'mattermost_send'
@@ -1166,6 +1205,7 @@ export class ManagedSession {
                                               'body',
                                               'creation',
                                               'author',
+                                              ...(fields.receipt ? ['delivery'] : []),
                                               'document_title',
                                               'document_id',
                                               'document_format',

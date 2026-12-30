@@ -1,5 +1,6 @@
 /** The files a hosted worker attached to a ticket: open here, save to Downloads, or remove. One list for the Outputs panel and the ticket's own page. */
-import { Download, FileText, Trash2 } from 'lucide-react';
+import {FileTypeIcon} from './FileTypeIcon';
+import { Download, Trash2 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import type { HostedFileRef, ServerOutputFile } from '../../shared/domains/paperclip-protocol';
 import { fileSizeLabel, shortSha } from '../outputsModel';
@@ -46,7 +47,7 @@ export function HostedFiles({ files, title, projectId, canRemove, onRemoved }: {
   if (!files.length) return null;
   return <>
     <ul className="work-files" aria-label={`Files from ${title}`}>{files.map(file => { const f = removedNow.has(file.id) ? { ...file, state: 'removed' as const } : file; return <li key={f.id} className="work-file" data-state={f.state}>
-      <FileText size={13} aria-hidden={true}/>
+      <FileTypeIcon path={f.name} size={15}/>
       <span className="work-file-name" title={f.name}>{f.name}</span>
       <span className="work-file-meta">{fileSizeLabel(f.size)} · <span title={f.sha256}>sha {shortSha(f.sha256)}</span></span>
       {f.state === 'stored' && <>

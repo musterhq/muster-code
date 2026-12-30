@@ -35,9 +35,9 @@ const settle = async () => act(async () => { await delay(10); });
 (window as any).entry = {
   async run(method: string, args: Record<string,string>) {
     calls.push(method);
-    if (method === 'inbox') return { rows: [{
+    if (method === 'inbox' || method === 'mark') return { rows: [{
       id: 'event-1', source: 'Agent', origin: source, title: 'Review', detail: 'Ready',
-      creation: '2026-12-27 10:00:00', read: '0', record_type: linked ? 'Task' : '', record_id: linked ? 'TASK-15' : '',
+      creation: '2026-12-27 10:00:00', read: method === 'mark' ? args.read : '0', record_type: linked ? 'Task' : '', record_id: linked ? 'TASK-15' : '',
     }] };
     if (method === 'record') return { rows: [{
       kind: 'record', title: args.record, updated: '1', columns: '[]', values: '[]', editor: '[]',

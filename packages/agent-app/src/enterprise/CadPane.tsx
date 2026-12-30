@@ -1,24 +1,35 @@
+import {FileFeedback} from '../renderer/components/FileFeedback';
+import {Scene,type SceneActions} from './PlanModel';
+import type {warehouse} from './warehouse-sample';
+import {Box,Download,Maximize2,Minimize2} from 'lucide-react';
 import React, { useState, useRef } from 'react';
 import { Minus, Plus, Scan, X, Layers } from 'lucide-react';
 import type { readPlan } from './dxf';
-export type LocalDrawing = { name: string; plan: ReturnType<typeof readPlan> };
+export type LocalDrawing = { source?:string;parts?:ReturnType<typeof warehouse>['parts'];name: string; plan: ReturnType<typeof readPlan> };
 const palette = ['#e6ecef', '#79d7cc', '#dda166', '#8ab9fa', '#e092bc', '#c3c194'];
-export function CadPane({ drawing, close }: { drawing: LocalDrawing; close: () => void }) {
+export function CadPane({ workspace,drawing, close,expanded,toggle }: {expanded?:boolean;toggle?:()=>void;workspace?:string;drawing: LocalDrawing; close: () => void }) {
+  const [model,setModel]=useState(false),[selected,choose]=useState(-1),[hover,onHover]=useState(-1);
+  const actions=useRef<SceneActions|null>(null);
   const { plan, name } = drawing,
     [hidden, setHidden] = useState<string[]>([]),
     [scale, zoom] = useState(1);
   const [offset, pan] = useState([0, 0]);
   const start = useRef<number[] | undefined>(undefined);
   const [x, y, w, h] = plan.box;
+  const parts=React.useMemo(()=>drawing.parts?.filter(part=>!hidden.includes(part.layer))||[],[drawing,hidden]);
+  React.useEffect(()=>{choose(-1);onHover(-1)},[parts]);
   const visible = plan.entities.filter((e) => !hidden.includes(e.layer));
   return (
     <section className="document-pane cad-pane" aria-label="Drawing preview">
       <div className="cad-head">
         <div>
-          <small>Local drawing · Read only</small>
+          <small>{drawing.parts?'Sample · 24 × 16 m':'Local drawing · Read only'}</small>
           <strong>{name}</strong>
         </div>
-        <button aria-label="Zoom out" onClick={() => zoom(Math.max(0.5, scale / 1.35))}>
+        {drawing.parts&&<button type="button" aria-pressed={model} title={model?'Show CAD plan':'Show 3D model'} onClick={()=>setModel(!model)}><Box/>{model?'2D':'3D'}</button>}
+        {model&&<button aria-label="Export OBJ" title="Export OBJ" disabled={!parts.length} onClick={()=>actions.current?.download()}><Download/></button>}
+        <FileFeedback view={model?'3D':'Plan'} identity={drawing} name={drawing.name} remote={workspace?{workspace,kind:'cad',reference:drawing.source||JSON.stringify(drawing.plan)}:undefined}/>
+        {!model&&<><button aria-label="Zoom out" onClick={() => zoom(Math.max(0.5, scale / 1.35))}>
           <Minus />
         </button>
         <button
@@ -33,11 +44,13 @@ export function CadPane({ drawing, close }: { drawing: LocalDrawing; close: () =
         <button aria-label="Zoom in" onClick={() => zoom(Math.min(20, scale * 1.35))}>
           <Plus />
         </button>
+        </>}
+        {!model&&toggle&&<button aria-label={expanded?'Restore split view':'Open full width'} onClick={toggle}>{expanded?<Minimize2/>:<Maximize2/>}</button>}
         <button aria-label="Close drawing" onClick={close}>
           <X />
         </button>
       </div>
-      <svg
+      {model?<div className="pm-stage">{parts.length?<Scene parts={parts} ratio={1} actions={actions} select={choose} hover={onHover} selected={selected} immersive={!!expanded} toggle={()=>toggle?.()}/>:<p>Show a model layer below.</p>}</div>:<svg
         className="cad-sheet"
         aria-label="Model space"
         viewBox={[
@@ -77,13 +90,14 @@ export function CadPane({ drawing, close }: { drawing: LocalDrawing; close: () =
             </text>
           );
         })}
-      </svg>
+      </svg>}
       <div className="cad-footer">
         <div>
           <Layers />
-          Layers · {visible.length} of {plan.entities.length} objects
+          Layers · {model?parts.length:visible.length} of {model?drawing.parts?.length:plan.entities.length} objects
+          {model&&parts[hover>=0?hover:selected]&&<span> · {parts[hover>=0?hover:selected].label} · {parts[hover>=0?hover:selected].height} m</span>}
         </div>
-        {plan.layers.map((layer, i) => (
+        {plan.layers.map((layer, i) => model&&!drawing.parts?.some(p=>p.layer===layer)?null:(
           <button
             key={layer}
             aria-pressed={!hidden.includes(layer)}
@@ -98,8 +112,7 @@ export function CadPane({ drawing, close }: { drawing: LocalDrawing; close: () =
           </button>
         ))}
         <p>
-          2D preview only · {plan.omitted} unsupported objects omitted. Verify dimensions and references in the
-          original drawing.
+          {model?'Sample model · Pins belong to the current view.':drawing.parts?'Sample plan · Switch to 3D to inspect each rack.':<>2D preview only · {plan.omitted} unsupported objects omitted. Verify dimensions and references in the original drawing.</>}
         </p>
       </div>
     </section>

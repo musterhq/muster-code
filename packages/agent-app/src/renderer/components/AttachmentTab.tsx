@@ -1,3 +1,5 @@
+import {addReviewContext} from '../reviewState';
+import {FileFeedback} from './FileFeedback';
 import React, {useEffect, useState} from 'react';
 import {invoke} from '../bridge';
 import type {Commands} from '../../shared/protocol';
@@ -136,6 +138,10 @@ export function AttachmentTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
 
   return <div className="file-view">
     <div className="file-head">
+      {state.phase==='ready'&&state.value.kind!=='unsupported'&&<FileFeedback key={attachmentId} identity={tab} remote={{kind:'personal',workspace:'',reference:JSON.stringify(['attachment',chatId,attachmentId])}} name={name} view={mode} insert={async text=>{
+        const result=await addReviewContext({label:name+' comments',text,source:{kind:'attachment',chatId,attachmentId}});
+        return result==='added'?true:result==='copied'?'Copied. Paste into a chat.':false;
+      }}/>}
       <div className="file-breadcrumbs-row"><span className="file-breadcrumbs" aria-label="Attachment"><FileTypeIcon path={name} size={13}/><span className="crumb-current" title={name}>{name}</span></span></div>
       {richText && <div className="file-view-switch" role="group" aria-label="Document view">
         {mode === 'preview'
