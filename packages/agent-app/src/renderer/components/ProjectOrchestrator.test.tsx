@@ -24,6 +24,7 @@ const work = () => ({ scheduler: { paused: false, autoDispatch: true }, dispatch
     if (command === 'project.members.list') return { members: [{ id: 'me', kind: 'human', name: 'You' }, { id: 'a1', kind: 'agent', name: 'Ada', revokedAt: null }, { id: 'a2', kind: 'agent', name: 'Gone', revokedAt: '2026-01-01' }] };
     if (command === 'project.work') return work();
     if (command === 'project.scheduler.set' || command === 'project.members.pause') return {};
+    if (command === 'chat.timeline') return { items: [{ id: 'i1', chatId: input.id, kind: 'assistant', text: 'Launch reply', createdAt: '2026-12-01T00:00:00Z' }], revision: 1 };
     throw new Error(`unexpected ${command}`);
   },
 };
@@ -38,7 +39,7 @@ const opened: string[] = [];
 async function mount() {
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
-  const chats = [{ id: 'c1', title: 'Launch plan', archived: false }, { id: 'c2', title: 'Old', archived: true }] as never;
+  const chats = [{ id: 'c1', projectId: 'p1', title: 'Launch plan', archived: false, updatedAt: '2026-02-01' }, { id: 'c2', projectId: 'p1', title: 'Old', archived: true, updatedAt: '2026-03-01' }] as never;
   await act(async () => { root.render(React.createElement(ProjectOrchestrator, { projectId: 'p1', archived: false, chats, onOpenChat: id => opened.push(id), onStartChat: () => undefined })); });
   await flush();
   return { host, root };
@@ -86,8 +87,10 @@ test('MUS-SPEC-13-1200B discussion alongside is off by default and toggles a sep
   const side = host.querySelector('aside[aria-label="Discussion"]');
   assert.ok(side, 'discussion column shown');
   assert.ok(host.querySelector('.po-main') && side!.parentElement === host.querySelector('.po'), 'side is a sibling grid column, not overlaid');
-  assert.doesNotMatch(side!.textContent ?? '', /Old/);
-  await click(button(side!, 'Launch plan'));
+  assert.equal(side!.querySelector('[data-chat-id]')?.getAttribute('data-chat-id'), 'c1', 'MUS-SPEC-13-1207D the project Discussion, not an archived chat');
+  assert.match(side!.textContent ?? '', /Launch reply/);
+  assert.ok(side!.querySelector('textarea'), 'working input alongside');
+  await click(button(side!, 'Open full chat'));
   assert.deepEqual(opened, ['c1']);
   await act(async () => root.unmount()); host.remove();
 });

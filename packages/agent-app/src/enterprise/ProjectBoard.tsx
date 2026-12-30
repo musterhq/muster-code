@@ -17,8 +17,8 @@ export function followUp(project: Row, task: Row) {
   return `Follow-up on ${project.id} task ${task.id}: `;
 }
 
-export function ProjectBoard({ rows, busy, team, agent, change, open, follow, run }: {
-  rows: Row[];
+export function ProjectBoard({ rows, startOnBoard=false, busy, team, agent, change, open, follow, run }: {
+  rows: Row[]; startOnBoard?:boolean;
   run?: { workspace: string; project?:string; agent?: RunAgent; open?: (conversation: string) => void };
   busy: boolean;
   open?: (args: Row) => void;
@@ -29,7 +29,7 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow, ru
 }) {
   const [project, ...tasks] = rows;
   const items = tasks.map((task) => ({ id: task.id, dependencies: list(task.dependencies), task }));
-  const [layout, setLayout] = React.useState<'Stages' | 'Kanban'>('Stages');
+  const [layout, setLayout] = React.useState<'Stages' | 'Kanban'>(startOnBoard?'Kanban':'Stages');
   const kanban = layout === 'Kanban' && !project.focus;
   const levels = stagesOf(items);
   const stages = [...new Set(levels.values())].sort((a, b) => a - b);
@@ -47,7 +47,7 @@ export function ProjectBoard({ rows, busy, team, agent, change, open, follow, ru
         <p>{tasks.length ? `${done} of ${tasks.length} tasks completed` : 'No visible tasks yet.'}</p>
       </div>
       <div className="project-actions">
-        {!project.focus && <div className="board-layout" role="group" aria-label="Group tickets">
+        {!project.focus && !startOnBoard && <div className="board-layout" role="group" aria-label="Group tickets">
           {(['Stages', 'Kanban'] as const).map((name) => (
             <button key={name} type="button" aria-pressed={layout === name} onClick={() => setLayout(name)}>{name}</button>
           ))}

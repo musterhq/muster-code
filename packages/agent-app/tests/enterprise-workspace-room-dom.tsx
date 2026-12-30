@@ -36,7 +36,7 @@ assert.deepEqual([call.op, call.args], ['project_room', { workspace: 'w1' }]);
 assert.match(text(), /Existing board/, 'board stays the default view so deep-linked focus is untouched');
 await act(async () => call.resolve({ site_id: 's', rows: live }));
 
-await tab('Conversation');
+await tab('Task activity');
 const body = text();
 assert.ok(body.indexOf('Split work') < body.indexOf('Drafting'), 'messages are in timestamp order');
 assert.match(body, /Assigned\x40Engineer/, 'explicit handoff names the recipient');
@@ -67,7 +67,7 @@ assert.match(text(), /Existing board/, 'board stays reachable');
 window.dispatchEvent(new window.Event('focus'));
 call = replies.shift()!;
 await act(async () => call.resolve({ site_id: 's', rows: live }));
-await tab('Conversation');
+await tab('Task activity');
 assert.match(text(), /Split work/);
 window.dispatchEvent(new window.Event('focus'));
 call = replies.shift()!;
@@ -79,7 +79,7 @@ assert.match(text(), /Existing board/, 'servers without the endpoint keep the bo
 await act(async () => reactRoot.render(view('w2')));
 call = replies.shift()!;
 await act(async () => call.resolve({ site_id: 's', rows: [] }));
-await tab('Conversation');
+await tab('Task activity');
 assert.match(text(), /No work messages yet\./);
 await tab('Team');
 assert.match(text(), /No team members are configured/);

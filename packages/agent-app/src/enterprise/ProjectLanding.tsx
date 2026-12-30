@@ -1,16 +1,17 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Bell,ChevronRight,FileSpreadsheet,FileText,Folder,LayoutGrid,List,MessageCircle,NotebookPen,Plus,Presentation,Search,Workflow,ArrowUpRight,FolderPlus,Files,RefreshCw,LockKeyhole} from 'lucide-react';
+import {Columns3,Bell,ChevronRight,FileSpreadsheet,FileText,Folder,LayoutGrid,List,MessageCircle,NotebookPen,Plus,Presentation,Search,Workflow,ArrowUpRight,FolderPlus,Files,RefreshCw,LockKeyhole} from 'lucide-react';
 import type {Result,Space} from '../main/enterprise/session';
 import {ProjectCover} from '../project-studio/ProjectCover';
 import './project-landing.css';
 type Row=Record<string,string>;
 type Summary={tasks:Row[];files:Row[];more:boolean;failed?:boolean};
 export type Destination='Board'|'Orchestrator'|'Conversation'|'Files';
-type Props={space:Space;rows?:Row[];create:()=>void;open:(p:Row,tab:Destination,file?:string,task?:string)=>void;linked?:()=>void;inbox?:()=>void;team?:()=>void;notes?:()=>void;schedules:React.ReactNode;reload:()=>void;error:string};
+type Props={location:{mode:string;query:string;grid:boolean};space:Space;rows?:Row[];create:()=>void;open:(p:Row,tab:Destination,file?:string,task?:string)=>void;linked?:()=>void;inbox?:()=>void;team?:()=>void;notes?:()=>void;schedules:React.ReactNode;reload:()=>void;error:string};
 const iconFor=(kind:string)=>kind==='sheet'?FileSpreadsheet:kind==='slides'?Presentation:FileText;
-export function ProjectLanding({space,rows,open,linked,create,inbox,team,notes,schedules,reload,error}:Props){
- const [mode,set]=useState('Suggested'),[grid,layout]=useState(true),[query,search]=useState(''),[menu,toggle]=useState(false);
+export function ProjectLanding({location,space,rows,open,linked,create,inbox,team,notes,schedules,reload,error}:Props){
+ const [mode,set]=useState(location.mode),[grid,layout]=useState(location.grid),[query,search]=useState(location.query),[menu,toggle]=useState(false);
  const [summaries,store]=useState<Record<string,Summary>>({}),[limit,more]=useState(6),[pick,choose]=useState<Destination>();
+ useEffect(()=>{Object.assign(location,{mode,grid,query})},[location,mode,grid,query]);
  const menuBox=useRef<HTMLDivElement>(null);
  useEffect(()=>{function dismiss(e:PointerEvent){if(!menuBox.current?.contains(e.target as Node))toggle(false)}
  document.addEventListener('pointerdown',dismiss);return()=>document.removeEventListener('pointerdown',dismiss)},[]);
@@ -33,7 +34,7 @@ export function ProjectLanding({space,rows,open,linked,create,inbox,team,notes,s
  const match=(...values:string[])=>values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
  const list=(rows||[]).filter(x=>match(x.title)),visible=mode==='Suggested'?list.slice(0,3):list;
  const docs=(rows||[]).flatMap(p=>(summaries[p.id]?.files||[]).filter(f=>match(p.title,f.title)).map(f=>({p,f}))).sort((a,b)=>b.f.updated.localeCompare(a.f.updated));
- const filters=['Suggested','All projects','Tasks',...(space.project_discussion!==false&&space.project_orchestration!==false?['Discussions']:[]),...(space.drafts?['Files']:[]),'Automations'];
+ const filters=['Suggested','All projects','Tasks',...(space.project_discussion!==false?['Discussions']:[]),...(space.drafts?['Files']:[]),'Automations'];
  const route=(tab:string)=>{choose(undefined);set(tab)};
  const enter=(dest:Destination)=>{toggle(false);if(list.length===1)open(list[0],dest);else choose(dest)};
  const loading=rows?.slice(0,limit).some(p=>!summaries[p.id]);
@@ -45,7 +46,7 @@ export function ProjectLanding({space,rows,open,linked,create,inbox,team,notes,s
  {space.project_creation&&<button onClick={create}><FolderPlus/>Project</button>}
  {space.drafts&&<button disabled={!rows?.length} onClick={()=>enter('Files')}><Files/>Project draft</button>}
  {notes&&<button onClick={notes}><NotebookPen/>Private note</button>}
- {team&&<button onClick={team}><MessageCircle/>Workspace discussion</button>}
+ {team&&<button onClick={team}><MessageCircle/>Workspace chat</button>}
  <button onClick={()=>{toggle(false);route('Automations')}}><Workflow/>Automation</button>
  </div>}</div>
  {inbox&&<button type="button" title="Notifications" aria-label="Notifications" onClick={inbox}><Bell/></button>}</div>
@@ -59,13 +60,13 @@ export function ProjectLanding({space,rows,open,linked,create,inbox,team,notes,s
  <div className={grid?'pl-cards':'pl-list'}>{visible.map(p=>{
  const info=summaries[p.id],closed=info?.tasks.filter(t=>['Completed','Cancelled'].includes(t.status)).length||0;
  const label=info?.tasks.some(t=>t.status==='Ready for review')?'Needs review':info?.tasks.some(t=>t.status==='Blocked')?'Blocked':info?.tasks.length&&!info.more&&closed===info.tasks.length?'Completed':info?.tasks.some(t=>t.status==='Working')?'Working':p.audience==='private'?'Only you':'Workspace';
- return <button key={p.id} className="pl-card" onClick={()=>open(p,'Board')}>
+ return <div key={p.id} className="project-tile"><button className="pl-card" onClick={()=>open(p,space.project_discussion===false?'Board':'Conversation')}>
  {grid?<span className="pl-cover"><ProjectCover title={p.title} id={p.id}/><small><i/>{label}</small></span>:<Folder/>}
  <span className="pl-caption"><strong>{p.title}</strong><small>{info?.failed?'Open to retry':info?closed+' of '+info.tasks.length+(info.more?'+':'')+(info.tasks.length===1?' task':' tasks')+(space.drafts?' · '+info.files.length+(info.files.length===1?' file':' files'):''):'Open project'}</small></span>
- {p.audience==='private'?<LockKeyhole/>:<ChevronRight/>}</button>})}</div>
+ </button><button type="button" className="pl-kanban" aria-label={'Kanban · '+p.title} title={'Open Kanban for '+p.title} onClick={()=>open(p,'Board')}><Columns3/>Kanban</button></div>})}</div>
  {rows&&!visible.length&&<p className="pl-muted">{query?'No matching projects.':space.project_creation?'Create a project to get started.':'Project creation is managed in Frappe.'}</p>}</>}
  {mode==='Tasks'&&<><h2>Tasks</h2>{list.length===0&&query&&<p>Searching tasks in loaded projects</p>}{rows?.flatMap(p=>(summaries[p.id]?.tasks||[]).filter(t=>match(p.title,t.title)).map(t=><button className="pl-item" key={p.id+t.id} onClick={()=>open(p,'Board',undefined,t.id)}><span>{t.title}</span><small>{p.title}</small><small>{t.status}</small><ArrowUpRight/></button>))}{rows?.filter(p=>summaries[p.id]?.more).map(p=><button key={p.id} onClick={()=>open(p,'Board')}>See all tasks in {p.title}</button>)}</>}
- {mode==='Discussions'&&<><h2>Project discussions</h2>{list.map(p=><button className="pl-item" key={p.id} onClick={()=>open(p,'Conversation')}><MessageCircle/>{p.title}<ChevronRight/></button>)}{team&&<button className="pl-item" onClick={team}><MessageCircle/>Workspace discussion<small>Shared with workspace members</small></button>}</>}
+ {mode==='Discussions'&&<><h2>Project discussions</h2>{list.map(p=><button className="pl-item" key={p.id} onClick={()=>open(p,'Conversation')}><MessageCircle/>{p.title}<ChevronRight/></button>)}{team&&<button className="pl-item" onClick={team}><MessageCircle/>Workspace chat<small>Shared with workspace members</small></button>}</>}
  {space.drafts&&(mode==='Suggested'||mode==='Files')&&<><div className="pl-title"><h2>{mode==='Suggested'?'Recent files':'My project files'}</h2>{mode==='Suggested'&&<button onClick={()=>set('Files')}>View all<ChevronRight/></button>}</div>
  {docs.length>0?<><div className="pl-file headings"><span>Name</span><span>Project</span><span>Last edited</span><span/></div>{docs.slice(0,mode==='Suggested'?6:undefined).map(({p,f})=>{const Icon=iconFor(f.kind);return <button className="pl-file" key={f.id} onClick={()=>open(p,'Files',f.id)}><span><Icon/>{f.title}</span><small>{p.title}</small><small>{f.updated.slice(0,16)}</small><ArrowUpRight/></button>})}</>:<p className="pl-muted">{loading?'Loading files…':'No matching project files.'}</p>}</>}
  {!!rows&&rows.length>limit&&<button onClick={()=>more(limit+6)}>Load more project details</button>}

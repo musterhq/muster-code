@@ -1,3 +1,5 @@
+import {ChatBubble,mentionedAgent} from '../project-studio/ChatBubble';
+import type {ThreadDraft} from './ProjectThread';
 import {ProjectCatalog} from './ProjectCatalog';
 import {usePeek} from '../project-studio/usePeek';
 import {Zap as ScheduleIcon} from 'lucide-react';
@@ -426,6 +428,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     return () => clearTimeout(timer);
   }, [accessChange]);
   const [selected, setSelected] = useState(() => firstWorkspace(home.workspaces)?.id);
+  const threadDrafts=useRef(new Map<string,ThreadDraft>());
   const [tab, setTab] = useState<Tab>();
   const [rows, setRows] = useState<Result['rows']>([]);
   const [busy, setBusy] = useState<'loading' | 'sending' | 'refreshing'>();
@@ -1091,7 +1094,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       setFailed(undefined);
       setAllowance(undefined);
       drafts.current.clear();
-      editors.current.clear();
+      editors.current.clear();threadDrafts.current.clear();
       setRows([]);
       setAccount({ ...home, workspaces: [] });
       setDraft('');
@@ -1426,6 +1429,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const fileActive=!!(cadOpen||visibleLocal||draftActive);
   const workPaneOpen=fileActive?!fileHidden:webOpen;
   useEffect(()=>{if(!fileActive)setFileHidden(false)},[fileActive,scope]);
+  const typingAgent=active==='Team'&&space?.agent?mentionedAgent(draft,[{id:'',name:space.agent_name||'Agent'},...(speakers?.key===catalogKey?speakers.members.map(m=>({id:m.id,name:m.name})):[])]):undefined;
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -1647,7 +1651,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           <div className="workspace-title" title={active === 'Agent' ? space?.agent_description : undefined}>
             <small>{[space?.name, folded ? account.user : space?.industry].filter(Boolean).join(' · ') || account.name}</small>
             <div className="view-title">
-              <h2>{active === 'Agent' ? chatTitle : active === 'Team' && options.includes('Projects') ? tabTitle('Projects') : active ? tabTitle(active) : 'Your workspaces'}</h2>
+              <h2>{active === 'Agent' ? chatTitle : active === 'Team' && options.includes('Projects') ? 'Workspace chat' : active ? tabTitle(active) : 'Your workspaces'}</h2>
               {active === 'Team' && <small>Shared with workspace members</small>}
             </div>
           </div>
@@ -1724,9 +1728,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
         {!draftActive&&space?.team && (active==='Team'||(active==='Projects'&&!space.project_catalog && !(taskTool && space.implementation_room))) && options.includes('Projects') && (
           <div className="work-project-switch" role="group" aria-label={tabTitle('Projects')}>
             <button type="button" disabled={busy==='sending'} aria-pressed={active==='Projects'}
-              onClick={()=>select(space.id,'Projects')}>{labels.board||'Board'}</button>
+              onClick={()=>select(space.id,'Projects')}>{space.project_catalog?'Back to projects':labels.board||'Board'}</button>
             <button type="button" disabled={busy==='sending'} aria-pressed={active==='Team'}
-              onClick={()=>select(space.id,'Team')}>{tabTitle('Team')}</button>
+              onClick={()=>select(space.id,'Team')}>{space.project_catalog?'Workspace chat':tabTitle('Team')}</button>
           </div>
         )}
         <div role="status" className="access-update">
@@ -1791,7 +1795,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   refresh={() => load(undefined, true)}
                 />
               ) : active === 'Projects' && space.project_catalog ? (
-                <ProjectCatalog key={catalogKey} space={space} inbox={space.inbox?()=>select(space.id,'Inbox'):undefined} notes={space.private?()=>select(space.id,'Private'):undefined} team={space.team?()=>select(space.id,'Team'):undefined}
+                <ProjectCatalog user={account.user} drafts={threadDrafts.current} key={catalogKey} space={space} inbox={space.inbox?()=>select(space.id,'Inbox'):undefined} notes={space.private?()=>select(space.id,'Private'):undefined} team={space.team?()=>select(space.id,'Team'):undefined}
                   schedules={space.agent&&Number(space.resident_limit)>0?<Residents space={space} site={account.site_id} onHome={setAccount}/>:<p>{account.user==='Administrator'?'Scheduled agents require an employee account. Frappe does not run scheduled agents as Administrator.':'Scheduled agents are disabled for this account.'}</p>} editors={editors.current} hidden={fileHidden} onOpenChange={setDraftOpen} refresh={catalogRefresh} openThread={resume} initialTask={pendingTask.current?.workspace===space.id?pendingTask.current.task:undefined}
                   linked={space.implementation_room||taskTool?space.implementation_room?
                     <WorkspaceRoom key={catalogKey} labels={labels} workspace={space.id} allowDiscussion={space.project_discussion!==false}
@@ -1876,13 +1880,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   const task = bridge && space ? taskReview(row, item, account.workspaces, space) : undefined;
                   const change = task && row.body ? taskTransition(row.body, task.item.id) : undefined;
                   const mine = !row.author && row.owner === account.user;
+                  if(active==='Team')return <ChatBubble key={row.creation+index} agent={!!row.author} name={row.author||row.owner} mine={mine} stamp={row.creation}>{row.body}</ChatBubble>;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} title={row.creation.slice(0, 16)} key={row.creation + index}>
                       <small className={row.author ? 'agent-author' : undefined}>
                         {row.author && <AgentAvatar avatar={portrait} />}
                         {!mine && (row.author || row.owner)}
-                        {active === 'Team' && mine && 'You'}
-                        {(!mine || active === 'Team') && ' · '}
+                        {!mine && ' · '}
                         <time dateTime={row.creation.replace(' ', 'T')}>{row.creation.slice(11, 16)}</time>
                         {bridge && <span className="mm-source">Mattermost</span>}
                       </small>
@@ -1958,7 +1962,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   <p className="send-failure" role="alert">{exhausted ? 'Your message was not sent. Your draft is saved here.' : failure.message}</p>
                 </>
               )}
-              {busy === 'sending' && chat && (
+              {busy==='sending'&&active==='Team'&&<><ChatBubble name="You" mine>{draft.trim()}</ChatBubble>{typingAgent?<ChatBubble name={typingAgent} agent typing/>:<small role="status">Sending…</small>}</>}
+              {busy === 'sending' && chat && active!=='Team' && (
                 <>
                   <div className="mine">
                     <small>You</small>

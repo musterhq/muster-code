@@ -126,7 +126,7 @@ export type Operation =
   | 'orders'
   | 'order'
   | 'project'
-  | 'project_catalog' | 'project_create'
+  | 'project_catalog' | 'project_create' | 'project_messages' | 'project_message'
   | 'project_priority'
   | 'project_run'
   | 'project_room'
@@ -619,7 +619,7 @@ export class ManagedSession {
         'chat_action',
         'post',
         'project',
-        'project_catalog','project_create',
+        'project_catalog','project_create','project_messages','project_message',
         'project_priority',
         'project_run',
         'project_room',
@@ -832,6 +832,18 @@ export class ManagedSession {
       fields.format = args.format;
     }
     if (method === 'cad_versions') fields.item = string(args.item, 200);
+    if (method === 'project_messages'||method==='project_message'){
+      fields.project=string(args.project,140);
+      const nonce = (value:string)=>{
+        if(typeof value!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value))throw invalid();
+        return value;
+      };
+      if(method==='project_message'){
+        fields.body=string(args.body,4000).trim();
+        if(!fields.body)throw invalid();
+        fields.request_id=nonce(args.request_id);
+      }else if(args.receipt)fields.receipt=nonce(args.receipt);
+    }
     if (method === 'project_create'){
       if(!['workspace','private'].includes(args.audience)||!/^[a-f0-9-]{36}$/.test(args.request_id))throw invalid();
       fields.title=string(args.title,140);fields.audience=args.audience;fields.tasks=string(args.tasks,16000);fields.request_id=args.request_id;
@@ -917,7 +929,7 @@ export class ManagedSession {
       });
       return {site_id:a.id,rows};
     }
-    const data = a.mcp && !['project_catalog','project_create'].includes(method) && method !== 'chat_action' && method !== 'flow_pending' && method !== 'flow_decide'
+    const data = a.mcp && !['project_catalog','project_create','project_messages','project_message'].includes(method) && method !== 'chat_action' && method !== 'flow_pending' && method !== 'flow_decide'
       ? record(
           (
             await this.rpc(a, 'tools/call', {
@@ -931,7 +943,7 @@ export class ManagedSession {
             method: 'POST',
             headers: { Authorization: 'Bearer ' + a.token, 'Content-Type': 'application/json' },
             body: JSON.stringify(fields),
-            ...(method === 'residentSend' ? { signal: AbortSignal.timeout(70000) } : {}),
+            ...(method === 'residentSend' || method==='project_message' ? { signal: AbortSignal.timeout(70000) } : {}),
           })
         ).message;
     const v = record(data);
@@ -1122,7 +1134,7 @@ export class ManagedSession {
         }),
       };
     }
-    const keys = method==='project_catalog'||method==='project_create'?['id','title','audience','workspace','linked','tasks']:method === 'project' || method === 'project_priority'
+    const keys = method==='project_message'||method==='project_messages'?['id','owner','body','creation','author','delivery']:method==='project_catalog'||method==='project_create'?['id','title','audience','workspace','linked','tasks']:method === 'project' || method === 'project_priority'
         ? ['id', 'title', 'status', 'priority', 'due', 'base', 'description', 'dependencies', 'owner', 'evidence', 'priorities', 'editable', 'truncated', 'notice', 'start', 'next', 'focus']
         :
       method === 'mattermost_read' || method === 'mattermost_send'

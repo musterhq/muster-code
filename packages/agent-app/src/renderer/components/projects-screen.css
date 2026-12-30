@@ -346,3 +346,8 @@
 .ph-home .ph-tag i{display:block;width:6px;height:6px;border-radius:50%;background:var(--project-ready)}
 .ph-home .ph-tag[data-tone=warn] i{background:var(--project-waiting)}
 .ph-home .pl-search input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:var(--radius-4)}
+.ph-project{position:relative;min-width:0}
+.ph-project .ph-tile{width:100%}
+.ph-project .ph-line{padding-right:74px}
+.ph-project .ph-kanban{position:absolute;right:0;bottom:4px;color:var(--text-dim);border:1px solid var(--hairline);border-radius:var(--radius-8);background:var(--bg);padding:6px 9px;font-size:var(--fs-12);cursor:pointer}
+.ph-project .ph-kanban:hover{background:var(--bg-hover);color:var(--text)}

@@ -1,0 +1,19 @@
+.group-bubble{--gb-fg:var(--fg,var(--text));--gb-muted:var(--dim,var(--text-dim));--gb-base:var(--soft,var(--bg-raised));--gb-color:var(--gb-muted);display:flex;align-items:flex-start;gap:10px;width:100%;min-width:0;margin:14px 0;padding:0 3px;box-sizing:border-box;text-align:left}
+.group-bubble[data-agent]{--gb-color:light-dark(hsl(var(--speaker-hue) 72% 33%),hsl(var(--speaker-hue) 82% 79%))}
+.group-bubble .gb-face{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--gb-color);background:color-mix(in srgb,var(--gb-color) 18%,var(--gb-base));flex:none;margin-top:1px}
+.group-bubble .gb-stack{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:min(80%,64ch);min-width:0}
+.group-bubble .gb-meta{display:flex;align-items:baseline;gap:9px;font-size:12px;max-width:100%;color:var(--gb-muted)}
+.group-bubble .gb-meta strong{font-weight:600;color:var(--gb-color);overflow-wrap:anywhere}
+.group-bubble .gb-meta time{font-size:11px;white-space:nowrap}
+.group-bubble .gb-text,.group-bubble .gb-typing{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 14px;border-radius:5px 17px 17px 17px;color:var(--gb-fg);line-height:1.55;background:color-mix(in srgb,var(--gb-color) 10%,var(--gb-base))}
+.group-bubble[data-side=right]{justify-content:flex-end}
+.group-bubble[data-side=right] .gb-stack{align-items:flex-end}
+.group-bubble[data-side=right] .gb-text{border-radius:17px 5px 17px 17px;color:light-dark(#fff,#fff);background:light-dark(#4057bc,#384eac)}
+.group-bubble .gb-typing{display:flex;gap:4px;color:var(--gb-color);align-items:center;padding-block:9px}
+.gb-typing i{height:5px;width:5px;background:currentColor;border-radius:50%;animation:gb-bounce 1.15s ease-in-out infinite}
+.gb-typing i:nth-child(2){animation-delay:.14s}.gb-typing i:nth-child(3){animation-delay:.28s}
+.gb-typing span{font-size:12px;margin-left:4px}
+@keyframes gb-bounce{0%,55%,100%{opacity:.5;transform:translateY(0)}26%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.gb-typing i{animation:none}}
+@media(forced-colors:active){.gb-text,.gb-typing,.gb-face{border:1px solid CanvasText}}
+.pd-transcript .pd-item{padding:0;margin:0}.pd-panel .pd-transcript{gap:0}

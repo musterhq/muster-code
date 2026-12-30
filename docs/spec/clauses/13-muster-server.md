@@ -16,6 +16,11 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
+| [MUS-SPEC-13-1207D](13-muster-server.md#mus-spec-13-1207d) | Workspace chat and task assignment endpoints are not called. Reject a missing project. | [`Project messages stay on the selected project and never use Team or task assignment`](../../../packages/agent-app/tests/project-discussion-1207.test.ts) |
+| [MUS-SPEC-13-1207C](13-muster-server.md#mus-spec-13-1207c) | Only sending creates the project chat. The archived project stays read-only. | [`MUS-SPEC-13-1207C a project with no discussion starts one scoped to it; archived is read-only`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
+| [MUS-SPEC-13-1207B](13-muster-server.md#mus-spec-13-1207b) | The selected thread stays open and retains the unsent message. | [`MUS-SPEC-13-1207B opens the real transcript with a working input, keeps draft and chat on new replies`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
+| [MUS-SPEC-13-1207A](13-muster-server.md#mus-spec-13-1207a) | Select the most recent unarchived chat belonging to that project. | [`MUS-SPEC-13-1207A one Discussion per project: newest unarchived chat of that project only`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
 | [MUS-SPEC-13-1200E](13-muster-server.md#mus-spec-13-1200e) | A blank presentation opens next to the prompt and changes only after review | [`A blank presentation opens next to the prompt and changes only after review`](../../../packages/agent-app/tests/project-studio.test.ts) |
 | [MUS-SPEC-13-1200D](13-muster-server.md#mus-spec-13-1200d) | MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment | [`MUS-SPEC-13-1200S personal project files open beside the project, ask read-only, apply, version and comment`](../../../packages/agent-app/tests/personal-files-1200.test.ts) |
 | [MUS-SPEC-13-1200C](13-muster-server.md#mus-spec-13-1200c) | MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column | [`MUS-SPEC-13-1200B discussion alongside is off by default and toggles a separate column`](../../../packages/agent-app/src/renderer/components/ProjectOrchestrator.test.tsx) |
@@ -6492,4 +6497,59 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/project-studio.test.ts::A blank presentation opens next to the prompt and changes only after review`
 - Environment: Isolated renderer with synthetic workspace data.
 - Known gaps: Live account permissions and site deployment are separate checks.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207a"></a>
+#### MUS-SPEC-13-1207A: Select the most recent unarchived chat belonging to that project.
+
+- Precondition: The project is available to the signed-in user.
+- Action: Open a project with chats in several workspaces.
+- Expected result: Select the most recent unarchived chat belonging to that project.
+- Test: `packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx::MUS-SPEC-13-1207A one Discussion per project: newest unarchived chat of that project only`
+- Environment: Isolated desktop workflow with a synthetic account.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207b"></a>
+#### MUS-SPEC-13-1207B: The selected thread stays open and retains the unsent message.
+
+- Precondition: The project is available to the signed-in user.
+- Action: Type while another reply arrives.
+- Expected result: The selected thread stays open and retains the unsent message.
+- Test: `packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx::MUS-SPEC-13-1207B opens the real transcript with a working input, keeps draft and chat on new replies`
+- Environment: Isolated desktop workflow with a synthetic account.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207c"></a>
+#### MUS-SPEC-13-1207C: Only sending creates the project chat. The archived project stays read-only.
+
+- Precondition: The project is available to the signed-in user.
+- Action: Send a first message in an empty project, then open an archived project.
+- Expected result: Only sending creates the project chat. The archived project stays read-only.
+- Test: `packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx::MUS-SPEC-13-1207C a project with no discussion starts one scoped to it; archived is read-only`
+- Environment: Isolated desktop workflow with a synthetic account.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207d"></a>
+#### MUS-SPEC-13-1207D: Workspace chat and task assignment endpoints are not called. Reject a missing project.
+
+- Precondition: The project is available to the signed-in user.
+- Action: Send a scoped project message, reload it and check its receipt.
+- Expected result: Workspace chat and task assignment endpoints are not called. Reject a missing project.
+- Test: `packages/agent-app/tests/project-discussion-1207.test.ts::Project messages stay on the selected project and never use Team or task assignment`
+- Environment: Isolated desktop workflow with a synthetic account.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207e"></a>
+#### MUS-SPEC-13-1207E: Distinguish group messages by participant
+
+- Precondition: An employee and several named agents share a project discussion.
+- Action: Render alternating replies and a returning participant.
+- Expected result: My messages align right. Agent names, colored badges and icons stay consistent across replies.
+- Test: `packages/agent-app/tests/group-bubbles.test.ts::Group discussion separates my messages from named agents with stable visual identities`
+- Environment: Isolated discussion renderer.
+- Known gaps: Live site verification is separate.
 - Evidence: UNVERIFIED: Recheck against the committed revision in CI.
