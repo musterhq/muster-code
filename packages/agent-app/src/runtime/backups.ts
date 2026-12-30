@@ -91,9 +91,11 @@ function integrityCheck(file: string, name: string) {
  * transaction, so writes made meanwhile are either all in the copy or all out of it. The copy is switched to rollback-journal mode
  * so it is one self-contained file that opens read-only with no side files.
  */
+/** Pages per backup step: the largest value Node accepts (newer versions refuse -1), so any database is copied in one step. */
+const ALL_PAGES = 2 ** 31 - 1;
 async function snapshot(live: string, out: string) {
   const src = new DatabaseSync(live, { readOnly: true });
-  try { src.exec('PRAGMA busy_timeout=5000'); await sqliteBackup(src, out, { rate: -1 }); } finally { src.close(); }
+  try { src.exec('PRAGMA busy_timeout=5000'); await sqliteBackup(src, out, { rate: ALL_PAGES }); } finally { src.close(); }
   const db = new DatabaseSync(out);
   try { db.exec('PRAGMA journal_mode=DELETE'); } finally { db.close(); }
   chmodSync(out, 0o600);
