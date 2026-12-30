@@ -5,8 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
-- Browse projects as illustrated cards or a list, filter tasks and discussions, and reopen recent files. Collapsing navigation keeps just one set of sidebar and new-chat controls.
+## 0.3.25
 
+- Browse projects as illustrated cards or a list, filter tasks and discussions, and reopen recent files. Collapsing navigation keeps just one set of sidebar and new-chat controls.
 - Open project files next to your work. Start a blank document, workbook or slide deck and review an agent’s proposed edits before applying them. Notes open directly.
 - Inspect assignments in Orchestrator and show Discussion when needed. Hover over the collapsed navigation rail to reveal the sidebar.
 - Enterprise workspaces can control native project creation, project discussions, orchestration and document assistance in Frappe. Private drafts keep revision history.
