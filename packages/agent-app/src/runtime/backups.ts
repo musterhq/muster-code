@@ -24,7 +24,7 @@ export const BACKUP_DIR = 'backups/scheduled';
 export const RESTORE_STAGED_DIR = 'backups/restore-staged';
 const MANIFEST = 'manifest.json', PENDING = 'restore-pending.json', STAGED_MANIFEST = 'staged.json';
 const SAFE_DB_NAME = /^[\w.-]+\.sqlite$/;
-/** zstd level 3: a 1.45 GB chat database becomes about 190 MB in about a second. */
+/** zstd level 3 (its default): fast, and the mostly-text databases shrink several times over. */
 const ZSTD_LEVEL = 3;
 const stampOf = (d: Date) => d.toISOString().replace(/[:.]/g, '-');
 const safeId = (id: unknown): string => { if (typeof id !== 'string' || !/^[0-9TZ-]+-[a-f0-9]{6}$/.test(id)) throw new Error('That backup does not exist.'); return id; };
