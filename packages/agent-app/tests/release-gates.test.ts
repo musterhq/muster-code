@@ -92,29 +92,29 @@ test('release server runners get PostgreSQL from a pinned, checked download with
   const verify = steps.findIndex(s => s.name === 'Verify and build the server');
   assert.ok(cache >= 0 && cache < prepare && prepare < verify, 'restore the download, prepare, then run the server suite');
   assert.equal(steps[cache].if, "runner.os == 'macOS'");
-  assert.equal(steps[cache].with.key, "postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/agent-app/scripts/ci-server-prerequisites.sh') }}");
+  assert.equal(steps[cache].with.key, "postgres-${{ runner.os }}-${{ hashFiles('packages/agent-app/scripts/ci-server-prerequisites.sh') }}", 'one universal download serves both Macs');
   assert.ok(steps[prepare]['timeout-minutes'] > 0 && steps[prepare]['timeout-minutes'] <= 10, 'the prerequisites step is time-limited');
   assert.equal(steps[prepare].run.trim(), `bash packages/agent-app/scripts/ci-server-prerequisites.sh "${String(steps[cache].with.path).replace(/^~/, '$HOME')}"`);
   assert.match(steps[verify].run, /npm ci --no-audit --no-fund\s+npx tsc --noEmit\s+npm test\s+npm run build/, 'the whole server suite still runs');
 
-  // Run the script itself with stand-in tools. The pins are the published wheels; the Intel one is the build proven on macos-15-intel.
+  // Run the script itself with stand-in tools. The pin is EnterpriseDB's universal PostgreSQL 17 binaries zip, the macOS
+  // download postgresql.org links to, so both Mac CPUs use the same file.
   const source = readFileSync(join(root, 'packages/agent-app/scripts/ci-server-prerequisites.sh'), 'utf8');
   const pin = (name: string) => source.match(new RegExp(`^${name}="([^"]+)"$`, 'm'))?.[1] ?? '';
-  assert.match(pin('ARM64_WHEEL'), /^https:\/\/files\.pythonhosted\.org\/packages\/.+\/pgserver-0\.1\.4-cp312-cp312-macosx_11_0_arm64\.whl$/);
-  assert.match(pin('X64_WHEEL'), /^https:\/\/files\.pythonhosted\.org\/packages\/.+\/pgserver-0\.1\.4-cp312-cp312-macosx_10_9_x86_64\.whl$/);
-  assert.equal(pin('ARM64_SHA256'), '780fa89f26a960cca0215caf471e70848dd8597bd8ceaeba7faf42170278980c');
-  assert.equal(pin('X64_SHA256'), 'dc34f88561b18bc08edd98a84528f99a3720fe713a4e39a4a6210a4d009fe465');
+  assert.equal(pin('EDB_ZIP'), 'https://get.enterprisedb.com/postgresql/postgresql-17.12-2-osx-binaries.zip');
+  assert.equal(pin('EDB_SHA256'), '4b7e66ece32a349efc2bb3f72d0596694486f4fea779520665091b4a45b1f034');
+  assert.doesNotMatch(source, /pythonhosted|pgserver/, 'no third-party PostgreSQL build');
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pg-prereq-')));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const bin = join(dir, 'bin'), log = join(dir, 'calls.log'), cacheDir = join(dir, 'cache'), temp = join(dir, 'tmp');
   mkdirSync(bin); mkdirSync(temp);
   const stub = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${log}'\n${body}\n`, {mode: 0o755});
   stub('curl', 'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then [ -n "$CURL_FAIL" ] || printf %s "$CURL_BODY" > "$2"; fi; shift; done; [ -z "$CURL_FAIL" ]');
-  stub('unzip', 'while [ $# -gt 0 ]; do if [ "$1" = -d ]; then D="$2"; fi; shift; done; mkdir -p "$D/pgserver/pginstall/bin" "$D/pgserver/.dylibs"\n'
-    + 'for T in initdb pg_ctl postgres pg_dump pg_restore psql; do [ "$T" = "$UNZIP_WITHOUT" ] || printf \'#!/bin/sh\\necho "%s (PostgreSQL) 16.2"\\n\' "$T" > "$D/pgserver/pginstall/bin/$T"; done');
+  stub('unzip', 'while [ $# -gt 0 ]; do if [ "$1" = -d ]; then D="$2"; fi; shift; done; mkdir -p "$D/pgsql/bin" "$D/pgsql/lib" "$D/pgsql/share"\n'
+    + 'for T in initdb pg_ctl postgres pg_dump pg_restore psql; do [ "$T" = "$UNZIP_WITHOUT" ] || { printf \'#!/bin/sh\\necho "%s (PostgreSQL) 17.12"\\n\' "$T" > "$D/pgsql/bin/$T"; chmod +x "$D/pgsql/bin/$T"; }; done');
   for (const name of ['sandbox-exec', 'sudo', 'bwrap', 'apt-get']) stub(name, 'exit 0');
-  const wheel = 'stand-in PostgreSQL wheel';
-  const digest = createHash('sha256').update(wheel).digest('hex');
+  const download = 'stand-in PostgreSQL zip';
+  const digest = createHash('sha256').update(download).digest('hex');
   const linuxRoot = join(dir, 'postgresql');
   const tool = (path: string) => { mkdirSync(path, {recursive: true}); for (const name of ['initdb', 'pg_ctl', 'postgres', 'pg_dump', 'pg_restore']) writeFileSync(join(path, name), `#!/bin/sh\necho "${name} (PostgreSQL) ${path.split('/').at(-2)}"\n`, {mode: 0o755}); };
   const script = (replace: Record<string, string>) => {
@@ -130,26 +130,27 @@ test('release server runners get PostgreSQL from a pinned, checked download with
     rmSync(log, {force: true});
     writeFileSync(join(dir, 'path'), ''); writeFileSync(join(dir, 'env'), '');
     const result = spawnSync('bash', [join(dir, 'script.sh'), cacheDir], {cwd: dir, encoding: 'utf8', env: {
-      PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: temp, GITHUB_PATH: join(dir, 'path'), GITHUB_ENV: join(dir, 'env'), CURL_BODY: wheel, ...env}});
+      PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: temp, GITHUB_PATH: join(dir, 'path'), GITHUB_ENV: join(dir, 'env'), CURL_BODY: download, ...env}});
     return {status: result.status, out: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, 'utf8') : '',
       path: readFileSync(join(dir, 'path'), 'utf8').trim(), env: readFileSync(join(dir, 'env'), 'utf8')};
   };
   const mac = {RUNNER_OS: 'macOS', RUNNER_ARCH: 'ARM64'};
-  const cached = join(cacheDir, pin('ARM64_WHEEL').split('/').at(-1)!);
-  const unpacked = join(temp, 'postgres/pgserver/pginstall/bin');
-  script({ARM64_SHA256: digest});
+  const cached = join(cacheDir, pin('EDB_ZIP').split('/').at(-1)!);
+  const unpacked = join(temp, 'postgres/pgsql/bin');
+  script({EDB_SHA256: digest});
 
-  // A fresh download on Apple silicon: sandbox checked, download retried and time-limited, verified, unpacked, on PATH.
+  // A fresh download on Apple silicon: sandbox checked, download retried and time-limited, verified, and only the
+  // command-line tools, their libraries and their data unpacked (not pgAdmin or StackBuilder), then put on PATH.
   let r = run(mac);
   assert.equal(r.status, 0, r.out);
   assert.match(r.calls, /^sandbox-exec -p /m);
   const curl = r.calls.split('\n').find(line => line.startsWith('curl '))!;
-  assert.ok(curl.endsWith(' ' + pin('ARM64_WHEEL')), curl);
+  assert.ok(curl.endsWith(' ' + pin('EDB_ZIP')), curl);
   for (const flag of ['--fail', '--retry 3', '--connect-timeout', '--max-time']) assert.ok(curl.includes(flag), `curl uses ${flag}`);
-  assert.match(r.calls, /^unzip -q \S+ pgserver\/pginstall\/\* pgserver\/\.dylibs\/\* -d /m);
+  assert.match(r.calls, /^unzip -q \S+ pgsql\/bin\/\* pgsql\/lib\/\* pgsql\/share\/\* -d \S+$/m);
   assert.equal(r.path, unpacked);
-  assert.match(r.out, /initdb \(PostgreSQL\) 16\.2/);
-  assert.equal(readFileSync(cached, 'utf8'), wheel, 'the verified download is kept for the cache');
+  assert.match(r.out, /initdb \(PostgreSQL\) 17\.12/);
+  assert.equal(readFileSync(cached, 'utf8'), download, 'the verified download is kept for the cache');
 
   // A matching cached copy is used without downloading; a damaged one is downloaded again.
   r = run(mac);
@@ -160,7 +161,7 @@ test('release server runners get PostgreSQL from a pinned, checked download with
   r = run(mac);
   assert.equal(r.status, 0, r.out);
   assert.match(r.calls, /^curl /m);
-  assert.equal(readFileSync(cached, 'utf8'), wheel);
+  assert.equal(readFileSync(cached, 'utf8'), download);
 
   // A download that does not match its pin is removed and never used.
   rmSync(cacheDir, {recursive: true, force: true});
@@ -180,15 +181,16 @@ test('release server runners get PostgreSQL from a pinned, checked download with
   assert.match(r.out, /pg_restore/);
   assert.equal(r.path, '');
 
-  // The Intel Mac downloads its own build; an unknown Mac CPU has none.
-  rmSync(cacheDir, {recursive: true, force: true});
-  script({X64_SHA256: digest});
+  // The Intel Mac uses the same universal zip: the copy Apple silicon cached, or the same download.
   r = run({RUNNER_OS: 'macOS', RUNNER_ARCH: 'X64'});
   assert.equal(r.status, 0, r.out);
-  assert.ok(r.calls.split('\n').find(line => line.startsWith('curl '))!.endsWith(' ' + pin('X64_WHEEL')));
-  r = run({RUNNER_OS: 'macOS', RUNNER_ARCH: 'ARM'});
-  assert.notEqual(r.status, 0);
-  assert.equal(r.path, '');
+  assert.doesNotMatch(r.calls, /^curl /m);
+  assert.equal(r.path, unpacked);
+  rmSync(cacheDir, {recursive: true, force: true});
+  r = run({RUNNER_OS: 'macOS', RUNNER_ARCH: 'X64'});
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.calls.split('\n').find(line => line.startsWith('curl '))!.endsWith(' ' + pin('EDB_ZIP')));
+  assert.equal(r.path, unpacked);
 
   // Linux: the worker sandbox is checked and its tests turned on, and the newest PostgreSQL the runner ships is used.
   tool(join(linuxRoot, '9.6/bin'));

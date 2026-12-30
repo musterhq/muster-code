@@ -523,12 +523,12 @@ jobs:
       - name: Build the agent runtime and renderer
         working-directory: packages/agent-app
         run: npm ci --no-audit --no-fund && npm run build
-      # The macOS PostgreSQL download; the script checks its SHA-256 again on every use (#1134).
+      # The macOS PostgreSQL download, one universal zip for both Macs; the script checks its SHA-256 again on every use (#1134).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: runner.os == 'macOS'
         with:
           path: ~/.cache/muster-ci/postgres
-          key: postgres-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/agent-app/scripts/ci-server-prerequisites.sh') }}
+          key: postgres-${{ runner.os }}-${{ hashFiles('packages/agent-app/scripts/ci-server-prerequisites.sh') }}
       - name: Prepare server integration test prerequisites
         # PostgreSQL on PATH and a working worker sandbox; a hang here must not use up the job.
         timeout-minutes: 10

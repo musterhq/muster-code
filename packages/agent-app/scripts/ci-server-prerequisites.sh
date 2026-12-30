@@ -3,19 +3,19 @@
 # working native worker sandbox. The PostgreSQL suites skip themselves without initdb, so this fails instead.
 #
 # macOS: Homebrew has no Intel bottles, so `brew install postgresql@17` compiled PostgreSQL and its dependencies from
-# source until the 40-minute job limit ended the release on macos-15-intel. This unpacks a relocatable PostgreSQL 16
-# build, published on PyPI as the pgserver 0.1.4 wheel, after checking it against its SHA-256. Only the command-line
-# tools and their libraries are used; nothing from the wheel is imported or installed. Linux uses the PostgreSQL the
-# runner image ships.
+# source until the 40-minute job limit ended the release on macos-15-intel. This uses EnterpriseDB's PostgreSQL 17
+# binaries zip, the macOS download postgresql.org links to. Its tools are universal (x86_64 and arm64), signed with
+# EnterpriseDB's Developer ID (team 26QKX55P9K) and load their libraries from ../lib, so one pin serves both Macs.
+# EnterpriseDB publishes no checksum for the macOS zip; the pin is the SHA-256 of the copy whose signature, CPU slices
+# and libraries were checked. Only bin, lib and share are unpacked (not pgAdmin or StackBuilder). Linux uses the
+# PostgreSQL the runner image ships.
 #
 # Usage, from the repository root on a GitHub runner: ci-server-prerequisites.sh <download cache directory>
 set -euo pipefail
 CACHE="${1:?usage: ci-server-prerequisites.sh <download cache directory>}"
 
-ARM64_WHEEL="https://files.pythonhosted.org/packages/23/57/94b5f05a23d0fa683c01bfc2d785224057a9eaf0eb00cbfd6da19547012f/pgserver-0.1.4-cp312-cp312-macosx_11_0_arm64.whl"
-ARM64_SHA256="780fa89f26a960cca0215caf471e70848dd8597bd8ceaeba7faf42170278980c"
-X64_WHEEL="https://files.pythonhosted.org/packages/92/e3/9f8eea535ab4f2906a9924eccc5fb3a7bcff3e02222fbe338d9c24639750/pgserver-0.1.4-cp312-cp312-macosx_10_9_x86_64.whl"
-X64_SHA256="dc34f88561b18bc08edd98a84528f99a3720fe713a4e39a4a6210a4d009fe465"
+EDB_ZIP="https://get.enterprisedb.com/postgresql/postgresql-17.12-2-osx-binaries.zip"
+EDB_SHA256="4b7e66ece32a349efc2bb3f72d0596694486f4fea779520665091b4a45b1f034"
 LINUX_POSTGRES="/usr/lib/postgresql"
 
 case "${RUNNER_OS:-}" in
@@ -29,30 +29,25 @@ case "${RUNNER_OS:-}" in
     ;;
   macOS)
     sandbox-exec -p '(version 1) (deny default) (allow process*) (allow file-read*) (allow sysctl-read)' /usr/bin/true
-    case "${RUNNER_ARCH:-}" in
-      ARM64) URL="$ARM64_WHEEL"; SHA256="$ARM64_SHA256" ;;
-      X64) URL="$X64_WHEEL"; SHA256="$X64_SHA256" ;;
-      *) echo "::error::No pinned PostgreSQL build for macOS on ${RUNNER_ARCH:-an unknown CPU}."; exit 1 ;;
-    esac
-    WHEEL="$CACHE/${URL##*/}"
-    matches() { [[ -f "$WHEEL" && "$(shasum -a 256 "$WHEEL" | cut -d ' ' -f 1)" == "$SHA256" ]]; }
+    ZIP="$CACHE/${EDB_ZIP##*/}"
+    matches() { [[ -f "$ZIP" && "$(shasum -a 256 "$ZIP" | cut -d ' ' -f 1)" == "$EDB_SHA256" ]]; }
     if matches; then
-      echo "Using the cached ${WHEEL##*/}."
+      echo "Using the cached ${ZIP##*/}."
     else
       mkdir -p "$CACHE"
-      rm -f "$WHEEL"
-      curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 -o "$WHEEL" "$URL"
+      rm -f "$ZIP"
+      # About 430 MB; the step's 10-minute limit bounds the retries.
+      curl --fail --silent --show-error --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 480 -o "$ZIP" "$EDB_ZIP"
       if ! matches; then
-        rm -f "$WHEEL"
-        echo "::error::${URL##*/} does not match its pinned SHA-256; not using it."
+        rm -f "$ZIP"
+        echo "::error::${EDB_ZIP##*/} does not match its pinned SHA-256; not using it."
         exit 1
       fi
     fi
     DEST="$RUNNER_TEMP/postgres"
     rm -rf "$DEST"
-    unzip -q "$WHEEL" 'pgserver/pginstall/*' 'pgserver/.dylibs/*' -d "$DEST"
-    BIN="$DEST/pgserver/pginstall/bin"
-    chmod +x "$BIN"/*
+    unzip -q "$ZIP" 'pgsql/bin/*' 'pgsql/lib/*' 'pgsql/share/*' -d "$DEST"
+    BIN="$DEST/pgsql/bin"
     ;;
   *)
     echo "::error::Unexpected server runner ${RUNNER_OS:-?}."
