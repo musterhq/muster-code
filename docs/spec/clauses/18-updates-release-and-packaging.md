@@ -239,7 +239,7 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the automatic release starts once every required CI workflow finished green, from any run that sees it`
 - Environment: Node test runner; bash and jq; a stand-in `gh` that answers from fixtures. No GitHub Actions run.
 - Known gaps: GitHub's own `workflow_run` delivery and concurrency queue are not exercised; the test checks the groups' names and that neither cancels.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 97e53fc8a7d11a1063e0a68733a9b06ea6af3520
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
 
 <a id="mus-spec-18-1219b"></a>
 #### MUS-SPEC-18-1219B: the release gate waits longer than CI takes and the tag and publish steps can run twice
@@ -250,7 +250,7 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the release gate waits longer than CI takes and the tag and publish steps can run twice`
 - Environment: Node test runner; bash; a stand-in `gh` that answers from fixtures.
 - Known gaps: The real GitHub release upload is not run.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 97e53fc8a7d11a1063e0a68733a9b06ea6af3520
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
 
 <a id="mus-spec-18-1219c"></a>
 #### MUS-SPEC-18-1219C: Windows CI packages exactly what the release packages
@@ -261,7 +261,7 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::Windows CI packages exactly what the release packages`
 - Environment: Node test runner, no network.
 - Known gaps: The packaging itself runs only on the Windows runner in CI.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 97e53fc8a7d11a1063e0a68733a9b06ea6af3520
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
 
 <a id="mus-spec-18-1219d"></a>
 #### MUS-SPEC-18-1219D: the macOS unit tests run in three shards and every test file runs exactly once
@@ -272,7 +272,7 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the macOS unit tests run in three shards and every test file runs exactly once`
 - Environment: Node test runner; small generated test files in a temporary folder.
 - Known gaps: How long each shard takes depends on which files land on it; the split is by file order, not by measured time.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 97e53fc8a7d11a1063e0a68733a9b06ea6af3520
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
 
 <a id="mus-spec-18-1219e"></a>
 #### MUS-SPEC-18-1219E: every job that installs the app caches its downloads
@@ -283,4 +283,4 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::every job that installs the app caches its downloads`
 - Environment: Node test runner, no network.
 - Known gaps: Cache hits are only visible in CI logs. Homebrew is no longer used once the server release job installs PostgreSQL without it (#1134).
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 97e53fc8a7d11a1063e0a68733a9b06ea6af3520
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
