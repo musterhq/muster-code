@@ -522,7 +522,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a backup is stored compressed and its manifest records the database hash and both sizes`
 - Environment: Node test runner, temporary data folder, small fixture databases.
 - Known gaps: Measured once by hand on a real 1.45 GB chat database (7.5x smaller); the test uses a small fixture.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1216b"></a>
 #### MUS-SPEC-20-1216B: Compressed and older uncompressed backups both verify and restore
@@ -533,7 +533,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::compressed and older uncompressed backups both verify, and a restore of either puts the same data back`
 - Environment: Node test runner, temporary data folder; the restore is applied the way the app applies it at start.
 - Known gaps: A restore staged by an older version is applied from the backup folder; that path only reads uncompressed backups, which is what an older version could stage.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1216c"></a>
 #### MUS-SPEC-20-1216C: A scheduled backup is skipped when nothing changed
@@ -544,7 +544,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a scheduled backup is skipped when nothing changed, and a change or a manual backup always makes one`
 - Environment: Node test runner, temporary data folder, a fake clock for the domain timer.
 - Known gaps: The signal is the sha256 of a fresh snapshot, so an unchanged run still takes the snapshot and compresses it before throwing it away.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1216d"></a>
 #### MUS-SPEC-20-1216D: Older backups are compressed in the background, safely
@@ -555,7 +555,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`
 - Environment: Node test runner, temporary data folders; a stop is a thrown error between steps, with no clean-up code run.
 - Known gaps: A real power cut between writing a file and its rename is not simulated; the files are flushed with fsync before each rename.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1216e"></a>
 #### MUS-SPEC-20-1216E: Taking a backup does not block the app
@@ -566,7 +566,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/backups-compress-1216.test.ts::taking a backup keeps the event loop turning`
 - Environment: Node test runner on the machine that runs the suite; the timing bound is generous for shared CI machines.
 - Known gaps: Checking a backup before a restore still runs SQLite's integrity check on the main thread; that is a rare, user-started step.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1218a"></a>
 #### MUS-SPEC-20-1218A: Built-in browser caches are kept under a limit
@@ -577,7 +577,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/browser-cache-1218.test.ts::only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`
 - Environment: Node test runner; pure function, no Electron.
 - Known gaps: The HTTP cache is also capped live by Chromium through the disk cache size switch; the code cache has no live cap, so it can grow past its limit until the next start.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-cache-1218.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 <a id="mus-spec-20-1218b"></a>
 #### MUS-SPEC-20-1218B: A cache over its limit is cleared at the next start, and nothing else is touched
@@ -588,4 +588,4 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/browser-cache-1218.test.ts::a marked cache is moved away at the next start before any session opens, and cookies and storage stay`
 - Environment: Node test runner, temporary folders, small limits passed in; no Electron.
 - Known gaps: The trim runs at the next start, not while a session is open, so a cache can stay over its limit until then.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-cache-1218.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35

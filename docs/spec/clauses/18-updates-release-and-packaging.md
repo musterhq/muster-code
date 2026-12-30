@@ -103,7 +103,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/app-updater.test.ts::at start, staged updates for this version or older are removed, and newer ones and other files are kept`
 - Environment: Node test runner, temporary folders, no network: the first check is stopped before it runs.
 - Known gaps: A version folder that cannot be removed (for example, a file in use) is left for the next start; nothing reports it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/app-updater.test.ts; exit 0; 17 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 ### Simulated signed update (no Developer ID, no real release feed)
 
