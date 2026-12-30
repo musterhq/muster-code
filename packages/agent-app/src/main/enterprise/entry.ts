@@ -339,7 +339,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'chat_action' ||
         op === 'chats' ||
         op === 'project' ||
-        op === 'project_catalog' || op==='project_create' || op === 'project_priority' ||
+        op === 'project_messages' || op === 'project_message' || op === 'project_catalog' || op==='project_create' || op === 'project_priority' ||
         op === 'orders' ||
         op === 'order' ||
         op === 'lessons' ||

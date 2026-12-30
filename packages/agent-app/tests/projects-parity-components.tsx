@@ -96,10 +96,12 @@ const root=createRoot(document.getElementById('root')!,{onUncaughtError:e=>error
 root.render(<ProjectPage snapshot={snapshot as any} projectId="p1" nav={nav} muster={muster as any}/>);
 await delay(150);
 assert.deepEqual(errors,[]);
-assert.deepEqual(text('[role="tab"]'),['Dashboard','Orchestrator','Tasks','Roster','Outputs','Ledger','Budget','Settings']);
+assert.deepEqual(text('[role="tab"]'),['Discussion','Kanban','Orchestrator','Dashboard','Roster','Outputs','Ledger','Budget','Settings']);
 assert.match(text('.pp-imported-note')[0],/Imported copy from RagnarDataOps\. Paperclip changes arrive when you import again; edits here.*stay in Muster/,'an imported project says it is a copy');
 assert.match(text('.pp-sub')[0],/github\.com\/hybrowlabs\/oss-manager.*2 open of 3/);
 // Tasks: a nested list, keys with the project prefix, owners and ages on the right.
+assert.ok(document.querySelector('.task-list[data-layout="board"]'),'native project opens directly to Kanban');
+await click(button(/^List$/));
 const keys=()=>text('.task-row .ws-key');
 assert.deepEqual(keys(),['OSS-3','OSS-1','OSS-2'],'workflow order, the subtask under its parent');
 assert.deepEqual([...document.querySelectorAll('.task-row')].map(r=>r.getAttribute('aria-level')),['1','1','2']);

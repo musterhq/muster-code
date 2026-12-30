@@ -88,9 +88,9 @@ function ReportText({ body }: { body: string }) {
   })}</>;
 }
 
-export function WorkspaceRoom({ workspace, initialView, project, allowDiscussion=true, board, openTask, openThread, focusedTask, labels, discussion }: {
+export function WorkspaceRoom({ workspace, threadPanel, initialView, project, allowDiscussion=true, board, openTask, openThread, focusedTask, labels, discussion }: {
   labels?: Record<string,string>;
-  initialView?:View; project?:string; allowDiscussion?:boolean; discussion?: ReactNode;
+  threadPanel?: ReactNode; initialView?:View; project?:string; allowDiscussion?:boolean; discussion?: ReactNode;
   workspace: string;
   board: ReactNode | ((discuss?: (id:string)=>void)=>ReactNode);
   openTask: (task: string) => void;
@@ -195,10 +195,10 @@ export function WorkspaceRoom({ workspace, initialView, project, allowDiscussion
   };
   const thread = (conversation: string) =>
     openThread && conversationId.test(conversation) ? () => openThread(conversation) : undefined;
-  const task = (id: string) => { setFocus(id); setView('Board'); openTask(id); };
+  const task = (id: string) => { setFocus(id); if(!threadPanel)setView('Board'); openTask(id); };
   const taskName = (id: string) => tasks.find((row) => row.id === id)?.name || id;
   const person = (id: string, label = nameOf(id)) => id && byId.has(id)
-    ? <button type="button" className="room-link room-name" aria-label={`View profile of ${label}`} onClick={() => { setProfile(id); setView('Team'); }}>{label}</button>
+    ? <button type="button" className="room-link room-name" aria-label={`View profile of ${label}`} onClick={() => { setProfile(id); if(!threadPanel)setView('Team'); }}>{label}</button>
     : <span className="room-name">{label || 'Project activity'}</span>;
   const roster = members.filter((member) => memberSlug.test(member.id));
   const target = roster.some((member) => member.id === recipient && roomAvailable(member)) ? recipient : '';
@@ -340,20 +340,24 @@ export function WorkspaceRoom({ workspace, initialView, project, allowDiscussion
   const orchestrating=view==='Orchestrator';
   const talking=allowDiscussion&&(view==='Conversation'||(orchestrating&&paired));
   return <section className={orchestrating&&talking?'workspace-room paired':'workspace-room'} aria-label="Workspace">
-    <div className="room-tabs" role="tablist">
-      {views.filter(name=>allowDiscussion||name!=='Conversation').map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name}</button>)}
+    {!threadPanel&&<div className="room-tabs" role="tablist">
+      {views.filter(name=>allowDiscussion||name!=='Conversation').map((name) => <button key={name} role="tab" aria-selected={view === name} onClick={() => setView(name)}>{name==='Team' ? labels?.team||name : name==='Board' ? labels?.board||name : name==='Conversation'?'Task activity':name}</button>)}
       {allowDiscussion&&discussion}
-      {orchestrating&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide discussion':'Show discussion'}</button>}
-    </div>
+      {orchestrating&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide activity':'Show activity'}</button>}
+    </div>}
     {view === 'Board' && (typeof board==='function' ? board(canAssign ? id=>{setPick(id);setFocus(id);openTask(id);setView('Conversation');} : undefined) : board)}
     {orchestrating&&<div className="room-panel">
-      <strong>Agensh · {tasks.filter(t=>roomOngoing(t)).length} active</strong>
+      <div className="catalog-line"><strong>Agensh · {tasks.filter(t=>roomOngoing(t)).length} active</strong>
+      {threadPanel&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide discussion':'Show discussion'}</button>}</div>
       {notice??<>{members.length>0&&<ul className="room-tree">{roots.map(member=>tree(member,new Set()))}</ul>}
-      {!talking&&composer}
+      {(!talking||threadPanel)&&composer}
+      {threadPanel&&!canAssign&&<small>Task assignment is unavailable for this account.</small>}
+      {threadPanel&&messages.map(event=><div className="room-bubble" key={event.id}><strong>{nameOf(event.actor)}</strong><p><ReportText body={event.body}/></p>{stamp(event.at)}</div>)}
       {tasks.map(t=><div key={t.id} className="room-meta"><button type="button" className="room-link" onClick={()=>task(t.id)}>{t.name||t.id}</button>{t.actor&&person(t.actor)}<small>{t.state}</small></div>)}
       {handoffs.map(group=><div key={group.task||'other'}><strong>{taskName(group.task)}</strong>{group.items.map(event=><div key={event.id} className="room-meta">{person(event.actor)} → @{replyTo(event)} {event.phase} {stamp(event.at)}</div>)}</div>)}</>}
     </div>}
-    {talking && <div className="room-panel">
+    {talking&&threadPanel}
+    {talking && !threadPanel && <div className="room-panel">
       {notice ?? <>{composer}{!events.length && !tasks.length ? <p className="room-empty">No work messages yet.</p> : <>
         {tasks.length > 0 && <ul className="room-tasks" aria-label="Tasks">
           {tasks.map((row) => {

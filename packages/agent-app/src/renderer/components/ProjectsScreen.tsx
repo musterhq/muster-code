@@ -50,11 +50,12 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
   // Peek in the initializer and consume in an effect: a first render React throws away never loses the request.
   const [fileToOpen,setFileToOpen]=useState<string>();
   const [selectedId, setSelectedId] = useState<string | null>(() => peekPendingProject());
+  const [openTab, setOpenTab] = useState<'dashboard' | 'discussion' | 'tasks'>('discussion');
   useEffect(() => { clearPendingProject(selectedId); }, []);
   const back = useRef<HTMLButtonElement>(null);
   const launcher = useRef<Element | null>(null);
   useEffect(() => { launcher.current = document.activeElement; back.current?.focus(); }, []);
-  useEffect(() => onOpenProject(id => { setCreating(false); setSelectedId(id); }), []);
+  useEffect(() => onOpenProject(id => { setCreating(false); setOpenTab('discussion'); setSelectedId(id); }), []);
   const version = snapshot?.version;
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +73,7 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
   const upsert = (next: ProjectDetails) => setDetails(list => list ? list.map(p => p.id === next.id ? next : p) : list);
   // An agent opened from a project's Roster keeps that project as its breadcrumb (not the hub's last page, the Inbox).
   const nav: HubNav = { onOpenTask: (id,requestId) => openHub('task',id,selected?{page:'project',arg:selected.id}:undefined,requestId), onOpenAgent: id => openHub('agent', id, selected ? { page: 'project', arg: selected.id } : undefined), onOpenChat: id => { void selectChat(id); onBack(); } };
-  const toList = () => { setFileToOpen(undefined); setCreating(false); setSelectedId(null); };
+  const toList = () => { setFileToOpen(undefined); setCreating(false); setSelectedId(null); setOpenTab('discussion'); };
   // A shortcut such as "new task" lands in the project that is open.
   useEffect(() => { setCurrentProject(selected?.id ?? null); if (selected) markSeen('project'); return () => setCurrentProject(null); }, [selected?.id]);
 
@@ -84,10 +85,10 @@ export function ProjectsScreen({ onBack, onStartChat }: { onBack: () => void; on
       <span className="ws-crumb">{selected || creating ? <><button type="button" className="ws-crumb-link" onClick={toList}>{NAMES.projects}</button><ChevronRight size={13} aria-hidden="true"/><strong>{creating ? 'New project' : selected!.name}</strong></> : <strong>{NAMES.projects}</strong>}</span></header>
     <div className="project-main pp-host">
       {creating ? <div className="project-main-inner"><NewProjectForm folders={folders} onClose={toList} onCreated={(p, guided) => { setCreating(false); setSetupFor(guided ? p.id : null); setSelectedId(p.id); }}/></div>
-        : selected ? <ProjectPage initialFile={fileToOpen} key={selected.id} snapshot={ws.snapshot} projectId={selected.id} nav={nav} initialTab="dashboard" startSetup={setupFor === selected.id}
+        : selected ? <ProjectPage initialFile={fileToOpen} key={selected.id} snapshot={ws.snapshot} projectId={selected.id} nav={nav} initialTab={openTab} startSetup={setupFor === selected.id}
             muster={{ project: selected, allFolders: folders, chats: chats.filter(c => c.projectId === selected.id), onUpdated: upsert, onStartChat: folderId => onStartChat(selected.id, folderId), onOpenChat: nav.onOpenChat, onLeave: onBack, onDeleted: toList }}/>
         : selectedId && details ? <ResourceState kind="empty" message="This project no longer exists."><button type="button" className="settings-button secondary" onClick={toList}>All projects</button></ResourceState>
-        : <ProjectList projects={projects} workspace={ws.snapshot?.projects ?? []} tasks={ws.snapshot?.tasks ?? []} chats={chats} onOpenChat={nav.onOpenChat} onOpen={(id,fileId)=>{setFileToOpen(fileId);setSelectedId(id)}} onCreate={() => setCreating(true)}/>}
+        : <ProjectList projects={projects} workspace={ws.snapshot?.projects ?? []} tasks={ws.snapshot?.tasks ?? []} chats={chats} onKanban={id=>{setFileToOpen(undefined);setOpenTab('tasks');setSelectedId(id)}} onOpenDiscussion={id => { setFileToOpen(undefined); setOpenTab('discussion'); setSelectedId(id); }} onOpen={(id,fileId)=>{setFileToOpen(fileId);setOpenTab('discussion');setSelectedId(id)}} onCreate={() => setCreating(true)}/>}
     </div>
   </section>;
 }
@@ -113,7 +114,7 @@ export function personalFiles(projects: { id: string; name: string }[]): Persona
   return out.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 /** Paperclip's project list: an icon, name and goal, task count and state; Paperclip projects are tagged and open in the hub. */
-function ProjectList({ projects, workspace, tasks, chats, onOpenChat, onOpen, onCreate: create }: { projects: ProjectDetails[]; workspace: WorkspaceProject[]; tasks: WorkspaceTask[]; chats: Chat[]; onOpenChat: (id: string) => void; onOpen: (id: string,fileId?:string) => void; onCreate: () => void }): React.ReactElement {
+function ProjectList({ projects, workspace, tasks, chats, onKanban, onOpenDiscussion, onOpen, onCreate: create }: { projects: ProjectDetails[]; workspace: WorkspaceProject[]; tasks: WorkspaceTask[]; chats: Chat[]; onKanban:(id:string)=>void; onOpenDiscussion: (projectId: string) => void; onOpen: (id: string,fileId?:string) => void; onCreate: () => void }): React.ReactElement {
   const [tab, setTab] = useState<HomeTab>('Suggested');
   const [grid, setGrid] = useState(true);
   const createGate = useGate('create-project');
@@ -143,16 +144,16 @@ function ProjectList({ projects, workspace, tasks, chats, onOpenChat, onOpen, on
   const personalIds = new Set(personal.map(p => p.id));
   const files = personalFiles(personal).filter(f => !needle || `${f.title} ${f.projectName}`.toLowerCase().includes(needle));
   const myTasks = tasks.filter(t => t.projectId && personalIds.has(t.projectId) && (!needle || t.title.toLowerCase().includes(needle)));
-  const discussions = chats.filter(c => c.projectId && personalIds.has(c.projectId) && !c.archived && (!needle || c.title.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const discussions = personal.filter(p=>!needle||p.name.toLowerCase().includes(needle)).map(p=>({id:p.id,projectId:p.id,title:p.name,updatedAt:chats.filter(c=>c.projectId===p.id&&!c.archived).map(c=>c.updatedAt).sort().at(-1)}));
   const projectName = (id: string | null | undefined) => projects.find(p => p.id === id)?.name ?? '';
   const visible = rows.filter(r => !r.archived && !r.hidden);
   const suggested = [...visible].sort((a, b) => Number(b.starred) - Number(a.starred) || (b.open ?? 0) - (a.open ?? 0) || a.name.localeCompare(b.name)).slice(0, 6);
   const tone = (r: Row) => r.archived ? 'faint' : r.paused ? 'warn' : r.status === 'completed' ? 'ok' : r.status === 'cancelled' || r.status === 'backlog' ? 'faint' : 'accent';
   const stateLabel = (r: Row) => r.archived ? 'Archived' : r.paused ? 'Paused' : r.status === 'in_progress' && r.tasks === 0 ? 'Not started' : PROJECT_STATUS_LABEL[r.status];
-  const cards = (list: Row[]) => <div className="ph-tiles">{list.map(r => <button type="button" key={r.id} className="ph-tile" data-hidden={r.hidden || undefined} onClick={() => open(r)}>
+  const cards = (list: Row[]) => <div className="ph-tiles">{list.map(r => <div className="ph-project" key={r.id}><button type="button" className="ph-tile" data-hidden={r.hidden || undefined} onClick={() => open(r)}>
     <span className="ph-cover"><ProjectCover title={r.name} id={r.id}/><span className="ph-tag" data-tone={tone(r)}><i aria-hidden="true"/>{stateLabel(r)}</span></span>
     <span className="ph-line"><span className="ph-grow"><span className="ph-name">{r.name}</span><small>{r.tasks === null ? (r.detail || 'No goal yet') : `${r.open ?? 0} open of ${r.tasks} ${r.tasks === 1 ? 'task' : 'tasks'}`}{r.org ? ` · ${r.org}` : ''}</small></span></span>
-  </button>)}</div>;
+  </button>{r.source==='local'&&<button type="button" className="ph-kanban" aria-label={'Kanban · '+r.name} onClick={()=>onKanban(r.id)}>Kanban</button>}</div>)}</div>;
   const fileRows = (list: PersonalFileRow[]) => list.length === 0 ? <p className="ws-faint ph-empty">No files in your personal projects yet.</p>
     : <ul className="ph-rows">{list.map(f => <li key={`${f.projectId}:${f.id}`}><button type="button" className="ph-row" onClick={() => onOpen(f.projectId,f.id)}><FileText size={16} aria-hidden="true"/><span className="ph-grow"><span className="ph-name">{f.title}</span><small>{f.kind} · {f.projectName}</small></span>{f.at && <small>{dayLabel(f.at.slice(0,10))}</small>}<ChevronRight size={14} aria-hidden="true"/></button></li>)}</ul>;
   const title = (text: string, action?: [string, () => void]) => <div className="ph-title"><h2>{text}</h2>{action && <button type="button" className="ph-link" onClick={action[1]}>{action[0]}</button>}</div>;
@@ -211,7 +212,7 @@ function ProjectList({ projects, workspace, tasks, chats, onOpenChat, onOpen, on
     {tab === 'Tasks' && (myTasks.length === 0 ? <p className="ws-faint ph-empty">No tasks in your personal projects.</p>
       : <ul className="ph-rows">{myTasks.map(t => <li key={t.id}><button type="button" className="ph-row" onClick={() => openHub('task', t.id, t.projectId ? { page: 'project', arg: t.projectId } : undefined)}><CheckCircle2 size={16} aria-hidden="true"/><span className="ph-grow"><span className="ph-name">{t.title}</span><small>{t.key} · {projectName(t.projectId)}</small></span><span className="ws-chip">{t.status.replace(/_/g, ' ')}</span><ChevronRight size={14} aria-hidden="true"/></button></li>)}</ul>)}
     {tab === 'Discussions' && (discussions.length === 0 ? <p className="ws-faint ph-empty">No discussions in your personal projects.</p>
-      : <ul className="ph-rows">{discussions.map(c => <li key={c.id}><button type="button" className="ph-row" onClick={() => onOpenChat(c.id)}><MessagesSquare size={16} aria-hidden="true"/><span className="ph-grow"><span className="ph-name">{c.title}</span><small>{projectName(c.projectId)}</small></span><small>{dayLabel(c.updatedAt.slice(0,10))}</small><ChevronRight size={14} aria-hidden="true"/></button></li>)}</ul>)}
+      : <ul className="ph-rows">{discussions.map(c => <li key={c.id}><button type="button" className="ph-row" onClick={() => onOpenDiscussion(c.projectId as string)}><MessagesSquare size={16} aria-hidden="true"/><span className="ph-grow"><span className="ph-name">{c.title}</span><small>{c.updatedAt?'Open discussion':'Start discussion'}</small></span><small>{c.updatedAt&&dayLabel(c.updatedAt.slice(0,10))}</small><ChevronRight size={14} aria-hidden="true"/></button></li>)}</ul>)}
     {tab === 'Files' && fileRows(files)}
   </div>;
 }

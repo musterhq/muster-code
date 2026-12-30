@@ -4,6 +4,7 @@ import type { Chat } from '../../shared/protocol';
 import type { ProjectWorkState } from '../../shared/domains/projects-protocol';
 import { DEFAULT_AGENT_ID, type ProjectMember } from '../../shared/domains/project-team-protocol';
 import { invoke } from '../bridge';
+import { ProjectDiscussion } from './ProjectDiscussion';
 import './project-surface.css';
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -55,9 +56,8 @@ export function ProjectOrchestrator({ projectId, archived, chats, onOpenChat, on
         : <ul className="ws-rows po-activity">{(work?.activity.items ?? []).map(a => <li key={a.id} className="ws-row is-static"><span className="ws-row-text"><span className="ws-row-title">{a.summary}</span><span className="ws-row-meta">{a.actor} · {new Date(a.createdAt).toLocaleString()}</span></span></li>)}</ul>}
     </section>
     {discussion && <aside className="po-side" aria-label="Discussion">
-      <div className="po-bar"><h3 className="ws-group-title">Discussion</h3><span className="task-toolbar-spacer"/>{!archived && <button type="button" className="settings-button secondary" onClick={onStartChat}>New discussion</button>}</div>
-      {discussions.length === 0 ? <p className="ws-faint">No discussions in this project yet.</p>
-        : <ul className="ws-rows">{discussions.map(c => <li key={c.id}><button type="button" className="ws-row" onClick={() => onOpenChat(c.id)}><span className="ws-row-text"><span className="ws-row-title">{c.title}</span></span></button></li>)}</ul>}
+      <h3 className="ws-group-title">Discussion</h3>
+      <ProjectDiscussion projectId={projectId} archived={archived} chats={chats} onOpenChat={onOpenChat}/>
     </aside>}
   </div>;
 }
