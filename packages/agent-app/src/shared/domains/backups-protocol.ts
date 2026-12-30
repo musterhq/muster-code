@@ -5,12 +5,25 @@
  */
 export interface BackupSettings { enabled: boolean; /** Hours between backups (6 to 168). */ intervalHours: number; /** Backups kept (1 to 30). */ keep: number }
 export const DEFAULT_BACKUP_SETTINGS: BackupSettings = { enabled: true, intervalHours: 24, keep: 7 };
-export interface BackupFile { name: string; bytes: number; sha256: string }
-export interface BackupEntry { id: string; createdAt: string; trigger: 'schedule' | 'manual'; appVersion: string | null; files: BackupFile[]; bytes: number; verified: boolean }
+/**
+ * One database in a backup. `bytes` and `sha256` describe the database itself. Since #1216 it is stored zstd-compressed as
+ * `<name>.zst`, taking `storedBytes` on disk; backups made before have no `compression` and hold the database as `<name>`.
+ */
+export interface BackupFile { name: string; bytes: number; sha256: string; compression?: 'zstd'; storedBytes?: number }
+export interface BackupEntry {
+  id: string; createdAt: string; trigger: 'schedule' | 'manual'; appVersion: string | null; files: BackupFile[];
+  /** What the backup takes on disk. */
+  bytes: number;
+  /** The size of the databases it holds, uncompressed. */
+  databaseBytes?: number;
+  verified: boolean;
+}
 export interface BackupStatus {
   settings: BackupSettings; backups: BackupEntry[];
   /** When the next scheduled backup runs; null when switched off. */
   nextAt: string | null; lastAt: string | null; lastError: string | null; running: boolean;
+  /** The last scheduled run that found nothing had changed since the newest backup, and so kept none. */
+  lastCheckedAt?: string | null;
   /** A restore waits for the next start of the app. */
   pendingRestore: { id: string; createdAt: string; requestedAt: string } | null;
   /** What the last restore did, until you dismiss it by making another backup. */

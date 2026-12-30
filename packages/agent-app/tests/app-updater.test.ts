@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,existsSync,readdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -226,4 +226,25 @@ test('a 404 is not retried and does not fall back', async () => {
   const result=await updater.check();
   assert.equal(result.message,'Couldn’t read SHA256SUMS (404).');
   assert.equal(gh.calls.filter(c=>c.endsWith('/SHA256SUMS')).length,1);
+});
+
+// Spec: MUS-SPEC-18-1217A (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1217a)
+test('at start, staged updates for this version or older are removed, and newer ones and other files are kept', async t => {
+  const root=mkdtempSync(path.join(tmpdir(),'muster-staged-1217-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:200}));
+  const fill=(staging:string)=>{
+    for(const v of ['0.1.9','0.2.0-beta.3','0.2.0','0.2.1-beta.1','0.3.0']){mkdirSync(path.join(staging,v,'app','Muster Agent.app','Contents'),{recursive:true});writeFileSync(path.join(staging,v,'app','Muster Agent.app','Contents','Info.plist'),v);}
+    writeFileSync(path.join(staging,'install.sh'),'#!/bin/sh\n');mkdirSync(path.join(staging,'notes'));mkdirSync(path.join(staging,'0.2'));
+  };
+  const make=(staging:string,extra:Record<string,unknown>)=>new AppUpdater({current:'0.2.0',arch:'arm64',exe:'/usr/local/bin/node',repo:'o/r',channel:'stable',settingsFile:path.join(root,'updates.json'),stagingDir:staging,emit:()=>{},quit:()=>{},fetch:(async()=>{throw new Error('no network in this test');}) as typeof fetch,...extra} as ConstructorParameters<typeof AppUpdater>[0]);
+  const mac=path.join(root,'mac');fill(mac);
+  const updater=make(mac,{platform:'darwin'});
+  await updater.start();updater.stop();
+  assert.deepEqual(readdirSync(mac).sort(),['0.2','0.2.1-beta.1','0.3.0','install.sh','notes']);
+  assert.equal(readFileSync(path.join(mac,'0.3.0','app','Muster Agent.app','Contents','Info.plist'),'utf8'),'0.3.0','a newer staged update is left as it was');
+  // Windows and Linux installers never run from staging after a restart, so the whole folder still goes.
+  const win=path.join(root,'win');fill(win);
+  const windows=make(win,{platform:'win32',install:{method:'nsis'}});
+  await windows.start();windows.stop();
+  assert.equal(existsSync(win),false);
 });

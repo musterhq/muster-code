@@ -251,9 +251,26 @@ export class AppUpdater {
     if(!this.repo)return;
     try{const saved=JSON.parse(await fs.readFile(this.options.settingsFile,'utf8'));if(typeof saved?.autoCheck==='boolean')this.status.autoCheck=saved.autoCheck;}catch{}
     // Windows and Linux: whatever an earlier update left in staging is stale once a new process starts (the Windows
-    // installer itself lives in cacheDir). macOS cleans up in its install script.
+    // installer itself lives in cacheDir). macOS keeps only what may still be installed (#1217).
     if(this.method!=='mac-bundle'&&this.method!=='manual')await fs.rm(this.options.stagingDir,{recursive:true,force:true}).catch(()=>{});
+    else await this.pruneStaged();
     this.schedule(30_000);
+  }
+  /**
+   * macOS: the install script removes its version folder before it opens the new app, but a folder can be left behind (an
+   * install cut short, or an update installed some other way). A staged version no newer than this copy is never installed,
+   * so it goes. A newer one may still be installing after this copy quit, or wait for a later quit, so it stays, as does
+   * anything that is not a version folder (install.sh is rewritten at each install).
+   */
+  private async pruneStaged():Promise<void> {
+    let names:string[];
+    try{names=await fs.readdir(this.options.stagingDir);}catch{return;}
+    for(const name of names){
+      if(!VERSION.test(name))continue;
+      let stale:boolean;
+      try{stale=compareVersions(name,this.options.current)<=0;}catch{continue;}
+      if(stale)await fs.rm(path.join(this.options.stagingDir,name),{recursive:true,force:true}).catch(()=>{});
+    }
   }
   stop():void {if(this.timer)clearTimeout(this.timer);this.timer=undefined;}
   private schedule(delay:number):void {
