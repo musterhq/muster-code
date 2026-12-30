@@ -5,7 +5,12 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
-- Open a project to write a message immediately, or open Kanban directly from its card. Switch between discussion, work and files without assigning a ticket to chat.
+## 0.3.26
+
+- Open a project to start a discussion, or jump straight to Kanban from its card.
+- Keep a discussion beside Orchestrator and return to the same thread after switching views.
+- Recognize agent replies by name, color and icon. Typing indicators respect reduced motion.
+- Enterprise project discussions use separate message history and retry receipts. They require the matching Muster Enterprise update and project discussion permission.
 
 ## 0.3.25
 
