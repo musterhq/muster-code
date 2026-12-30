@@ -8,7 +8,6 @@
 .pt-log{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
 .pt-empty{display:grid;place-items:center;gap:10px;text-align:center;height:100%;align-content:center}
 .pt-empty svg{width:28px;height:28px;color:var(--dim)}
-.pt-message{padding:12px 3px;overflow-wrap:anywhere}
 .pt-message p{white-space:pre-wrap;line-height:1.6;margin:5px 0}
 .pt-notice{font-size:13px;color:var(--warn)}
 .project-thread form{border-radius:18px;border:1px solid var(--line);background:var(--soft);padding:12px}
@@ -30,7 +29,6 @@
 .project-thread form button.pt-send:disabled{opacity:.45}
 .project-thread .pt-log .pt-message p{white-space:pre-wrap;word-break:break-word}
 .native-catalog:has(.project-thread) .project-route small,.native-catalog .project-overview>div:first-child :is(h2,small){display:none}
-.native-catalog .pt-message>div{display:flex;align-items:baseline;gap:10px}
 .native-catalog .project-destinations button{flex:0 0 auto;width:auto;min-height:32px}
 .native-catalog .project-thread{height:clamp(290px,calc(100dvh - 260px),940px)}
 .native-catalog .pt-log:has(.pt-empty){display:grid;place-items:center}

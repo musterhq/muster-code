@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
 | [MUS-SPEC-13-1207D](13-muster-server.md#mus-spec-13-1207d) | Workspace chat and task assignment endpoints are not called. Reject a missing project. | [`Project messages stay on the selected project and never use Team or task assignment`](../../../packages/agent-app/tests/project-discussion-1207.test.ts) |
 | [MUS-SPEC-13-1207C](13-muster-server.md#mus-spec-13-1207c) | Only sending creates the project chat. The archived project stays read-only. | [`MUS-SPEC-13-1207C a project with no discussion starts one scoped to it; archived is read-only`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
 | [MUS-SPEC-13-1207B](13-muster-server.md#mus-spec-13-1207b) | The selected thread stays open and retains the unsent message. | [`MUS-SPEC-13-1207B opens the real transcript with a working input, keeps draft and chat on new replies`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
@@ -6539,5 +6540,16 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Expected result: Workspace chat and task assignment endpoints are not called. Reject a missing project.
 - Test: `packages/agent-app/tests/project-discussion-1207.test.ts::Project messages stay on the selected project and never use Team or task assignment`
 - Environment: Isolated desktop workflow with a synthetic account.
+- Known gaps: Live site verification is separate.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1207e"></a>
+#### MUS-SPEC-13-1207E: Distinguish group messages by participant
+
+- Precondition: An employee and several named agents share a project discussion.
+- Action: Render alternating replies and a returning participant.
+- Expected result: My messages align right. Agent names, colored badges and icons stay consistent across replies.
+- Test: `packages/agent-app/tests/group-bubbles.test.ts::Group discussion separates my messages from named agents with stable visual identities`
+- Environment: Isolated discussion renderer.
 - Known gaps: Live site verification is separate.
 - Evidence: UNVERIFIED: Recheck against the committed revision in CI.

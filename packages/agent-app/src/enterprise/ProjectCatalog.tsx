@@ -60,7 +60,7 @@ export function ProjectCatalog({user,drafts,space,team,notes,inbox,schedules,edi
  }
  const tasks=<ProjectBoard startOnBoard rows={rows} busy={busy} open={args=>selected&&void board(selected,args)} change={()=>report('Edit this task in Frappe.')}
   run={space.project_orchestration===false?undefined:{workspace,project:selected?.id,open:openThread,agent:space.agent?{name:space.agent_name,avatar:space.agent_avatar}:undefined}}/>;
- const thread=selected?.id&&canChat?<ProjectThread key={threadKey} workspace={workspace} project={selected.id} user={user} name={selected.title} agent={space.agent?space.agent_name||'Agent':''} privateRoom={selected.audience==='private'} draft={drafts.get(threadKey)!}/>:null;
+ const thread=selected?.id&&canChat?<ProjectThread roster={!!space.agent&&space.project_orchestration!==false} key={threadKey} workspace={workspace} project={selected.id} user={user} name={selected.title} agent={space.agent?space.agent_name||'Agent':''} privateRoom={selected.audience==='private'} draft={drafts.get(threadKey)!}/>:null;
  if(!creating&&!selected)return <ProjectLanding location={location.current} space={space} rows={projects} error={problem} reload={()=>again(n=>n+1)}
    create={()=>{report('');create(true)}} open={enter} inbox={inbox} team={team} notes={notes} schedules={schedules}
    linked={linked?()=>pick({id:'',title:space.projects?'Linked board':'HI Projects'}):undefined}/>;

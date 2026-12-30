@@ -1,3 +1,4 @@
+import {ChatBubble} from '../../project-studio/ChatBubble';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import type { Chat, TimelineItem } from '../../shared/protocol';
 import { invoke, subscribe } from '../bridge';
@@ -6,7 +7,7 @@ import './project-discussion.css';
 
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const SHOWN = new Set<TimelineItem['kind']>(['user', 'assistant', 'notice']);
-const LABEL: Record<string, string> = { user: 'You', assistant: 'Assistant', notice: 'Note' };
+const speaker=(i:TimelineItem)=>typeof i.data?.agentName==='string'&&i.data.agentName.trim()?i.data.agentName:'Assistant';
 
 /** #1207: the project's one Discussion is its newest unarchived chat. */
 export function discussionFor(chats: Chat[], projectId: string): Chat | undefined {
@@ -65,12 +66,13 @@ export function ProjectDiscussion({ projectId, archived, chats, onOpenChat }: { 
     else pendingDrafts.delete(projectId);
   };
   const choices=chats.filter(c=>c.projectId===projectId&&!c.archived);
-  const shown = (items ?? []).filter(i => SHOWN.has(i.kind) && i.text.trim());
+  const running=chats.some(c=>c.id===chatId&&c.status==='running');
+  const shown=(items??[]).filter(i=>SHOWN.has(i.kind)&&(i.text.trim()||(running&&i.kind==='assistant'&&i.status==='running')));
   return <section className="pd-panel" aria-label="Discussion" data-chat-id={chatId}>
     {chatId && onOpenChat && <div className="pd-bar">{choices.length>1?<select aria-label="Project chat" value={chatId} disabled={busy} onChange={e=>{generation.current++;setItems(null);setDraft('');setChatId(e.target.value);follow.current=true}}>{choices.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>:<strong>{choices[0]?.title}</strong>}<span className="task-toolbar-spacer"/><button type="button" className="settings-button secondary" onClick={() => onOpenChat(chatId)}>Open full chat</button></div>}
     <ol ref={log} onScroll={e=>{const node=e.currentTarget;follow.current=node.scrollHeight-node.clientHeight-node.scrollTop<64}} className="pd-transcript" aria-live="polite">
       {!chatId?<li className="ws-faint">Start the discussion below.</li>:items === null ? <li className="ws-faint">Loading discussion…</li> : shown.length === 0 ? <li className="ws-faint">No messages yet.</li>
-        : shown.map(i => <li key={i.id} className={`pd-item is-${i.kind}`}><span className="pd-role">{LABEL[i.kind]}</span><p className="pd-text">{i.text}</p></li>)}
+        : shown.map(i => <li key={i.id} className={`pd-item is-${i.kind}`}>{i.kind==='notice'&&!i.data?.agentName?<small className="ws-faint">{i.text}</small>:<ChatBubble typing={running&&i.kind==='assistant'&&i.status==='running'} name={speaker(i)} mine={i.kind==='user'} agent={i.kind!=='user'} stamp={i.createdAt}>{i.text}</ChatBubble>}</li>)}
     </ol>
     {error && <p className="project-status" role="alert">{error}</p>}
     {!archived && <form className="pd-composer" onSubmit={event => void submit(event)}>

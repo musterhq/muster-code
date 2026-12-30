@@ -1,3 +1,4 @@
+import {ChatBubble,mentionedAgent} from '../project-studio/ChatBubble';
 import type {ThreadDraft} from './ProjectThread';
 import {ProjectCatalog} from './ProjectCatalog';
 import {usePeek} from '../project-studio/usePeek';
@@ -1428,6 +1429,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const fileActive=!!(cadOpen||visibleLocal||draftActive);
   const workPaneOpen=fileActive?!fileHidden:webOpen;
   useEffect(()=>{if(!fileActive)setFileHidden(false)},[fileActive,scope]);
+  const typingAgent=active==='Team'&&space?.agent?mentionedAgent(draft,[{id:'',name:space.agent_name||'Agent'},...(speakers?.key===catalogKey?speakers.members.map(m=>({id:m.id,name:m.name})):[])]):undefined;
   const chat = active === 'Agent' || active === 'Private' || active === 'Team';
   useEffect(() => {
     if (chat && follow.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -1878,13 +1880,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   const task = bridge && space ? taskReview(row, item, account.workspaces, space) : undefined;
                   const change = task && row.body ? taskTransition(row.body, task.item.id) : undefined;
                   const mine = !row.author && row.owner === account.user;
+                  if(active==='Team')return <ChatBubble key={row.creation+index} agent={!!row.author} name={row.author||row.owner} mine={mine} stamp={row.creation}>{row.body}</ChatBubble>;
                   return (
                     <div className={mine ? 'mine' : 'theirs'} title={row.creation.slice(0, 16)} key={row.creation + index}>
                       <small className={row.author ? 'agent-author' : undefined}>
                         {row.author && <AgentAvatar avatar={portrait} />}
                         {!mine && (row.author || row.owner)}
-                        {active === 'Team' && mine && 'You'}
-                        {(!mine || active === 'Team') && ' · '}
+                        {!mine && ' · '}
                         <time dateTime={row.creation.replace(' ', 'T')}>{row.creation.slice(11, 16)}</time>
                         {bridge && <span className="mm-source">Mattermost</span>}
                       </small>
@@ -1960,7 +1962,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                   <p className="send-failure" role="alert">{exhausted ? 'Your message was not sent. Your draft is saved here.' : failure.message}</p>
                 </>
               )}
-              {busy === 'sending' && chat && (
+              {busy==='sending'&&active==='Team'&&<><ChatBubble name="You" mine>{draft.trim()}</ChatBubble>{typingAgent?<ChatBubble name={typingAgent} agent typing/>:<small role="status">Sending…</small>}</>}
+              {busy === 'sending' && chat && active!=='Team' && (
                 <>
                   <div className="mine">
                     <small>You</small>
