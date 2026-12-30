@@ -59,7 +59,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/release-gates.test.ts::release server runners get PostgreSQL from a pinned, checked download within a time limit, never from Homebrew`
 - Environment: Node test runner and bash, with stand-in curl, unzip, sandbox-exec, sudo and bwrap. No GitHub Actions run.
 - Known gaps: Pull requests do not start the release workflow, so the real download and the server suite on macOS run only in a release; the first proof on the Intel Mac comes from the next release. The pinned zip was checked locally on Apple silicon: both CPU slices in every tool, its libraries all inside the zip, EnterpriseDB's Developer ID signature, and initdb, start, a query, pg_dump, pg_restore and stop.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 822a68608c3286a233b2ef2253535b909e6e9b8e
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
 
 <a id="mus-spec-22-1134b"></a>
 #### MUS-SPEC-22-1134B: the release matrix verifies Intel and Apple silicon server runtimes before and after packaging
@@ -70,7 +70,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/release-gates.test.ts::the release matrix verifies Intel and Apple silicon server runtimes before and after packaging`
 - Environment: Local Node test and CI on the proposed commit.
 - Known gaps: This test does not exercise production accounts.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 822a68608c3286a233b2ef2253535b909e6e9b8e
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
 
 <a id="mus-spec-22-1134a"></a>
 #### MUS-SPEC-22-1134A: server packaging provisions PostgreSQL and checks the native worker sandbox before tests
@@ -81,7 +81,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/release-gates.test.ts::server packaging provisions PostgreSQL and checks the native worker sandbox before tests`
 - Environment: Local Node test and CI on the proposed commit.
 - Known gaps: This test does not exercise production accounts.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 822a68608c3286a233b2ef2253535b909e6e9b8e
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
 
 <a id="mus-spec-22-1129a"></a>
 #### MUS-SPEC-22-1129A: every app test file belongs to a runner or a documented support role
