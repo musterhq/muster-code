@@ -82,6 +82,22 @@ class Worker(unittest.TestCase):
             result=worker.review("o","w","C")
             return result,{m._mock_name or str(i):m for i,m in enumerate(mocks)},mocks
 
+    # Spec: MUS-SPEC-13-1214A
+    def test_review_focus(self):
+        def model(config, instructions, prompt, limit):
+            focused = "only the verified finding" in instructions and "under 20 words" in instructions
+            note = "The checked sum is 25." if focused else "Correct. No external actions or sign-off."
+            return '{"verdict":"approve","note":"' + note + '"}'
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            mocks = [stack.enter_context(p) for p in self._review_env("", result="12 + 13 = 25")]
+            mocks[-1].side_effect = model
+            self.assertEqual(worker.review("o", "w", "C"), "approve")
+            mocks[12].assert_called_once_with("C", "dev")
+        outcome, _, mocks = self._run_review('{"verdict":"approve","note":"Deploy now."}')
+        self.assertEqual(outcome, "hold")
+        mocks[12].assert_not_called()
+
     def test_reviewer_approval_hands_back_and_wakes_parent(self):
         result,_,m=self._run_review('{"verdict":"approve","note":"Evidence covers the request."}')
         self.assertEqual(result,"approve")
