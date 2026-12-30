@@ -170,7 +170,7 @@ def _run(name):
     previous = frappe.session.user
     lease = None
     owner = frappe.db.get_value(work.WORK, name, "employee")
-    if not owner or owner in ("Administrator", "Guest"):
+    if not owner or owner == "Guest":
         return
     workspace = frappe.db.get_value(work.WORK, name, "workspace")
     try:

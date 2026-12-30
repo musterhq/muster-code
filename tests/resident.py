@@ -104,6 +104,27 @@ class ResidentCase(unittest.TestCase):
         doc.insert.side_effect = insert
         return doc
 
+    # Spec: MUS-SPEC-13-1212B
+    def test_admin_schedule(self):
+        frappe.session.user = "Administrator"
+        with self.assertRaises(PermissionError):
+            self.create()
+        self.workspaces["east"].allow_admin_schedules = 1
+        self.create()
+        with self.assertRaises(PermissionError):
+            self.create("west")
+        frappe.session.user = "scheduler"
+        resident.run("id-0")
+        resident.run("id-0")
+        self.assertEqual(len(self.db[resident.TURN]), 1)
+        self.assertFalse(resident.agent.answer.call_args.args[1].order_skill)
+        self.assertEqual(frappe.session.user, "scheduler")
+        self.workspaces["east"].allow_admin_schedules = 0
+        frappe.utils.now_datetime.return_value = self.now + timedelta(hours=3)
+        resident.run("id-0")
+        self.assertTrue(self.db[resident.AGENT][0].paused)
+        self.assertEqual(len(self.db[resident.TURN]), 1)
+
     def create(self, workspace="east"):
         return resident.create(workspace, "Mira", "panda", "Check purchase orders", "2")
 

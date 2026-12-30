@@ -163,7 +163,7 @@ def _room(workspace, project=""):
             if item.get("phase") != "Delegated" or key != previous:
                 events.append(_row(kind="event", **item))
             previous = key
-    if runs and visible and project_delegation.enabled() and frappe.session.user not in ("Guest","Administrator"):
+    if runs and visible and project_delegation.enabled() and frappe.session.user != "Guest":
         from muster_enterprise.project_requests import available
         if available(workspace, team, visible, *routed):
             rows.append(_row(kind="capability", id="assignment", state="enabled"))

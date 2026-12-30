@@ -46,7 +46,7 @@ def submit(workspace, task, body, request_id, recipient="", project=""):
 
 def _submit(workspace, task, body, request_id, recipient, project=""):
     from muster_enterprise import project_room, implementation_room as impl
-    if frappe.session.user in ("Guest","Administrator"):
+    if frappe.session.user == "Guest" or (frappe.session.user == "Administrator" and not project):
         api.deny()
     try:
         projects.scope(workspace, project)

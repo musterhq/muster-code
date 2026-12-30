@@ -88,12 +88,22 @@ def enabled():
         return False
 
 
-def _boundary():
+def admin_allowed(workspace, project):
+    """Administrator can only run the native team in an explicitly enabled workspace."""
+    if not workspace or not isinstance(project, str) or not project.startswith("Muster/") or not project[7:]:
+        return False
+    fields = ["enabled", "allow_projects", "team_configured", "team_assignments",
+              "team_background", "allow_admin_delegation"]
+    flags = frappe.db.get_value("Muster Workspace", workspace, fields, as_dict=True)
+    return bool(flags and all(flags.get(k) == 1 for k in fields))
+
+
+def _boundary(work=None):
     """Trusted background boundary: never a web request, always a real signed-in employee."""
     if getattr(frappe.local, "request", None) is not None:
         _refuse()
     user = getattr(frappe.session, "user", None)
-    if not isinstance(user, str) or not user or user in ("Guest", "Administrator"):
+    if not isinstance(user, str) or not user or user == "Guest" or (user == "Administrator" and not work):
         _refuse()
     conf = _config()
     if not conf:
@@ -128,6 +138,8 @@ def selected(doc):
 
 def _live(user, workspace, project=""):
     """The employee's live, project-enabled workspace row with budget left, or a refusal."""
+    if user == "Administrator" and (user != frappe.session.user or not admin_allowed(workspace, "Muster/" + (project or ""))):
+        _refuse()
     if not frappe.db.get_value("User", user, "enabled"):
         _refuse()
     site = frappe.get_single("Muster Settings")
@@ -258,7 +270,7 @@ def _load(user, name, lock=True):
             _refuse()
         _policy(match["workspace"])
     doc = frappe.db.get_value(WORK, {"name": name, "employee": user}, FIELDS, as_dict=True, for_update=lock)
-    if not doc:
+    if not doc or (user == "Administrator" and not admin_allowed(doc["workspace"], doc["project"])):
         _refuse()
     return doc
 
@@ -434,7 +446,7 @@ def _open(user, workspace, task, body, request_id=None, project=""):
 
 def delegate(work, member, lease_no, body, depends_on=None, tools=None):
     """A child of leased work, from its holder to the lead or a tagged member in their line."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     parent = _load(user, work)
     team, actor = _revalidate(user, conf, parent, member)
     _leased(parent, member, lease_no)
@@ -482,7 +494,7 @@ def delegate(work, member, lease_no, body, depends_on=None, tools=None):
 
 def claim(work, member):
     """A fresh numbered lease for the owner once dependencies are done; replaces only an expired lease."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     _revalidate(user, conf, doc, member, running=True)
     if member != doc["assignee"]:
@@ -504,7 +516,7 @@ def claim(work, member):
 
 
 def heartbeat(work, member, lease_no):
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     _revalidate(user, conf, doc, member, running=True)
     _leased(doc, member, lease_no)
@@ -531,7 +543,7 @@ def _may_manage(team, doc, member):
 
 
 def pause(work, member):
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     team, _ = _revalidate(user, conf, doc, member)
     if not _may_manage(team, doc, member):
@@ -547,7 +559,7 @@ def pause(work, member):
 
 
 def resume(work, member):
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     team, _ = _revalidate(user, conf, doc, member)
     if not _may_manage(team, doc, member):
@@ -571,7 +583,7 @@ def _descendants(user, name):
 
 def cancel(work, member):
     """Cancel work and its open descendants. Leases are revoked and the root slot is freed."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     team, _ = _revalidate(user, conf, doc, member)
     if not _may_manage(team, doc, member):
@@ -588,7 +600,7 @@ def cancel(work, member):
 
 def complete(work, member, lease_no, result):
     """Submit leased work for review once; a repeat with the same lease and result changes nothing."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     _revalidate(user, conf, doc, member, running=True)
     text = _plain(result, RESULT_LIMIT)
@@ -609,7 +621,7 @@ def complete(work, member, lease_no, result):
 
 def review(work, member, verdict, note=""):
     """Approve, or request changes and return the work to its owner for another review."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     team, actor = _revalidate(user, conf, doc, member)
     if verdict not in ("approve", "changes"):
@@ -633,7 +645,7 @@ def review(work, member, verdict, note=""):
 
 def hand_back(work, member):
     """Return approved work to its manager. Handing back the root frees the Task for a new root."""
-    user, conf = _boundary()
+    user, conf = _boundary(work)
     doc = _load(user, work)
     _revalidate(user, conf, doc, member)
     if member != doc["assignee"]:
@@ -650,7 +662,8 @@ def hand_back(work, member):
 
 def feed(workspace, user, tasks, team, project=""):
     """Read-only events of the employee's own delegated work for Tasks they can already see."""
-    if (not tasks or not isinstance(user, str) or not user or user in ("Guest", "Administrator")
+    if (not tasks or not isinstance(user, str) or not user or user == "Guest"
+            or (user == "Administrator" and (user != frappe.session.user or not admin_allowed(workspace, "Muster/" + project)))
             or not enabled()):
         return []
     members = {m["id"] for m in team if m["state"] == "enabled"}
