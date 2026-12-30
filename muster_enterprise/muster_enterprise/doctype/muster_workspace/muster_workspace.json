@@ -185,6 +185,14 @@
       "description": "Private scheduled agents in this workspace. Zero turns them off. The organisation cap still applies."
     },
     {
+      "fieldname": "allow_admin_schedules",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "label": "Allow Administrator to schedule agents",
+      "default": "0",
+      "description": "Shared Administrator account. Model replies only, without records or memory. Site and workspace limits apply."
+    },
+    {
       "fieldname": "agent_name",
       "label": "Agent name",
       "fieldtype": "Data",
@@ -641,6 +649,14 @@
       "description": "Use the assigned model and project permissions. Team work stops when this is turned off."
     },
     {
+      "fieldname": "allow_admin_delegation",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "label": "Allow Administrator to delegate native project tasks",
+      "default": "0",
+      "description": "Shared Administrator account. Allows planning, specialist reports and review only. Requires team assignments and background work."
+    },
+    {
       "fieldname": "team_enabled_roles",
       "fieldtype": "Small Text",
       "label": "Enabled role titles",
@@ -751,6 +767,7 @@
     "agent_section",
     "allow_agent",
     "resident_limit",
+    "allow_admin_schedules",
     "agent_name",
     "agent_avatar",
     "agent_description",
@@ -810,6 +827,7 @@
     "team_configured",
     "team_assignments",
     "team_background",
+    "allow_admin_delegation",
     "team_enabled_roles",
     "team_max_roster",
     "team_max_concurrent",

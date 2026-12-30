@@ -1,4 +1,5 @@
 """Private, scheduled employee tasks. No resident process, tool bridge or stored credentials."""
+from copy import copy
 from datetime import timedelta
 import json
 
@@ -21,7 +22,9 @@ def _text(value, maximum):
 def _limits(site, user, row):
     total = max(0, int(getattr(site,"resident_limit",0) or 0))
     local = max(0, int(getattr(row,"resident_limit",0) or 0))
-    if (getattr(row,"chat_access",None) == "read-only" or not total or not local or user in ("Guest", "Administrator") or user != frappe.session.user
+    if (getattr(row,"chat_access",None) == "read-only" or not total or not local or not user or user == "Guest" or user != frappe.session.user
+            or (user == "Administrator" and (getattr(row, "allow_admin_schedules", 0) != 1
+                or not row.agent_profile or getattr(row, "read_only", False)))
             or not site.enabled or not site.allow_agents or not api.agent_available(row)):
         return 0, 0
     exceptions = frappe.get_all("Muster Restriction", filters={"employee": user, "workspace": row.name},
@@ -154,7 +157,7 @@ def turns(workspace, agent):
 
 def _scheduled_access(site, user, workspace):
     current = api.settings()
-    if (user in ("Guest", "Administrator") or user != frappe.session.user or current.site_id != site.site_id
+    if (not user or user == "Guest" or user != frappe.session.user or current.site_id != site.site_id
             or not frappe.db.get_value("User", user, "enabled")):
         api.deny()
     client = frappe.get_doc("OAuth Client", current.oauth_client)
@@ -188,7 +191,11 @@ def _execute(site, user, workspace, name, *, body=None, nonce=None, due=None):
         if body is not None:
             prompt += "\nEmployee: " + body
         # The only model path is the operator-configured workspace profile. Never load normal chat history.
-        answer, units, sources = agent.answer(user, row, prompt, conversation=None)
+        context = row
+        if user == "Administrator":
+            context = copy(row)
+            context.order_skill = context.allow_learning = context.recall_lessons = False
+        answer, units, sources = agent.answer(user, context, prompt, conversation=None)
         frappe.db.rollback()
         current, _, fresh = access(site, user, workspace)
         final = _owned(current, user, fresh, name, running=True, lock=True)
