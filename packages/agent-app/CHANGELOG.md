@@ -42,6 +42,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Memory recalls a new topic later in a chat ("tests" now matches "test", and the message you just sent counts most), sends only the newest of two notes that repeat or contradict each other, no longer saves the same note twice, and counts a note found both locally and by the memory engine once. A Project's goal now reaches the agent masked, shortened and marked as context, and not at all for an archived Project. (#1301)
 - Pull requests: the Timeline lists comments, reviews, review threads, commits, force-pushes and label, reviewer and state changes. A new box at the bottom right posts a comment or a review (Comment, Approve or Request changes), and a review applies to the commit on screen: when new commits were pushed it says so and is refused rather than sent against commits you have not seen. Reviewers and labels can be changed from the Summary (#1331).
 - Store backups compressed and skip scheduled ones when nothing changed, remove outdated staged updates on macOS, and keep the built-in browser's caches small.
+- Releases start on their own once every CI check on main has passed, and pull request checks finish sooner: macOS tests run in three parallel parts and Windows CI packages only what a release ships.
 
 ## 0.3.26
 

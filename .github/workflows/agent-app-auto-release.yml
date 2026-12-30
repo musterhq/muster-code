@@ -1,31 +1,39 @@
 name: Muster Agent Auto Release
 
-# Releases the version in packages/agent-app/package.json as soon as main is green for that commit, if it has no
+# Releases the version in packages/agent-app/package.json once main is green for that commit, if it has no
 # agent-v<version> tag yet. Bumping the version and merging is the whole release procedure.
+#
+# Each required CI workflow starts this when it completes. Only the run for the workflow that finished last, with all of
+# them green on the main tip, goes on to release; the others stop in plan. So the release gate finds every check already
+# finished instead of waiting for the slowest one (#1219).
 #
 # The tag is created inside agent-app-release.yml (after its gate and builds pass) rather than pushed from here: a tag
 # created with GITHUB_TOKEN does not trigger the tag-push workflow, so the release is started by workflow_call instead.
 # The manual route (push an agent-v* tag) still works unchanged.
 on:
   workflow_run:
+    # The same list as REQUIRED below and the release gate's.
     workflows: ["Muster Agent CI", "Muster Agent Windows & Linux", "CI"]
     types: [completed]
     branches: [main]
 
 permissions: {}
 
-# One decision per commit; the three CI workflows each fire this, the concurrency group serializes them and the later ones find the tag the first created.
+# One decision per commit: runs for the same commit queue here and a running one is never cancelled. The release job is
+# part of the run that holds the group, so a later run for the commit finds the tag the release created.
 concurrency:
   group: agent-app-auto-release-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   plan:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    # Push and manual runs on main count, as in the release gate; pull request runs never release.
+    if: github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       release: ${{ steps.plan.outputs.release }}
       tag: ${{ steps.plan.outputs.tag }}
@@ -35,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           echo "release=false" >> "$GITHUB_OUTPUT"
@@ -43,9 +52,24 @@ jobs:
           VERSION="$(gh api "repos/$REPO/contents/packages/agent-app/package.json?ref=$SHA" --jq .content | base64 -d | jq -r .version)"
           TAG="agent-v$VERSION"
           if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "$TAG already exists; nothing to release."; exit 0; fi
+          # The release gate's list (agent-app-release.yml). The newest push or manual run of each on this commit counts.
+          REQUIRED=("Muster Agent CI" "Muster Agent Windows & Linux" "CI")
+          RUNS="$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=100" --jq '.workflow_runs')"
+          DONE="[]"
+          for NAME in "${REQUIRED[@]}"; do
+            RUN="$(jq -c --arg n "$NAME" '[.[] | select(.name == $n and (.event == "push" or .event == "workflow_dispatch"))] | sort_by(.created_at) | last' <<< "$RUNS")"
+            if [[ "$RUN" == null ]]; then echo "$NAME has not run on $SHA; this run does not release."; exit 0; fi
+            read -r STATUS CONCLUSION <<< "$(jq -r '"\(.status) \(.conclusion // "-")"' <<< "$RUN")"
+            if [[ "$STATUS" != completed ]]; then echo "$NAME is still $STATUS; the last workflow to finish starts the release."; exit 0; fi
+            if [[ "$CONCLUSION" != success ]]; then echo "$NAME ended $CONCLUSION on $SHA; not releasing."; exit 0; fi
+            DONE="$(jq -c --argjson run "$RUN" '. + [$run]' <<< "$DONE")"
+          done
+          # Exactly one run is last: the latest finish, then the higher run id.
+          LAST_ID="$(jq -r 'sort_by([.updated_at, .id]) | last | .id' <<< "$DONE")"
+          if [[ "$LAST_ID" != "$RUN_ID" ]]; then echo "Run $LAST_ID finished last; its completion starts the release."; exit 0; fi
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Releasing $TAG at $SHA"
+          echo "Releasing $TAG at $SHA: every required workflow is green and run $RUN_ID finished last."
 
   release:
     needs: plan

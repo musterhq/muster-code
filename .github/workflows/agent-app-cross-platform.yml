@@ -58,9 +58,9 @@ jobs:
         run: bash packages/agent-app/scripts/ci-apt-install.sh build-essential python3 xvfb libgtk-3-0 libnss3 libxss1 libgbm1 libasound2t64 rpm fakeroot desktop-file-utils xdg-utils
 
       - id: electron
-        # Download caches only (never node_modules): keyed on OS, CPU and the locked Electron version.
+        # Download caches only (never node_modules): keyed on OS, CPU and the Electron and electron-builder versions in the lockfile.
         shell: bash
-        run: echo "version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/packages/agent-app/package-lock.json').packages['node_modules/electron'].version")" >> "$GITHUB_OUTPUT"
+        run: node -e "const p = require(process.env.GITHUB_WORKSPACE + '/packages/agent-app/package-lock.json').packages; console.log('version=' + p['node_modules/electron'].version); console.log('builder=' + p['node_modules/electron-builder'].version)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
@@ -70,9 +70,11 @@ jobs:
             ~/.cache/electron-builder
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+          # Packaging jobs also keep electron-builder's downloads (NSIS, AppImage and signing tools), so their cache is separate
+          # from the test jobs' and changes with the electron-builder version too.
+          key: electron-builder-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}-${{ steps.electron.outputs.builder }}
           restore-keys: |
-            electron-${{ runner.os }}-${{ runner.arch }}-
+            electron-builder-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install
         # electron-builder rebuilds node-pty while packaging, so skip the redundant postinstall rebuild.
@@ -110,7 +112,13 @@ jobs:
 
       - name: Package
         shell: bash
-        run: npx electron-builder ${{ matrix.target }} --publish never ${{ matrix.target == '--linux' && '-c.productName=muster-agent' || '' }} -c.extraMetadata.musterUpdateRepo=${{ github.repository }} -c.extraMetadata.musterUpdateChannel=stable
+        # The same targets as the release: on Windows only the NSIS installer, then the portable zip from the release's
+        # script at normal compression (electron-builder's zip target at maximum compression took most of 15 minutes, #1219).
+        run: npx electron-builder ${{ matrix.target }} ${{ matrix.os == 'windows' && '-c.win.target=nsis' || '' }} --publish never ${{ matrix.target == '--linux' && '-c.productName=muster-agent' || '' }} -c.extraMetadata.musterUpdateRepo=${{ github.repository }} -c.extraMetadata.musterUpdateChannel=stable
+      - name: Portable zip (Windows, normal compression)
+        if: matrix.os == 'windows'
+        shell: bash
+        run: bash scripts/ci-windows-portable-zip.sh
 
       - name: Package size budget
         shell: bash
