@@ -23,6 +23,21 @@ class Branding(unittest.TestCase):
         frappe.get_single.return_value = self.site
         frappe.db.get_single_value.return_value = None
 
+    # Spec: MUS-SPEC-13-1211A (docs/spec/clauses/13-1207-private-room-1207.md#mus-spec-13-1211a)
+    def test_disconnect_implementation_board(self):
+        row = self.actor.workspace
+        self.site.update(allow_records=1, allow_projects=1, allow_agent=1)
+        row.update(allow_projects=1, team_configured=1, flow_enabled=1,
+                   allow_records=1, allow_agent=1, allow_project_orchestration=1,
+                   allow_project_discussion=1, erp_project=None, muster_project=None)
+        for link in ("demo", None, "", "demo"):
+            row.flow_project = link
+            workspace = api.home()["workspaces"][0]
+            self.assertEqual(workspace["implementation_room"], bool(link))
+            self.assertTrue(workspace["project_catalog"])
+            self.assertTrue(workspace["project_discussion"])
+            self.assertNotIn("flow_project", workspace)
+
     # Spec: MUS-SPEC-02-1162AB (docs/spec/clauses/02-branding.md#mus-spec-02-1162ab)
     def test_authenticated_home(self):
         original = api.home()
