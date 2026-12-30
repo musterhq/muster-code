@@ -69,7 +69,7 @@ def workspaces(user):
     if not groups:
         return []
     rows = frappe.get_all("Muster Workspace", filters={"enabled": 1, "user_group": ["in", groups]},
-                          fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
+                          fields=["name", "enabled", "resident_limit", "team_configured", "flow_enabled", "flow_project", "flow_native", "agent_avatar","agent_description","allow_annotations","workspace_title", "private_notes", "team_messages",
                                   "allow_orders", "muster_project", "allow_project_creation", "allow_project_discussion", "allow_project_orchestration", "allow_document_assistance", "erp_project", "user_group", "show_memory", "allow_projects", "allow_learning", "reviewer_group",
                                   "industry", "work_function", "erp_company", "allow_agent", "order_skill", "agent_name",
                                   "allow_browser","browser_hosts","allow_drawings","allow_drafts","allow_inbox","allow_mattermost","mattermost_channels","allow_atlassian","atlassian_site","atlassian_project","atlassian_space","allow_github","github_repository","allow_autodesk","autodesk_project","autodesk_folder","allow_documents", "allow_records", "record_kinds", "self_service_kinds", "native_edits", "edit_guidance", "allow_routines", "allow_task_wake", "allow_mattermost_mentions", "allow_gchat", "allow_event_watch", "allow_whatsapp", "whatsapp_groups", "allow_email", "allow_outlook", "allow_gmail", "allow_drive", "allow_context_files","chat_access","agent_profile", "agent_instructions", "daily_budget", "recall_lessons"],
@@ -111,7 +111,9 @@ def home():
         dict(id=row.name, name=row.workspace_title, private=bool(row.private_notes),
              resident_limit=resident["limit"], resident_remaining=resident["remaining"], residents=resident["agents"],
              mail_origin=_adapter("email").origin(user,row) if getattr(row,"allow_email",0) else "",
-             implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled and row.allow_records and row.allow_agent and project_flags(row)["project_orchestration"]),
+             implementation_room=bool(getattr(row,"team_configured",0) and row.allow_projects and row.flow_enabled
+                                      and getattr(row, "flow_project", None) and not row.erp_project
+                                      and row.allow_records and row.allow_agent and project_flags(row)["project_orchestration"]),
              **project_flags(row),
              native_flow=native_flow.visible(row, user),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)), project_catalog=bool(row.allow_projects),

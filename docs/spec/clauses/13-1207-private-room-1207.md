@@ -29,3 +29,7 @@ Replies use the workspace's assigned model profile and the employee's shared dai
 Tests in tests/project_messages.py (test_grants_rechecked_before_model_and_before_posting, test_budget_ledger_counts_project_replies_and_no_tools_or_tasks).
 
 Evidence: red run before implementation (/tmp/red-1207.txt: 7 tests, failures=1, errors=6). Green run after (/tmp/green-1207.txt: 7 OK). The neighbouring suites discussion, project_catalog, project_runs and project_room still pass.
+
+### MUS-SPEC-13-1211A — Disconnect an implementation board
+Clearing the implementation project in a Flow workspace hides the connected board on the next home refresh. The native catalog and discussion remain available. Restoring the link makes the board available again. No external records are modified.
+Test in tests/branding.py (test_disconnect_implementation_board).
