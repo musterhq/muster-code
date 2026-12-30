@@ -58,6 +58,7 @@ Boundaries:
 | [MUS-SPEC-20-1216C](20-performance.md#mus-spec-20-1216c) | A scheduled run with every database unchanged makes no backup and records the check; a change to any database, a missing stored file in the newest backup, or a manual run always makes a backup. | [`a scheduled backup is skipped when nothing changed, and a change or a manual backup always makes one`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1216D](20-performance.md#mus-spec-20-1216d) | Old backups are compressed and verified before their originals go; a stop after any step leaves a backup that verifies and the next run finishes it with no stray files; a backup whose copy does not match is left alone. | [`older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1216E](20-performance.md#mus-spec-20-1216e) | While a backup of a database of more than 10 MB runs, timers keep firing at least 5 times and no stall reaches 150 ms. | [`taking a backup keeps the event loop turning`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216F](20-performance.md#mus-spec-20-1216f) | An old backup is compressed only when the disk has at least 1 GiB plus a quarter of its uncompressed databases free; otherwise it is skipped for this run, left exactly as it was, and compressed by a later run once there is room. | [`an older backup is compressed only when there is enough free disk, and is left as it was otherwise`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1218A](20-performance.md#mus-spec-20-1218a) | Only `Cache` and `Code Cache` folders over their limit, in `muster-browser-*` partitions, are planned; anything at the limit, other partitions and other folders never are. | [`only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 | [MUS-SPEC-20-1218B](20-performance.md#mus-spec-20-1218b) | Measuring marks over-limit caches; the next start moves just those folders away and the trash is emptied later; cookies, local storage, IndexedDB, service workers and other partitions are byte-identical; a forged mark is ignored. | [`a marked cache is moved away at the next start before any session opens, and cookies and storage stay`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 
@@ -556,6 +557,17 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Environment: Node test runner, temporary data folders; a stop is a thrown error between steps, with no clean-up code run.
 - Known gaps: A real power cut between writing a file and its rename is not simulated; the files are flushed with fsync before each rename.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
+
+<a id="mus-spec-20-1216f"></a>
+#### MUS-SPEC-20-1216F: Older backups are compressed only with enough free disk
+
+- Precondition: A data folder with an old-format uncompressed backup.
+- Action: Compress older backups with a free-space reading below the floor (1 GiB plus a quarter of the backup's uncompressed databases, since every compressed copy is written before any original is removed), then with one above it, then with a free-space reading that fails.
+- Expected result: Below the floor the backup is reported as skipped, not failed, and its files and manifest are byte for byte as they were. Above the floor the same backup is compressed. A failed reading skips it too.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::an older backup is compressed only when there is enough free disk, and is left as it was otherwise`
+- Environment: Node test runner, temporary data folder; free space comes from an injected function, the app reads it with statfs on the backup folder.
+- Known gaps: Free space is read once per backup, before it is compressed; a disk filled by something else during that backup is not watched.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-20-1216e"></a>
 #### MUS-SPEC-20-1216E: Taking a backup does not block the app

@@ -196,3 +196,27 @@ test('taking a backup keeps the event loop turning', async t => {
   assert.ok(turns >= 5, `timers fired ${turns} times while the backup ran`);
   assert.ok(longest < 150, `the longest stall was ${Math.round(longest)} ms`);
 });
+
+// Spec: MUS-SPEC-20-1216F (docs/spec/clauses/20-performance.md#mus-spec-20-1216f)
+test('an older backup is compressed only when there is enough free disk, and is left as it was otherwise', async t => {
+  const { d } = await fixture(t);
+  const id = legacyBackup(d, new Date(Date.UTC(2026, 10, 1)));
+  const dir = join(d, BACKUP_DIR, id);
+  const snapshot = () => Object.fromEntries(readdirSync(dir).sort().map(f => [f, sha(readFileSync(join(dir, f)))]));
+  const before = snapshot();
+  const GiB = 1024 ** 3, asked: string[] = [];
+
+  const low = await compressLegacyBackups(d, { freeBytes: at => { asked.push(at); return GiB; } });
+  assert.deepEqual(low, { compressed: [], skipped: [id], failed: [], savedBytes: 0 }, 'skipped for this run, not failed');
+  assert.deepEqual(asked, [join(d, BACKUP_DIR)], 'free space is read on the backup folder');
+  assert.deepEqual(snapshot(), before, 'left exactly as it was');
+  assert.equal((await verifyBackup(d, id)).id, id);
+
+  const unknown = await compressLegacyBackups(d, { freeBytes: () => { throw new Error('statfs failed'); } });
+  assert.deepEqual(unknown.skipped, [id], 'a failed reading skips it too');
+  assert.deepEqual(snapshot(), before);
+
+  const room = await compressLegacyBackups(d, { freeBytes: async () => 2 * GiB });
+  assert.deepEqual(room.compressed, [id], 'a later run with room compresses it');
+  assert.deepEqual(readdirSync(dir).sort(), ['manifest.json', ...NAMES.map(n => `${n}.zst`)]);
+});

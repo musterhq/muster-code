@@ -12,7 +12,7 @@
 import { DatabaseSync, backup as sqliteBackup } from 'node:sqlite';
 import { createHash, randomUUID, type Hash } from 'node:crypto';
 import { chmodSync, closeSync, copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -322,18 +322,39 @@ async function compressLegacyBackup(dataDir: string, id: string, stop?: (step: C
   return saved;
 }
 export interface CompressResult { compressed: string[]; skipped: string[]; failed: { id: string; reason: string }[]; savedBytes: number }
+const GiB = 1024 ** 3;
+/**
+ * The free space a backup needs before it is compressed, or 0 when it has nothing left to compress (only originals to remove).
+ * Every database of the backup gets its compressed copy before any original is removed, so the extra space used at the peak is
+ * the sum of those copies. zstd shrinks these mostly-text databases several times over, so a quarter of their uncompressed size is
+ * a generous bound; the 1 GiB on top keeps room for the live databases, their journals and everything else on the disk, since
+ * this work is optional and can wait for a later start.
+ */
+function roomNeeded(dataDir: string, id: string): number {
+  const pending = readManifest(join(dataDir, BACKUP_DIR, safeId(id))).files.filter(f => f.compression !== 'zstd');
+  return pending.length ? GiB + Math.ceil(pending.reduce((n, f) => n + f.bytes, 0) / 4) : 0;
+}
+const freeBytesOn = async (dir: string) => { const s = await statfs(dir); return s.bavail * s.bsize; };
 /**
  * Shrinks backups made before #1216, one at a time. `each` runs every backup's work (the domain passes its queue, so a backup, a
  * restore or a delete never runs on the same folder at once); `cancelled` stops between backups.
  */
-export async function compressLegacyBackups(dataDir: string, hooks: { stop?: (step: CompressStep, id: string) => void; each?: (work: () => Promise<void>) => Promise<void>; cancelled?: () => boolean } = {}): Promise<CompressResult> {
+export async function compressLegacyBackups(dataDir: string, hooks: { stop?: (step: CompressStep, id: string) => void; each?: (work: () => Promise<void>) => Promise<void>; cancelled?: () => boolean; freeBytes?: (dir: string) => number | Promise<number> } = {}): Promise<CompressResult> {
   const result: CompressResult = { compressed: [], skipped: [], failed: [], savedBytes: 0 };
   const each = hooks.each ?? (work => work());
+  const freeBytes = hooks.freeBytes ?? freeBytesOn;
+  // Too little free disk, or no reading of it: skip the backup for this run, untouched; the next start tries again.
+  const lacksRoom = async (id: string) => {
+    let needed: number;
+    try { needed = roomNeeded(dataDir, id); } catch { return false; } // an unreadable manifest is reported by the compression itself
+    if (!needed) return false;
+    try { return !(await freeBytes(join(dataDir, BACKUP_DIR)) >= needed); } catch { return true; }
+  };
   for (const id of legacyBackupIds(dataDir)) {
     if (hooks.cancelled?.()) break;
     await each(async () => {
       if (!existsSync(join(dataDir, BACKUP_DIR, id))) return;
-      if (waitsForRestore(dataDir, id)) { result.skipped.push(id); return; }
+      if (waitsForRestore(dataDir, id) || await lacksRoom(id)) { result.skipped.push(id); return; }
       try { result.savedBytes += await compressLegacyBackup(dataDir, id, hooks.stop); result.compressed.push(id); }
       catch (e) { if (e instanceof Stopped) throw e.reason; result.failed.push({ id, reason: e instanceof Error ? e.message : String(e) }); }
     });
