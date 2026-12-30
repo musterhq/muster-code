@@ -92,7 +92,7 @@ const step = (job: any, match: (s: any) => boolean) => {
 };
 
 // Spec: MUS-SPEC-18-1219A (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1219a)
-test('the automatic release starts only after every required CI workflow finished green, from the last one', t => {
+test('the automatic release starts once every required CI workflow finished green, from any run that sees it', t => {
   const auto = workflow('agent-app-auto-release.yml');
   assert.deepEqual(auto.on.workflow_run.workflows, REQUIRED);
   assert.deepEqual(auto.on.workflow_run.types, ['completed']);
@@ -100,6 +100,15 @@ test('the automatic release starts only after every required CI workflow finishe
   // One group per commit, and a release in progress is never cancelled by a later completion.
   assert.equal(auto.concurrency.group, 'agent-app-auto-release-${{ github.event.workflow_run.head_sha }}');
   assert.equal(auto.concurrency['cancel-in-progress'], false);
+  // The called release workflow holds its own group, named by tag, so it never waits on the run that called it (a caller
+  // and callee sharing a group deadlock). No job sets its own group, so the caller's group covers the whole release.
+  const releaseWorkflow = workflow('agent-app-release.yml');
+  assert.ok(String(releaseWorkflow.concurrency.group).startsWith('agent-app-release-${{ inputs.tag'), releaseWorkflow.concurrency.group);
+  assert.ok(!String(releaseWorkflow.concurrency.group).startsWith('agent-app-auto-release-'));
+  assert.equal(releaseWorkflow.concurrency['cancel-in-progress'], false);
+  for (const [file, parsed] of [['agent-app-auto-release.yml', auto], ['agent-app-release.yml', releaseWorkflow]] as const) {
+    for (const [name, job] of Object.entries(parsed.jobs as Record<string, any>)) assert.equal(job.concurrency, undefined, `${file} ${name} has no job-level group`);
+  }
   const plan = auto.jobs.plan;
   assert.match(plan.if, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(plan.if, /github\.event\.workflow_run\.event == 'push'/);
@@ -110,8 +119,8 @@ test('the automatic release starts only after every required CI workflow finishe
   assert.equal(auto.jobs.release.if, "needs.plan.outputs.release == 'true'");
   assert.equal(auto.jobs.release.with.create_tag, true);
   const planStep = step(plan, s => s.id === 'plan');
-  assert.equal(planStep.env.RUN_ID, '${{ github.event.workflow_run.id }}');
   assert.equal(planStep.env.SHA, '${{ github.event.workflow_run.head_sha }}');
+  assert.equal(planStep.env.RUN_ID, undefined, 'the decision does not depend on which run finished last');
   // The plan names the same workflows as the trigger and as the release gate.
   const gate = step(workflow('agent-app-release.yml').jobs.gate, s => s.name === 'Require green CI on this commit').run as string;
   const list = (script: string) => script.match(/REQUIRED=\(([^)]*)\)/)?.[1];
@@ -145,9 +154,12 @@ test('the automatic release starts only after every required CI workflow finishe
   assert.equal(last.outputs.release, 'true', last.log);
   assert.equal(last.outputs.tag, 'agent-v1.2.3');
 
-  const earlier = decide('all green, another run finished later', green(), 12);
-  assert.equal(earlier.outputs.release, 'false', earlier.log);
-  assert.match(earlier.log, /13 finished last/);
+  // GitHub keeps one pending run per concurrency group and a newly queued run cancels the older pending one, so the run
+  // for the last workflow to finish can be cancelled by an earlier workflow's run. Whichever run sees every workflow green
+  // releases; a later run for the commit waits for that release and then finds its tag.
+  const earlier = decide('all green, another workflow finished later', green(), 12);
+  assert.equal(earlier.outputs.release, 'true', earlier.log);
+  assert.equal(earlier.outputs.tag, 'agent-v1.2.3');
 
   const running = green().map(r => r.id === 13 ? {...r, status: 'in_progress', conclusion: null} : r);
   const waiting = decide('Windows still running', running, 12);
@@ -173,14 +185,12 @@ test('the automatic release starts only after every required CI workflow finishe
   assert.equal(moved.outputs.release, 'false', moved.log);
   assert.match(moved.log, /main moved on/);
 
-  // A manual re-run on main counts like a push, and the newest run of a workflow is the one that counts.
-  const rerun = [...green(), run(14, 'Muster Agent CI', 'completed', 'success', '20', '25', 'workflow_dispatch')];
-  assert.equal(decide('manual re-run finished last', rerun, 14).outputs.release, 'true');
-  assert.equal(decide('the superseded run', rerun, 12).outputs.release, 'false');
-
-  // Two workflows finishing in the same second: the higher run id is last, so exactly one run releases.
-  const tie = green().map(r => r.id === 12 ? {...r, updated_at: '2026-12-30T10:12:00Z'} : r);
-  assert.deepEqual([12, 13].map(id => decide(`tie, run ${id}`, tie, id).outputs.release), ['false', 'true']);
+  // A manual re-run on main counts like a push, and the newest run of a workflow is the one that counts: a green re-run
+  // replaces a failed run, and a failed re-run replaces a green one.
+  const rerun = [...green().map(r => r.id === 12 ? {...r, conclusion: 'failure'} : r), run(14, 'Muster Agent CI', 'completed', 'success', '20', '25', 'workflow_dispatch')];
+  assert.equal(decide('green manual re-run', rerun, 14).outputs.release, 'true');
+  const failedRerun = [...green(), run(14, 'Muster Agent CI', 'completed', 'failure', '20', '25', 'workflow_dispatch')];
+  assert.equal(decide('failed manual re-run', failedRerun, 13).outputs.release, 'false');
 });
 
 // Spec: MUS-SPEC-18-1219B (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1219b)
