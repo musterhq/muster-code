@@ -241,7 +241,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chat-open-tail.test.ts::a 100k-item chat opened on its latest page shows the same summary, message history, turns and import banner as the whole chat`
 - Environment: Node test runner, temporary data folder, real `AgentStore` and agent service; the renderer store and each view's projection bundled with esbuild. Counts rows that SQLite returns, not time.
 - Known gaps: Compares the projections the views render, not their DOM (the turn list's DOM is MUS-SPEC-20-1245F). A turn's reply preview treats ASCII whitespace and no-break spaces as blank; a reply made only of other Unicode spaces can name a turn where the whole chat skips it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
 
 <a id="mus-spec-20-1245f"></a>
 #### MUS-SPEC-20-1245F: The turn list of a long chat lists every turn
@@ -252,7 +252,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::the turn list of a long chat lists every turn, and a turn above the loaded page opens there`
 - Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows); the page loader is a stub.
 - Known gaps: Hover previews are compared by MUS-SPEC-20-1245E, not in the DOM.
-- Evidence: UNVERIFIED
+- Evidence: local; node packages/agent-app/dist/tests/chat-open-tail-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
 
 ### Performance budgets in CI (#1238)
 
@@ -267,7 +267,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/perf-budgets.test.ts::opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`
 - Environment: Node test runner; the real agent service and store on a temporary SQLite profile; an idle fake provider; no network. Rows are counted on node:sqlite statements, bytes with `v8.serialize` as a stand-in for Electron's structured clone.
 - Known gaps: Measure: rows and bytes, not time or memory. The request matches the window's open (`limit: 300`). Scrolling up to load older rows is not covered here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
 
 <a id="mus-spec-20-1238b"></a>
 #### MUS-SPEC-20-1238B: A streaming reply sends only what is new
