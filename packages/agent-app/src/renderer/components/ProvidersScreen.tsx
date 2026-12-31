@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, ChevronDown, ClipboardPaste, Copy, Eye, EyeOff, ExternalLink, KeyRound, Plus, RefreshCw, Server, ShieldCheck, Sparkles, SquareTerminal, TriangleAlert, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {startActiveInterval} from '../windowActivity';
 import type { ProviderInfo } from '../../shared/protocol';
 import { accountProviderId, activeAccountId, type ProviderAccountRow, type ProviderDiagnosis, type ProviderSecretStatus, type ProviderStage } from '../../shared/domains/providers-protocol';
 import { invoke } from '../bridge';
@@ -169,8 +170,8 @@ function useCaptureWarning(active: boolean): boolean {
     if (!active) { setCaptured(false); return; }
     let live = true;
     const poll = () => void invoke('providers.captureStatus', undefined).then(r => { if (live) setCaptured(r.captured); }, () => {});
-    poll(); const timer = setInterval(poll, 2000);
-    return () => { live = false; clearInterval(timer); };
+    poll(); const stop = startActiveInterval(poll, 2000);
+    return () => { live = false; stop(); };
   }, [active]);
   return captured;
 }

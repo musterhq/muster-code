@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
+- A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 

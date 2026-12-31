@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {startActiveInterval} from '../windowActivity';
 import type { HostedCapacity, ProjectRoute, ProjectTaskView, RunControlResult, TaskOwner, TaskState } from '../../shared/domains/projects-protocol';
 import { keyPrefixOf } from '../../shared/domains/project-team-protocol';
 import { formatUsd } from '../../shared/model-catalog';
@@ -207,7 +208,7 @@ export function DelegationMap({ work }: { work: ProjectWork & { capacity: Hosted
 export function HostedWorkStrip({ work, projectId, name, onShowTasks, onChanged }: { work: ProjectWork & { capacity: HostedCapacity }; projectId: string; name: string; onShowTasks: () => void; onChanged: () => void }): React.ReactElement {
   const { capacity: c } = work, { budgetUsd } = useTicketKeys(projectId, name);
   // A lease running out is not an event anyone is told about: look again while the page is open.
-  useEffect(() => { const t = setInterval(onChanged, 20_000); return () => clearInterval(t); }, [onChanged]);
+  useEffect(() => startActiveInterval(onChanged, 20_000), [onChanged]);
   const tasks = work.tasks.items.filter(t => t.state !== 'cancelled'), verified = tasks.filter(t => t.state === 'verified').length;
   const broke = tasks.filter(t => failedRun(t)), inReview = tasks.filter(t => t.state === 'review').length - broke.length;
   const limit = c.budget ? c.budget.limitUsd : budgetUsd, o = c.outcome;

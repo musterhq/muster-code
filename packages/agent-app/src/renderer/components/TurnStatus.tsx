@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {startActiveInterval} from '../windowActivity';
 import {CircleAlert,ChevronRight} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {announcements,createThrottledAnnouncer,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
@@ -9,18 +10,18 @@ export function Shimmer({children,active=true}:{children:React.ReactNode;active?
   return <span className={active?'shimmer-text':undefined}>{children}</span>;
 }
 
-/** A 1s clock that ticks only while the element is on screen and the window is visible. */
+/** A 1s clock that ticks only while the element is on screen and the window is visible (#1240: no timer otherwise). */
 export function useVisibleNow(ref:React.RefObject<HTMLElement|null>,active=true):number {
   const [now,setNow]=useState(()=>Date.now());
   useEffect(()=>{
     if(!active)return;
-    let timer:number|undefined,onScreen=true;
+    let stop:(()=>void)|undefined,onScreen=true;
     const tick=()=>setNow(Date.now());
-    const sync=()=>{const run=onScreen&&document.visibilityState!=='hidden';if(run&&timer===undefined){tick();timer=window.setInterval(tick,1000);}else if(!run&&timer!==undefined){clearInterval(timer);timer=undefined;}};
+    const sync=()=>{const run=onScreen&&document.visibilityState!=='hidden';if(run&&!stop){tick();stop=startActiveInterval(tick,1000,'visible');}else if(!run&&stop){stop();stop=undefined;}};
     const observer=typeof IntersectionObserver==='function'&&ref.current?new IntersectionObserver(entries=>{onScreen=entries.at(-1)?.isIntersecting??true;sync();}):null;
     if(observer&&ref.current)observer.observe(ref.current);
     document.addEventListener('visibilitychange',sync);sync();
-    return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',sync);if(timer!==undefined)clearInterval(timer);};
+    return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',sync);stop?.();};
   },[active,ref]);
   return now;
 }

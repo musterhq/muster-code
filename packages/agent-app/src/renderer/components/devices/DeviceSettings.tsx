@@ -3,6 +3,7 @@
  * saying how big it is and where it comes from), and, separately, let agents use devices.
  */
 import React, {useEffect, useId, useState} from 'react';
+import {startActiveInterval} from '../../windowActivity';
 import {CircleCheck, CircleAlert} from 'lucide-react';
 import type {DeviceSetup, PlatformCheck} from '../../../shared/device-protocol';
 import {device as hostDevice} from '../../../shared/device-noun';
@@ -31,7 +32,7 @@ function AndroidWorkspaceControl() {
   const chat=getState().snapshot?.chats.find(item=>item.id===getState().activeChatId);
   useEffect(()=>{let live=true;void invoke('devices.androidWorkspace',{action:'list'}).then(result=>{if(live)setPhones(result.phones??[]);},notifyError);return()=>{live=false;};},[]);
   useEffect(()=>{if(!serial){setApps([]);return;}let live=true;void invoke('devices.androidWorkspace',{action:'list',serial}).then(result=>{if(live)setApps(result.apps??[]);},notifyError);return()=>{live=false;};},[serial]);
-  useEffect(()=>{let live=true;const poll=()=>void invoke('devices.androidWorkspace',{action:'status'}).then(result=>{if(live)setActive(result);},()=>undefined);poll();const timer=window.setInterval(poll,2000);return()=>{live=false;window.clearInterval(timer);};},[]);
+  useEffect(()=>{let live=true;const poll=()=>void invoke('devices.androidWorkspace',{action:'status'}).then(result=>{if(live)setActive(result);},()=>undefined);poll();const stop=startActiveInterval(poll,2000);return()=>{live=false;stop();};},[]);
   const run=async(action:'start'|'stop')=>{setBusy(true);try{const result=await invoke('devices.androidWorkspace',{action,serial:serial||undefined,app:app||undefined,chatId:chat?.id});setActive(result);}catch(cause){notifyError(cause);}finally{setBusy(false);}};
   return <div className="android-workspace-control" role="group" aria-label="Android workspace">
     <div className="android-workspace-heading"><div><strong>Android workspace</strong><span>Share the selected phone with the active chat.</span></div><span className={`device-status ${active.active?'is-live':''}`}>{active.active?'Running':'Stopped'}</span></div>

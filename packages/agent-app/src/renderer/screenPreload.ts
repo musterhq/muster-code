@@ -32,5 +32,5 @@ let preloaded = false;
 export function preloadScreens({loaders = screenLoaders as Loaders, schedule = onIdle}: {loaders?: Loaders; schedule?: (run: () => void) => void} = {}): void {
   if (preloaded && loaders === screenLoaders) return;
   if (loaders === screenLoaders) preloaded = true;
-  schedule(() => { for (const load of Object.values(loaders)) void load().catch(() => {}); });
+  schedule(() => { for (const name of PRELOADED_SCREENS) void loaders[name]().catch(() => {}); });
 }
