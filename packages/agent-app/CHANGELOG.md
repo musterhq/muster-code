@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Long replies stream more smoothly: finished paragraphs, lists and code blocks are parsed and drawn once, not again on every update.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 
 ## 0.3.26

@@ -27,6 +27,10 @@ Boundaries:
 | [MUS-SPEC-20-553C](20-performance.md#mus-spec-20-553c) | After 20 streamed reply tokens, the Changes view has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the changes view`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-813A](20-performance.md#mus-spec-20-813a) | A panel that opens while the window is inactive ends its fade-in at full opacity, and no animation keeps ticking while inactive; a focused window still fades in and spins. | [`a panel that opens while the window is inactive is visible, and nothing keeps animating`](../../../packages/agent-app/tests/idle-animations-813.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
+| [MUS-SPEC-20-1237A](20-performance.md#mus-spec-20-1237a) | Streaming an 8,000-word reply in 400-character updates parses at most 3 times its length, and each paragraph renders at most 3 times. | [`streaming an 8,000-word reply parses at most three times its length`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237B](20-performance.md#mus-spec-20-1237b) | The streamed reply's HTML, code colours included, equals one ReactMarkdown render of the whole text, also at every character of a tricky document. | [`a streamed reply renders exactly like a one-shot parse, code colours included`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237C](20-performance.md#mus-spec-20-1237c) | A coloured code block keeps its DOM element and its colours through 40 later updates. | [`code blocks keep their element and colours while the rest of the reply streams`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237D](20-performance.md#mus-spec-20-1237d) | At every streamed prefix the segments hold the same nodes and positions as a one-shot parse. | [`random documents streamed in random steps always split like a one-shot parse`](../../../packages/agent-app/tests/markdown-blocks-1237.test.ts) |
 
 ### Startup size
 
@@ -98,6 +102,52 @@ Boundaries:
 - Test: `packages/agent-app/tests/day-dividers.test.ts::cheap enough to run on every streamed update of a long chat`
 - Environment: Node test runner; the real `dividerRows` with `Date.parse` counted for the duration of the test. The main check counts work, so a busy CI runner does not change it; the time ceiling is ten times the cost seen on a loaded runner.
 - Known gaps: Only timestamp parsing is counted. Other per-row work (the day boundary of each user message) is bounded only by the time ceiling.
+- Evidence: UNVERIFIED
+
+### Long replies parse only what is still being written (#1237)
+
+<a id="mus-spec-20-1237a"></a>
+#### MUS-SPEC-20-1237A: Streaming an 8,000-word reply parses at most three times its length
+
+- Precondition: An 8,000-word reply (about 40,000 characters): 60-word paragraphs, a heading and a short list every fourth paragraph, and two code blocks near the start.
+- Action: The reply streams into the real `MessageBodyCore` in 101 updates of 400 characters each. A remark plugin counts every character the Markdown parser reads.
+- Expected result: The parser reads at most 3 times the reply's length in total, and paragraphs render at most 3 times each in total. Measured locally: 1,914,701 characters (47.6 times) and 6,579 paragraph renders before; 55,877 characters (1.39 times) and 225 renders for 128 paragraphs after.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::streaming an 8,000-word reply parses at most three times its length`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker. The limits count characters and renders, so they do not depend on the machine.
+- Known gaps: Counts parsing and paragraph renders, not frame time in the app. One block still being written is parsed again in full on each update, so a single very long list or code block costs as much as before.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237b"></a>
+#### MUS-SPEC-20-1237B: A streamed reply renders exactly like a one-shot parse
+
+- Precondition: The same 8,000-word reply has streamed in, and a short document with lists that continue after a blank line, an ordered list, a table, a quote, a fence with blank lines, a repeated heading, a late link definition and a carriage return.
+- Action: Compare the streamed HTML with one ReactMarkdown render of the whole text with the reply's plugins, after the code colours arrive. Then stream the short document one character at a time and compare at every step.
+- Expected result: The HTML is identical, code colours included, at the end of the long reply and at every step of the short one.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::a streamed reply renders exactly like a one-shot parse, code colours included`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker that colours every line.
+- Known gaps: This also passes before the change: it guards that the faster path changes nothing on screen. It uses `MessageBodyCore` with a plain code renderer, not every renderer of the chat reply.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237c"></a>
+#### MUS-SPEC-20-1237C: Code blocks do not flicker while the rest of the reply streams
+
+- Precondition: A chat reply (`MessageBody`) shows a closed TypeScript code block that has been coloured.
+- Action: 40 more updates add words and headings after it.
+- Expected result: After every update the code block is the same DOM element and still coloured. It never drops back to plain text.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::code blocks keep their element and colours while the rest of the reply streams`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker.
+- Known gaps: This also passes before the change: it guards syntax highlighting (a protected feature) against remounts that the new segments could cause. A reply that gains a link definition, or its first `$`, while streaming is rendered again once, so its code blocks are coloured again once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237d"></a>
+#### MUS-SPEC-20-1237D: Splitting a streamed reply gives the same nodes as a one-shot parse
+
+- Precondition: Five hand-written documents and 40 random documents built from tricky lines (lists, ordered lists, fences, maths, tables, quotes, setext headings, indented code, HTML).
+- Action: Stream each through the splitter one character or a few characters at a time, with the reply's maths and GFM syntax.
+- Expected result: At every prefix the finished and open segments together hold exactly the nodes, with the same source positions, as a one-shot parse of that prefix. Finished segments keep their identity, and a document with a definition or a carriage return is rendered whole.
+- Test: `packages/agent-app/tests/markdown-blocks-1237.test.ts::random documents streamed in random steps always split like a one-shot parse`
+- Environment: Node test runner; the real `remark-parse`, `remark-gfm` and `remark-math` with the app's options.
+- Known gaps: A unit test of the splitter, in addition to the DOM suite. The random documents cover the listed lines only; 4,500 more random documents passed locally before the change was sent.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-20-1075a"></a>
