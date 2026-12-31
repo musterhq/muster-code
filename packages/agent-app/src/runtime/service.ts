@@ -73,6 +73,7 @@ import { createNativeQueueMirror } from './native-queue.ts';
 import { ChatAttachments, attachedFileLines } from './attachments.ts';
 import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
 import { IMAGES_OMITTED_EVENT, imagesOmittedNotice } from './adapters/request-size.ts';
+import { MODEL_SUBSTITUTED_EVENT } from './adapters/http-chat.ts';
 import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
 import { createDomainHooks } from './domains/hooks.ts';
 import { createDomains } from './domains/index.ts';
@@ -1139,6 +1140,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               scheduleTimeline(chatId); return;
             }
             if (method === TOOLS_UNAVAILABLE_EVENT) { store.appendItem(chatId, 'notice', `${chat.model} can’t run commands or edit files through this route, so it answered without tools. Use “Switch to…” in the composer to pick a model with tools.`, 'completed', {kind: 'tools-unavailable', model: chat.model}); scheduleTimeline(chatId); return; }
+            // #1226: the gateway answered with another model than the chosen one (said by the adapter once a turn).
+            if (method === MODEL_SUBSTITUTED_EVENT) { const answered = typeof params.answered === 'string' ? params.answered : '', requested = typeof params.requested === 'string' ? params.requested : chat.model, via = typeof params.label === 'string' && params.label ? params.label : 'The provider'; if (answered) { store.appendItem(chatId, 'notice', `${via} answered with ${answered} instead of ${requested}, the model this chat uses.`, 'completed', {kind: 'model-substituted', requested, answered}); scheduleTimeline(chatId); } return; }
             // #887: pictures were left out of a request to stay under the provider's size limit (the adapter says so once a turn).
             if (method === IMAGES_OMITTED_EVENT) { const older = Number(params.older) || 0, latest = Number(params.latest) || 0; if (older || latest) { store.appendItem(chatId, 'notice', imagesOmittedNotice(older, latest), 'completed', {kind: 'images-omitted', older, latest}); scheduleTimeline(chatId); } return; }
             if (method === HISTORY_WINDOW_EVENT) { if (typeof params.retainedUserTurns === 'number') retainedTurns = params.retainedUserTurns; return; }

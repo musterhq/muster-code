@@ -13,6 +13,22 @@ import {CONTEXT_OVERFLOW, DEFAULT_CONTEXT_WINDOW} from '../../shared/context-win
 import {setTimeout as delay} from 'node:timers/promises';
 
 export const CHAT_ONLY = 'Chat only · no tools';
+/** #1226: the reply came from another model than the one the chat asked for. The service shows a notice. */
+export const MODEL_SUBSTITUTED_EVENT = 'muster/modelSubstituted';
+/** OpenRouter answers from another host when the first one fails unless told not to. Only OpenRouter gets the field: other servers may reject it. */
+export const isOpenRouter = (endpoint: string) => { try { const host = new URL(endpoint).hostname.toLowerCase(); return host === 'openrouter.ai' || host.endsWith('.openrouter.ai'); } catch { return false; } };
+const NO_FALLBACK = {provider: {allow_fallbacks: false}};
+/** Whether `answered` is another model than `requested`. A dated or variant name of the same model (`gpt-5-2025-08-07`, `:free`) is the same,
+ *  and a router choice made on purpose (`openrouter/auto`, a preset) is not a switch. */
+export function substitutedModel(requested: string, answered: unknown): string | null {
+  if (typeof answered !== 'string' || !answered.trim() || answered.length > 200) return null;
+  const base = (id: string) => id.toLowerCase().split(':')[0]!;
+  const want = base(requested), got = base(answered);
+  if (!want || want.startsWith('openrouter/') || want.startsWith('@') || got === want || got.startsWith(`${want}-`)) return null;
+  return answered.replace(/[\x00-\x1f]/g, '');
+}
+/** A provider saying it can't serve the chosen model: OpenRouter's "No endpoints found for …", or "model … does not exist". */
+const MODEL_UNAVAILABLE = /no (?:allowed )?(?:endpoints|providers)\b|model[^.]{0,60}\b(?:not found|does not exist|not available|unavailable)/i;
 export const WITH_TOOLS = 'Shell and file tools';
 type Fetch = typeof fetch;
 interface HttpOptions {endpoint: string; apiKey: () => string | undefined; label: string; fetch?: Fetch; memory?: ConversationMemory}
@@ -63,8 +79,10 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
     }
   }
   if (!response.ok) {
-    const wait = retryAfterMs(response.headers);
-    return fail(await responseError(response, label), {statusCode: response.status, ...(wait !== undefined ? {retryAfterMs: wait} : {})});
+    const wait = retryAfterMs(response.headers), status = response.status, reason = await responseError(response, label);
+    // #1226: the chosen model can't be served. Say which one, and that nothing else answered instead.
+    const unavailable = (status === 400 || status === 404 || status >= 500) && MODEL_UNAVAILABLE.test(reason);
+    return fail(unavailable ? `${input.model} isn’t available on ${label} right now, and Muster didn’t switch to another model. ${reason.replace(/[.\s]*$/, '.')} Pick another model, or try again later.` : reason, {statusCode: status, ...(wait !== undefined ? {retryAfterMs: wait} : {})});
   }
   if (!response.body) return {status: 'failed', finalMessage: '', threadId, dispatchState: 'dispatched', errorMessage: `${label} returned an empty stream.`};
   const turnId = randomUUID();
@@ -195,18 +213,18 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
  *  a route that rejects tool definitions falls back to plain chat for that model and says so. */
 export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}): RunnableAdapter {
   const memory = options.memory ?? new ConversationMemory();
-  const request = options.fetch ?? fetch;
+  const request = options.fetch ?? fetch, routed = isOpenRouter(options.endpoint) ? NO_FALLBACK : {};
   // #401: one short, non-streamed request to the same model after the turn settled.
   const ask = (model: string) => async (exchange: string, signal: AbortSignal) => {
     const key = options.apiKey();
     const response = await request(`${options.endpoint}/chat/completions`, {method: 'POST', redirect: 'error', signal,
       headers: {'content-type': 'application/json', ...(key ? {authorization: `Bearer ${key}`} : {})},
-      body: JSON.stringify({model, stream: false, max_tokens: SUGGESTION_MAX_TOKENS, messages: [{role: 'system', content: SUGGESTION_INSTRUCTIONS}, {role: 'user', content: exchange}]})});
+      body: JSON.stringify({model, stream: false, max_tokens: SUGGESTION_MAX_TOKENS, ...routed, messages: [{role: 'system', content: SUGGESTION_INSTRUCTIONS}, {role: 'user', content: exchange}]})});
     if (!response.ok) { await response.body?.cancel().catch(() => {}); return ''; }
     const body = await response.json() as {choices?: Array<{message?: {content?: unknown}}>};
     return body.choices?.[0]?.message?.content;
   };
-  return {kind: 'http', run: input => { const omitted = imagesOmittedReporter(input.onEvent); return withSuggestion(input, turn(input, memory, options.label, async (history, rawExtra, tools) => {
+  return {kind: 'http', run: input => { const omitted = imagesOmittedReporter(input.onEvent); let switched = false; return withSuggestion(input, turn(input, memory, options.label, async (history, rawExtra, tools) => {
     const extra = rawExtra as HttpMessage[];
     const key = options.apiKey();
     const images = loadImages(input.images);
@@ -216,7 +234,7 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
     const connectedOnly = !!input.chatOnly;
     const system = [httpToolNotes(input.instructions), tools ? (connectedOnly ? connectedInstructions() : toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)) : undefined].filter(Boolean).join('\n\n');
     const notes = (message: HttpMessage) => (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' ? {...message, content: httpToolNotes(message.content) || '(no message)'} : message;
-    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: connectedOnly ? connectedToolSpecs() : toolSpecs(input.permissionMode, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
+    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, ...routed, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: connectedOnly ? connectedToolSpecs() : toolSpecs(input.permissionMode, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
     const window = typeof input.contextWindow === 'number' && Number.isFinite(input.contextWindow) && input.contextWindow > 0 ? input.contextWindow : DEFAULT_CONTEXT_WINDOW;
     let budget = Math.floor(window * 4 * .85), compacted = false;
     fitHttpContext(history, extra, () => body().length, budget);
@@ -255,9 +273,11 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
     let argumentBytes = 0, complete = false;
     for await (const {data} of sseEvents(response.body!)) {
       if (data === '[DONE]') { complete = true; break; }
-      let chunk: {choices?: Array<{finish_reason?: string | null; delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown}; error?: {message?: unknown}};
+      let chunk: {model?: unknown; choices?: Array<{finish_reason?: string | null; delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown}; error?: {message?: unknown}};
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.error) throw new Error(`${options.label} error: ${typeof chunk.error.message === 'string' ? chunk.error.message.slice(0, 300) : 'stream failed'}`);
+      // #1226: OpenRouter names the model that answered on every chunk. Another model than the chosen one is said once a turn.
+      if (!switched && 'provider' in routed) { const answered = substitutedModel(input.model, chunk.model); if (answered) { switched = true; input.onEvent(MODEL_SUBSTITUTED_EVENT, {requested: input.model, answered, label: options.label}); } }
       const reason = chunk.choices?.[0]?.finish_reason;
       if (reason === 'stop' || reason === 'tool_calls' || reason === 'function_call') complete = true;
       const delta = chunk.choices?.[0]?.delta;

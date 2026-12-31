@@ -149,6 +149,9 @@ Boundaries:
 | [MUS-SPEC-03-920Y](03-providers-models-and-accounts.md#mus-spec-03-920y) | The picker shows Fast with the account credits; the choice shows on the model button, travels with the message, pauses when credits run out and is absent for models without a faster tier. | [`the picker offers Fast with the account credits, a choice shows on the model button and travels with the message, and a model without a faster tier shows none`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-920Z](03-providers-models-and-accounts.md#mus-spec-03-920z) | Settings has Use Fast when available, off by default, with the higher-spend text; a chat with its own choice keeps it and any other follows the default. | [`Settings › Conversations has Use Fast when available, off by default, and saves the default`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-975A](03-providers-models-and-accounts.md#mus-spec-03-975a) | A deferred update requests exactly the displayed CLI version. | [`a deferred CLI update authorizes only the displayed release`](../../../packages/agent-app/tests/settings-shell.tsx) |
+| [MUS-SPEC-03-1226A](03-providers-models-and-accounts.md#mus-spec-03-1226a) | Requests to OpenRouter carry `provider.allow_fallbacks: false`; other OpenAI-compatible endpoints get no `provider` field. | [`an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1226B](03-providers-models-and-accounts.md#mus-spec-03-1226b) | When the gateway can't serve the chosen model, the error names that model and says Muster did not switch to another. | [`when the chosen model is unavailable the error names it and says nothing else answered`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1226C](03-providers-models-and-accounts.md#mus-spec-03-1226c) | A reply that comes from a different model leaves one chat notice naming both models. | [`a reply from a different model leaves a notice naming both models`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 
 ### Configured routers
 
@@ -1647,4 +1650,37 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/steering-433.test.ts::a returning parent streams the revised reply once`
 - Environment: Local runtime with scripted process streams.
 - Known gaps: No external account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1226a"></a>
+#### MUS-SPEC-03-1226A: an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field
+
+- Precondition: Two OpenAI-compatible connections: one to OpenRouter (`openrouter.ai`), one to another endpoint.
+- Action: Send a message through each, and ask for a follow-up suggestion through the OpenRouter one.
+- Expected result: Every request to OpenRouter carries `provider: {allow_fallbacks: false}`. The other endpoint's request has no `provider` field.
+- Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field`
+- Environment: Local runtime with a scripted fetch.
+- Known gaps: Not run against the live OpenRouter service. There is no setting yet to allow other hosts on purpose.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1226b"></a>
+#### MUS-SPEC-03-1226B: when the chosen model is unavailable the error names it and says nothing else answered
+
+- Precondition: An OpenRouter connection whose chosen model has no host that can serve it.
+- Action: Send a message. The gateway answers HTTP 404 "No endpoints found".
+- Expected result: The turn fails. The error names the chosen model, says Muster did not switch to another model, and keeps the gateway's own reason.
+- Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::when the chosen model is unavailable the error names it and says nothing else answered`
+- Environment: Local runtime with a scripted fetch.
+- Known gaps: The wording of live gateway errors may change; the test uses OpenRouter's documented message.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1226c"></a>
+#### MUS-SPEC-03-1226C: a reply from a different model leaves a notice naming both models
+
+- Precondition: An OpenRouter chat on one model.
+- Action: The streamed reply reports another model in its `model` field.
+- Expected result: The adapter reports the switch once per turn, and the chat shows one notice naming the gateway, the model that answered and the chosen model. A dated version of the chosen model is not a switch.
+- Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::a reply from a different model leaves a notice naming both models`
+- Environment: Local runtime with a scripted fetch and the agent service with a scripted provider.
+- Known gaps: Only OpenRouter replies are compared. A router model chosen on purpose (`openrouter/auto`, presets) is not reported.
 - Evidence: UNVERIFIED
