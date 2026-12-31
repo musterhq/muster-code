@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-1275A](01-chat-and-composer.md#mus-spec-01-1275a) | The draft lists the active project agents under "Project agents", above Files, and the typed name filters them. | [`a fresh New chat draft in a project lists the project agents in the @ menu, above its files`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
+| [MUS-SPEC-01-1275B](01-chat-and-composer.md#mus-spec-01-1275b) | Picking an agent and sending creates the project chat, sends one team message to that agent with the typed text, sends no plain chat message, and opens the chat. | [`picking an agent in the New chat draft and sending makes the project chat and sends a team message to that agent`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
 | [MUS-SPEC-01-978A](01-chat-and-composer.md#mus-spec-01-978a) | System scrollbars preserve alignment. | [`a reserved scrollbar keeps the reply aligned with the draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-974A](01-chat-and-composer.md#mus-spec-01-974a) | Refresh the checkout warning as runs settle. | [`the checkout warning follows the current run and waits for confirmation when the checkout becomes free`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-950A](01-chat-and-composer.md#mus-spec-01-950a) | A split header keeps its title and primary actions. | [`compact headers prioritize the title while keeping the conversation menu`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -630,4 +632,26 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::answer privately without using the chat draft`
 - Environment: Renderer with an in-memory question handler and fake storage.
 - Known gaps: No live provider or OS input method.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1275a"></a>
+#### MUS-SPEC-01-1275A: A fresh New chat draft lists project agents in its @ menu
+
+- Precondition: A project with two active agents and a primary folder. No chat exists in it yet. New chat is open, aimed at the project.
+- Action: Type @ in the New chat draft, then type @des.
+- Expected result: The @ menu shows a "Project agents" section with both agents, above the Files and Folders sections, the same rows a project chat's composer shows. With @des, only the matching agent is listed.
+- Test: `packages/agent-app/tests/new-chat-agents-1275-dom.tsx::a fresh New chat draft in a project lists the project agents in the @ menu, above its files`
+- Environment: jsdom with the real New chat screen and store, and a stub bridge that answers the project roster.
+- Known gaps: jsdom, not the built app. The roster comes from a stub; the runtime side of project.members.list is covered elsewhere.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1275b"></a>
+#### MUS-SPEC-01-1275B: A team message can start from the New chat draft
+
+- Precondition: The New chat draft from MUS-SPEC-01-1275A, with the @ menu open.
+- Action: Pick an agent, finish the message, and press Send.
+- Expected result: Muster creates the chat in the project's primary folder, sends one team message to the picked agent with the typed text, does not send it as a plain chat message, closes the draft and opens the new chat.
+- Test: `packages/agent-app/tests/new-chat-agents-1275-dom.tsx::picking an agent in the New chat draft and sending makes the project chat and sends a team message to that agent`
+- Environment: jsdom with the real New chat screen and store, and a stub bridge.
+- Known gaps: The runtime handling of project.team.message is not run here; it is the same call a project chat's composer makes. The "Allow edits" toggle of a project chat is not offered in the draft, so a team message from New chat is sent with the default access.
 - Evidence: UNVERIFIED

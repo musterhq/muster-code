@@ -15,7 +15,8 @@ import {useStore} from '../useStore';
 import {AttachmentStrip,type ComposerAttachment} from './AttachmentStrip';
 import {baseFileName,buildAddRows,buildMentionRows,buildSlashRows,ComposerMenuList,connectorEntries,firstRow,nextRow,pluginLabel,skillLabel,skillUsable,type MenuRow} from './ComposerMenu';
 import {ChipMirror} from './ComposerTokens';
-import {seedChatEffort,useMentionEntries} from './Composer';
+import {mentionProjectFor,projectAgentRows,seedChatEffort,taggedRecipients,useMentionEntries,useProjectAgents} from './Composer';
+import type {ProjectMember} from '../../shared/domains/project-team-protocol';
 import {CaptureSourcePicker,type CaptureResult} from './CaptureSourcePicker';
 import {accessibilityAttachment} from '../captureRegion';
 import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
@@ -153,6 +154,14 @@ export function NewChatScreen():React.ReactElement {
   const slash=popoverBlockedFor(dismissed,text)?null:readSlashQuery(text,caret);
   const mention=slash||popoverBlockedFor(dismissed,text)?null:readMentionQuery(text,caret);
   const mentionEntries=useMentionEntries(folderId,mention?.query??'',Boolean(mention));
+  // #1275 (I-10): the same "Project agents" rows a project chat's composer lists, for the project this draft is aimed at.
+  const draftProject=state.snapshot?.projects.find(project=>project.id===current.target.projectId);
+  const mentionProject=mention?mentionProjectFor(draftProject,folderId):null;
+  const roster=useProjectAgents(mentionProject);
+  const [tags,setTags]=useState<{member:ProjectMember}[]>([]);
+  const recipients=mentionProjectFor(draftProject,folderId)?taggedRecipients(tags,text,draftProject?.id):[];
+  /** A retried team message reuses its requestId, so a reply lost after it landed never sends it twice. */
+  const teamAttempt=useRef<{key:string;chatId:string;requestId:string}|null>(null);
 
   useEffect(()=>{if(state.providers.phase==='idle')void loadProviders();},[state.providers.phase]);
   // The pickers list the target folder's own .claude and .agents entries, read again when the folder changes.
@@ -288,11 +297,15 @@ export function NewChatScreen():React.ReactElement {
   const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows,
     slash.start===0 ? {commands:providers.find(p=>p.id===createdModel.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
   const mentionRange=mention?{start:mention.start,end:caret}:undefined;
-  const mentionRows:MenuRow[]=!mention?[]:buildMentionRows({
+  const mentionRows:MenuRow[]=!mention?[]:[...projectAgentRows(roster,mentionProject,mention.query,member=>{
+    setTags(prev=>[...prev.filter(t=>t.member.id!==member.id),{member}]);
+    setToolMenu(null);setDismissed(null);
+    replaceRange(mention.start,caret,'@'+member.name+' ');
+  }),...buildMentionRows({
     query:mention.query,files:mentionEntries.entries??[],plugins,
     onFile:entry=>insertChip({token:chipToken(entry.kind==='directory'?'folder':'file',entry.path),kind:entry.kind==='directory'?'folder':'file',id:entry.path,label:baseFileName(entry.path)},mentionRange!),
     onPlugin:plugin=>insertChip(pluginChip(plugin),mentionRange!),
-  });
+  })];
   const caretRows=slash?slashRows:mention?mentionRows:[];
   const caretActive=caretRows[popoverActive]?.disabled?firstRow(caretRows):Math.min(popoverActive,caretRows.length-1);
   const caretPopoverId=slash?'new-chat-slash-options':'new-chat-mention-options';
@@ -372,9 +385,12 @@ export function NewChatScreen():React.ReactElement {
   const handleSubmit=async(background=false)=>{
     const text=draft.text.trim();
     if(!text||busy)return;
+    const target=resolveTarget(draft.target,state.snapshot).target;
+    // #1275 (I-10): a message that names a project agent goes to that agent as a team message, as in a project chat
+    // (the agents run on their own models, so this comes before the connect-a-model check, as it does there).
+    if(draftProject&&recipients.length){void sendTeamMessage(target,draftProject.id,text,recipients.map(t=>t.member.id));return;}
     // R9: with no model connected, point at the connect actions instead of creating a chat that cannot run.
     if(noProvider){setConnectAsk(true);return;}
-    const target=resolveTarget(draft.target,state.snapshot).target;
     // CHAT-17: retrying the same background message reuses the chat (and requestId) its failed attempt created. If that
     // send really landed (only the reply was lost), the runtime answers the same requestId with the original run.
     const attemptKey=`${target.folderId??''}\0${target.projectId??''}\0${text}`;
@@ -447,6 +463,26 @@ export function NewChatScreen():React.ReactElement {
       sendMessage(at,text,extras,at===id?attachmentIds:[]));
     reset();
     focusComposer();
+  };
+  /** The project chat is made (or an unused one reused) first, then the message goes to the named agents. */
+  const sendTeamMessage=async(target:{folderId?:string;projectId?:string},projectId:string,text:string,memberIds:string[])=>{
+    if(attachments.length||chips.length){setStartError('Send agent mentions separately from files and tools.');return;}
+    setStartError('');setStarting(true);
+    const key=JSON.stringify([target.folderId,projectId,text,memberIds]);
+    const prior=teamAttempt.current?.key===key&&state.snapshot?.chats.some(chat=>chat.id===teamAttempt.current!.chatId&&!chat.archived)?teamAttempt.current:null;
+    let chatId=prior?.chatId??unusedChatIn(target);
+    if(!chatId){
+      try{chatId=(await invoke('chat.create',{...(target.folderId?{folderId:target.folderId}:{}),projectId})).id;}
+      catch(cause){setStarting(false);setStartError(cause instanceof Error?cause.message:String(cause));notifyError(cause);return;}
+    }
+    const id=chatId!;
+    teamAttempt.current=prior??{key,chatId:id,requestId:crypto.randomUUID()};
+    try{await invoke('project.team.message',{projectId,chatId:id,text,memberIds,requestId:teamAttempt.current.requestId});}
+    catch(cause){if(mounted.current){setStarting(false);setStartError(cause instanceof Error?cause.message:String(cause));}notifyError(cause);return;}
+    teamAttempt.current=null;
+    setNewChatText('');closeNewChat();
+    if(mounted.current){setTags([]);setStarting(false);}
+    void selectChat(id);
   };
   useEffect(()=>{if(dictatedSend)void handleSubmit();},[dictatedSend]);
   const onKeyDown=(event:React.KeyboardEvent<HTMLTextAreaElement>)=>{

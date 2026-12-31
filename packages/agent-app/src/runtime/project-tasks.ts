@@ -353,17 +353,20 @@ export class ProjectTaskStore {
  }
  failTaskStart(i:{projectId:string;id:string;requestId:string;chatId:string;reason:string}):ProjectTask|undefined{return this.tx(()=>{const t=this.assertTaskProject(i.projectId,i.id);if(t.runRequestId!==i.requestId||t.runChatId!==i.chatId||(t.state!=='running'&&t.state!=='needs-input'))return undefined;const reason=i.reason.slice(0,2000);this.write(t,{status:'blocked',run_error:reason});this.closeAttempts(i.chatId,'failed',reason);this.log(i.projectId,'system','task.run-failed',`Could not dispatch "${t.title}": ${reason}`,i.chatId);return this.fresh(t.id)})}
  /** A finished run: completed → implemented, failed → failed, interrupted → blocked. Verification stays a separate human step. */
- settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string):ProjectTask|undefined{return this.tx(()=>{
+ /** #1275 (I-7): `writes` is what the runtime recorded of the run's file changes. A run whose every write was refused saved
+  *  nothing, so it is blocked, not implemented, whatever its final message claims. */
+ settleRunForChat(chatId:string,status:'completed'|'failed'|'interrupted',error?:string,finalMessage?:string,writes?:{refusedAll:boolean;reason?:string}):ProjectTask|undefined{return this.tx(()=>{
    const t=this.taskForChat(chatId);if(!t)return;
    const asks=status==='completed'&&endsWithQuestion(finalMessage);
-   const next:TaskState=asks?'needs-input':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);
+   const refused=status==='completed'&&!asks&&writes?.refusedAll===true;
+   const next:TaskState=asks?'needs-input':refused?'blocked':status==='completed'?'implemented':status==='failed'?'failed':'blocked',reason=refused?`Every file change the agent tried was refused, so nothing was saved${writes?.reason?` (${writes.reason})`:''}. Give it the access it needs or change the task, then run it again.`.slice(0,2000):status==='completed'?null:(error||`Agent run ${status}. Open the linked chat to review or recover it.`).slice(0,2000);
    const patch:Record<string,string|null>={status:next,run_error:reason};
    if(next==='implemented'&&this.db.prepare("UPDATE worker_delivery SET phase='completed' WHERE task_id=? AND chat_id=?").run(t.id,chatId).changes){
      const entries=[...new Set([...t.evidence,`Chat: ${chatId}`])],json=JSON.stringify(entries);
      if(entries.length<=MAX_EVIDENCE&&json.length<=MAX_EVIDENCE_TOTAL)patch.evidence=json;
    }
    this.write(t,patch);this.closeAttempts(chatId,status,reason??undefined);
-   this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);
+   this.log(t.projectId,'agent',`task.run-${next}`,`Agent work for "${t.title}" ${asks?'ended with a question; it is waiting for your answer':refused?'ended without saving anything: every file change it tried was refused':status==='completed'?'finished; review and verify it':status==='failed'?'failed':'stopped'}.`,chatId);
    return this.fresh(t.id);
  })}
  /** Continues a settled task in its own chat (empty-turn continuations, retries, comment follow-ups): running again, same chat and worktree. */

@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1275A](12-projects-orgs-and-tasks.md#mus-spec-12-1275a) | The task ends blocked with a reason that says every file change was refused and quotes the refusal; nothing is saved. A run with one saved write still ends implemented. | [`a task run whose every write was refused is blocked, not implemented, even when the agent says it saved the file`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
 | [MUS-SPEC-12-1156E](12-projects-orgs-and-tasks.md#mus-spec-12-1156e) | Controls stay usable without a local ticket, text results stay separate from delivery, and a missing grant exposes no action. | [`edit text checks and inspect a hosted request before the first reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-12-1156D](12-projects-orgs-and-tasks.md#mus-spec-12-1156d) | Only the final revised output goes to the room. Both phases remain separate in worker history. | [`a late pre-change stream stays separate from the current team result`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1156C](12-projects-orgs-and-tasks.md#mus-spec-12-1156c) | A changed payload cannot reuse an operation id and contradictory checks do not start work. | [`revised requirements retain checks across edits and reject replay drift`](../../../packages/agent-app/tests/team-brief.test.ts) |
@@ -1901,4 +1902,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::edit text checks and inspect a hosted request before the first reply`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1275a"></a>
+#### MUS-SPEC-12-1275A: A task whose writes were all refused is not marked implemented
+
+- Precondition: A project task with a folder. Its run uses Muster's file tools at read-only access.
+- Action: Start the task. The agent tries write_file twice, both refused, and ends with "Done. I saved the report". Then run a second task where one write is refused and the next one saves.
+- Expected result: The first task ends blocked, not implemented. Its reason says every file change the agent tried was refused, so nothing was saved, and quotes "read-only access". No file was written. The second task ends implemented and its file is there.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::a task run whose every write was refused is blocked, not implemented, even when the agent says it saved the file`
+- Environment: Node test runner; the real agent service and task store in a temp folder, with a fake provider that calls the real tool executor.
+- Known gaps: The status comes from the tool rows of the run's last turn. A run that tried no file change at all is judged as before. Writes refused inside a CLI agent's own sandbox count only when the CLI reports them as failed or declined file changes.
 - Evidence: UNVERIFIED

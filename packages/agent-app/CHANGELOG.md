@@ -5,6 +5,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- The agent no longer overwrites a file that someone changed after it read it, or an existing file it never read. It is told to read the file again first.
+- A project task whose every file change was refused ends blocked with the reason, instead of being marked implemented.
+- After Muster closes unexpectedly, the chat's notice says when Muster continues the chat by itself, instead of asking for a new message.
+- A New chat aimed at a project lists the project's agents in the @ menu, so a message to an agent can start there.
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
