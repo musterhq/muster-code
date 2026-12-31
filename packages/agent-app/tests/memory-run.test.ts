@@ -161,7 +161,8 @@ test('remembered text and run lessons retain with scope tags, a timestamp and a 
   const offer = f.store.timeline(f.chat.id).find((entry: TimelineItem) => entry.data?.kind === 'memory-offer')!;
   assert.ok(offer, 'ask mode offers to remember the run');
   assert.equal(offer.data!.runId, 'run-7');
-  assert.match(String(offer.data!.summary), /^Fix the flaky login test\nThe test raced/);
+  assert.match(String(offer.data!.summary), /^The test raced/, 'the suggestion is the outcome');
+  assert.equal(offer.data!.request, 'Fix the flaky login test', 'the request is kept beside it');
   assert.ok(f.events.some(event => event.type === 'timelinePatch' && event.patch.items.some(entry => entry.id === offer.id)), 'the offer reaches the renderer');
 
   const lesson = await f.call('memory.retainFromRun', {chatId: f.chat.id, runId: 'run-7', summary: 'Login test: wait for the session cookie.'});
@@ -184,7 +185,8 @@ test('remembered text and run lessons retain with scope tags, a timestamp and a 
   const pending = (await f.call('memory.offers', {folderId: f.folder.id})).offers;
   assert.equal(pending.length, 1);
   assert.equal(pending[0].runId, 'run-8');
-  assert.match(pending[0].summary, /^Speed up the build\nCached/);
+  assert.match(pending[0].summary, /^Cached/);
+  assert.equal(pending[0].request, 'Speed up the build');
   assert.equal((await f.call('memory.offers', {})).offers.length, 0, 'offers stay in their chat scope');
   assert.deepEqual(await f.call('memory.offer.dismiss', {chatId: second.id, runId: 'run-8'}), {dismissed: true});
   assert.equal((await f.call('memory.offers', {folderId: f.folder.id})).offers.length, 0);
@@ -274,7 +276,7 @@ test('run summaries skip trivial turns, drop the raw Task/Outcome labels, and de
   const edited = suggestRunSummary(turn([{type: 'fileChange'}], 'Fixed the redirect loop after a failed login by clearing the stale session cookie.'));
   assert.ok(edited, 'a real edit is offered even from a single tool call');
   assert.doesNotMatch(edited!, /^Task:|Outcome:/, 'no raw Task:/Outcome: labels');
-  assert.equal(edited, 'Check the login flow\nFixed the redirect loop after a failed login by clearing the stale session cookie.');
+  assert.equal(edited, 'Fixed the redirect loop after a failed login by clearing the stale session cookie.', 'the note is the outcome, not the request');
   // Several read-only steps (no edit) are durable enough too.
   const multiStep = suggestRunSummary(turn([{type: 'commandExecution'}, {type: 'commandExecution'}], 'Traced the failure to an expired token cache; documented the retry policy that fixes it.'));
   assert.ok(multiStep, 'multiple steps are offered without an edit');

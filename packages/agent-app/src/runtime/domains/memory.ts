@@ -11,7 +11,7 @@ import type {
 import { HindsightService, type HindsightServiceOptions } from '../hindsight-service.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import { applyRecallFilters, compileRunContext, validateRecallFilters, type RunContextDecision, type RunContextRepo } from '../memory-context.ts';
-import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, standingPreferences, suggestRunSummary, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, standingPreferences, suggestRunNote, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
 import { MemoryJobs } from '../memory-jobs.ts';
 import { createMemoryIdentity, type MemoryIdentity } from '../memory-identity.ts';
 import type { DomainContext, DomainFactory, DomainModule, PromptContributor } from './types.ts';
@@ -565,7 +565,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const start = (db.prepare("SELECT MAX(seq) AS seq FROM timeline WHERE chat_id = ? AND kind = 'user'").get(chatId) as { seq: number | null } | undefined)?.seq;
     if (start === null || start === undefined) return [];
     // `data` carries the tool type (fileChange, fileRead, commandExecution…): without it every tool call looks
-    // alike and suggestRunSummary cannot tell an edit from a lookup.
+    // alike and suggestRunNote cannot tell an edit from a lookup.
     const rows = db.prepare('SELECT kind, text, data FROM timeline WHERE chat_id = ? AND seq >= ? ORDER BY seq').all(chatId, start) as unknown as { kind: string; text: string; data: string | null }[];
     return rows.map(row => {
       let data: Record<string, unknown> | undefined;
@@ -702,8 +702,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const { autoRetain } = config.settings();
     if (access && autoRetain === 'ask') return;
     if (runStatus !== 'completed' || autoRetain === 'never') return;
-    const summary = suggestRunSummary(latestTurn(chat.id));
-    if (!summary) return;
+    const note = suggestRunNote(latestTurn(chat.id));
+    if (!note) return;
+    // The outcome is the lesson that is shown and saved; the request stays beside it in the offer, never inside the note.
+    const summary = note.outcome;
     offerHistory.prune();
     const history = offerHistory.get(chat.id);
     if (isDuplicateOffer(history, summary)) return;
@@ -714,7 +716,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       // listed as an offer, later ones are kept as held rows (status 'held') so nothing is lost.
       const listed = offerDays.take(chat.id);
       const before = revision(chat.id);
-      context.store.appendItem(chat.id, 'notice', listed ? 'Suggested a note about this run for memory. Review it in Memory to remember or dismiss it.' : 'Held a note about this run for memory.', listed ? 'offer' : 'held', { kind: 'memory-offer', chatId: chat.id, runId, summary, ...(listed ? {} : { held: true }) });
+      context.store.appendItem(chat.id, 'notice', listed ? 'Suggested a note about this run for memory. Review it in Memory to remember or dismiss it.' : 'Held a note about this run for memory.', listed ? 'offer' : 'held', { kind: 'memory-offer', chatId: chat.id, runId, summary, request: note.request, ...(listed ? {} : { held: true }) });
       publish(chat.id, before);
       return;
     }
@@ -880,7 +882,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         const chatFolder = chat?.folderId && context.store.folder(chat.folderId) ? chat.folderId : undefined;
         const data = offerData(row);
         if (!chat || chatFolder !== folderId || !data || typeof data.runId !== 'string' || typeof data.summary !== 'string') continue;
-        offers.push({ itemId: row.id, chatId: row.chat_id, chatTitle: row.title, runId: data.runId, summary: data.summary, createdAt: row.created_at });
+        offers.push({ itemId: row.id, chatId: row.chat_id, chatTitle: row.title, runId: data.runId, summary: data.summary, ...(typeof data.request === 'string' ? { request: data.request } : {}), createdAt: row.created_at });
         if (offers.length >= 20) break;
       }
       return { offers };

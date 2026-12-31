@@ -353,12 +353,34 @@ function readOnlyTool(data: Record<string, unknown> | undefined): boolean {
 /** Alphanumeric characters an answer needs before a lookup-only turn is worth a note. */
 const SUBSTANTIVE_OUTCOME_CHARS = 240;
 
-/** A suggested note for a finished run: its request and final answer, as a plain two-line note (not
- *  a labelled "Task:/Outcome:" dump). Undefined when the turn plausibly has nothing durable to teach:
- *  no tool work at all, no closing text, only a single read-only tool call (a lookup, a status check),
- *  or a filler-length answer ("Done.", "Committed."). A real edit, or several steps, is what makes a
- *  run worth a note; a one-shot read rarely is. */
-export function suggestRunSummary<T extends { kind: string; text: string; data?: Record<string, unknown> }>(items: readonly T[]): string | undefined {
+/** Closing lines that report status rather than teach anything: "Done.", "Review the changes…", "Let me know if…". */
+const BOILERPLATE = [
+  /^(?:done|all done|all set|finished|complete|completed|fixed|ok|okay|great|sure|got it)\s*[.!]*$/i,
+  /\breview (?:the |your )?(?:changes|diff|edits)\b/i,
+  /\b(?:changes|diff|review) (?:panel|view|tab)\b/i,
+  /^(?:let me know|feel free|if you(?:'d| would)? (?:like|want)|would you like|do you want|want me to|shall i|should i|happy to|hope this helps)\b/i,
+  /^(?:here(?:'s| is) (?:a |the )?summary|summary)\b[\s:.]*$/i,
+];
+/** A sentence worth keeping: it names a file, a command or a decision. */
+const OUTCOME_SIGNAL = /`[^`]+`|\b[\w.-]+\/[\w./-]+|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|rb|php|cs|json|ya?ml|toml|md|css|scss|html|sql|sh)\b|\b(?:decided|because|instead of|so that|root cause|caused by|now|always|never|must)\b/i;
+/** Files the turn's edit tool calls changed, in order. */
+function changedFiles(tools: readonly { data?: Record<string, unknown> }[]): string[] {
+  const files: string[] = [];
+  for (const tool of tools) {
+    if (tool.data?.type !== 'fileChange') continue;
+    const changes = Array.isArray(tool.data.changes) ? tool.data.changes as { path?: unknown }[] : [];
+    for (const path of [...changes.map(change => change?.path), tool.data.path]) if (typeof path === 'string' && path.trim() && !files.includes(path.trim())) files.push(path.trim());
+  }
+  return files;
+}
+const listed = (items: readonly string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/** A suggested note for a finished run: the request it answered, and the outcome as a lesson (the summary that is shown and
+ *  saved). Status boilerplate ("Done.", "Review the changes…") is dropped, sentences that name files, commands or decisions are
+ *  preferred, and when nothing else is left the changed files are the outcome. Undefined when the turn plausibly has nothing
+ *  durable to teach: no tool work at all, no closing text, only a single read-only tool call (a lookup, a status check), or a
+ *  filler-length answer with no changed files. A real edit, or several steps, is what makes a run worth a note. */
+export function suggestRunNote<T extends { kind: string; text: string; data?: Record<string, unknown> }>(items: readonly T[]): { request: string; outcome: string } | undefined {
   let start = -1;
   for (let index = items.length - 1; index >= 0; index--) if (items[index]!.kind === 'user') { start = index; break; }
   if (start < 0) return undefined;
@@ -375,9 +397,21 @@ export function suggestRunSummary<T extends { kind: string; text: string; data?:
   // Suggested notes are shown and may be saved, so secrets are masked here too (MEM-08) — before clipping:
   // a key cut at the clip boundary is shorter than its pattern's minimum and would otherwise leak its prefix.
   const clip = (text: string, max: number) => { const flat = redactSecrets(text).replace(/\s+/g, ' ').trim(); return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat; };
-  const outcome = clip(answer, 700);
-  if (outcome.replace(/[^a-z0-9]/gi, '').length < 30) return undefined;
-  return `${clip(items[start]!.text, 160)}\n${outcome}`;
+  const sentences = redactSecrets(answer).split(/\n+|(?<=[.!?])\s+/)
+    .map(sentence => sentence.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/^(?:done|all set|finished)\s*[,:;!—–-]+\s*/i, '').trim())
+    .filter(sentence => sentence && !BOILERPLATE.some(pattern => pattern.test(sentence)));
+  const telling = sentences.filter(sentence => OUTCOME_SIGNAL.test(sentence));
+  let outcome = clip((telling.length ? telling : sentences).join(' '), 700);
+  if (outcome.replace(/[^a-z0-9]/gi, '').length < 30) {
+    const files = changedFiles(tools);
+    if (!files.length) return undefined;
+    outcome = clip(`Changed ${listed(files.length > 6 ? [...files.slice(0, 5), `${files.length - 5} more files`] : files)}.`, 700);
+  }
+  return { request: clip(items[start]!.text, 160), outcome };
+}
+/** The suggested note's text: the outcome only (the request is kept beside it, see suggestRunNote). */
+export function suggestRunSummary<T extends { kind: string; text: string; data?: Record<string, unknown> }>(items: readonly T[]): string | undefined {
+  return suggestRunNote(items)?.outcome;
 }
 
 export interface OfferRecord { text: string; at: number }

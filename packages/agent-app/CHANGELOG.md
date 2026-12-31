@@ -13,6 +13,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Deleting a note in Memory also stops agents recalling the memory engine's copy of it, and the engine copy is queued for deletion. Corrected notes no longer come back from the engine either.
 - Saved preferences reach an agent only when they relate to the request. At most two others ride along, on their own line, so they no longer push out the notes the request needs.
 - A memory engine that does not answer or fails is skipped for a minute instead of adding seconds to every turn, and Memory status says it is not connected.
+- Suggested memory notes after a run hold what was learned, not your request followed by "Done… Review the changes". Notes saved automatically after completed runs hold only that outcome.
 
 ## 0.3.26
 
