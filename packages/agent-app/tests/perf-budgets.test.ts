@@ -23,12 +23,12 @@ import {AgentStore} from '../src/runtime/store.ts';
 import type {ProviderAdapter, ProviderResult} from '../src/runtime/provider.ts';
 import type {AgentEvent} from '../src/shared/protocol.ts';
 import {createIncrementalMarkdownParser} from '../src/renderer/markdown-incremental.ts';
+import {createTimelineDeltaEncoder} from '../src/main/timeline-deltas.ts';
 
 /** Known failures: budget name -> the issue whose fix brings the measure under the limit. Delete an entry in that fix. */
 const KNOWN_OVER: Partial<Record<'chatOpenRows' | 'chatOpenBytes' | 'streamBytesPerToken' | 'markdownParseRatio', string>> = {
   chatOpenRows: 'https://github.com/musterhq/muster-code/issues/1245',
   chatOpenBytes: 'https://github.com/musterhq/muster-code/issues/1245',
-  streamBytesPerToken: 'https://github.com/musterhq/muster-code/issues/1229',
   markdownParseRatio: 'https://github.com/musterhq/muster-code/issues/1237',
 };
 const strict = process.env.MUSTER_PERF_STRICT === '1';
@@ -96,10 +96,14 @@ test('streaming a 3,000-token reply sends at most 32 bytes to the window per tok
   t.after(() => rm(dataDir, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}));
   const batches = 60, perBatch = 50;
   let sent = 0, streaming = false, wake: (() => void) | undefined;
+  // What main hands to the window (main/index.ts): a streaming reply crosses as appends (#1229).
+  const toWindow = createTimelineDeltaEncoder();
   const onEvent = (event: AgentEvent) => {
-    if (!streaming || event.type === 'snapshot') return;
+    if (event.type === 'snapshot') return;
+    const wire = toWindow.encode(event);
+    if (!streaming) return;
     // Everything else the runtime sends to the window while the reply streams is reply traffic.
-    sent += Buffer.byteLength(JSON.stringify(event));
+    sent += Buffer.byteLength(JSON.stringify(wire));
     wake?.();
   };
   /** One window update per batch, as a provider streams about 50 tokens per 33 ms publish. Counting a fixed number
