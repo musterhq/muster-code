@@ -21,7 +21,7 @@ test('an untagged 50 ordered / 46 received message goes to the lead, runs two ch
  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
  // Nobody is tagged: the lead is the highest eligible agent.
  assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId:id})).lead?.id,lead.id);
- const message={projectId,chatId:id,requestId:'finance-50-46',memberIds:[],text:request};
+ const message={projectId,chatId:id,requestId:'finance-50-46',memberIds:[],toLead:true,text:request};
  const first=await h.s.invoke('project.team.message',message);
  const replies=async()=> (await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant');
  await until(async()=>(await replies()).some(i=>i.data?.groupStage==='summary'),'variance summary',8000);
