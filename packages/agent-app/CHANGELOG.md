@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Long chats open at once: a chat opens on its latest 300 messages and loads older ones as you scroll up. Find in the chat still searches the whole history (#1245).
 
 ## 0.3.26
 

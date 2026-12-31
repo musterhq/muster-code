@@ -19,6 +19,7 @@ import type {
   Snapshot,
   TimelineItem,
 } from '../shared/protocol';
+import {TIMELINE_PAGE} from '../shared/protocol';
 import type {ReviewBaseline} from '../shared/domains/review-protocol';
 import {reviewBaselineFor} from './reviewState';
 import type {ScopedComputerRef} from '../shared/scoped-computer-protocol';
@@ -134,6 +135,9 @@ export interface AppState {
   pendingJump?: {chatId: string; itemId: string};
   answering?: ReadonlySet<string>;
   timelines: Record<string, Loadable<TimelineItem[]>>;
+  /** A long chat opens on its latest rows. 'more': older rows exist and are not loaded yet; 'loading': a page is on its way;
+   *  'error': the last page failed (scrolling up tries again). No entry: the whole history is loaded. */
+  timelineEarlier: Record<string, 'more' | 'loading' | 'error'>;
   /** Latest context-window telemetry per chat; live events overwrite restored rows. */
   contextTelemetry: Record<string, ContextTelemetry>;
   /** In-flight sends keyed by chat id; cleared when the run event arrives or fails. */
@@ -223,6 +227,7 @@ let state: AppState = {
   snapshot: null,
   activeChatId: null,
   timelines: {},
+  timelineEarlier: {},
   contextTelemetry: {},
   sending: {},
   composerDrafts: {},
@@ -340,7 +345,11 @@ function set(patch: Partial<AppState>): void {
       timelineReplicas.delete(id);
       timelineAccess.delete(id);
     }
-    if (trimmed) state = {...state, timelines:trimmed};
+    if (trimmed) {
+      const earlier = {...state.timelineEarlier};
+      for (const id of Object.keys(earlier)) if (!trimmed[id]) delete earlier[id];
+      state = {...state, timelines:trimmed, timelineEarlier:earlier};
+    }
   }
   if ('tabs' in patch || 'activeTabId' in patch) saveWorkspace(localStorage, {tabs:state.tabs, activeTabId:state.activeTabId}, state.workspaceScope);
   for (const l of listeners) l();
@@ -451,9 +460,59 @@ function timelineReplica(chatId: string): TimelineReplica {
   return replica;
 }
 function publishTimeline(chatId: string): void {
-  const value = timelineReplicas.get(chatId)?.value;
+  const replica = timelineReplicas.get(chatId), value = replica?.value;
   const shown = state.timelines[chatId];
-  if (value && !(shown?.phase === 'ready' && shown.value === value.items)) set({timelines: {...state.timelines, [chatId]: {phase: 'ready', value: value.items}}});
+  const patch: Partial<AppState> = {};
+  if (value && !(shown?.phase === 'ready' && shown.value === value.items)) patch.timelines = {...state.timelines, [chatId]: {phase: 'ready', value: value.items}};
+  const earlier = earlierPatch(chatId, replica?.hasEarlier ? (state.timelineEarlier[chatId] === 'loading' ? 'loading' : 'more') : undefined);
+  if (earlier) patch.timelineEarlier = earlier;
+  if (patch.timelines || patch.timelineEarlier) set(patch);
+}
+function earlierPatch(chatId: string, next: AppState['timelineEarlier'][string] | undefined): AppState['timelineEarlier'] | undefined {
+  if (state.timelineEarlier[chatId] === next) return undefined;
+  const earlier = {...state.timelineEarlier};
+  if (next) earlier[chatId] = next; else delete earlier[chatId];
+  return earlier;
+}
+/** A re-read keeps every row the reader already paged in; a first read takes the latest page. */
+function timelineWindow(chatId: string): {limit: number; fromSeq?: number} {
+  const start = timelineReplicas.get(chatId)?.startSeq;
+  return {limit: TIMELINE_PAGE, ...(start !== undefined ? {fromSeq: start} : {})};
+}
+const earlierReads = new Map<string, Promise<boolean>>();
+/** The next page up of a long chat (scrolling to the top), or every older row at once (`all`: in-chat find, or a jump to
+ *  a row that is not loaded). True when rows were added. A page read never re-reads the rows already held. */
+export function loadEarlierTimeline(chatId: string, options: {all?: boolean} = {}): Promise<boolean> {
+  const running = earlierReads.get(chatId);
+  if (running) return options.all ? running.then(() => loadEarlierTimeline(chatId, options)) : running;
+  const replica = timelineReplicas.get(chatId);
+  if (!replica?.value || !replica.hasEarlier || replica.startSeq === undefined) return Promise.resolve(false);
+  const beforeSeq = replica.startSeq;
+  const earlier = earlierPatch(chatId, 'loading');
+  if (earlier) set({timelineEarlier: earlier});
+  const task = (async () => {
+    try {
+      const page = await invoke('chat.timeline', {id: chatId, compact: true, beforeSeq, ...(options.all ? {} : {limit: TIMELINE_PAGE})});
+      const current = timelineReplicas.get(chatId);
+      // A re-read or an evicted chat replaced the replica meanwhile: this page no longer joins it.
+      const added = current === replica && current.startSeq === beforeSeq && current.prepend(page);
+      // Settle 'loading' from whatever replica holds the chat now, so the next scroll can ask again.
+      const settled = state.timelineEarlier[chatId] === 'loading' ? earlierPatch(chatId, current?.hasEarlier ? 'more' : undefined) : undefined;
+      if (settled) set({timelineEarlier: settled});
+      publishTimeline(chatId);
+      return added;
+    } catch (cause) {
+      const now = timelineReplicas.get(chatId);
+      const failed = earlierPatch(chatId, now === replica ? 'error' : now?.hasEarlier ? 'more' : undefined);
+      if (failed) set({timelineEarlier: failed});
+      notifyError(cause);
+      return false;
+    } finally {
+      earlierReads.delete(chatId);
+    }
+  })();
+  earlierReads.set(chatId, task);
+  return task;
 }
 
 export async function boot(): Promise<void> {
@@ -510,13 +569,18 @@ export async function boot(): Promise<void> {
       publishTimeline(event.chatId);
       if (replica.needsSnapshot) void readTimeline(event.chatId);
       refreshAfterAgentEdits(event.chatId, event.patch.items);
+    } else if (event.type === 'timelineStale') {
+      // The window was hidden and events were held back: re-read what is shown (the active chat is marked read, as on select).
+      if (state.timelines[event.chatId]) void readTimeline(event.chatId, event.chatId === state.activeChatId);
     } else if (event.type === 'timeline') {
       timelineReplicas.delete(event.chatId);
+      const earlier = {...state.timelineEarlier}; delete earlier[event.chatId];
       set({
         timelines: {
           ...state.timelines,
           [event.chatId]: { phase: 'ready', value: event.items },
         },
+        timelineEarlier: earlier,
       });
     } else if (event.type === 'contextTelemetry') {
       set({ contextTelemetry: { ...state.contextTelemetry, [event.chatId]: event.telemetry } });
@@ -630,7 +694,7 @@ async function readTimeline(id: string, select = false): Promise<void> {
   let succeeded = false;
   const task = (async () => {
     try {
-      const snapshot = await invoke('chat.timeline', {id, select, compact:true});
+      const snapshot = await invoke('chat.timeline', {id, select, compact:true, ...timelineWindow(id)});
       timelineReplica(id).snapshot(snapshot);
       publishTimeline(id);
       succeeded = true;
@@ -663,7 +727,7 @@ export async function probeTimeline(id: string, timeoutMs = 4_000): Promise<'liv
     // #39: a silent chat usually has not changed; the revision alone says so without copying its whole history.
     const {revision} = await Promise.race([invoke('chat.timelineRevision', {id}), deadline]);
     if (local !== undefined && revision <= local) return 'live';
-    const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true}), deadline]);
+    const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true, ...timelineWindow(id)}), deadline]);
     timelineReplica(id).snapshot(snapshot);
     publishTimeline(id);
     return 'resynced';

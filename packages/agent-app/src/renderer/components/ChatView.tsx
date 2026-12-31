@@ -20,6 +20,7 @@ import type { Chat, EditResendMode, TimelineItem } from '../../shared/protocol';
 import {
   activeChat,
   getState,
+  loadEarlierTimeline,
   openFile,
   retryTimeline,
   selectChat,
@@ -215,8 +216,15 @@ function rowImages(row:TranscriptEntry):string[] {
 interface TurnGalleryModel {key:string;paths:string[];covered:ReadonlySet<string>}
 const NO_COVERAGE:ReadonlySet<string>=new Set();
 const TAIL_HEIGHT=40;
+/** Start the next page up this far before the reader reaches the top, so it is usually there in time. */
+const EARLIER_PRELOAD_PX=800;
+type EarlierState='more'|'loading'|'error';
 
-export function Timeline({ items, chatId, onScrolled, running, planMode=false }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean }): React.ReactElement {
+export function Timeline({ items, chatId, onScrolled, running, planMode=false, earlier, onEarlier }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+  /** A long chat holds only its latest rows: older ones exist ('more'), are loading, or failed to load. */
+  earlier?: EarlierState;
+  /** Load the next page up, or (`all`) every older row: Find and jumps need the whole history. */
+  onEarlier?: (all?:boolean)=>Promise<boolean> }): React.ReactElement {
   const project=useMemo(()=>createTimelineProjection(),[]);
   const {rows,turns,rowIndexes}=useMemo(()=>project(items),[items,project]);
   const dividers=useMemo(()=>dividerRows(rows),[rows]);
@@ -299,6 +307,11 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const searchMatches=useMemo(()=>findTranscriptMatches(rows,searchQuery),[rows,searchQuery]);
   const activeMatch:TranscriptMatch|undefined=searchIndex>=0?searchMatches[searchIndex]:undefined;
   useEffect(()=>{setSearchIndex(-1);if(!searchQuery.trim())searchOrigin.current=false;},[searchQuery]);
+  // Find covers the whole conversation: the first search in a long chat brings in the rows not loaded yet.
+  const earlierRef=useRef(earlier);earlierRef.current=earlier;
+  const onEarlierRef=useRef(onEarlier);onEarlierRef.current=onEarlier;
+  const searching=searchQuery.trim().length>0;
+  useEffect(()=>{if(searching&&earlier==='more')void onEarlierRef.current?.(true);},[searching,earlier]);
   const [backCount,setBackCount]=useState(0),[navigationNotice,setNavigationNotice]=useState('');
   const backPositions=useRef<ReadingAnchor[]>([]);
   const navigationFrame=useRef<number|undefined>(undefined);
@@ -395,6 +408,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const targetIndex=jump?rowIndexes.get(jump.itemId):undefined;
   const target=targetIndex===undefined?undefined:rows[targetIndex];
   const actionable=target&&(target.kind==='approval'||target.kind==='question')&&target.status==='pending';
+  // A jump to a row older than the loaded page brings in the rest of the history first.
+  useEffect(()=>{if(jump&&targetIndex===undefined&&earlier==='more')void onEarlierRef.current?.(true);},[jump,targetIndex,earlier]);
   useLayoutEffect(()=>{
     if(!jump||!actionable)return;
     saved.current=null;
@@ -423,6 +438,33 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   },[chatId,virtualizer]);
   useEffect(()=>{if(revision!==lastRevision.current&&!atBottom.current)setUnread(true);lastRevision.current=revision;},[revision]);
 
+  // Older pages load silently: near the top, ask for the next one. The row the reader was looking at stays where it
+  // was on screen while rows are added above it. A failed page shows the usual error notice; scrolling again retries.
+  const pageAnchor=useRef<ReadingAnchor|null>(null);
+  // The first frames after opening scroll the view to its end; only a reader's own scroll asks for older rows.
+  const settled=useRef(false);
+  useEffect(()=>{let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{settled.current=true;});});return()=>cancelAnimationFrame(frame);},[]);
+  const requestEarlier=useCallback(()=>{
+    const el=scrollRef.current,state=earlierRef.current;
+    if(!el||!state||state==='loading'||!onEarlierRef.current)return;
+    pageAnchor.current=atBottom.current?null:captureAnchor(virtualizer.getVirtualItems(),el.scrollTop);
+    void onEarlierRef.current();
+  },[virtualizer]);
+  const firstRow=rows[0]?.id;
+  useLayoutEffect(()=>{
+    const anchor=pageAnchor.current;pageAnchor.current=null;
+    if(!anchor||atBottom.current)return;
+    const index=rowIndexesRef.current.get(anchor.itemId);
+    if(index===undefined)return;
+    const offset=virtualizer.getOffsetForIndex(index,'start')?.[0];
+    if(offset!=null){restoring.current=true;virtualizer.scrollToOffset(Math.max(0,offset+anchor.offset));restoring.current=false;}
+  },[firstRow,virtualizer]);
+  // A short first page that does not fill the view: keep loading until it does (or the history ends).
+  useEffect(()=>{
+    const el=scrollRef.current;
+    if(el&&earlier==='more'&&el.scrollHeight<=el.clientHeight+EARLIER_PRELOAD_PX&&el.scrollTop<EARLIER_PRELOAD_PX)requestEarlier();
+  },[earlier,totalSize,requestEarlier]);
+
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -434,7 +476,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
     if(atBottom.current)setUnread(false);
     updateCurrentTurn();
     rememberPosition(chatId,atBottom.current?null:captureAnchor(virtualizer.getVirtualItems(),el.scrollTop));
-  }, [chatId,virtualizer,updateCurrentTurn,onScrolled]);
+    if(settled.current&&(earlierRef.current==='more'||earlierRef.current==='error')&&el.scrollTop<EARLIER_PRELOAD_PX)requestEarlier();
+  }, [chatId,virtualizer,updateCurrentTurn,onScrolled,requestEarlier]);
 
   // Follow the tail only while the reader is at the bottom; a reader scrolled
   // up keeps their anchor as new items stream in. scrollPaddingEnd keeps the
@@ -522,7 +565,7 @@ function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
 }
 
 export function ChatView(): React.ReactElement {
-  const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines');
+  const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines','timelineEarlier');
   const chat = activeChat();
   const newChat = useNewChatDraft();
   const [scrolled,setScrolled]=useState(false);
@@ -578,7 +621,8 @@ export function ChatView(): React.ReactElement {
           <h2 className="chat-empty-prompt">{chat.assistant?'Message '+chat.title:project?'What should the team work on?':<>What should we build{place?<> in <u title={placeTitle}>{place}</u></>:null}?</>}</h2>
         </div>
       ) : (
-        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'} />
+        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'}
+          earlier={state.timelineEarlier[chat.id]} onEarlier={all=>loadEarlierTimeline(chat.id,{all})} />
       )}
       {timeline.value&&<LiveAnnouncer key={`announce:${chat.id}`} status={chat.status} items={timeline.value}/>}
       <TurnChanges key={`changes:${chat.id}`} items={timeline.value??[]} inline={state.showInlineFileDiffs} folder={folder?{id:folder.id,name:folder.name}:undefined}/>

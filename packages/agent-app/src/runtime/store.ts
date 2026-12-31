@@ -68,7 +68,7 @@ interface ChatRow {
   snoozed_until?: string | null; snooze_activity?: number | null;
 }
 interface TimelineRow {
-  id: string; chat_id: string; kind: string; text: string; status: string | null;
+  seq: number; id: string; chat_id: string; kind: string; text: string; status: string | null;
   created_at: string; data: string | null;
 }
 
@@ -734,16 +734,47 @@ export class AgentStore {
     return row !== undefined;
   }
 
-  /** Full ordered timeline plus its per-chat cursor, including empty chats. */
-  timelineSnapshot(chatId: string, compact = false): TimelineSnapshot {
-    if (!compact) return {items:this.timeline(chatId), revision:this.timelineRevision(chatId)};
-    // Stream rows so SQLite's raw JSON strings need not coexist with the full parsed array.
-    // Only omit an output when the exact string can be recovered from this row's text.
+  /** Full ordered timeline plus its per-chat cursor, including empty chats. With `window`, only a page of it: the
+   *  latest `limit` rows (and every row from `fromSeq` on), or the `limit` rows just before `beforeSeq`. A chat opens on
+   *  its latest page, so a 100,000-row history is never read, parsed and copied to the renderer just to show its end. */
+  timelineSnapshot(chatId: string, compact = false, window?: {limit?: number; fromSeq?: number; beforeSeq?: number}): TimelineSnapshot {
+    if (!window) {
+      if (!compact) return {items:this.timeline(chatId), revision:this.timelineRevision(chatId)};
+      return {...this.compactRows(this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? ORDER BY seq').iterate(chatId)), revision:this.timelineRevision(chatId)};
+    }
+    const {limit, fromSeq, beforeSeq} = window;
+    // One statement per page: each row carries the chat's first position, so "are there older rows?" needs no extra read.
+    const first = '(SELECT MIN(seq) FROM timeline WHERE chat_id = ?1) AS first_seq';
+    const rows = (beforeSeq !== undefined
+      ? (this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1 AND t.seq < ?2 ORDER BY t.seq DESC LIMIT ?3`).all(chatId, beforeSeq, limit ?? -1)).reverse()
+      : limit === undefined
+        ? this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1 AND t.seq >= ?2 ORDER BY t.seq`).all(chatId, fromSeq ?? 0)
+      // The latest `limit` rows; a re-read also keeps every row from `fromSeq` on, which the reader already paged in.
+      : this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1
+          AND t.seq >= MIN(COALESCE((SELECT seq FROM timeline WHERE chat_id = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2), -1), ?3) ORDER BY t.seq`)
+        .all(chatId, limit - 1, fromSeq ?? Number.MAX_SAFE_INTEGER)) as unknown as Array<TimelineRow & {first_seq: number}>;
+    const page = compact ? this.compactRows(rows) : this.plainRows(rows);
+    const startSeq = page.startSeq ?? beforeSeq;
+    const hasEarlier = rows.length > 0 && rows[0]!.first_seq < rows[0]!.seq;
+    return {items:page.items, revision:this.timelineRevision(chatId), ...(page.outputSpans?.length ? {outputSpans:page.outputSpans} : {}), ...(startSeq !== undefined ? {startSeq} : {}), hasEarlier};
+  }
+
+  private plainRows(rows: Iterable<unknown>): {items: TimelineItem[]; startSeq?: number; outputSpans?: undefined} {
+    const items: TimelineItem[] = [];
+    let startSeq: number | undefined;
+    for (const row of rows) { startSeq ??= (row as TimelineRow).seq; items.push(rowToItem(row as TimelineRow)); }
+    return {items, ...(startSeq !== undefined ? {startSeq} : {})};
+  }
+
+  /** Stream rows so SQLite's raw JSON strings need not coexist with the full parsed array.
+   *  Only omit an output when the exact string can be recovered from this row's text. */
+  private compactRows(rows: Iterable<unknown>): {items: TimelineItem[]; startSeq?: number; outputSpans?: NonNullable<TimelineSnapshot['outputSpans']>} {
     const items: TimelineItem[] = [];
     const outputSpans: NonNullable<TimelineSnapshot['outputSpans']> = [];
-    const rows = this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? ORDER BY seq').iterate(chatId);
+    let startSeq: number | undefined;
     for (const row of rows) {
-      const item = rowToItem(row as unknown as TimelineRow);
+      startSeq ??= (row as TimelineRow).seq;
+      const item = rowToItem(row as TimelineRow);
       const output = item.data?.output;
       if (item.kind === 'tool' && typeof output === 'string' && output.length >= 256) {
         const start = item.text.indexOf(output);
@@ -754,7 +785,7 @@ export class AgentStore {
       }
       items.push(item);
     }
-    return {items, revision:this.timelineRevision(chatId), ...(outputSpans.length ? {outputSpans} : {})};
+    return {items, ...(startSeq !== undefined ? {startSeq} : {}), ...(outputSpans.length ? {outputSpans} : {})};
   }
 
   /** The per-chat timeline cursor alone (no rows): a cheap "did anything change?" probe for caches. */
@@ -764,7 +795,7 @@ export class AgentStore {
   }
 
   /** Return each row changed after `since`, ordered by its original sequence. */
-  timelineChanges(chatId: string, since: number): { items: TimelineItem[]; revision: number } {
+  timelineChanges(chatId: string, since: number): { items: TimelineItem[]; revision: number; seqs?: number[] } {
     if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid timeline revision cursor.');
     const cursor = this.db.prepare('SELECT revision FROM timeline_cursors WHERE chat_id = ?').get(chatId) as { revision: number } | undefined;
     const revision = cursor?.revision ?? 0;
@@ -772,7 +803,7 @@ export class AgentStore {
     const rows = this.db.prepare(
       'SELECT t.* FROM timeline t JOIN timeline_changes c ON c.chat_id = t.chat_id AND c.seq = t.seq WHERE t.chat_id = ? AND c.revision > ? ORDER BY t.seq',
     ).all(chatId, since) as unknown as TimelineRow[];
-    return { items: rows.map(rowToItem), revision };
+    return { items: rows.map(rowToItem), revision, ...(rows.length ? {seqs: rows.map(row => row.seq)} : {}) };
   }
 
   /** A group reply and its task receipt live in different databases. Reconcile the gap on restart. */

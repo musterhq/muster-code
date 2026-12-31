@@ -785,8 +785,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     }
     if (source.path) { const folder = typeof source.folderId === 'string' ? source.folderId : chat.folderId; if (folder) void openFile(folder, source.path, source.line); }
   };
-  /** A quote whose message is gone from the loaded timeline (edited or forked away) is marked stale. */
-  const staleQuotes = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return loaded ? contextChips.filter(chip => chip.type === 'quote' && chip.source.itemId && (chip.source.chatId ?? chat.id) === chat.id && !loaded.some(item => item.id === chip.source.itemId)).map(chip => chip.id).join('\0') : ''; });
+  /** A quote whose message is gone from the loaded timeline (edited or forked away) is marked stale. While older rows of a
+   *  long chat are not loaded yet, a missing quote may simply be further up, so nothing is marked. */
+  const staleQuotes = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return loaded && !current.timelineEarlier[chat.id] ? contextChips.filter(chip => chip.type === 'quote' && chip.source.itemId && (chip.source.chatId ?? chat.id) === chat.id && !loaded.some(item => item.id === chip.source.itemId)).map(chip => chip.id).join('\0') : ''; });
   const shownContext = contextChips.map(chip => staleQuotes && staleQuotes.split('\0').includes(chip.id) ? { ...chip, stale: true } : chip);
 
   const updateAttachment = (localId: string, patch: Partial<ComposerAttachment>) => setAttachments(current => current.map(item => item.localId === localId ? { ...item, ...patch } : item));
@@ -983,8 +984,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   };
   const projects = state.snapshot?.projects ?? [];
   /** Only a chat without messages moves; otherwise a new chat opens in the chosen project. */
-  const hasUserMessage = useStoreSelector(current => Boolean(current.timelines[chat.id]?.value?.some(item => item.kind === 'user')));
-  const movesToProject = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return !running && Boolean(loaded) && !loaded!.some(item => item.kind === 'user'); });
+  // A long chat holding only its latest rows has history even when no message of yours is among them.
+  const hasUserMessage = useStoreSelector(current => Boolean(current.timelineEarlier[chat.id]) || Boolean(current.timelines[chat.id]?.value?.some(item => item.kind === 'user')));
+  const movesToProject = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return !running && Boolean(loaded) && !current.timelineEarlier[chat.id] && !loaded!.some(item => item.kind === 'user'); });
   const chooseProject = async (next: Project | null) => {
     setMenu(null);
     if ((next?.id ?? undefined) === chat.projectId) { restoreCaret(); return; }

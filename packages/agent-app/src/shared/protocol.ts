@@ -81,8 +81,16 @@ export interface TimelineSnapshot {
   revision: number;
   /** Opt-in renderer wire format only. Indices and offsets are UTF-16 code units. */
   outputSpans?: Array<[index:number,start:number,length:number]>;
+  /** Windowed reads only (`limit`, `fromSeq` or `beforeSeq`): the store position of `items[0]`. */
+  startSeq?: number;
+  /** Windowed reads only: older rows exist before `items[0]` and were left out. */
+  hasEarlier?: boolean;
 }
-export interface TimelinePatch extends TimelineSnapshot { after: number }
+/** `seqs[i]` is the store position of `items[i]`, so a replica holding only the latest rows can tell a new row from an
+ *  older one it has not loaded. */
+export interface TimelinePatch extends TimelineSnapshot { after: number; seqs?: number[] }
+/** Rows a chat opens with: the latest page. Older pages load as the reader scrolls up. */
+export const TIMELINE_PAGE = 300;
 export interface Project { id: string; name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null; archived?: boolean }
 export type TaskStatus = 'todo' | 'running' | 'blocked' | 'implemented' | 'verified';
 export interface ProjectTask { id:string; projectId:string; title:string; status:TaskStatus; dependencies:string[]; acceptance:string; evidence:string[]; runChatId?:string; runRequestId?:string; runError?:string; revision:number; createdAt:string; updatedAt:string }
@@ -147,7 +155,7 @@ export type ContextSource = 'live' | 'restored';
 /** Context-window occupancy telemetry. Unknown values are null ("Unavailable"), never zero. */
 export interface ContextBreakdownEntry { label: string; tokens: number }
 export interface ContextTelemetry { usedTokens: number | null; windowTokens: number | null; source: ContextSource | null; compacted: boolean; updatedAt: string | null; /** #739: the model (`provider::model`) whose turn reported windowTokens; absent on rows written before reports were tagged. */ windowModel?: string; /** Only when the provider reports one; never estimated. */ breakdown?: ContextBreakdownEntry[] }
-export type AgentEvent = {type:'groupReply';chatId:string;itemId:string;agentName:string;failed:boolean} | DomainEvent | ProcessEvent | BrowserEvent | ScopedComputerEvent | DeviceEvent | UpdateEvent | {type:'fileMoved';folderId:string;from:string;to:string} | {type:'workspaceChanged';folderId:string} | {type:'projectChanged';projectId:string;taskId:string;seq?:number} | {type:'chatSelected'; chatId:string} | {type:'chatWoke'; chatId:string; title:string; reason:WakeReason} | { type: 'snapshot'; snapshot: Snapshot } | { type: 'timeline'; chatId: string; items: TimelineItem[] } | { type: 'timelinePatch'; chatId: string; patch: TimelinePatch } | { type: 'notice'; message: string } | { type: 'contextTelemetry'; chatId: string; telemetry: ContextTelemetry };
+export type AgentEvent = {type:'groupReply';chatId:string;itemId:string;agentName:string;failed:boolean} | DomainEvent | ProcessEvent | BrowserEvent | ScopedComputerEvent | DeviceEvent | UpdateEvent | {type:'fileMoved';folderId:string;from:string;to:string} | {type:'workspaceChanged';folderId:string} | {type:'projectChanged';projectId:string;taskId:string;seq?:number} | {type:'chatSelected'; chatId:string} | {type:'chatWoke'; chatId:string; title:string; reason:WakeReason} | { type: 'snapshot'; snapshot: Snapshot } | { type: 'timeline'; chatId: string; items: TimelineItem[] } | { type: 'timelineStale'; chatId: string } | { type: 'timelinePatch'; chatId: string; patch: TimelinePatch } | { type: 'notice'; message: string } | { type: 'contextTelemetry'; chatId: string; telemetry: ContextTelemetry };
 export interface MemoryEntry { id: string; kind: string; summary: string; sourceUri?: string; observedAt: string; confidence: number; provenance: string[]; scopes: Array<{kind: string; id: string}>; redactionState: 'none' | 'redacted' | 'hashed' | 'blocked'; links?: string[] }
 export interface HindsightStatus { configured: boolean; endpoint?: string; bankId?: string; error?: string; revision?: number; connection?: 'unchecked' | 'verified' | 'failed'; checkedAt?: string; connectionError?: string }
 export interface Commands extends DomainCommands, BrowserCommands, ScopedComputerCommands, DeviceCommands, ProcessCommands, UpdateCommands {
@@ -191,7 +199,13 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.export': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:ChatExport};
  /** Share sheet: saves an export through a save dialog (main process). */
  'chat.export.file': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:{saved:boolean;fileName?:string}};
- 'chat.timeline': { input: {id: string; select?: boolean; compact?: boolean}; output: TimelineSnapshot };
+ 'chat.timeline': { input: {id: string; select?: boolean; compact?: boolean;
+  /** At most this many rows: the latest ones, or the latest before `beforeSeq`. Unset reads every row. */
+  limit?: number;
+  /** Also keep every row from this store position on (a re-read keeps what the reader already paged in). */
+  fromSeq?: number;
+  /** Only rows older than this store position: the next page up. */
+  beforeSeq?: number}; output: TimelineSnapshot };
  /** The chat's timeline revision alone: a cheap "did anything change?" probe. */
  'chat.timelineRevision': { input: {id: string}; output: {revision: number} };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and

@@ -27,6 +27,10 @@ Boundaries:
 | [MUS-SPEC-20-553C](20-performance.md#mus-spec-20-553c) | After 20 streamed reply tokens, the Changes view has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the changes view`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-813A](20-performance.md#mus-spec-20-813a) | A panel that opens while the window is inactive ends its fade-in at full opacity, and no animation keeps ticking while inactive; a focused window still fades in and spins. | [`a panel that opens while the window is inactive is visible, and nothing keeps animating`](../../../packages/agent-app/tests/idle-animations-813.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
+| [MUS-SPEC-20-1245A](20-performance.md#mus-spec-20-1245a) | Opening a 100,000-row chat reads at most 300 rows and shows the latest 300; paging up to the top shows all 100,000 in order, once each, with no page over 300 rows. | [`opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245B](20-performance.md#mus-spec-20-1245b) | A changed row older than the loaded page is not appended at the end; its newer copy shows when its page loads. A new row joins the end. | [`a changed row older than the loaded page waits for its page, and a new row joins the end`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245C](20-performance.md#mus-spec-20-1245c) | Scrolling up asks for one page with no new indicator, and the message the reader was on stays on screen after the page arrives. | [`scrolling to the top of a long chat loads the next page silently and keeps the reading position`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1245D](20-performance.md#mus-spec-20-1245d) | Find in a long chat asks for every older row, and its match count covers the whole history. | [`Find in a long chat loads the rest of its history`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
 
 ### Startup size
 
@@ -176,3 +180,49 @@ Boundaries:
 - Environment: Local temporary project database and actual scheduling logic.
 - Known gaps: Selection only. No model sessions.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf
+
+### Opening a long chat (#1245)
+
+<a id="mus-spec-20-1245a"></a>
+#### MUS-SPEC-20-1245A: A long chat opens on its latest 300 rows and pages up to the first one
+
+- Precondition: A chat with 100,000 timeline rows in the app's real database. The renderer store is wired to the real agent service.
+- Action: Open the chat the way a click does (`selectChat`). Then ask for older pages, as scrolling to the top does, until none are left.
+- Expected result: Opening reads at most 300 rows from the `timeline` table and never the whole history; the chat shows the latest 300 rows in order and knows older ones exist. Each page reads at most 300 rows. At the top, all 100,000 rows are shown in their stored order, none twice. Before the change the open read and sent all 100,000 rows (about 210 ms on the main process and 47 MB to the window on the reporter's machine).
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`
+- Environment: Node test runner, temporary data folder, real `AgentStore` and agent service, the renderer store bundled with esbuild. Counts rows that SQLite returns, not time, so a busy runner gives the same answer.
+- Known gaps: Calls the store's page loader directly; the scroll that triggers it is MUS-SPEC-20-1245C. Chats of 300 rows or fewer load whole, as before. Views that summarize the whole chat and stay on screen (the Summary card) count the loaded rows only; the Subagents tab and the agent-edit diff load the rest on demand.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245b"></a>
+#### MUS-SPEC-20-1245B: A change to a row above the loaded page waits for that page
+
+- Precondition: The renderer holds the latest rows of a chat (from store position 30) and older rows exist.
+- Action: One update brings a changed row from position 10 and a new row at position 50. Then the older page arrives, read before that change. Then a paged-in row changes.
+- Expected result: The changed old row is not appended at the end; the new row is. When the page arrives the old row shows its newer copy in its own place, and a later change to a paged-in row updates it in place.
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::a changed row older than the loaded page waits for its page, and a new row joins the end`
+- Environment: Node test runner; the renderer's `TimelineReplica` on its own.
+- Known gaps: A unit test of the replica: the runtime rarely changes old rows (a late status), so no workflow test drives one. At most 512 such rows are kept aside per chat.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245c"></a>
+#### MUS-SPEC-20-1245C: Scrolling up loads the next page and keeps the reading position
+
+- Precondition: The transcript shows the latest 300 rows of a longer chat; the reader is at the bottom.
+- Action: Scroll near the top. A page of 300 older rows arrives.
+- Expected result: Nothing older is asked for while the reader is at the bottom. Near the top, one page is asked for, silently: no indicator or button is added. After the page arrives, the message the reader was on is still on screen, the new rows are above the view, and no second page is asked for until the reader scrolls up again. A failed page shows the app's usual error notice; the next scroll retries.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::scrolling to the top of a long chat loads the next page silently and keeps the reading position`
+- Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows, a 350 px view); the page loader is a stub.
+- Known gaps: linkedom has no layout, so row heights are fixed; real heights are measured by the virtualizer as in every transcript. The failed-page notice is not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245d"></a>
+#### MUS-SPEC-20-1245D: Find in a long chat covers the whole history
+
+- Precondition: The transcript of a long chat holds its latest rows only.
+- Action: Open Find in conversation and type a word that also appears in older rows.
+- Expected result: Find asks for every older row at once; when they arrive the match count covers the whole history.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::Find in a long chat loads the rest of its history`
+- Environment: Real `Timeline` component in a DOM suite; the page loader is a stub.
+- Known gaps: A jump to a waiting approval above the loaded rows uses the same path but has no check of its own. Export already reads from the store.
+- Evidence: UNVERIFIED

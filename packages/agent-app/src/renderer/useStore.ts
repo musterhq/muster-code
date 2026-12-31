@@ -1,5 +1,5 @@
-import { useRef, useSyncExternalStore } from 'react';
-import { getState, subscribeStore, type AppState } from './store';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { getState, loadEarlierTimeline, subscribeStore, type AppState } from './store';
 
 export function useStore(): AppState {
   return useSyncExternalStore(subscribeStore, getState);
@@ -25,4 +25,11 @@ export function useStoreSlice<K extends keyof AppState>(...keys:K[]):Pick<AppSta
     last.current=next;
     return next;
   });
+}
+
+/** A view that summarizes a whole chat (its subagents, every edit of a file) asks for the older rows a long chat opened
+ *  without. Opening the chat itself never does: it starts on the latest page. */
+export function useWholeTimeline(chatId: string | null | undefined): void {
+  const earlier = useStoreSelector(state => chatId ? state.timelineEarlier[chatId] : undefined);
+  useEffect(() => { if (chatId && earlier === 'more') void loadEarlierTimeline(chatId, {all: true}); }, [chatId, earlier]);
 }

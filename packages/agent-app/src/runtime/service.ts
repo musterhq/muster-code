@@ -2132,7 +2132,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
         if (p.select) { store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); }
-        return store.timelineSnapshot(chatId, p.compact === true);
+        // A page of the history: the renderer opens a chat on its latest rows and asks for older ones as the reader scrolls.
+        const position = (field: 'limit' | 'fromSeq' | 'beforeSeq', min: number) => {
+          const value = p[field];
+          if (value === undefined) return undefined;
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) throw new Error(`Invalid ${field}.`);
+          return value;
+        };
+        const limit = position('limit', 1), fromSeq = position('fromSeq', 0), beforeSeq = position('beforeSeq', 0);
+        if (beforeSeq !== undefined && fromSeq !== undefined) throw new Error('Invalid timeline page.');
+        const window = limit !== undefined || fromSeq !== undefined || beforeSeq !== undefined ? {limit, fromSeq, beforeSeq} : undefined;
+        return store.timelineSnapshot(chatId, p.compact === true, window);
       }
       // NAV-11: titles are matched client-side already (the snapshot has them); this reaches message content through
       // the runtime full-text index, so remembering what was SAID finds the chat. Paged; unchanged chats are never re-read.
