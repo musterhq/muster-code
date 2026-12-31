@@ -34,6 +34,7 @@ import {resolveToolPath} from './toolPresentation';
 import {tokenStyle} from '../agentIdentity';
 import {captureAnchor,isAtBottom,recallPosition,rememberPosition,resolveAnchorIndex,type ReadingAnchor} from './chatContinuity';
 import {createTimelineProjection,findTranscriptMatches,turnAtRow,type TranscriptMatch} from './timeline-navigation-model';
+import {withoutMusterContext} from '../../shared/muster-context';
 import {TimelineNavigation} from './TimelineNavigation';
 import {ForkOrigin,MessageEditor,MessageMeta,type MessageActions} from './MessageMeta';
 import {ImportOrigin} from './ImportConversations';
@@ -143,12 +144,14 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
       );
     case 'assistant': {
       if (plan) return <PlanCard item={item}/>;
+      // #1254: Muster's own context framing never shows as part of a reply, even when a model quotes it back.
+      const text = withoutMusterContext(item.text);
       const content = (
         <div className="msg msg-assistant">
           {typeof item.data?.groupProblem==='string'&&<p className="group-blocker" role="status">{item.data.groupProblem}</p>}
-          <MessageBody text={item.text} animate linkFiles reports chatId={item.chatId} itemId={item.id} />
+          <MessageBody text={text} animate linkFiles reports chatId={item.chatId} itemId={item.id} />
           {gallery&&<TurnGallery chatId={item.chatId} paths={gallery}/>}
-          {meta&&<MessageMeta text={item.text} createdAt={item.createdAt} label="Copy response" actions={actions}/>}
+          {meta&&<MessageMeta text={text} createdAt={item.createdAt} label="Copy response" actions={actions}/>}
         </div>
       );
       if(typeof item.data?.agentName==='string'&&typeof item.data.sourceChatId==='string'){

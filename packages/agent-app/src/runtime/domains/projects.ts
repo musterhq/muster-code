@@ -16,7 +16,8 @@ type StartClaim = { holder: string; now(): number; alive(): boolean };
 import { sharedResourceScheduler } from '../resource-scheduler.ts';
 import { ProjectEventLog } from '../project-event-log.ts';
 import { MAX_GROUP_MESSAGE, ProjectTaskStore, type Actor, type ProjectTask } from '../project-tasks.ts';
-import { PROMPT_CONTRIBUTION_MAX_BYTES } from './hooks.ts';
+import { CONTEXT_LABEL_MAX, PROMPT_CONTRIBUTION_MAX_BYTES } from './hooks.ts';
+import { withoutMusterContext } from '../../shared/muster-context.ts';
 import type { DomainContext, DomainModule, ProposalSettler } from './types.ts';
 import { createProjectTeam } from './project-team.ts';
 import { createGovernance, type WakeInfo } from './project-governance.ts';
@@ -263,7 +264,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const task = store.taskForChat(chat.id), coordinator = store.coordinator(projectId) === chat.id;
     lastPacket.set(chat.id, summary.version);
     const lead = coordinator && !task ? await hostedLead(projectId) : null;
-    if (lead) return { label: `Project context v${summary.version} (${summary.label})`, text: leadText(lead, lines.join('\n')) };
+    if (lead) return { label: contextLabel(summary), text: leadText(lead, lines.join('\n')) };
     // A task chat receives the task's handoff packet; the run start acknowledges the version it received (PRJ-18).
     const handoff = task ? await buildHandoff(projectId, task.id).catch(() => undefined) : undefined;
     if (handoff) lastHandoff.set(chat.id, { packetId: handoff.id, version: handoff.version });
@@ -280,8 +281,13 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       const bytes = Buffer.byteLength(text), left = thread.total - thread.shown;
       store.record(projectId, 'task.run-context', `Context for "${clip(task.title, 60)}": ${bytes.toLocaleString('en-US')} bytes of the ${PROMPT_CONTRIBUTION_MAX_BYTES.toLocaleString('en-US')} allowed${bytes > PROMPT_CONTRIBUTION_MAX_BYTES ? ' (the end was cut)' : ''}; thread: ${thread.shown} of ${thread.total.toLocaleString('en-US')} messages included${left ? `, the ${left.toLocaleString('en-US')} older ones summarised as a count` : ''}.`, task.id, 'system');
     }
-    return { label: `Project context v${summary.version} (${summary.label})`, text };
+    return { label: contextLabel(summary), text };
   };
+  /** #1254: the wrapper keeps 64 characters of a label; a long summary is shortened inside the brackets, never cut through them. */
+  function contextLabel(summary: ContextSummary): string {
+    const head = `Project context v${summary.version} (`;
+    return `${head}${clip(summary.label, CONTEXT_LABEL_MAX - head.length - 1)})`;
+  }
 
   // ── Knowledge sources (PRJ-16) ────────────────────────────────────────────
   interface SourceRow { id: string; project_id: string; kind: string; title: string; ref: string; text: string; version: number; enabled: number; history: string; created_at: string; updated_at: string }
@@ -718,7 +724,9 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     const outdated=store.briefs.outdated(task.id,source.id);
-    const raw=completed&&!outdated?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    // #1254: a reply that quotes Muster's context back reaches the team chat (and the handoff parser) without it.
+    const last=completed&&!outdated?ctx.store.lastAssistantItem(source.id)?.text:undefined;
+    const raw=last===undefined?undefined:withoutMusterContext(last)||undefined;
     const mismatch=completed&&!outdated?store.briefs.checkResult(task.projectId,task.id,source.id,raw??''):undefined;
     const answer=mismatch?undefined:raw;
     // A failed run says why and what to change, not only that something went wrong.

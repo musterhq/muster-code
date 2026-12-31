@@ -5,6 +5,8 @@ import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolv
 
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
+/** The longest `<context source="…">` label kept; a contributor shortens its own label to fit (#1254). */
+export const CONTEXT_LABEL_MAX = 64;
 export const RUN_STARTED_TIMEOUT_MS = 5_000;
 /** Stopping an archived chat's sandbox waits at most this long (docker stop takes up to ~10 s). */
 export const CHAT_ARCHIVE_TIMEOUT_MS = 30_000;
@@ -94,7 +96,7 @@ export function createDomainHooks() {
       const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string }[] = [];
       for (const result of results) {
         if (!result || typeof result.label !== 'string' || typeof result.text !== 'string' || !result.text.trim()) continue;
-        const label = result.label.replace(/[\x00-\x1f"<>&]/g, '').trim().slice(0, 64) || 'extension';
+        const label = result.label.replace(/[\x00-\x1f"<>&]/g, '').trim().slice(0, CONTEXT_LABEL_MAX) || 'extension';
         const block = `<context source="${label}">\n${capBytes(result.text, PROMPT_CONTRIBUTION_MAX_BYTES).replace(/<\/context/gi, '<\\/context')}\n</context>`;
         blocks.push(block); parts.push({ label, text: block });
         sources.push(label);

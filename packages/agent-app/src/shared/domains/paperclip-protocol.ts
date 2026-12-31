@@ -86,6 +86,8 @@ export interface WorkspaceTask {
   /** An agent run is working on it right now. */
   live: boolean;
   blockedByIds: string[];
+  /** Why a blocked ticket stopped, in the words recorded when it was blocked (#1254). Absent when none was recorded. */
+  blockedReason?: string;
   /** Who opened it (board, an agent, you). */
   origin: string | null;
   /** Hidden from lists (Hide task). Open it by key or from its parent. */
