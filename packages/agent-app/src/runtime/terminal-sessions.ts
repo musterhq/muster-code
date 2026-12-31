@@ -8,6 +8,7 @@ import {loginShell,resolveTerminalShell,shellArgs} from './terminal-shell.ts';
 import {createRequire} from 'node:module';
 import {unpackedPath} from './unpacked-path.ts';
 import {sshEnvironment} from './remote/ssh.ts';
+import {worktreeEnvironment} from './worktree-setup.ts';
 import {homedir} from 'node:os';
 import type {ProcessEvent,TerminalCreate,TerminalInfo,TerminalReplay} from '../shared/process-protocol.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
@@ -172,7 +173,7 @@ export class TerminalSessions {
       try{preference=await this.options.shell?.();}catch{/* Unreadable settings: use the login shell. */}
       file=this.launch?.file??resolveTerminalShell(preference,loginShell).file;
       const args=this.launch?.args??shellArgs(file);
-      try{child=pty.spawn(file,args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd,env:terminalEnvironment(file)});}
+      try{child=pty.spawn(file,args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd,env:{...terminalEnvironment(file),...worktreeEnvironment(cwd)}});}
       catch(error){throw new Error(`The terminal could not start (${error instanceof Error?error.message:'launch error'}).`);}
     }
     if(this.closing){try{child.kill();}catch{}throw new Error('Muster is stopping background work.');}
