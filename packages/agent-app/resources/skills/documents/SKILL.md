@@ -17,6 +17,7 @@ plain-text answer or a Markdown file, do not make a .docx unless the person aske
   `import { Document } from 'docx'` works from any folder. Do not `npm install` anything into the person's project.
 - `muster_office` `office_render`: renders a file to one PNG per page and shows you the first pages. The first render
   may download LibreOffice; that is expected, so wait for it.
+- `muster_office` `office_verify`: reopens a saved .docx and checks it (see "Verify before you say it is done").
 - Libraries: `docx` to write new documents (and `patchDocument` to fill placeholders), `jszip` to edit an existing
   document's XML in place.
 
@@ -31,7 +32,8 @@ image, header, page numbers). Copy it into the working folder and change it rath
 3. Run it with the command from `office_setup`.
 4. Call `office_render` on the .docx. Look at every page image, not only the first.
 5. Fix what you see in the script, run it again and render again. Repeat until the checks below pass.
-6. Reply with the file path and a short summary. Mention anything you could not fix.
+6. Call `office_verify` on the .docx; it must pass.
+7. Reply with the file path and a short summary. Mention anything you could not fix.
 
 ## Quality checks (on the page images)
 
@@ -67,6 +69,9 @@ Keep the person's styles, numbering and section setup. Do not rebuild the docume
   needed) and write it back. Text in Word XML can be split across several `<w:r>` runs, so search the joined text of a
   paragraph, then edit the runs. Leave `word/styles.xml` and `word/numbering.xml` alone unless the change is about
   them.
+- Keep tracked changes and comments: leave `<w:ins>`, `<w:del>` (its text is in `<w:delText>`), `<w:moveFrom>`,
+  `<w:moveTo>`, `word/comments.xml` and the comment ranges in place. Never rebuild a paragraph from its plain text:
+  that drops both the inserted and the deleted text.
 
 ```js
 import JSZip from 'jszip';
@@ -78,8 +83,22 @@ zip.file('word/document.xml', xml);
 await writeFile('out.docx', await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 ```
 
-Render the edited file and compare it with a render of the original before you reply. Write to a new file unless
-the person asked you to change theirs in place.
+Render the edited file and compare it with a render of the original, then call `office_verify` with the pre-edit
+copy as `before`. Write to a new file unless the person asked you to change theirs in place.
+
+## Verify before you say it is done
+
+A render does not show everything a script can lose. Before you say the work is done, call `muster_office`
+`office_verify` on every .docx you saved. It reopens the file and checks that it opens and that every tracked change
+and comment of the original is still there; with `before` it also lists the paragraphs that changed.
+
+- Before your first edit of an existing document, copy it into a temporary folder outside the person's
+  folder (one from `mktemp -d`, for example) and pass that copy as `before`. Leave `before` out for a file you
+  created.
+- If it fails, fix the script, save and verify again. Do not say the work is done while it fails.
+- If a problem cannot be fixed, tell the person exactly which paragraphs, tracked changes or comments are affected,
+  quoting the check. Also tell them when tracked changes or comments are gone because they asked for that.
+- In your reply, summarise the changes it listed.
 
 ## Reading a document
 
