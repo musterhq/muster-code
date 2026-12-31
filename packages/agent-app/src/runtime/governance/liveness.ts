@@ -49,7 +49,7 @@ export function writeOutcome(items: readonly ToolRow[]): { attempts: number; sav
     attempts++;
     if (type === 'fileChange' && item.status === 'completed') { saved++; continue; }
     const why = [item.data?.error, item.data?.output, item.data?.aggregatedOutput].find(value => typeof value === 'string' && value.trim()) as string | undefined;
-    reason ??= why?.trim().replace(/\s+/g, ' ').slice(0, 300);
+    reason ??= why?.trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').slice(0, 300) || undefined;
   }
   return { attempts, saved, refusedAll: attempts > 0 && saved === 0, ...(reason ? { reason } : {}) };
 }
