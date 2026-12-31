@@ -557,7 +557,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244A: the first read of an Electron app sets AXManualAccessibility before reading, once per process, and waits for the tree`
 - Environment: Node test runner with `swiftc` (macOS or Linux); skipped when `swiftc` is missing. No desktop and no real app.
 - Known gaps: Real Chromium and Electron apps were not driven: whether a given app takes AXManualAccessibility and how long its tree takes to fill in were not measured on a real computer. AXManualAccessibility is left on, as screen readers leave it.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; Linux, Swift 6.1.3
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
 
 <a id="mus-spec-14-1244b"></a>
 #### MUS-SPEC-14-1244B: Older Chromium gets AXEnhancedUserInterface back off, and a thin tree is noted
@@ -568,7 +568,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244B: older Chromium gets AXEnhancedUserInterface, which is turned off again, and a tree that stays thin is noted`
 - Environment: Node test runner with `swiftc` (macOS or Linux); skipped when `swiftc` is missing. No desktop and no real app.
 - Known gaps: Chromium is found by its framework (Electron, the embedded framework, or a "<Name> Framework" with helper apps), not by asking the app. The thin-tree limit of 12 elements was not measured on real apps. A helper killed with SIGKILL leaves AXEnhancedUserInterface on in an older Chromium app until it quits.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; Linux, Swift 6.1.3
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
 
 <a id="mus-spec-14-1244c"></a>
 #### MUS-SPEC-14-1244C: The shipped helper prepares each app before reading it
@@ -579,7 +579,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244C: the shipped helper prepares every app before it reads it and restores on SIGTERM and at the end of input`
 - Environment: Node test runner; any platform.
 - Known gaps: A check of the source, not of the built helper against a real app; the macOS CI build compiles it.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; Linux, Swift 6.1.3
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
 
 ### Claude Code skills and commands (#729)
 
