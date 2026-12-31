@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS timeline_changes (
   chat_id TEXT NOT NULL, seq INTEGER NOT NULL, revision INTEGER NOT NULL,
   PRIMARY KEY (chat_id, seq));
 CREATE INDEX IF NOT EXISTS timeline_changes_chat_revision ON timeline_changes (chat_id, revision);
+CREATE TABLE IF NOT EXISTS timeline_resets (
+  chat_id TEXT PRIMARY KEY, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS receipts (
   request_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, run_id TEXT NOT NULL, created_at TEXT NOT NULL, fingerprint TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -775,6 +777,16 @@ export class AgentStore {
     return { items: rows.map(rowToItem), revision };
   }
 
+  /** #1239: reconnect replay. The rows added or changed after `after` (a revision the client applied), or `reset` when the log
+   *  cannot replay it: the cursor is ahead of this chat, or an Edit › Replace removed rows after it (removals never travel). */
+  timelineSince(chatId: string, after: number): { items: TimelineItem[]; revision: number; after: number; reset?: true } {
+    if (!Number.isSafeInteger(after) || after < 0) throw new Error('Invalid timeline revision cursor.');
+    const revision = this.timelineRevision(chatId);
+    const removed = (this.db.prepare('SELECT revision FROM timeline_resets WHERE chat_id = ?').get(chatId) as { revision: number } | undefined)?.revision ?? 0;
+    if (after > revision || after < removed) return { items: [], revision, after, reset: true };
+    return { ...this.timelineChanges(chatId, after), after };
+  }
+
   /** A group reply and its task receipt live in different databases. Reconcile the gap on restart. */
   hasGroupReply(chatId:string,taskId:string):boolean {
     return !!this.db.prepare(`SELECT 1 FROM timeline WHERE chat_id=? AND kind='assistant'
@@ -947,6 +959,8 @@ export class AgentStore {
       this.db.prepare('DELETE FROM timeline WHERE chat_id = ? AND seq >= ?').run(chatId, row.seq);
       // Deletions never travel as patches; the bump makes every replica take the next snapshot.
       this.db.prepare('INSERT INTO timeline_cursors (chat_id, revision) VALUES (?, 1) ON CONFLICT(chat_id) DO UPDATE SET revision = revision + 1').run(chatId);
+      // #1239: a replay cursor from before this revision cannot see the removal; timelineSince answers reset for it.
+      this.db.prepare('INSERT INTO timeline_resets (chat_id, revision) SELECT chat_id, revision FROM timeline_cursors WHERE chat_id = ? ON CONFLICT(chat_id) DO UPDATE SET revision = excluded.revision').run(chatId);
       this.db.prepare('UPDATE chats SET provider_thread_id = NULL, provider_turn_id = NULL, provider_thread_provider_id = NULL, provider_thread_binding_id = NULL, provider_thread_driver = NULL, provider_thread_model = NULL, recovery = NULL, error = NULL, resume_digest = 1, updated_at = ? WHERE id = ?').run(now(), chatId);
       this.bumpVersion();
     });
