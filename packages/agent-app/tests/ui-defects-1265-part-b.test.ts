@@ -66,3 +66,12 @@ test('D49: the empty-state import link uses the secondary text colour, which cle
   const {BASE_TOKENS, contrastRatio} = await import('../src/shared/theme.ts');
   for (const base of ['dark', 'light'] as const) assert.ok(contrastRatio(BASE_TOKENS[base]['text-dim'], BASE_TOKENS[base].bg) >= 4.5, base);
 });
+
+test('D51: a squeezed local-server pill ellipsizes its label and keeps the whole address, port included', () => {
+  const sheet = css('renderer/components/local-server-cards.css');
+  assert.match(rule(sheet, '.local-server-url'), /flex:\s*none/);
+  const label = rule(sheet, '.local-server-label');
+  assert.match(label, /min-width:\s*0/);
+  assert.match(label, /text-overflow:\s*ellipsis/);
+  assert.match(rule(sheet, '.local-server-name'), /flex-shrink:\s*100/, 'the process name gives way before the label');
+});

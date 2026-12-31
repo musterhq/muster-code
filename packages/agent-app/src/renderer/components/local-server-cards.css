@@ -3,9 +3,11 @@
 .local-server { display:inline-flex; align-items:center; gap:6px; max-width:100%; height:32px; padding:0 4px 0 12px; border:1px solid color-mix(in srgb,var(--text) 7%,transparent); border-radius:var(--radius-full); background:var(--bg-raised); color:var(--text-dim); font-size:var(--fs-13); line-height:1; white-space:nowrap; box-shadow:var(--shadow-sm); }
 .local-server-live { flex:none; color:var(--ok); }
 .local-server-text { display:inline-flex; align-items:baseline; gap:6px; min-width:0; overflow:hidden; }
-.local-server-label { color:var(--text); }
-.local-server-url { font:var(--fs-12)/1 var(--mono); color:var(--text-dim); }
-.local-server-name { overflow:hidden; text-overflow:ellipsis; font-size:var(--fs-12); color:var(--text-faint); }
+/* When the pill runs out of room the address keeps its port: the process name gives way first, then the static "Local server"
+   label ellipsizes, instead of the URL being clipped mid-way (#1265 D51). */
+.local-server-label { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
+.local-server-url { flex:none; font:var(--fs-12)/1 var(--mono); color:var(--text-dim); }
+.local-server-name { flex-shrink:100; overflow:hidden; text-overflow:ellipsis; font-size:var(--fs-12); color:var(--text-faint); }
 .local-server-action { display:inline-flex; flex:none; align-items:center; gap:4px; height:24px; padding:0 8px; border:0; border-radius:var(--radius-full); background:none; color:var(--text-dim); font:var(--fs-12)/1 var(--ui); cursor:pointer; }
 .local-server-action:hover { background:var(--bg-hover); color:var(--text); }
 .local-server-dismiss { display:inline-flex; flex:none; align-items:center; justify-content:center; width:24px; height:24px; border:0; border-radius:var(--radius-full); background:none; color:var(--text-faint); cursor:pointer; }
