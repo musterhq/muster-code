@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 
 ## 0.3.26

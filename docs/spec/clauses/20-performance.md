@@ -27,6 +27,9 @@ Boundaries:
 | [MUS-SPEC-20-553C](20-performance.md#mus-spec-20-553c) | After 20 streamed reply tokens, the Changes view has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the changes view`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-813A](20-performance.md#mus-spec-20-813a) | A panel that opens while the window is inactive ends its fade-in at full opacity, and no animation keeps ticking while inactive; a focused window still fades in and spins. | [`a panel that opens while the window is inactive is visible, and nothing keeps animating`](../../../packages/agent-app/tests/idle-animations-813.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
+| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. Known failure until #1245. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. Known failure until #1229. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. Known failure until #1237. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 
 ### Startup size
 
@@ -176,3 +179,40 @@ Boundaries:
 - Environment: Local temporary project database and actual scheduling logic.
 - Known gaps: Selection only. No model sessions.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf
+
+### Performance budgets in CI (#1238)
+
+These budgets count work on synthetic data, never time, so a busy CI runner gives the same answer. A budget the app does not meet yet is a known failure: the test passes while the measure is over the limit and fails once it is under, so the fix PR must delete its `KNOWN_OVER` entry in the test and the budget guards the fix from then on. `MUSTER_PERF_STRICT=1` ignores the marks.
+
+<a id="mus-spec-20-1238a"></a>
+#### MUS-SPEC-20-1238A: Opening a very long chat reads only its latest rows
+
+- Precondition: A saved chat holds 100,000 timeline items (short questions and answers).
+- Action: Open the chat the way the window does when you click it (`chat.timeline` with `select` and `compact`).
+- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Today it reads all 100,000 rows (about 21 MB of reply), so the case is a known failure until #1245.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`
+- Environment: Node test runner; the real agent service and store on a temporary SQLite profile; an idle fake provider; no network. Rows are counted on node:sqlite statements, bytes with `v8.serialize` as a stand-in for Electron's structured clone.
+- Known gaps: Measure: rows and bytes, not time or memory. The fix that pages the chat may change the request the window sends; it updates the request here when it turns the budget on. Scrolling up to load older rows is not covered here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1238b"></a>
+#### MUS-SPEC-20-1238B: A streaming reply sends only what is new
+
+- Precondition: A fake provider streams a reply of 3,000 tokens in 60 batches of 50, waiting for one window update after each batch.
+- Action: Send a message and let the reply finish.
+- Expected result: The saved reply equals the streamed text. Everything the runtime sends to the window during the stream, except full snapshots, averages at most 32 bytes per token. Today each update resends the whole reply (about 150 bytes per token, growing with the reply), so the case is a known failure until #1229.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 3,000-token reply sends at most 32 bytes to the window per token`
+- Environment: Node test runner; the real agent service on a temporary SQLite profile; fake provider; no network. Bytes are the JSON size of each event. The batches are counted, not timed.
+- Known gaps: Measure: bytes per token. Full snapshots are excluded (they are a separate cost); SQLite write volume is not measured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1238c"></a>
+#### MUS-SPEC-20-1238C: Streaming prose does not re-parse the finished part
+
+- Precondition: A 4,000-word reply of headings, paragraphs and lists, with no code.
+- Action: Feed it to the window's incremental markdown parser in 50 growing updates, as a stream does.
+- Expected result: The final tree equals a full parse of the finished reply, and the parser reads at most 3 characters in total per character of the reply. Today it re-parses the whole reply on each update (about 25 characters per character), so the case is a known failure until #1237.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`
+- Environment: Node test runner; the real `createIncrementalMarkdownParser` over remark-parse with GFM; no network.
+- Known gaps: Measure: characters handed to the parser. Rendering and React work after the parse are not counted.
+- Evidence: UNVERIFIED
