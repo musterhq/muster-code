@@ -504,6 +504,24 @@ func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) -> ScreenWindow
   mouse(app, .leftMouseUp, at: to, source: source, window: window)
   return window
 }
+/** The app that owns the top normal window under a screen point (top-left origin); the helper's own windows don't count. */
+func topWindowOwner(at point: CGPoint) -> pid_t? {
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+  for row in list where (row[kCGWindowLayer as String] as? Int) == 0 {
+    guard let owner = (row[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }), owner != getpid(), (row[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+          let bounds = row[kCGWindowBounds as String] as? NSDictionary, let box = CGRect(dictionaryRepresentation: bounds), box.contains(point) else { continue }
+    return owner
+  }
+  return nil
+}
+/** #1232: why a drag can't reach the app in the background, or nil when it can. A drag is posted to the app; when the
+ *  app has no window under its start, or another app's window is on top where it starts or ends, the app doesn't get it.
+ *  The helper then posts nothing and says so. Muster never brings the window forward by itself: only the person does. */
+func dragBlocked(_ app: AppRef, from: CGPoint, to: CGPoint) -> String? {
+  if windowAt(from, pid: app.pid) == nil { return "no window" }
+  for point in [from, to] { if let owner = topWindowOwner(at: point), owner != app.pid { return "covered" } }
+  return nil
+}
 func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32, pixels: Bool) {
   guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: pixels ? .pixel : .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
   if let point { event.location = point }
@@ -1098,6 +1116,8 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     guard let fromX = number(args["from_x"]), let fromY = number(args["from_y"]), let toX = number(args["to_x"]), let toY = number(args["to_y"]) else { throw Failure("Give from_x, from_y, to_x and to_y in screen points.") }
     let from = CGPoint(x: fromX, y: fromY), to = CGPoint(x: toX, y: toY)
     let grabbed = sliderTarget(from: from, to: to, pid: app.pid)
+    // A slider is set through accessibility below, which works in the background; any other drag needs the window in front.
+    if grabbed == nil, let why = dragBlocked(app, from: from, to: to) { return ["refused": "needs_foreground", "app": app.app.localizedName ?? "", "why": why] }
     showCursor(app, at: from, element: nil, args: args); agentCursor?.press(double: false)
     let window = drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
     if let cursor = agentCursor, cursor.visible { cursor.show(at: to, above: cursor.above) }
