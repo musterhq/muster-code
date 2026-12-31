@@ -83,3 +83,11 @@ test('D52: Tab reaches the chat header controls before the bottom terminal, and 
   assert.match(src('renderer/components/WorkControls.tsx'), /center=element\?\.closest<HTMLElement>\('\.center'\)/, 'still measures against .center');
   assert.match(src('renderer/components/TerminalView.tsx'), /if\(entry\.readOnly&&event\.key==='Tab'\)return false;/);
 });
+
+test('D53: the borderless browser address pill shows a focus edge, and the welcome window ring is 2px like the main window', () => {
+  const browser = css('renderer/components/browser-tab.css');
+  assert.match(rule(browser, '.browser-tab .browser-address-form'), /border:\s*0/);
+  assert.match(rule(browser, '.browser-tab .browser-address-form:focus-within'), /box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb,var\(--accent\) 62%,var\(--hairline\)\)/);
+  assert.match(rule(css('enterprise/entry.css'), ':focus-visible'), /outline:\s*2px solid var\(--accent\)/);
+  assert.match(rule(css('renderer/styles.css'), 'button:focus-visible'), /outline:\s*2px solid var\(--accent\)/);
+});
