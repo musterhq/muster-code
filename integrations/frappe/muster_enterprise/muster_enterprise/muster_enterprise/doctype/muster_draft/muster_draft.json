@@ -19,6 +19,14 @@
       "search_index": 1
     },
     {
+      "fieldname": "project",
+      "fieldtype": "Link",
+      "label": "Project",
+      "options": "Muster Project",
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
       "fieldname": "draft_kind",
       "fieldtype": "Select",
       "label": "Draft Kind",
@@ -32,11 +40,12 @@
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 15:01:00.000000",
+  "modified": "2026-12-30 00:00:00.000000",
   "autoname": "hash",
   "field_order": [
     "site_id",
     "workspace",
+    "project",
     "draft_kind",
     "current_revision"
   ]

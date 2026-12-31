@@ -9,7 +9,7 @@ from datetime import timedelta
 import secrets
 import json
 import re
-from muster_enterprise import api, flow_registry, thread_flow as flow
+from muster_enterprise import api, policy, flow_registry, thread_flow as flow
 import frappe
 
 APP = "hybrowlabs_implementation"
@@ -93,7 +93,8 @@ def _resolve(context, name):
     document = name.endswith("__find_requirements_in_document")
     if document and not row.flow_allow_documents:
         raise flow.Denied()
-    if write and (not row.allow_inbox or row.chat_access == "read-only" or not row.flow_allow_changes):
+    if write and (not policy.can_review_flow(user) or not row.allow_inbox
+                  or row.chat_access == "read-only" or not row.flow_allow_changes):
         raise flow.Denied()
     doc = flow._tool_doc(agent, slug)
     if (doc.type != "Imported" or doc.import_path != path or not doc.is_system_generated or doc.get("code")
