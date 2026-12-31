@@ -955,7 +955,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`
 - Environment: Local test harness with synthetic files and a local Git repository.
 - Known gaps: Covers the HTTP-route tools. Patches other providers report are passed through as they are.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
 
 <a id="mus-spec-08-1263b"></a>
 #### MUS-SPEC-08-1263B: When the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file
@@ -966,7 +966,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`
 - Environment: Local test harness with synthetic files and a local Git repository.
 - Known gaps: Past the shared line diff's own limit both views still give up; #1230 replaces that engine.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
 
 <a id="mus-spec-08-1263c"></a>
 #### MUS-SPEC-08-1263C: A created file and a large rewrite count the same in the tool row, the turn, the Summary and Git
@@ -977,7 +977,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`
 - Environment: Local test harness with synthetic files and a local Git repository.
 - Known gaps: Rows saved before this fix keep the counts they were recorded with.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
 
 <a id="mus-spec-08-1263d"></a>
 #### MUS-SPEC-08-1263D: A model that writes the moment its turn starts still gets a baseline from before the write
@@ -988,4 +988,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a model that writes the moment its turn starts still gets a baseline from before the write, so the created file is in the turn`
 - Environment: Local test harness with synthetic files and a local Git repository.
 - Known gaps: A provider that writes without asking first (no tool request) is not held; its own model round trip still comes before the write.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
