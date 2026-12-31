@@ -634,7 +634,7 @@ Boundaries:
 - Expected result: The first write is refused with a tool error that says the file changed on disk since it was last read and tells the model to read it again with read_file. The file still has the appended line. After the new read, the write succeeds.
 - Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::write_file refuses to overwrite a file that changed on disk after the agent read it, and the outside edit stays`
 - Environment: Node test runner; the real tool executor on real files in a temp folder, with the native write helper built.
-- Known gaps: Codex, Claude Code and ACP agents use their own file tools; this covers Muster's own tools (HTTP routes and the Messages lane). What was read is kept in memory, so after a restart the agent must read a file again before overwriting it. A change within the same file-system time stamp and size is not seen.
+- Known gaps: CLI agents that bring their own file tools are not covered; this covers Muster's own tools (HTTP routes and the Messages lane). What was read is kept in memory, so after a restart the agent must read a file again before overwriting it. A change within the same file-system time stamp and size is not seen.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-07-1275b"></a>

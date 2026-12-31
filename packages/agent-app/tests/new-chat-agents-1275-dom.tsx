@@ -25,7 +25,7 @@ const localStorage={getItem:(key:string)=>memory.has(key)?memory.get(key)!:null,
 Object.assign(window,{localStorage});
 Object.assign(globalThis,{window,document:window.document,Node:window.Node,HTMLElement:window.HTMLElement,HTMLButtonElement:window.HTMLButtonElement,Element:window.Element,ShadowRoot:window.ShadowRoot,MutationObserver:window.MutationObserver,ResizeObserver:class{observe(){}disconnect(){}},localStorage,CustomEvent:window.CustomEvent,requestAnimationFrame:(callback:any)=>setTimeout(callback,0),cancelAnimationFrame:clearTimeout,getComputedStyle:()=>style});
 
-const chats:any[]=[{id:'other',title:'Elsewhere',folderId:'loose',draft:'',pinned:false,archived:false,status:'completed',updatedAt:'',mode:'agent',permissionMode:'workspace',providerId:'claude',model:'m'}];
+const chats:any[]=[{id:'other',title:'Elsewhere',folderId:'loose',draft:'',pinned:false,archived:false,status:'completed',updatedAt:'',mode:'agent',permissionMode:'workspace',providerId:'fixture',model:'m'}];
 const project={id:'project-one',name:'Q1 Planning',goal:'Plan Q1',folderIds:['folder'],primaryFolderId:'folder'};
 const snapshot=()=>({chats,folders:[{id:'folder',name:'proj',path:'/proj'},{id:'loose',name:'loose',path:'/loose'}],projects:[project],version:1,activeChatId:'other'});
 const calls:{command:string;input:any}[]=[],listeners=new Set<(event:any)=>void>();
@@ -34,10 +34,10 @@ const members=[{id:'lead',projectId:'project-one',name:'Lead',kind:'agent',title
   calls.push({command,input});
   if(command==='app.snapshot')return snapshot();
   if(command==='chat.timeline')return {items:[],revision:1};
-  if(command==='providers.list')return [{id:'claude',name:'Claude',available:true,models:[{id:'m',name:'Model M'}]}];
+  if(command==='providers.list')return [{id:'fixture',name:'Fixture route',available:true,models:[{id:'m',name:'Model M'}]}];
   if(command==='project.members.list')return {members};
   if(command==='chat.create'){const chat={...chats[0],id:'created',title:'New chat',folderId:input.folderId,projectId:input.projectId};chats.push(chat);for(const listener of listeners)listener({type:'snapshot',snapshot:snapshot()});return chat;}
-  if(command==='chat.defaults')return {providerId:'claude',model:'m'};
+  if(command==='chat.defaults')return {providerId:'fixture',model:'m'};
   if(command==='project.team.message')return {tasks:['task-1']};
   if(command==='chat.send')return {runId:'run'};
   if(command==='files.list')return [{path:'README.md',kind:'file'},{path:'slides',kind:'directory'}];
