@@ -15,7 +15,7 @@ test('a running project task stops mid-run once its reported spend reaches the p
   const state = await h.settled(a.id);
   assert.ok(Date.now() - started < 8000, 'the run was stopped, not left to finish');
   assert.equal(state, 'blocked');
-  const reason = 'Stopped: this project reached its monthly budget (1,500 tokens of 1,000 tokens) while this run was working. The work so far is kept. Raise the budget in the project’s Budget tab, then run it again.';
+  const reason = 'Stopped: this project reached its monthly budget (1,500 tokens of 1,000 tokens). The work so far is kept. Raise the budget in the project’s Budget tab to continue.';
   assert.equal((await h.task(a.id)).runError, reason, 'the task says why it stopped');
   const notice = await until(async () => (await h.s.invoke('chat.timeline', { id: run.chatId! })).items.find(i => i.kind === 'notice' && i.data?.kind === 'budget-stop'), 'the chat notice');
   assert.equal(notice.text, reason, 'the run’s chat shows the same words');

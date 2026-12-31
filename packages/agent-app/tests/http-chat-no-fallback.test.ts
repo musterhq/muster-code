@@ -96,5 +96,5 @@ test('a reply from a different model leaves a notice naming both models', async 
   let notices: Array<{text: string}> = [];
   for (let i = 0; i < 500 && !notices.length; i++) { await new Promise(r => setImmediate(r)); notices = (await service.invoke('chat.timeline', {id: chat.id})).items.filter(item => item.kind === 'notice' && item.data?.kind === 'model-substituted'); }
   assert.equal(notices.length, 1);
-  assert.equal(notices[0]!.text, 'OpenRouter answered with anthropic/claude-sonnet-4 instead of openai/gpt-5, the model this chat uses.');
+  assert.equal(notices[0]!.text, 'OpenRouter answered with anthropic/claude-sonnet-4 instead of openai/gpt-5.');
 });

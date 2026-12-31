@@ -217,7 +217,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
     const use = applyBudget(projectId);
     if (!use) return;
     const fmt = budgetFmt(use), reached = `${fmt(use.used)} of ${fmt(use.limit)}`;
-    const reason = `Stopped: this project reached its monthly budget (${reached}) while this run was working. The work so far is kept. Raise the budget in the project’s Budget tab, then run it again.`;
+    const reason = `Stopped: this project reached its monthly budget (${reached}). The work so far is kept. Raise the budget in the project’s Budget tab to continue.`;
     for (const [chatId, other] of [...inFlight]) {
       if (other.projectId !== projectId || stopIntent.has(chatId) || !inFlight.has(chatId)) continue;
       const live = tasks().taskByRunChat(chatId);
