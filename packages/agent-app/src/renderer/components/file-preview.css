@@ -91,7 +91,7 @@
 .document-page-field input {width:38px;text-align:center;-moz-appearance:textfield;}
 .document-page-field input::-webkit-inner-spin-button,.document-page-field input::-webkit-outer-spin-button {-webkit-appearance:none;margin:0;}
 @media (prefers-reduced-motion:reduce) { .pdf-page canvas {transition:none;} }
-.document-loading {position:sticky;top:0;z-index:2;background:var(--bg);padding:8px;font-size:var(--fs-12);}
+.document-loading {position:sticky;top:0;z-index:2;padding:8px;font-size:var(--fs-12);color:var(--text-dim);}
 .textLayer {position:absolute;inset:0;overflow:clip;opacity:1;line-height:1;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;caret-color:CanvasText;z-index:1;}
 .textLayer :is(span,br) {color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0% 0%;}
 .textLayer > :not(.markedContent),.textLayer .markedContent span:not(.markedContent) {z-index:1;}

@@ -6,6 +6,7 @@ import type {PDFDocumentProxy,PDFDocumentLoadingTask,RenderTask,TextLayer} from 
 import type {DocumentPreview} from '../../shared/protocol';
 import {openBrowserTab} from '../store';
 import {Tip} from './Tooltip';
+import {fitZoom} from './pdfFit';
 
 type PdfLibrary=typeof import('pdfjs-dist');
 type Size=readonly [number,number];
@@ -125,7 +126,9 @@ export function PdfFile({document,onLocation}:{document:DocumentPreview;onLocati
   const onSize=useCallback((number:number,size:Size)=>setSizes(previous=>{const next=previous.slice();next[number-1]=size;return next;}),[]);
   // Fit width, but a maximized pane still reads like paper rather than a poster. Pages wait for the first
   // measurement so the opening pages are not painted once at 100% and again at the fitted zoom.
-  const fit=sizes[0] && width?Math.min(width,1100)/sizes[0][0]:1;
+  // #1265 D30: a converted Office document is text at its own point size, so fitting it never goes below 100%:
+  // in the default pane, 10 pt body text fitted to ~420 px came out at ~7 px. A narrow pane scrolls sideways instead.
+  const fit=sizes[0] && width?fitZoom(width,sizes[0][0],document.converted):1;
   const zoom=scale ?? fit;
   // Zoom and resize keep the same place in the document.
   useLayoutEffect(()=>{const el=surface.current;if(el && position.current)el.scrollTop=position.current*el.scrollHeight;},[zoom]);
