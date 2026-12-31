@@ -23,6 +23,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-1227A](08-git-changes-and-review.md#mus-spec-08-1227a) | Two prepared worktrees have `.env` and `.env.local` but no `node_modules`; their commands see `PORT` 3010 and 3020 with matching offsets; the main checkout's sees none; the list reports port and copied files. | [`with the setup on, a new worktree gets the ignored .env files and its own PORT; the main checkout keeps none`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
+| [MUS-SPEC-08-1227B](08-git-changes-and-review.md#mus-spec-08-1227b) | With the setup off the worktree has no `.env`, no setup in the result or list, and no `PORT`. | [`without the setup a new worktree is exactly what git made and gets no PORT`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
+| [MUS-SPEC-08-1227C](08-git-changes-and-review.md#mus-spec-08-1227c) | `../secret`, `/etc/passwd` and port 80 are refused and not saved; a removed worktree's block 3010 is given to the next one. | [`the copy list cannot reach outside the repository and a removed worktree frees its port block`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-960A](08-git-changes-and-review.md#mus-spec-08-960a) | An unstable PR with running checks does not claim a failure. | [`pending checks do not imply a failed pull request`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-958A](08-git-changes-and-review.md#mus-spec-08-958a) | A reply opens a verified PR in a dedicated review tab. | [`a linked pull request opens beside chat with summary changes and copy feedback`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
@@ -952,4 +955,39 @@ Boundaries:
 - Test: `packages/agent-app/tests/existing-ui-1265.browser.tsx::the Keep/Undo pill floats above the change block and covers no line of code`
 - Environment: Headless Chromium, dark and light theme, real stylesheets and components; no Electron.
 - Known gaps: One change block at one width; the gap above each change block adds 28 px per block.
+- Evidence: UNVERIFIED
+
+### Worktree setup: ignored files and a port of its own (#1227)
+
+<a id="mus-spec-08-1227a"></a>
+#### MUS-SPEC-08-1227A: With the setup on, a new worktree gets the ignored `.env` files and its own `PORT`
+
+- Precondition: A Git repository whose `.gitignore` lists `.env*` and `node_modules/`; the main checkout has `.env`, `.env.local` and `node_modules/`. The repository's worktree setup is turned on with the default list (`.env*`) and base port 3000.
+- Action: Create two worktrees through `git.worktree.create`, then start a command in the main checkout and in each worktree that prints `PORT` and `MUSTER_PORT_OFFSET`.
+- Expected result: Both worktrees have `.env` and `.env.local` with the main checkout's content; `node_modules` is not copied. The first worktree's command sees `PORT=3010` and `MUSTER_PORT_OFFSET=10`, the second `3020` and `20`; the main checkout's command sees neither. The worktree list reports each worktree's port and copied files.
+- Test: `packages/agent-app/tests/worktree-setup-1227.test.ts::with the setup on, a new worktree gets the ignored .env files and its own PORT; the main checkout keeps none`
+- Environment: Node test runner; a real temporary Git repository; the real git domain and owned-command runner.
+- Known gaps: Native agent CLIs (Claude Code, Codex) start with their own environment and do not get `PORT` yet. A port that another program already holds is not skipped.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1227b"></a>
+#### MUS-SPEC-08-1227B: Without the setup, a new worktree is exactly what git made
+
+- Precondition: The same repository with the worktree setup never turned on.
+- Action: Create a worktree and start a command in it that prints `PORT`.
+- Expected result: The worktree has no `.env`, the create result and the worktree list carry no setup, and the command sees no `PORT`.
+- Test: `packages/agent-app/tests/worktree-setup-1227.test.ts::without the setup a new worktree is exactly what git made and gets no PORT`
+- Environment: Node test runner; a real temporary Git repository; the real git domain and owned-command runner.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1227c"></a>
+#### MUS-SPEC-08-1227C: The copy list cannot reach outside the repository, and a freed port block is reused
+
+- Precondition: A Git repository.
+- Action: Save a setup whose list holds `../secret`, `/etc/passwd` or a base port of 80; then turn the setup on, create a worktree, remove it and create another.
+- Expected result: Each bad setup is refused with a message and nothing is saved. After the first worktree is removed, the next one gets `PORT=3010` again.
+- Test: `packages/agent-app/tests/worktree-setup-1227.test.ts::the copy list cannot reach outside the repository and a removed worktree frees its port block`
+- Environment: Node test runner; a real temporary Git repository; the real git domain.
+- Known gaps: None known.
 - Evidence: UNVERIFIED
