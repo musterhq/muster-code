@@ -9,6 +9,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- An agent that retries starting a chat gets the same chat back instead of a duplicate. A delegation cut short by a restart is finished when Muster starts again.
+- An agent can start more than four chats at once. The extra chats wait their turn and start as others finish, or when the computer is less busy.
+- Results from chats an agent started arrive together in one message, and reach the agent during its current turn when its model allows it.
 
 ## 0.3.26
 

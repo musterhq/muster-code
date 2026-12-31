@@ -5,8 +5,17 @@ import type { ChatStatus } from '../protocol.ts';
 /** The delegation tool server's name (runtime/domains/delegation.ts hosts it; the Claude Messages route drops it). */
 export const DELEGATION_MCP = 'muster_delegation';
 export const DELEGATION_MAX_DEPTH = 3;
-/** Children of one chat that may be working at the same time. */
+/** Children of one chat that work at the same time by default; more wait in a queue (#1266). Set with
+ *  MUSTER_DELEGATION_MAX_ACTIVE, between 1 and DELEGATION_MAX_ACTIVE_LIMIT. */
 export const DELEGATION_MAX_ACTIVE = 4;
+export const DELEGATION_MAX_ACTIVE_LIMIT = 16;
+/** Children of one chat working or waiting at once; one more is refused (#1266). */
+export const DELEGATION_MAX_CHILDREN = 32;
+/** Reports inlined in one wake message, together; the rest are named with their ids (#1266). */
+export const DELEGATION_WAKE_BUDGET = 16_000;
+/** After a restart a parent is resumed with its children's pending reports at most this often per window (#1266). */
+export const DELEGATION_RECOVERY_MAX = 3;
+export const DELEGATION_RECOVERY_WINDOW_MS = 10 * 60_000;
 /** wait:true and wait_task block at most this long (the default wait is 5 minutes). */
 export const DELEGATION_DEFAULT_WAIT_MS = 5 * 60_000;
 export const DELEGATION_MAX_WAIT_MS = 10 * 60_000;
@@ -19,7 +28,8 @@ export interface DelegatedTask {
 /** `data` of the transcript rows delegation writes. 'delegated-task' rides in the parent, 'delegated-from' in the child. */
 export interface DelegatedTaskNotice { kind: 'delegated-task'; childChatId: string; title: string; model: string; providerId?: string; state: 'started' | 'finished' | 'failed' | 'stopped' }
 /** `data` of a parent's message row that is a child's report (the provider gets it as the turn's message). */
-export interface DelegationReportData { kind: 'delegation-report'; childChatId: string; title: string; state: 'finished' | 'failed'; summary?: string }
+/** A batched wake (#1266) names its first child here and lists every child in `children`. */
+export interface DelegationReportData { kind: 'delegation-report'; childChatId: string; title: string; state: 'finished' | 'failed'; summary?: string; children?: { childChatId: string; title: string; state: 'finished' | 'failed' }[] }
 export interface DelegatedFromNotice { kind: 'delegated-from'; parentChatId: string; parentTitle: string }
 /** On a parent's copy of a child's approval or question card: the card it answers. */
 export interface DelegatedAttention { chatId: string; itemId: string; title: string }
