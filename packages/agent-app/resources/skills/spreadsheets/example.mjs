@@ -8,7 +8,7 @@ import { addCharts } from 'muster-xlsx-charts';
 const [out = 'workbook.xlsx', imagePath] = process.argv.slice(2);
 const workbook = new ExcelJS.Workbook();
 workbook.creator = 'Muster';
-// Excel and LibreOffice recalculate every formula when the file opens, so no cached value can be stale.
+// Excel and LibreOffice recalculate every formula when the file opens, so a cached value cannot stay stale there.
 workbook.calcProperties = { fullCalcOnLoad: true };
 
 const sales = workbook.addWorksheet('Sales', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -20,13 +20,18 @@ sales.columns = [
   { header: 'Share', key: 'share', width: 10, style: { numFmt: '0.0%' } },
 ];
 const months = [['Jan', 120, 9.5], ['Feb', 135, 9.5], ['Mar', 160, 9.75]];
+// Each formula cell also gets its result, computed here from the same data: previews, other apps and office_verify
+// read that cached value, and Excel recalculates it on open anyway.
+const revenues = months.map(([, units, price]) => units * price);
+const totalUnits = months.reduce((sum, [, units]) => sum + units, 0);
+const totalRevenue = revenues.reduce((sum, value) => sum + value, 0);
 months.forEach(([month, units, price], index) => {
   const row = index + 2;
-  // A formula cell is { formula } (no leading "="); add result only when you know it.
-  sales.addRow({ month, units, price, revenue: { formula: `B${row}*C${row}` }, share: { formula: `D${row}/$D$${months.length + 2}` } });
+  // A formula cell is { formula, result } (no leading "=").
+  sales.addRow({ month, units, price, revenue: { formula: `B${row}*C${row}`, result: revenues[index] }, share: { formula: `D${row}/$D$${months.length + 2}`, result: revenues[index] / totalRevenue } });
 });
 const totalRow = months.length + 2;
-sales.addRow({ month: 'Total', units: { formula: `SUM(B2:B${totalRow - 1})` }, revenue: { formula: `SUM(D2:D${totalRow - 1})` } });
+sales.addRow({ month: 'Total', units: { formula: `SUM(B2:B${totalRow - 1})`, result: totalUnits }, revenue: { formula: `SUM(D2:D${totalRow - 1})`, result: totalRevenue } });
 sales.getRow(1).font = { name: 'Calibri', bold: true, color: { argb: 'FFFFFFFF' } };
 sales.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3864' } };
 sales.getRow(totalRow).font = { name: 'Calibri', bold: true };
@@ -34,9 +39,10 @@ sales.getRow(totalRow).border = { top: { style: 'thin' } };
 
 const summary = workbook.addWorksheet('Summary');
 summary.columns = [{ width: 22 }, { width: 16 }];
-summary.addRow(['Total revenue', { formula: `Sales!D${totalRow}` }]).getCell(2).numFmt = '"$"#,##0.00';
-summary.addRow(['Average units', { formula: `AVERAGE(Sales!B2:B${totalRow - 1})` }]).getCell(2).numFmt = '0.0';
-summary.addRow(['Best month', { formula: `INDEX(Sales!A2:A${totalRow - 1},MATCH(MAX(Sales!D2:D${totalRow - 1}),Sales!D2:D${totalRow - 1},0))` }]);
+const best = months[revenues.indexOf(Math.max(...revenues))][0];
+summary.addRow(['Total revenue', { formula: `Sales!D${totalRow}`, result: totalRevenue }]).getCell(2).numFmt = '"$"#,##0.00';
+summary.addRow(['Average units', { formula: `AVERAGE(Sales!B2:B${totalRow - 1})`, result: totalUnits / months.length }]).getCell(2).numFmt = '0.0';
+summary.addRow(['Best month', { formula: `INDEX(Sales!A2:A${totalRow - 1},MATCH(MAX(Sales!D2:D${totalRow - 1}),Sales!D2:D${totalRow - 1},0))`, result: best }]);
 summary.getColumn(1).font = { name: 'Calibri', bold: true }; // a font without a name falls back to a serif in some apps
 
 if (imagePath) {
