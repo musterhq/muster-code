@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- The bundled Frappe app copy now matches muster_enterprise main, and a test fails if the desktop calls a Frappe method the pinned copy lacks.
 
 ## 0.3.26
 
