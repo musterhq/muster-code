@@ -1165,7 +1165,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::an xlsx saved without cached values fails, naming C13`
 - Environment: Node test runner; real exceljs; office_verify called through runOfficeTool; no network.
 - Known gaps: A cached value that is present but stale (an input changed, the result did not) is not detected: that needs a calculation engine.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 <a id="mus-spec-21-1228b"></a>
 #### MUS-SPEC-21-1228B: An xlsx whose formulas keep their cached values passes and lists the changed cells
@@ -1176,7 +1176,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::an xlsx whose formulas keep their cached values passes and lists the changed cells`
 - Environment: As 1228A.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 <a id="mus-spec-21-1228c"></a>
 #### MUS-SPEC-21-1228C: A docx whose tracked changes and comments are dropped fails, naming the lost text
@@ -1187,7 +1187,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::a docx whose tracked changes and comments are dropped fails, naming the lost text`
 - Environment: Node test runner; .docx parts written with jszip; no network.
 - Known gaps: Tracked changes are matched by type, author and text, so a change moved to another paragraph with the same text still counts as kept.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 <a id="mus-spec-21-1228d"></a>
 #### MUS-SPEC-21-1228D: A docx edited around its tracked changes passes and reports the paragraph diff
@@ -1198,7 +1198,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::a docx edited around its tracked changes passes and reports the paragraph diff`
 - Environment: As 1228C.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 <a id="mus-spec-21-1228e"></a>
 #### MUS-SPEC-21-1228E: A saved file that does not open fails, and only docx and xlsx are checked
@@ -1209,7 +1209,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::a saved file that does not open fails, and only docx and xlsx are checked`
 - Environment: As 1228A.
 - Known gaps: Opening is checked by reading the zip and the XML, not by launching an office app.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 <a id="mus-spec-21-1228f"></a>
 #### MUS-SPEC-21-1228F: The muster_office server offers office_verify and the skills require it before saying done
@@ -1220,7 +1220,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-verify-772.test.ts::the muster_office server offers office_verify and the note and skills require it before saying done`
 - Environment: Node test runner; no network.
 - Known gaps: Whether a real model follows the skill is not tested here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/office-verify-772.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 9a079b1d60145580603f1d49d0844d47780f4bec
 
 ### Muster's visualize plugin (#771)
 
