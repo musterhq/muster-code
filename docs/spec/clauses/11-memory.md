@@ -47,6 +47,7 @@ Boundaries:
 | [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1279A](11-memory.md#mus-spec-11-1279a) | After a note is deleted, its engine copy (stored under its own engine id, linked by document id) is absent from the run context, browse and recall; the engine delete is queued; a corrected note's engine copy is not recalled either. | [`a deleted note's engine copy (same document_id) never reaches the run context`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
 | [MUS-SPEC-11-1279B](11-memory.md#mus-spec-11-1279b) | Over 18 labelled requests, at least 40% of the recalled notes are relevant and at least 60% of the wanted notes are found; an unrelated preference never takes a note slot; at most two ride along as standing preferences; "continue" and a README typo fix get at most two notes. | [`saved preferences no longer crowd out the notes a request needs`](../../../packages/agent-app/tests/memory-recall-quality.test.ts) |
+| [MUS-SPEC-11-1279C](11-memory.md#mus-spec-11-1279c) | After one recall that never answers, the next turn takes under 50 ms and does not ask the engine, status reads local-only with a reason, and the engine is asked again after a minute; an engine whose last request failed is also skipped, and so is one that outlasts the run's 2-second prompt budget. | [`a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so`](../../../packages/agent-app/tests/hindsight-service.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -406,4 +407,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-recall-quality.test.ts::saved preferences no longer crowd out the notes a request needs`
 - Environment: Node test runner; the memory domain's run contributor on a temp database with synthetic local notes; no engine, no network.
 - Known gaps: Synthetic notes and hand-made labels. Word matching has no stemming ("tests" does not match "test"), near-duplicates and contradictions are still both recalled, and "Which database are we using?" still misses the Postgres note. Engine recall quality is not measured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1279c"></a>
+#### MUS-SPEC-11-1279C: A hung or failing memory engine does not slow every turn
+
+- Precondition: A memory engine is set up for a folder chat. In the first part it accepts recall requests and never answers; in the second part every recall fails.
+- Action: Build the memory context for a turn, then for a second turn, and read the memory status. Move the clock forward 61 seconds and build it again. Repeat the first two turns with the failing engine, and with a hung engine under the default 4-second recall wait (so the run's 2-second prompt budget runs out first).
+- Expected result: The first turn waits up to the recall timeout. The second turn takes under 50 ms and does not ask the engine. Status reads "local-only" with a reason that the engine did not answer, not "connected". After a minute the engine is asked again. With the failing engine, and with the hung engine under the default wait, the second turn does not ask it either and status reads "local-only".
+- Test: `packages/agent-app/tests/hindsight-service.test.ts::a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so`
+- Environment: Node test runner; the memory domain on a temp database with a stub engine client and a 300 ms recall timeout (the default 4 s in the last part); the date is mocked, timers are real; no network.
+- Known gaps: Calls the run contributor, not a whole turn through the agent service, so the measured time is the memory step only. The Memory screen's wording for the paused state is not checked. Explicit recall from the Memory screen still asks the engine during the pause.
 - Evidence: UNVERIFIED

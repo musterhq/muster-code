@@ -59,13 +59,18 @@ const str = (value: unknown, field: string, max: number, required = true): strin
 const optionalId = (value: unknown): string | undefined => value === undefined || value === null || value === '' ? undefined : str(value, 'folderId', 128);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** Settles with the work's value, or undefined after `ms` (aborting it) or when `outer` aborts. */
-function within<T>(ms: number, outer: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+/** Settles with the work's value, or undefined after `ms` (aborting it) or when `outer` aborts. `onTimeout` runs when the work
+ *  was still pending at either point: a run's prompt contributors have their own, shorter budget, so `outer` aborting is a
+ *  timeout too. */
+function within<T>(ms: number, outer: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>, onTimeout?: () => void): Promise<T | undefined> {
   const controller = new AbortController();
   const signal = outer ? AbortSignal.any([outer, controller.signal]) : controller.signal;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<undefined>(resolve => { timer = setTimeout(() => { controller.abort(); resolve(undefined); }, ms); });
-  return Promise.race([work(signal).catch(() => undefined), timeout]).finally(() => clearTimeout(timer));
+  let timer: ReturnType<typeof setTimeout> | undefined, settled = false;
+  const gaveUp = () => { if (!settled) { settled = true; onTimeout?.(); } };
+  outer?.addEventListener('abort', gaveUp, { once: true });
+  const timeout = new Promise<undefined>(resolve => { timer = setTimeout(() => { gaveUp(); controller.abort(); resolve(undefined); }, ms); });
+  const run = work(signal).then(value => { settled = true; return value; }, () => { settled = true; return undefined; });
+  return Promise.race([run, timeout]).finally(() => { clearTimeout(timer); outer?.removeEventListener('abort', gaveUp); });
 }
 
 export function createMemoryDomainWith(options: MemoryDomainOptions = {}): DomainFactory {
@@ -177,8 +182,21 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       return hindsight = new HindsightService({ env, readConfig: () => config.hindsight(), core: options.core, createClient: options.createClient, resolveFolderScope: resolveScope });
     } catch { unavailable = true; return undefined; }
   };
-  /** Configured and not failing its last request: worth waiting on inside a run. */
-  const hindsightReady = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); return Boolean(status?.configured && !status.error); };
+  // Circuit breaker: an engine that failed or did not answer in time is skipped for a minute, so a hung engine costs one
+  // recall timeout, not one on every turn. Keyed by endpoint and bank; after the pause the next turn tries it again.
+  const ENGINE_PAUSE_MS = 60_000;
+  const timedOut = new Map<string, number>();
+  const breakerKey = (status: { endpoint?: string; bankId?: string }) => `${status.endpoint ?? ''}|${status.bankId ?? ''}`;
+  const tripTimeout = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); if (status?.configured) timedOut.set(breakerKey(status), Date.now()); };
+  /** Why the engine is paused for this scope, or undefined when it is worth asking. */
+  const enginePaused = (status: { endpoint?: string; bankId?: string; connection?: string; checkedAt?: string }): string | undefined => {
+    const at = timedOut.get(breakerKey(status));
+    if (at !== undefined && Date.now() - at < ENGINE_PAUSE_MS) return 'The memory engine did not answer in time. Runs use local memory for a minute, then try the engine again.';
+    if (status.connection === 'failed' && status.checkedAt && Date.now() - Date.parse(status.checkedAt) < ENGINE_PAUSE_MS) return 'The memory engine\'s last request failed. Runs use local memory for a minute, then try the engine again.';
+    return undefined;
+  };
+  /** Configured, not failing and not paused by the breaker: worth waiting on inside a run. */
+  const hindsightReady = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); return Boolean(status?.configured && !status.error && !enginePaused(status)); };
 
   const scopeOf = (folderId?: string): Scope => {
     if (!folderId) return { kind: 'user', id: 'local', label: 'Personal' };
@@ -523,11 +541,12 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!current) return { connection: 'not-configured', error: 'Hindsight is unavailable in this build. Local memory still works.' };
     const value = current.status(folderId ?? 'personal');
     if (!value.configured) return { connection: 'not-configured', ...(value.error ? { error: value.error } : {}) };
+    const paused = enginePaused(value);
     return {
-      connection: value.connection === 'failed' ? 'local-only' : value.connection === 'verified' ? 'connected' : 'unchecked',
+      connection: paused || value.connection === 'failed' ? 'local-only' : value.connection === 'verified' ? 'connected' : 'unchecked',
       ...(!access && value.endpoint ? { endpoint: value.endpoint } : {}), ...(value.bankId ? { bankId: value.bankId } : {}),
       ...(value.checkedAt ? { checkedAt: value.checkedAt } : {}),
-      ...(value.connectionError ?? value.error ? { error: value.connectionError ?? value.error } : {}),
+      ...(paused ?? value.connectionError ?? value.error ? { error: paused ?? value.connectionError ?? value.error } : {}),
       ...(sharingOf(folderId) ? { sharing: sharingOf(folderId)! } : {}),
     };
   };
@@ -623,7 +642,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const [localByScope, remoteByScope] = await Promise.all([
       Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => noLocal))),
       Promise.all(scopes.map(id => hindsightReady(id)
-        ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner })).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
+        ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner }), () => tripTimeout(id)).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
         : Promise.resolve([]))),
     ]);
     // Each list is relevance-ranked; compileRunContext takes them round-robin (folder and Project, local and Hindsight) so no
