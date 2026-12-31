@@ -11,7 +11,7 @@ import type {
 import { HindsightService, type HindsightServiceOptions } from '../hindsight-service.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import { applyRecallFilters, compileRunContext, validateRecallFilters, type RunContextDecision, type RunContextRepo } from '../memory-context.ts';
-import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, suggestRunSummary, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, standingPreferences, suggestRunSummary, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
 import { MemoryJobs } from '../memory-jobs.ts';
 import { createMemoryIdentity, type MemoryIdentity } from '../memory-identity.ts';
 import type { DomainContext, DomainFactory, DomainModule, PromptContributor } from './types.ts';
@@ -220,8 +220,15 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   const localEntries = async (folderId?: string): Promise<MemoryEntry[]> => tombstones().filter(await context.invoke('memory.list', folderId ? { folderId } : {}));
   /** Local records for any scope, including a Project's own bank (which the legacy folder-only local store cannot hold). */
   const localRecordsFor = async (folderId?: string): Promise<MemoryRecord[]> => folderId?.startsWith('project:') ? sharedEntries(scopeOf(folderId)) : (await localEntries(folderId)).map(fromLocal);
-  const rankedLocalFor = async (folderId: string | undefined, query: string): Promise<MemoryRecord[]> =>
-    folderId?.startsWith('project:') ? sharedEntries(scopeOf(folderId)).filter(record => matchesQuery(record.text, query)).slice(0, 6) : rankLocal(await localEntries(folderId), query).map(fromLocal);
+  /** Local notes for a run: those that match the request, and the saved preferences that do not (a run carries at most two of those). */
+  const rankedLocalFor = async (folderId: string | undefined, query: string): Promise<{ ranked: MemoryRecord[]; standing: MemoryRecord[] }> => {
+    if (folderId?.startsWith('project:')) return { ranked: sharedEntries(scopeOf(folderId)).filter(record => matchesQuery(record.text, query)).slice(0, 6), standing: [] };
+    const entries = await localEntries(folderId);
+    return { ranked: rankLocal(entries, query).map(fromLocal), standing: standingPreferences(entries, query).map(fromLocal) };
+  };
+  const noLocal = { ranked: [] as MemoryRecord[], standing: [] as MemoryRecord[] };
+  /** Standing preferences from every scope of a run, newest first. */
+  const standingOf = (byScope: readonly { standing: MemoryRecord[] }[]) => byScope.flatMap(scope => scope.standing).sort((a, b) => (b.observedAt ?? '').localeCompare(a.observedAt ?? ''));
 
   // --- Project shares (PRJ-X5): the legacy local memory store only understands folder scopes, so a note shared to
   // a Project's bank is kept here instead, alongside whatever Hindsight also accepted for that bank. ---
@@ -614,19 +621,20 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!config.settings().autoRecall || !query) return directiveText ? { label: directiveLabel, text: directiveText } : null;
     const scopes = [folderId, ...(folderId ? [undefined] : []), ...(projectFolderId ? [projectFolderId] : [])];
     const [localByScope, remoteByScope] = await Promise.all([
-      Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => [] as MemoryRecord[]))),
+      Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => noLocal))),
       Promise.all(scopes.map(id => hindsightReady(id)
         ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner })).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
         : Promise.resolve([]))),
     ]);
     // Each list is relevance-ranked; compileRunContext takes them round-robin (folder and Project, local and Hindsight) so no
     // source starves another, applies freshness rules and stops at a small per-turn budget instead of the 8KB contributor ceiling.
-    const lists = withoutExcluded(chat.id, scopes.flatMap((scope, index) => [localByScope[index]!, remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => fromHindsight(entry, scopeOf(scope), entryIndex))]));
+    const lists = withoutExcluded(chat.id, scopes.flatMap((scope, index) => [localByScope[index]!.ranked, remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => fromHindsight(entry, scopeOf(scope), entryIndex))]));
+    const [standing] = withoutExcluded(chat.id, [standingOf(localByScope)]);
     // Decisions and repository evidence only ride along when memory has notes to anchor; a turn without notes costs nothing extra.
-    const anyNotes = lists.some(list => list.length > 0);
+    const anyNotes = lists.some(list => list.length > 0) || standing!.length > 0;
     const [decisions, repo] = anyNotes ? await Promise.all([projectDecisions(projectFolderId ? chat.projectId : undefined), repoEvidence(folder?.path ?? (folderId ? context.store.folder(folderId)?.path : undefined))]) : [[], null];
-    const compiled = anyNotes ? compileRunContext({ lists, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
-    const memoryText = compiled?.selected.length ? compiled.text : undefined;
+    const compiled = anyNotes ? compileRunContext({ lists, standing, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
+    const memoryText = compiled?.selected.length || compiled?.standing.length ? compiled.text : undefined;
     if ((!memoryText && !directiveText) || !(await stillAllowed(chat.id, chat.projectId))) return null;
     return { label: [memoryText ? compiled!.label : null, directiveText ? directiveLabel : null].filter(Boolean).join(' + '), text: [memoryText, directiveText].filter(Boolean).join('\n\n') };
   };
@@ -826,9 +834,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       const scopes = [folderId, ...(folderId ? [undefined] : []), ...(projectFolderId ? [projectFolderId] : [])];
       const enabled = config.settings().autoRecall, engine = enabled && scopes.some(scope => hindsightReady(scope));
       if (!enabled || !query) return { enabled, engine, records: [], excluded };
-      const lists = withoutExcluded(chat.id, await Promise.all(scopes.map(scope => rankedLocalFor(scope, query).catch(() => [] as MemoryRecord[]))));
-      const compiled = lists.some(list => list.length) ? compileRunContext({ lists, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
-      return { enabled, engine, records: (compiled?.selected ?? []).map(chipItem), excluded };
+      const local = await Promise.all(scopes.map(scope => rankedLocalFor(scope, query).catch(() => noLocal)));
+      const lists = withoutExcluded(chat.id, local.map(scope => scope.ranked)), [standing] = withoutExcluded(chat.id, [standingOf(local)]);
+      const compiled = lists.some(list => list.length) || standing!.length ? compileRunContext({ lists, standing, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
+      return { enabled, engine, records: [...compiled?.selected ?? [], ...compiled?.standing ?? []].map(chipItem), excluded };
     },
     'memory.recall.exclude': input => {
       const chat = context.store.chat(str(input.chatId, 'chatId', 128));

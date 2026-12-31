@@ -46,6 +46,7 @@ Boundaries:
 | [MUS-SPEC-11-1292C](11-memory.md#mus-spec-11-1292c) | The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight). | [`SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1279A](11-memory.md#mus-spec-11-1279a) | After a note is deleted, its engine copy (stored under its own engine id, linked by document id) is absent from the run context, browse and recall; the engine delete is queued; a corrected note's engine copy is not recalled either. | [`a deleted note's engine copy (same document_id) never reaches the run context`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1279B](11-memory.md#mus-spec-11-1279b) | Over 18 labelled requests, at least 40% of the recalled notes are relevant and at least 60% of the wanted notes are found; an unrelated preference never takes a note slot; at most two ride along as standing preferences; "continue" and a README typo fix get at most two notes. | [`saved preferences no longer crowd out the notes a request needs`](../../../packages/agent-app/tests/memory-recall-quality.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -394,4 +395,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-privacy.test.ts::a deleted note's engine copy (same document_id) never reaches the run context`
 - Environment: Node test runner; the memory domain on a temp database with the vendored engine client (bundled with esbuild) talking HTTP to a loopback engine; no real engine.
 - Known gaps: A real engine's recall format was not observed; the loopback engine sends `document_id`, `mentioned_at`, `tags` and `metadata.local_id`. The engine here does not support document deletion, so the delete stays queued; the actual engine-side delete is covered by the MEM-14 tests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1279b"></a>
+#### MUS-SPEC-11-1279B: Saved preferences do not crowd out the notes a request needs
+
+- Precondition: No memory engine. Local memory holds 8 Personal notes (5 of them preferences such as "Answer in British English spelling.") and 16 notes for one repository, including an old and a new port note and two near-duplicate migration notes.
+- Action: Build the memory context in a folder chat for 18 requests, each labelled with the notes a careful person would want included, among them "continue" and "Fix the typo in the README".
+- Expected result: At least 40% of the recalled notes are relevant, and at least 60% of the wanted notes reach the run. A preference that shares no word with the request never takes a note slot; at most two such preferences ride along, on their own "Standing preferences" line. "continue" and the README request get at most two notes in total. A preference that matches the request ("Write the commit message…") is recalled as a note.
+- Test: `packages/agent-app/tests/memory-recall-quality.test.ts::saved preferences no longer crowd out the notes a request needs`
+- Environment: Node test runner; the memory domain's run contributor on a temp database with synthetic local notes; no engine, no network.
+- Known gaps: Synthetic notes and hand-made labels. Word matching has no stemming ("tests" does not match "test"), near-duplicates and contradictions are still both recalled, and "Which database are we using?" still misses the Postgres note. Engine recall quality is not measured.
 - Evidence: UNVERIFIED

@@ -11,6 +11,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
 - Deleting a note in Memory also stops agents recalling the memory engine's copy of it, and the engine copy is queued for deletion. Corrected notes no longer come back from the engine either.
+- Saved preferences reach an agent only when they relate to the request. At most two others ride along, on their own line, so they no longer push out the notes the request needs.
 
 ## 0.3.26
 

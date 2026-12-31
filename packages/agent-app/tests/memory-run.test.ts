@@ -11,7 +11,7 @@ import {createMemoryDomainWith,type MemoryDomainOptions} from '../src/runtime/do
 import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
 /** Deterministic bank identity: no git, a fixed person. */
 const identity=createMemoryIdentity({env:{},git:()=>undefined,user:()=>'tester@host'});
-import {formatRecall,isDuplicateOffer,rankLocal,recordOffer,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
+import {formatRecall,isDuplicateOffer,rankLocal,recordOffer,standingPreferences,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
 import type {AgentEvent,MemoryEntry,TimelineItem} from '../src/shared/protocol.ts';
 import type {HindsightClientLike} from '../src/runtime/hindsight-service.ts';
@@ -251,8 +251,10 @@ test('a reflection can be cancelled only by the person who started it, even when
 
 test('ranking and summaries stay bounded', () => {
   const scope = {kind: 'user', id: 'local'};
-  const ranked = rankLocal([note('1', 'Always write tests first', scope, 'preference'), note('2', 'Database is Postgres 16', scope), note('3', 'Weather is nice', scope)], 'Which database version do we run?');
-  assert.deepEqual(ranked.map(entry => entry.id).sort(), ['1', '2'], 'matching notes plus preferences, nothing unrelated');
+  const notes = [note('1', 'Always write tests first', scope, 'preference'), note('2', 'Database is Postgres 16', scope), note('3', 'Weather is nice', scope), note('4', 'Prefer a database migration per change', scope, 'preference')];
+  const ranked = rankLocal(notes, 'Which database version do we run?');
+  assert.deepEqual(ranked.map(entry => entry.id).sort(), ['2', '4'], 'matching notes and matching preferences, nothing unrelated');
+  assert.deepEqual(standingPreferences(notes, 'Which database version do we run?').map(entry => entry.id), ['1'], 'an unrelated preference only rides along as a standing preference');
   const text = formatRecall([{id: 'x', source: 'local', text: 'a'.repeat(5_000), kind: 'fact', scope: {...scope, label: 'Personal'}, provenance: [], deletable: true}]);
   assert.ok(text.length < 800);
   const at = '2026-09-20T00:00:00.000Z';
