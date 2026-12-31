@@ -9,7 +9,7 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { REVIEW_REF_PATTERN, type ReviewBaseline, type ReviewChange, type ReviewChanges, type ReviewFileDiff, type ReviewWriteResult } from "../shared/domains/review-protocol.ts";
+import { REVIEW_BASELINE_EXPIRED, REVIEW_REF_PATTERN, type ReviewBaseline, type ReviewChange, type ReviewChanges, type ReviewFileDiff, type ReviewWriteResult } from "../shared/domains/review-protocol.ts";
 import { applyHunk, computeHunks, relocateReverse, reverseHunk } from "../shared/review-hunks.ts";
 import { serial } from "./git-local.ts";
 import { resolveInside } from './paths.ts';
@@ -348,6 +348,9 @@ export async function refTree(root: string, ref: string): Promise<string> {
 async function sides(root: string, baseline: ReviewBaseline, baseTree: string | null | undefined): Promise<Sides> {
   if (!(await isGitWorkTree(root))) throw new Error(`Not a git repository: ${root}`);
   if (baseline === "staged") return { from: await headTree(root), to: await indexTree(root), toWorktree: false };
+  // A turn's snapshot from before baselines were pinned (#1224) may have been deleted by `git gc`. Check before the
+  // fresh snapshot below, which could write an identical tree back, so a lost baseline never reads as an empty diff.
+  if (typeof baseline !== "string" && "runId" in baseline && baseTree && !(await git(root, ["cat-file", "-e", `${baseTree}^{tree}`])).ok) throw new Error(REVIEW_BASELINE_EXPIRED);
   const to = await snapshotTree(root, 15_000);
   if (baseline === "head") return { from: await headTree(root), to, toWorktree: true };
   if (baseline === "unstaged") return { from: await indexTree(root), to, toWorktree: true };

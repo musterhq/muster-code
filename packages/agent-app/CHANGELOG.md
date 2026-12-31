@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- "Since turn N" keeps working after `git gc`: each turn's snapshot is now pinned in the repository, and one Git already cleaned up shows "Baseline expired" instead of an error.
 
 ## 0.3.26
 

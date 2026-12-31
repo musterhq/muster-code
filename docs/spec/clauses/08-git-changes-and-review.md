@@ -98,6 +98,11 @@ Boundaries:
 | [MUS-SPEC-08-1278A](08-git-changes-and-review.md#mus-spec-08-1278a) | The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model. | [`an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list. | [`only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1224A](08-git-changes-and-review.md#mus-spec-08-1224a) | The baseline tree is still there after aged objects and `gc --prune=now`, pinned by one ref; the turn diff and the uncommitted pre-turn content still read; no commit is added. | [`a run baseline survives git gc --prune=now`](../../../packages/agent-app/tests/review-baseline-gc.test.ts) |
+| [MUS-SPEC-08-1224B](08-git-changes-and-review.md#mus-spec-08-1224b) | 50 pins per chat like the rows; archive keeps them; delete drops the chat's pins only; the sweep drops a known chat's orphan and keeps an unknown chat's pin. | [`turns past the 50 kept per chat, a deleted chat and orphan pins release their refs`](../../../packages/agent-app/tests/review-baseline-gc.test.ts) |
+| [MUS-SPEC-08-1224C](08-git-changes-and-review.md#mus-spec-08-1224c) | Changes and a file diff for a deleted baseline fail with the plain "Baseline expired" message. | [`a baseline git already deleted reads as expired, not as a raw git error or an empty diff`](../../../packages/agent-app/tests/review-baseline-gc.test.ts) |
+| [MUS-SPEC-08-1224D](08-git-changes-and-review.md#mus-spec-08-1224d) | A pin write under `.git/refs/muster` does not refresh; a branch ref does. | [`a review-baseline pin under .git/refs/muster does not notify; a branch ref does`](../../../packages/agent-app/tests/workspace-watch.test.ts) |
+| [MUS-SPEC-08-1224E](08-git-changes-and-review.md#mus-spec-08-1224e) | Changes shows "Baseline expired" as a notice with no alert or raw git error, and its button switches to the last commit. | [`a turn whose snapshot Git cleaned up shows Baseline expired with a way on, not a git error`](../../../packages/agent-app/tests/review-baseline-expired-1224-dom.tsx) |
 
 ### Refs, dash-named files and submodules
 
@@ -942,3 +947,60 @@ Boundaries:
 - Known gaps: Measured: the 5,000-line insert takes 4 ms. The fallback for a full rewrite stays by design and is not a complete inline diff.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
 
+
+### Turn baselines survive git gc (#1224)
+
+<a id="mus-spec-08-1224a"></a>
+#### MUS-SPEC-08-1224A: A turn's baseline survives git gc
+
+- Precondition: A Git folder with an uncommitted edit and an untracked file when an agent turn starts.
+- Action: Take the turn's baseline, let the agent edit, age every loose object by 15 days and run `git gc --prune=now`.
+- Expected result: The baseline tree is still in the repository, pinned by one ref under `refs/muster/baselines/<chat>/<run>`. "Since this turn" shows only the agent's edit, the pre-turn content of the uncommitted file is still readable, and the pin adds no commit to `git log --all`.
+- Test: `packages/agent-app/tests/review-baseline-gc.test.ts::a run baseline survives git gc --prune=now`
+- Environment: Node test runner; real git in a temp repo with `gc.auto 0`; the production capture and review functions.
+- Known gaps: Real gc runs are triggered by `gc.auto` or maintenance jobs; the test forces one.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1224b"></a>
+#### MUS-SPEC-08-1224B: Pins are released with their turns, so refs do not pile up
+
+- Precondition: One chat with 52 turns in a folder and a second chat with one turn.
+- Action: Take every baseline; archive, then delete the first chat through the review domain's chat-removal hook; leave an orphan pin under the second chat and one under a chat this profile never saw, then run the sweep.
+- Expected result: The first chat keeps 50 pins, like its 50 rows, and the two oldest turns lose theirs. Archiving keeps them. Deleting the chat drops all of its pins and leaves the other chat's. The sweep drops the orphan of a known chat and leaves the unknown chat's pin (another profile may own it).
+- Test: `packages/agent-app/tests/review-baseline-gc.test.ts::turns past the 50 kept per chat, a deleted chat and orphan pins release their refs`
+- Environment: Node test runner; real git in a temp repo; the production store, capture, sweep and review domain.
+- Known gaps: The sweep runs once per launch on the first turn and only in repositories this profile has pinned in. Pins of a folder whose repository was deleted go with it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1224c"></a>
+#### MUS-SPEC-08-1224C: A baseline git already deleted reads as expired
+
+- Precondition: A turn baseline with no pin (taken before pins existed) that `git gc` has deleted, and an agent edit after it.
+- Action: Ask the review domain for the turn's changes and for one file's diff.
+- Expected result: Both fail with the plain "Baseline expired" message, not `git diff failed: fatal: bad object …` and not an empty diff.
+- Test: `packages/agent-app/tests/review-baseline-gc.test.ts::a baseline git already deleted reads as expired, not as a raw git error or an empty diff`
+- Environment: Node test runner; real git in a temp repo; the production review domain handlers.
+- Known gaps: Undo and Keep for that turn fail with the same message; not asserted separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1224d"></a>
+#### MUS-SPEC-08-1224D: Writing a pin does not refresh review
+
+- Precondition: A watched folder with `.git/refs/muster/baselines/` and `.git/refs/heads/`.
+- Action: Write a pin ref, then a branch ref.
+- Expected result: The pin causes no refresh; the branch ref still does.
+- Test: `packages/agent-app/tests/workspace-watch.test.ts::a review-baseline pin under .git/refs/muster does not notify; a branch ref does`
+- Environment: Node test runner; the production watcher on a temp folder.
+- Known gaps: Packed refs are watched as one file, so a `git pack-refs` still refreshes once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1224e"></a>
+#### MUS-SPEC-08-1224E: Changes shows a "Baseline expired" notice with a way on
+
+- Precondition: "Compare against" is set to an agent turn whose snapshot Git cleaned up.
+- Action: Open Changes, then press "Compare against the last commit".
+- Expected result: Changes shows "Baseline expired" and a plain sentence as a notice, not an error with Retry, not a raw git error and not "Nothing has changed". The button switches the baseline to the last commit and the notice goes.
+- Test: `packages/agent-app/tests/review-baseline-expired-1224-dom.tsx::a turn whose snapshot Git cleaned up shows Baseline expired with a way on, not a git error`
+- Environment: Production ChangesView with a bridge that returns the runtime's error as IPC wraps it, linkedom.
+- Known gaps: The look is checked with screenshots of the app, not in this suite.
+- Evidence: UNVERIFIED

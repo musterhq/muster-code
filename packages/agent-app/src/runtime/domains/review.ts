@@ -2,7 +2,7 @@ import {entryHash,type Body} from '../turn-ledger.ts';
 import { promises as fs } from 'node:fs';
 import type { Folder } from '../../shared/protocol.ts';
 import type { ReviewBaseline } from '../../shared/domains/review-protocol.ts';
-import { captureBaseline, ReviewBaselineStore } from '../review-baseline.ts';
+import { captureBaseline, releaseChatBaselines, ReviewBaselineStore, sweepBaselineRefs } from '../review-baseline.ts';
 import { git, parseBaseline, reviewChanges, reviewFileDiff, stageAll, stageHunk, undoFile, undoHunk } from '../review.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 import { samePath } from '../../shared/path-normalize.ts';
@@ -73,7 +73,10 @@ export function createReviewDomain(context: DomainContext): DomainModule {
     const real = await fs.realpath(cwd).catch(() => cwd);
     return folders.find(entry => samePath(entry.path, cwd) || samePath(entry.path, real))?.id ?? (preferred && folders.some(entry => entry.id === preferred) ? preferred : null);
   };
+  // Pins left behind by a crash are swept once per launch, on the first turn (not at startup, which has enough to do).
+  let swept = false;
   const off = context.hooks.onRunStarted(run => {
+    if (!swept) { swept = true; void sweepBaselineRefs(baselines()); }
     // Fire-and-forget: see the design note above. Not awaited, and not `async`,
     // so this returns synchronously and never adds a subprocess-shaped delay
     // to domainHooks.runStarted()'s Promise.all.
@@ -84,6 +87,13 @@ export function createReviewDomain(context: DomainContext): DomainModule {
     })();
     pending.set(run.runId, { chatId: run.chat.id, promise: capture });
     capture.catch(() => undefined).finally(() => { if (pending.get(run.runId)?.promise === capture) pending.delete(run.runId); });
+  });
+  // #1224: a deleted chat releases the refs that pin its turn snapshots, so `git gc` can reclaim them. An archived
+  // chat keeps them: it can be restored, and its reviews with it. Never rejects, so it cannot block the delete.
+  const offRemoval = context.hooks.onChatRemoval?.(async ({ chat, kind }) => {
+    if (kind !== 'delete') return;
+    await withChat(chat.id).catch(() => undefined);
+    await releaseChatBaselines(baselines(), chat.id);
   });
   return {
     handlers: {
@@ -160,6 +170,6 @@ export function createReviewDomain(context: DomainContext): DomainModule {
       },
       'review.stageAll': async input => { const target = folder(input.folderId); await stageAll(target.path); changed(target); },
     },
-    dispose: off,
+    dispose: () => { off(); offRemoval?.(); },
   };
 }

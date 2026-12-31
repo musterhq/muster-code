@@ -16,7 +16,7 @@ import {DiscardUntracked} from './DiscardUntracked';
 import {CommitBox, type GitRepository} from './GitActions';
 import {GitCounts, GitStatusBadge} from './GitStatus';
 import {Tip} from './Tooltip';
-import {gitErrorMessage, isNotGitRepository} from './resourceErrors';
+import {gitErrorMessage, isBaselineExpired, isNotGitRepository} from './resourceErrors';
 import {groupChanges, type ChangeRow} from './changeGrouping';
 import {GitReviewSpace} from './GitReviewSpace';
 import {ChangeOwnerChip, ChangeOwnersProvider, useChangeOwners} from './ChangeOwners';
@@ -235,6 +235,11 @@ export function ChangesView({folderId, repo, reviewing, onReview}: {folderId: st
           </StatusSection>
         </>)
       : !changes || (changes.phase === 'loading' && !changes.value) || changes.phase === 'idle' ? <ResourceState kind="loading" label="Loading changes" rows={3} compact/>
+      // #1224: a turn snapshot Git already cleaned up (taken before pins existed). Say so plainly and offer a way on,
+      // never a raw git error with a Retry that cannot work, and never an empty list.
+      : changes.phase === 'error' && isBaselineExpired(changes.error) ? <ResourceState kind="empty" compact title="Baseline expired" message="Git cleaned up the snapshot taken before this agent turn, so its changes can no longer be shown. Newer turns keep their snapshots.">
+        <div className="resource-state-actions"><button type="button" onClick={() => setBaseline('head')}>Compare against the last commit</button></div>
+      </ResourceState>
       : changes.phase === 'error' ? <ResourceState kind="error" message={gitErrorMessage(changes.error) ?? 'Changes could not be read.'} onRetry={refresh} compact/>
       : (changes.value?.length ?? 0) === 0 ? <ResourceState kind="empty" message={head ? 'No uncommitted changes. Everything is committed.' : baseline === 'staged' ? 'Nothing staged yet. Stage files to include them in the next commit.' : baseline === 'unstaged' ? 'No unstaged changes.' : typeof baseline !== 'string' && 'ref' in baseline ? `Nothing differs from ${baseline.ref}.` : 'Nothing has changed since that agent turn.'} compact/>
       : <section className="git-section is-compare" aria-label="Changed files">
