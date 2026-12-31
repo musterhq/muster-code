@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BROWSER_MCP, BROWSER_NOTE, COMPUTER_MCP, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE, READ_ONLY_NOTE } from '../../shared/computer-use.ts';
+import { BROWSER_PACK, COMPUTER_PACK, LAZY_TOOLS_ENV, unwrapPackItem } from '../../shared/tool-packs.ts';
 import type { ComputerControlOwner, ComputerControlReason } from '../../shared/domains/computer-protocol.ts';
 import { DEVICE_MCP, DEVICE_MCP_LAUNCHER_ENV, DEVICE_NOTE } from '../../shared/device-protocol.ts';
 import { setToolImageStore, TOOL_IMAGE_ID, TOOL_IMAGE_MIME, imageSize } from '../tool-event-details.ts';
@@ -25,22 +26,45 @@ const chatId = (input: Record<string, unknown>): string => {
 const run = (file: string, args: string[]) => new Promise<void>((resolve, reject) => execFile(file, args, { timeout: 10_000 }, error => error ? reject(new Error(error.message.split('\n')[0])) : resolve()));
 const SETTINGS: Record<string, string> = { accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility', screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' };
 
+/** F06: which servers list only their proxy tool this turn (true = on demand). Absent = every schema, as before. */
+export interface LazyPacks { browser?: boolean; computer?: boolean }
+/** F06: the chats that used the browser or computer use since Muster started. Their next turns get the full tool lists. */
+const usedPacks = new Map<string, Set<string>>();
+/** A chat's packs: on demand until the chat used one, then the full list on every later turn. */
+export function chatLazyPacks(chatId: string): LazyPacks {
+  const used = usedPacks.get(chatId);
+  return { browser: !used?.has(BROWSER_PACK.server), computer: !used?.has(COMPUTER_PACK.server) };
+}
+/** Notes a provider event: a browser or computer-use tool call (direct or through the proxy) turns its pack on for the chat. */
+export function notePackUse(chatId: string, method: string, params: Record<string, unknown>): void {
+  if (method !== 'item/started' && method !== 'item/completed') return;
+  const item = params.item && typeof params.item === 'object' ? unwrapPackItem(params.item as Record<string, unknown>) : undefined;
+  const server = item?.type === 'mcpToolCall' && typeof item.server === 'string' ? item.server : '';
+  if (server !== BROWSER_PACK.server && server !== COMPUTER_PACK.server) return;
+  const used = usedPacks.get(chatId) ?? new Set<string>();
+  if (used.has(server)) return;
+  if (!usedPacks.has(chatId) && usedPacks.size >= 1024) usedPacks.delete(usedPacks.keys().next().value!);
+  used.add(server); usedPacks.set(chatId, used);
+}
+
 /** Turn notes (and, when main runs the bridge, the per-chat browser MCP) for an agent-mode chat. `computerEndpoint` is the
- *  file of the take-control lease endpoint (#906); the server reads its address and token from it on each call. */
-export function computerRunOptions(chat: { id: string; mode: string; permissionMode?: string }, launcher = process.env[BROWSER_MCP_LAUNCHER_ENV], computerLauncher = process.env[COMPUTER_MCP_LAUNCHER_ENV], deviceLauncher = process.env[DEVICE_MCP_LAUNCHER_ENV], computerEndpoint?: string) {
+ *  file of the take-control lease endpoint (#906); the server reads its address and token from it on each call. `lazy`
+ *  (F06) puts a server's tools behind its proxy tool and says so in the notes. */
+export function computerRunOptions(chat: { id: string; mode: string; permissionMode?: string }, launcher = process.env[BROWSER_MCP_LAUNCHER_ENV], computerLauncher = process.env[COMPUTER_MCP_LAUNCHER_ENV], deviceLauncher = process.env[DEVICE_MCP_LAUNCHER_ENV], computerEndpoint?: string, lazy: LazyPacks = {}) {
   if (chat.mode !== 'agent') return null;
   const readOnly = (chat.permissionMode ?? 'workspace') === 'read-only';
   // #363: main sets the device launcher only while the user allows agents to use devices (a separate opt-in).
   const browser = runnable(launcher), computer = runnable(computerLauncher), devices = runnable(deviceLauncher);
+  const lazyBrowser = browser && lazy.browser === true, lazyComputer = computer && lazy.computer === true;
   const configOverrides: Record<string, string | number> = {
     // Codex spawns the bridge per chat; the chat id tells main which browser tab and lease it drives.
-    ...(browser ? { [`mcp_servers.${BROWSER_MCP}.command`]: launcher!, [`mcp_servers.${BROWSER_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${BROWSER_MCP}.tool_timeout_sec`]: 120 } : {}),
+    ...(browser ? { [`mcp_servers.${BROWSER_MCP}.command`]: launcher!, [`mcp_servers.${BROWSER_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${BROWSER_MCP}.tool_timeout_sec`]: 120, ...(lazyBrowser ? { [`mcp_servers.${BROWSER_MCP}.env.${LAZY_TOOLS_ENV}`]: '1' } : {}) } : {}),
     // #721: Muster's own computer use; a read-only chat gets the read tools only (the server enforces it).
-    ...(computer ? { [`mcp_servers.${COMPUTER_MCP}.command`]: computerLauncher!, [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_COMPUTER_READ_ONLY`]: readOnly ? '1' : '0', [`mcp_servers.${COMPUTER_MCP}.tool_timeout_sec`]: 90, ...(computerEndpoint ? { [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_COMPUTER_ENDPOINT`]: computerEndpoint } : {}) } : {}),
+    ...(computer ? { [`mcp_servers.${COMPUTER_MCP}.command`]: computerLauncher!, [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_COMPUTER_READ_ONLY`]: readOnly ? '1' : '0', [`mcp_servers.${COMPUTER_MCP}.tool_timeout_sec`]: 90, ...(computerEndpoint ? { [`mcp_servers.${COMPUTER_MCP}.env.MUSTER_COMPUTER_ENDPOINT`]: computerEndpoint } : {}), ...(lazyComputer ? { [`mcp_servers.${COMPUTER_MCP}.env.${LAZY_TOOLS_ENV}`]: '1' } : {}) } : {}),
     ...(devices ? { [`mcp_servers.${DEVICE_MCP}.command`]: deviceLauncher!, [`mcp_servers.${DEVICE_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${DEVICE_MCP}.tool_timeout_sec`]: 330 } : {}),
   };
   return {
-    developerInstructions: [browser ? BROWSER_NOTE : '', computer ? MUSTER_COMPUTER_NOTE : COMPUTER_USE_NOTE, devices ? DEVICE_NOTE : '', readOnly ? READ_ONLY_NOTE : ''].filter(Boolean).join('\n\n'),
+    developerInstructions: [browser ? (lazyBrowser ? BROWSER_PACK.lazyNote : BROWSER_NOTE) : '', computer ? (lazyComputer ? COMPUTER_PACK.lazyNote : MUSTER_COMPUTER_NOTE) : COMPUTER_USE_NOTE, devices ? DEVICE_NOTE : '', readOnly ? READ_ONLY_NOTE : ''].filter(Boolean).join('\n\n'),
     ...(Object.keys(configOverrides).length ? { configOverrides } : {}),
   };
 }
@@ -78,8 +102,9 @@ export function createComputerDomain(context: DomainContext): DomainModule & { l
     const endpoint = chat.mode === 'agent' && runnable(computerLauncher ?? process.env[COMPUTER_MCP_LAUNCHER_ENV])
       ? await leaseEndpoint.ensure().catch(error => { console.warn(`Computer-use take-control endpoint unavailable: ${error instanceof Error ? error.message : String(error)}`); return undefined; })
       : undefined;
-    return computerRunOptions(chat, undefined, computerLauncher, undefined, endpoint);
+    return computerRunOptions(chat, undefined, computerLauncher, undefined, endpoint, chatLazyPacks(chat.id));
   });
+  const offPackUse = context.hooks.onProviderEvent(event => notePackUse(event.chat.id, event.method, event.params));
   return {
     leaseEndpoint,
     handlers: {
@@ -117,6 +142,6 @@ export function createComputerDomain(context: DomainContext): DomainModule & { l
       'computer.captureSource': () => { throw new Error('Window capture is available in the Muster desktop app only.'); },
       'computer.accessibilityText': () => ({ available: false, reason: 'Accessibility text is available in the Muster desktop app only.' }),
     },
-    async dispose() { unsubscribe(); setToolImageStore(undefined); await leaseEndpoint.dispose(); },
+    async dispose() { unsubscribe(); offPackUse(); setToolImageStore(undefined); await leaseEndpoint.dispose(); },
   };
 }

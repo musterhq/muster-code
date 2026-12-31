@@ -1,4 +1,4 @@
-import {BROWSER_NOTE, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE, routeBrowserNote} from '../../shared/computer-use.ts';
+import {BROWSER_NOTE, COMPUTER_USE_NOTE, LAZY_BROWSER_NOTE, LAZY_COMPUTER_NOTE, MUSTER_COMPUTER_NOTE, routeBrowserNote} from '../../shared/computer-use.ts';
 import {CANVAS_NOTE} from '../canvas-agent-tools.ts';
 import {BACKGROUND_TOOL_NOTE} from '../background-agent-tools.ts';
 import {routeSandboxNote} from '../sandbox-note.ts';
@@ -9,7 +9,7 @@ export interface HttpMessage {role: string; content?: unknown; tool_calls?: Arra
 
 /** These routes have native file/browser/ask tools, but no MCP client. Keep the mail itself, remove only its tool hint. */
 export function httpToolNotes(text: string | undefined): string | undefined {
-  return routeSandboxNote(routeBrowserNote(text ? [CANVAS_NOTE, BACKGROUND_TOOL_NOTE, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE].reduce((out, note) => out.replaceAll(note, ''), text) : undefined, 'native'), 'openai-chat-completions')
+  return routeSandboxNote(routeBrowserNote(text ? [CANVAS_NOTE, BACKGROUND_TOOL_NOTE, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE, LAZY_COMPUTER_NOTE, LAZY_BROWSER_NOTE].reduce((out, note) => out.replaceAll(note, ''), text) : undefined, 'native'), 'openai-chat-completions')
     ?.replaceAll('Reply with mailbox_reply (message_id "#N"); acknowledge handled mail with mailbox_ack.', '')
     .replaceAll(BROWSER_NOTE, '').trim() || undefined;
 }

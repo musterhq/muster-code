@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Agent chats on models without tool search send about 4,500 fewer tokens of tool definitions per message. The browser and computer-use tools load when the agent first needs them, in the same turn.
 
 ## 0.3.26
 

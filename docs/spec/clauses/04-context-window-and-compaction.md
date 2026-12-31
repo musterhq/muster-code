@@ -35,6 +35,10 @@ Boundaries:
 | [MUS-SPEC-04-4B](04-context-window-and-compaction.md#mus-spec-04-4b) | The Settings field accepts 1M, 1.5m, 200k and 1,000,000, and rejects text that is not a size. | [`#668 the Settings field reads 1M, 200k and 1,000,000`](../../../packages/agent-app/tests/context-window-668.test.ts) |
 | [MUS-SPEC-04-887A](04-context-window-and-compaction.md#mus-spec-04-887a) | Through a running chat that reads 24 screenshots of 1.6 MB in one turn, every request stays under 32 MB, the oldest images become a short note, the newest screenshot is still sent, the turn and the next one complete, and the transcript says once that older images were left out. | [`#887 a chat that reads many screenshots keeps every request under 32 MB, keeps the newest images and says once that older ones were left out`](../../../packages/agent-app/tests/request-size-887.test.ts) |
 | [MUS-SPEC-04-887B](04-context-window-and-compaction.md#mus-spec-04-887b) | When the provider refuses a turn with "Request too large (max 32MB)", the chat ends that turn as a settled failure and offers to continue in a fresh thread with a summary, saying earlier images are left out. | [`#887 a "Request too large (max 32MB)" refusal offers a fresh thread with a summary instead of failing every turn`](../../../packages/agent-app/tests/request-size-887.test.ts) |
+| [MUS-SPEC-04-1247A](04-context-window-and-compaction.md#mus-spec-04-1247a) | Through a running default Agent chat on a model without tool search, "hi" carries at most 1,500 tokens of Muster tool schemas, the browser and computer-use servers are still registered, the notes say how to reach every tool, and the tool list is the same on the next turn. | [`#1247 a plain hi in a default Agent chat on a model without tool search carries at most 1500 tokens of Muster tool schemas`](../../../packages/agent-app/tests/context-budget.test.ts) |
+| [MUS-SPEC-04-1247B](04-context-window-and-compaction.md#mus-spec-04-1247b) | After the chat used the browser, its next turn lists all 21 browser tools while computer use stays on demand; after it used computer use, all 12 computer-use tools are back and the notes name the tools directly. | [`#1247 a chat that used the browser gets every browser tool on its later turns, and computer use once it used that too`](../../../packages/agent-app/tests/context-budget.test.ts) |
+| [MUS-SPEC-04-1247C](04-context-window-and-compaction.md#mus-spec-04-1247c) | A lazy server lists one tool; calling it without a tool returns every tool's description and parameters and runs nothing; a named call runs the real tool with its arguments; a missing argument or unknown tool runs nothing; a read-only chat still cannot click. | [`#1247 an on-demand browser or computer-use tool runs in the same turn through its proxy, with the same rules`](../../../packages/agent-app/tests/tool-packs.test.ts) |
+| [MUS-SPEC-04-1247D](04-context-window-and-compaction.md#mus-spec-04-1247d) | On Codex, a proxy call reaches the transcript as the real tool and the approval prompt names the real action; a tool-search model and Claude Code get the full lists and notes. | [`#1247 the transcript and approvals see the real tool, and routes that do not need packs keep every tool`](../../../packages/agent-app/tests/tool-packs.test.ts) |
 
 ### Which window a chat uses
 
@@ -235,4 +239,50 @@ Boundaries:
 - Test: `packages/agent-app/tests/request-size-887.test.ts::#887 a "Request too large (max 32MB)" refusal offers a fresh thread with a summary instead of failing every turn`
 - Environment: Node test runner; the agent service with a fake router (fetch); no network.
 - Known gaps: Does not click the action; the fresh-thread path itself is covered by the compaction cases. Uses a fake router, not the Claude Code or Codex binary.
+- Evidence: UNVERIFIED
+
+### Tool schemas on every turn
+
+<a id="mus-spec-04-1247a"></a>
+#### MUS-SPEC-04-1247A: A plain message carries few tool schemas when the chat has not used the browser or computer use
+
+- Precondition: A default Agent chat (Workspace access, not in a project) on a model without tool search. The in-app browser bridge and Muster's computer use are available, as on a Mac. Before this change such a chat carried about 5,950 tokens of Muster tool schemas on every request (browser about 2,960, computer use about 1,630).
+- Action: Send "hi", then send another message.
+- Expected result: The run carries at most 1,500 tokens of Muster tool schemas (counted as characters / 4 over what each server lists). The browser and computer-use servers are still registered. The notes tell the agent how to reach every browser and computer-use tool. The second turn has the same tool list, so the provider can cache it.
+- Test: `packages/agent-app/tests/context-budget.test.ts::#1247 a plain hi in a default Agent chat on a model without tool search carries at most 1500 tokens of Muster tool schemas`
+- Environment: Node test runner; the agent service with a fake provider; the browser and computer-use servers' own handlers answer tools/list; no network.
+- Known gaps: Tokens are estimated as characters / 4, not counted by a tokenizer. Does not run the Codex binary or a live model, so it does not show how often a model asks for parameters before a first call.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-1247b"></a>
+#### MUS-SPEC-04-1247B: Using the browser or computer use brings back its full tool list
+
+- Precondition: The chat from MUS-SPEC-04-1247A.
+- Action: In one turn the agent opens a page through the browser proxy; send another message. Then in one turn the agent reads an app's state; send another message.
+- Expected result: The turn after the browser call lists all 21 browser tools, and computer use still lists only its proxy. The turn after the computer-use call lists all 12 computer-use tools, and the notes name the tools directly again.
+- Test: `packages/agent-app/tests/context-budget.test.ts::#1247 a chat that used the browser gets every browser tool on its later turns, and computer use once it used that too`
+- Environment: Node test runner; the agent service with a fake provider that reports the tool calls; no network.
+- Known gaps: Which packs a chat used is kept in memory, so after Muster restarts a chat starts on demand again (its tools still work through the proxy).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-1247c"></a>
+#### MUS-SPEC-04-1247C: An on-demand tool works in the same turn
+
+- Precondition: The browser server and the computer-use server started with on-demand tools, as for a chat that has not used them. The computer-use chat is read-only.
+- Action: List the tools. Call the proxy without a tool, with a browser tool and its arguments, with arguments sent as a JSON string, with a required argument missing, with an unknown tool, and ask computer use to click.
+- Expected result: Each server lists one tool. A call without a tool returns every tool's description and parameters and runs nothing. A named call runs the real tool with its arguments, the same way a direct call does. A missing argument or an unknown tool runs nothing and says what is needed. The read-only computer-use chat is offered only the read tools, and a click is refused with the same read-only message as before. Without on-demand tools both servers list every tool.
+- Test: `packages/agent-app/tests/tool-packs.test.ts::#1247 an on-demand browser or computer-use tool runs in the same turn through its proxy, with the same rules`
+- Environment: Node test runner; the servers' message handlers with a fake bridge and a fake helper; no network.
+- Known gaps: Does not start the server processes over stdio.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-1247d"></a>
+#### MUS-SPEC-04-1247D: The transcript and approvals show the real tool; other routes keep every tool
+
+- Precondition: A chat with on-demand browser and computer-use tools, on a Codex route with one model without tool search and one with it, and a Claude Code route.
+- Action: Run a turn in which the agent clicks through the browser proxy and computer use asks for approval through its proxy. Run the same chat on the tool-search model and on Claude Code.
+- Expected result: The transcript gets a muster_browser / browser_click row with the click's own arguments. The approval prompt names "click", not the proxy. The tool-search model and Claude Code get the full tool lists and the usual notes, with no proxy.
+- Test: `packages/agent-app/tests/tool-packs.test.ts::#1247 the transcript and approvals see the real tool, and routes that do not need packs keep every tool`
+- Environment: Node test runner; the provider adapter with a fake Codex core; no network.
+- Known gaps: The approval prompt text comes from Codex; the test uses the shape seen in Codex 0.180. HTTP routes keep their native browser tools unchanged.
 - Evidence: UNVERIFIED

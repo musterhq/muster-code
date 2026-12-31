@@ -43,7 +43,7 @@ export const OFFICE_NOTE_PATTERN = /Office files: for Word \(\.docx\)[^\n]*/;
 export const OFFICE_TOOL_SPECS = [
   { name: 'office_setup', description: 'Make sure the office libraries (docx, exceljs, pptxgenjs, pdf-lib, jszip, pdfjs-dist) are installed, downloading them the first time. Answers with the command that runs a Node script with them importable (import or require) from any folder.',
     inputSchema: { type: 'object', properties: {} } },
-  { name: 'office_render', description: 'Render a .docx, .xlsx, .pptx, .pdf (or .doc, .xls, .ppt, .odt, .ods, .odp) file to one PNG per page so you can check the layout. The first render of an office file may download LibreOffice (progress shows in the chat). Answers with the PDF and page image paths and shows the first pages.',
+  { name: 'office_render', description: 'Render a .docx, .xlsx, .pptx, .pdf (or .doc, .xls, .ppt, .odt, .ods, .odp) file to one PNG per page so you can check the layout. The first render of an office file may download LibreOffice. Answers with the PDF and page image paths and shows the first pages.',
     inputSchema: { type: 'object', properties: {
       path: { type: 'string', description: 'The file: absolute, or relative to the chat\'s working folder' },
       max_pages: { type: 'integer', minimum: 1, maximum: 50, description: 'Pages to render (default 20)' },
