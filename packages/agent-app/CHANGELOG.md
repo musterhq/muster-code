@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
+- File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.
 - Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
 - Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
