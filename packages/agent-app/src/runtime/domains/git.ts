@@ -1,5 +1,5 @@
 import {promises as fs} from 'node:fs';
-import {commitGit, createWorktree, fetchGit, gitInfo, headMessage, listBranches, listWorktrees, removeWorktree, switchBranch} from '../git-local.ts';
+import {commitGit, createWorktree, fetchGit, gitInfo, headMessage, listBranches, listWorktrees, removeWorktree, saveWorktreeSetup, switchBranch, worktreeSetup} from '../git-local.ts';
 import {blameFile, commitDetail, compareRefs, listCommits, refDiff} from '../git-history.ts';
 import {conflictFile, conflictState, continueOperation, markResolved, writeConflict} from '../git-conflicts.ts';
 import {commitAction} from '../git-commit-actions.ts';
@@ -57,6 +57,8 @@ export function createGitDomain(context: DomainContext): DomainModule {
       return {folder: added, ...created};
     },
     'git.worktree.list': input => worktrees(folder(input.folderId), input.usage === true),
+    'git.worktree.setup': input => worktreeSetup(folder(input.folderId).path),
+    'git.worktree.setupSave': input => saveWorktreeSetup(folder(input.folderId).path, {enabled: input.enabled, copy: input.copy, basePort: input.basePort}),
     'git.worktree.remove': async input => {
       const source = folder(input.folderId);
       if (typeof input.path !== 'string') throw new Error('Choose a worktree.');
