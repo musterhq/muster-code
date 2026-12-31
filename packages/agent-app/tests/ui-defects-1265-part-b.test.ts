@@ -48,3 +48,15 @@ test('D29: the Files tab shows the folder ⋯ menu in its header row, and the tr
   assert.match(src('renderer/components/FileTree.tsx'), /path === '' && rootActions && <div className="file-tree-actions">/);
   assert.match(css('renderer/components/file-actions.css'), /\.files-section-head>\.file-action-trigger\{opacity:1\}|\.files-section-head>\.file-action-trigger[,{][^}]*opacity:1/);
 });
+
+test('D48: Muster Light faint text reaches 4.5:1 on the light surfaces it sits on', async () => {
+  const {BASE_TOKENS, contrastRatio} = await import('../src/shared/theme.ts');
+  const light = BASE_TOKENS.light;
+  for (const surface of ['bg', 'bg-raised', 'nav-solid', 'bg-sunken'] as const) {
+    const ratio = contrastRatio(light['text-faint'], light[surface]);
+    assert.ok(ratio >= 4.5, `text-faint on ${surface}: ${ratio.toFixed(2)}:1`);
+  }
+  // Still quieter than --text-dim, so the hierarchy holds.
+  const alpha = (value: string) => Number(/\/\s*([\d.]+)%/.exec(value)?.[1]);
+  assert.ok(alpha(light['text-faint']) < alpha(light['text-dim']));
+});
