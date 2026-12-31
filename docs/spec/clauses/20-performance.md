@@ -19,7 +19,7 @@ Boundaries:
 | [MUS-SPEC-20-1090A](20-performance.md#mus-spec-20-1090a) | Work past the presentation limit can still run. | [`priority and active work beyond the board limit participate in scheduling`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-20-1090B](20-performance.md#mus-spec-20-1090b) | A paused agent with a long queue is skipped by the index. | [`a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
 | [MUS-SPEC-20-1090C](20-performance.md#mus-spec-20-1090c) | A paused project plans nothing and resumes cleanly. | [`a paused project plans nothing and an unpaused one resumes with the same ledger`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
-| [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus and one read after a missed change. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus; after a missed change, one replay of the changed rows and no whole-history read. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075A](20-performance.md#mus-spec-20-1075a) | Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal. | [`long tool results cross the renderer boundary once and reopen intact`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-566A](20-performance.md#mus-spec-20-566a) | Building the renderer, the files the first page load pulls in do not include HubSetup.tsx or ProjectTasks.tsx. | [`the startup bundle leaves the hub setup forms and the project task page to their lazy chunks`](../../../packages/agent-app/tests/startup-bundle.test.ts) |
 | [MUS-SPEC-20-553A](20-performance.md#mus-spec-20-553a) | After 20 streamed reply tokens, the composer has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the composer`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
@@ -31,6 +31,9 @@ Boundaries:
 | [MUS-SPEC-20-1245B](20-performance.md#mus-spec-20-1245b) | A changed row older than the loaded page is not appended at the end; its newer copy shows when its page loads. A new row joins the end. | [`a changed row older than the loaded page waits for its page, and a new row joins the end`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
 | [MUS-SPEC-20-1245C](20-performance.md#mus-spec-20-1245c) | Scrolling up asks for one page with no new indicator, and the message the reader was on stays on screen after the page arrives. | [`scrolling to the top of a long chat loads the next page silently and keeps the reading position`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
 | [MUS-SPEC-20-1245D](20-performance.md#mus-spec-20-1245d) | Find in a long chat asks for every older row, and its match count covers the whole history. | [`Find in a long chat loads the rest of its history`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. Known failure until #1229. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. Known failure until #1237. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 
 ### Startup size
 
@@ -120,7 +123,7 @@ Boundaries:
 
 - Precondition: A loaded chat loses focus.
 - Action: Return focus repeatedly before and after a durable change.
-- Expected result: No extra history read on unchanged focus and one read after a missed change.
+- Expected result: No extra history read on unchanged focus. After a missed change, one replay of the changed rows (`chat.timelineSince`, #1239) and still no whole-history read.
 - Test: `packages/agent-app/tests/store-selectors.tsx::focus checks revisions and reloads only a changed chat`
 - Environment: Node 24, macOS arm64. Limits measure payload and reads independently of processor speed.
 - Known gaps: Automated fixtures do not measure process memory on other operating systems.
@@ -225,4 +228,41 @@ Boundaries:
 - Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::Find in a long chat loads the rest of its history`
 - Environment: Real `Timeline` component in a DOM suite; the page loader is a stub.
 - Known gaps: A jump to a waiting approval above the loaded rows uses the same path but has no check of its own. Export already reads from the store.
+- Evidence: UNVERIFIED
+
+### Performance budgets in CI (#1238)
+
+These budgets count work on synthetic data, never time, so a busy CI runner gives the same answer. A budget the app does not meet yet is a known failure: the test passes while the measure is over the limit and fails once it is under, so the fix PR must delete its `KNOWN_OVER` entry in the test and the budget guards the fix from then on. `MUSTER_PERF_STRICT=1` ignores the marks.
+
+<a id="mus-spec-20-1238a"></a>
+#### MUS-SPEC-20-1238A: Opening a very long chat reads only its latest rows
+
+- Precondition: A saved chat holds 100,000 timeline items (short questions and answers).
+- Action: Open the chat the way the window does when you click it (`chat.timeline` with `select` and `compact`).
+- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Before #1245 it read all 100,000 rows (about 21 MB of reply); the window now asks for the latest 300 (`limit: 300`) and the budget is enforced.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`
+- Environment: Node test runner; the real agent service and store on a temporary SQLite profile; an idle fake provider; no network. Rows are counted on node:sqlite statements, bytes with `v8.serialize` as a stand-in for Electron's structured clone.
+- Known gaps: Measure: rows and bytes, not time or memory. The request matches the window's open (`limit: 300`). Scrolling up to load older rows is not covered here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1238b"></a>
+#### MUS-SPEC-20-1238B: A streaming reply sends only what is new
+
+- Precondition: A fake provider streams a reply of 3,000 tokens in 60 batches of 50, waiting for one window update after each batch.
+- Action: Send a message and let the reply finish.
+- Expected result: The saved reply equals the streamed text. Everything the runtime sends to the window during the stream, except full snapshots, averages at most 32 bytes per token. Today each update resends the whole reply (about 150 bytes per token, growing with the reply), so the case is a known failure until #1229.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 3,000-token reply sends at most 32 bytes to the window per token`
+- Environment: Node test runner; the real agent service on a temporary SQLite profile; fake provider; no network. Bytes are the JSON size of each event. The batches are counted, not timed.
+- Known gaps: Measure: bytes per token. Full snapshots are excluded (they are a separate cost); SQLite write volume is not measured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1238c"></a>
+#### MUS-SPEC-20-1238C: Streaming prose does not re-parse the finished part
+
+- Precondition: A 4,000-word reply of headings, paragraphs and lists, with no code.
+- Action: Feed it to the window's incremental markdown parser in 50 growing updates, as a stream does.
+- Expected result: The final tree equals a full parse of the finished reply, and the parser reads at most 3 characters in total per character of the reply. Today it re-parses the whole reply on each update (about 25 characters per character), so the case is a known failure until #1237.
+- Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`
+- Environment: Node test runner; the real `createIncrementalMarkdownParser` over remark-parse with GFM; no network.
+- Known gaps: Measure: characters handed to the parser. Rendering and React work after the parse are not counted.
 - Evidence: UNVERIFIED

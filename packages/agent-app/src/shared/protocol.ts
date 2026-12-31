@@ -20,6 +20,7 @@ export type ChatStatus = 'idle' | 'running' | 'stopping' | 'completed' | 'failed
 /** #448: a run stopped on a provider usage limit. `resume` is this chat's "Resume at reset" choice; `gaveUp` once repeated refusals stopped the retries. */
 /** #448: an opt-in per-chat fallback model, used when the chat's model is limited. */
 export interface ChatFallback { providerId: string; model: string }
+export interface ChatResumable { cause: 'update' | 'quit' }
 export interface ChatAutoResume { resumeAt: string | null; resume: boolean; attempts: number; /** 'usage': a usage window or quota · 'rate': a rate limit or outage (429/503). */ reason: 'usage' | 'rate'; gaveUp?: boolean }
 /** `missing` is set when the folder path was not a directory at snapshot time (cached ~10s); the sidebar offers Relink. */
 export interface Folder { id: string; path: string; name: string; missing?: boolean }
@@ -40,7 +41,7 @@ export interface AttachmentRef {id:string; chatId:string; name:string; mime:stri
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 export const ATTACHMENT_IMAGE_MIMES = ['image/png','image/jpeg','image/gif','image/webp'] as const;
-export interface Chat { assistant?:true; assistantInstructions?:string; id: string; folderId?: string; projectId?: string; title: string; pinned: boolean; pinOrder?: number; archived: boolean; draft: string; status: ChatStatus; updatedAt: string; providerId?: string; providerBindingId?: string; providerThreadProviderId?: string; providerThreadBindingId?: string; /** #688: the lane that made the thread when it is not the route's own driver (the Messages lane); absent for Codex. */ providerThreadDriver?: string; /** #910: the model the provider thread was made with (later turns on it keep the thread's lane); absent on older threads. */ providerThreadModel?: string; providerThreadId?: string; providerTurnId?: string; recovery?: ChatRecovery; model: string; unread?: boolean; lastViewedAt?: string; mode: 'ask' | 'plan' | 'agent'; permissionMode?: ChatPermissionMode; error?: string; queue?: QueuedMessage[]; queuePaused?: QueuePause; autoResume?: ChatAutoResume; /** #448: opt-in fallback models (off when absent). */ fallbacks?: ChatFallback[]; goal?: ChatGoal;
+export interface Chat { assistant?:true; assistantInstructions?:string; id: string; folderId?: string; projectId?: string; title: string; pinned: boolean; pinOrder?: number; archived: boolean; draft: string; status: ChatStatus; updatedAt: string; providerId?: string; providerBindingId?: string; providerThreadProviderId?: string; providerThreadBindingId?: string; /** #688: the lane that made the thread when it is not the route's own driver (the Messages lane); absent for Codex. */ providerThreadDriver?: string; /** #910: the model the provider thread was made with (later turns on it keep the thread's lane); absent on older threads. */ providerThreadModel?: string; providerThreadId?: string; providerTurnId?: string; recovery?: ChatRecovery; model: string; unread?: boolean; lastViewedAt?: string; mode: 'ask' | 'plan' | 'agent'; permissionMode?: ChatPermissionMode; error?: string; queue?: QueuedMessage[]; queuePaused?: QueuePause; autoResume?: ChatAutoResume; /** #1239: interrupted when Muster quit or updated and not continued by itself; Resume continues it once. */ resumable?: ChatResumable; /** #448: opt-in fallback models (off when absent). */ fallbacks?: ChatFallback[]; goal?: ChatGoal;
   /** 'default' until the first exchange names it, 'generated' after, 'user' once renamed (never overwritten). */
   titleSource?: ChatTitleSource;
   /** Set on a fork: the chat and item it branched from. */
@@ -91,6 +92,7 @@ export interface TimelineSnapshot {
 export interface TimelinePatch extends TimelineSnapshot { after: number; seqs?: number[] }
 /** Rows a chat opens with: the latest page. Older pages load as the reader scrolls up. */
 export const TIMELINE_PAGE = 300;
+export interface TimelineReplay extends TimelinePatch { reset?: true }
 export interface Project { id: string; name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null; archived?: boolean }
 export type TaskStatus = 'todo' | 'running' | 'blocked' | 'implemented' | 'verified';
 export interface ProjectTask { id:string; projectId:string; title:string; status:TaskStatus; dependencies:string[]; acceptance:string; evidence:string[]; runChatId?:string; runRequestId?:string; runError?:string; revision:number; createdAt:string; updatedAt:string }
@@ -208,6 +210,10 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
   beforeSeq?: number}; output: TimelineSnapshot };
  /** The chat's timeline revision alone: a cheap "did anything change?" probe. */
  'chat.timelineRevision': { input: {id: string}; output: {revision: number} };
+ /** #1239: reconnect replay. The rows added or changed after the client's last applied revision (the chat's durable
+  *  sequence number, the same `after`/`revision` every timelinePatch carries). `reset` means the log cannot replay that
+  *  cursor (it is ahead of the chat, or an Edit › Replace removed rows after it): read `chat.timeline` instead. */
+ 'chat.timelineSince': { input: {id: string; after: number}; output: TimelineReplay };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and
   *  assistant messages). Every whitespace-separated term must appear in one message; one hit per chat (its best
   *  message), phrase matches first, then recency. Paged by `offset`/`limit` (default 20, max 50): a full page means
@@ -288,6 +294,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.continueAnyway': {input: {id: string}; output: Chat};
  /** #448: this chat's choice after a usage limit: continue at reset, or not. */
  'chat.autoResume': {input: {id: string; resume: boolean}; output: Chat};
+ /** #1239: continue, once, a chat interrupted when Muster quit or updated (Chat.resumable). */
+ 'chat.resumeInterrupted': {input: {id: string}; output: Chat};
  /** #448: this chat's fallback models, in order; an empty list turns fallback off. A limited chat continues on the first one at once. */
  'chat.fallbacks': {input: {id: string; fallbacks: ChatFallback[]}; output: Chat};
  /** Codex `thread/compact/start` on the chat's live provider session; a timeline row tracks intent, completion and failure. */

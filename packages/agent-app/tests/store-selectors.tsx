@@ -28,6 +28,7 @@ window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(f
   if(command==='app.snapshot')return snapshot();
   if(command==='chat.timelineRevision')return {revision:durableRevision};
   if(command==='chat.timeline')return {items:[],revision:durableRevision};
+  if(command==='chat.timelineSince')return {items:[],revision:durableRevision,after:input.after};
   if(command==='chat.update'){chats=chats.map(chat=>chat.id===input.id?{...chat,...input}:chat);return chats.find(chat=>chat.id===input.id);}
   if(command==='chat.contextTelemetry')return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
   if(command==='providers.list')return [{id:'hybrow',name:'Hybrow',available:true,models:[{id:'fixture',name:'Fixture'}]}];
@@ -109,7 +110,9 @@ durableRevision=5;
 Date.now=()=>realNow()+2*store.FOCUS_REFRESH_FRESH_MS+3000;
 window.dispatchEvent(new window.Event('focus'));await delay(store.FOCUS_REFRESH_DEBOUNCE_MS+200);
 Date.now=realNow;
-assert.equal(historyReads(),histories0+1,'missed revisions still reload history');
+// #1239: a missed change is replayed from the revision log; the whole history is not read again.
+assert.equal(calls.filter(c=>c.command==='chat.timelineSince').length,1,'missed revisions are replayed once');
+assert.equal(historyReads(),histories0,'and never reload the whole history');
 
 });
 

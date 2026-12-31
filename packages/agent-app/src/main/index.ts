@@ -109,6 +109,8 @@ async function main(): Promise<void> {
   let repaintPolicy: (() => void) | undefined;
   let disposal: Promise<void> | undefined;
   let shutdownStarted = false;
+  /** #1239: why the runtime is closing; an update install says so, so the interrupted chats can say it too. */
+  let quitCause: 'update' | undefined;
   let pendingChatId=chatIdFromArgs(process.argv);
   // muster://task/... from the optional Paperclip plugin: opens the task (the renderer checks the host is a connected server).
   let pendingTaskLink=taskLinkFromArgs(process.argv);
@@ -617,7 +619,7 @@ async function main(): Promise<void> {
     cacheDir:path.join(app.getPath('userData'),'update-cache'),
     install,
     emit:status=>{if(window&&!window.isDestroyed())window.webContents.send('muster:event',{type:'updateStatus',status} satisfies AgentEvent);},
-    quit:()=>app.quit(),
+    quit:()=>{quitCause='update';app.quit();},
     openExternal:url=>{void shell.openExternal(url);},
   });
   updateGate=createUpdateGate({running:()=>runningChats,install:()=>updater.install(),notify:message=>{if(window&&!window.isDestroyed())window.webContents.send('muster:event',{type:'notice',message} satisfies AgentEvent);}});
@@ -1171,7 +1173,7 @@ async function main(): Promise<void> {
         disposal ??= (async()=>{
           // A failing command/container cleanup must never skip provider cancellation.
           signInWindows.dispose();
-          const outcomes=await Promise.allSettled([desktopWork.dispose(),loaded.service.dispose()]);
+          const outcomes=await Promise.allSettled([desktopWork.dispose(),loaded.service.dispose(quitCause?{cause:quitCause}:undefined)]);
           const failure=outcomes.find(result=>result.status==='rejected');
           if(failure?.status==='rejected')throw failure.reason;
         })().catch(error=>{disposal=undefined;throw error;});
@@ -1184,7 +1186,7 @@ async function main(): Promise<void> {
       }
     },
     exit: () => app.quit(),
-    onAbort: () => updater.cancelInstall(),
+    onAbort: () => { quitCause = undefined; updater.cancelInstall(); },
     onError: () => dialog.showErrorBox('Muster has not quit', 'Work could not finish stopping or saving yet. The app stayed open. Try Quit again shortly; do not assume background work has stopped.'),
   });
   window.on('close', (event) => {
