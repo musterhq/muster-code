@@ -169,7 +169,8 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   'project.team.lead': {input:{projectId:string;chatId:string};output:{group:boolean;lead?:{id:string;name:string;avatar?:string};reason?:string}};
   'project.team.lead.set': {input:{projectId:string;memberId:string|null};output:{ok:true}};
   'project.team.brief': {input:BriefScope & ({action:'read'}|{action:'revise';version:number;changeId:string;text:string;checks?:BriefChecks}|{action:'retry';version:number}|{action:'keep';version:number;taskId:string;taskRevision:number});output:TeamBrief};
-  'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string;allowEdits?:boolean};output:{tasks:string[]} };
+  /** `memberIds` names the agents. An empty list is refused unless `toLead: true`, which hands the message to the project lead (#1225). */
+  'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string;allowEdits?:boolean;toLead?:boolean};output:{tasks:string[]} };
   'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
   /** Tickets stored on the server only. Pause stops new claims; cancel stops every open ticket (or the one named by `taskId`), fencing a worker's lease; restart brings the cancelled ones (or the one named) back. Owner only. */

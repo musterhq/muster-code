@@ -1012,7 +1012,11 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
           throw Error('Team messages can contain up to 32,768 characters. Split this brief into smaller messages. Your draft is unchanged.');
         const message=text(input.text,'group message',MAX_GROUP_MESSAGE).trim();
         const selected=ids(input.memberIds,'agents');
-        const automatic=selected.length===0;
+        // #1225: the lead gets a message only when the caller asks for it (`toLead`). An empty list on its own is refused, never
+        // routed, so an ordinary message can't turn into a lead task because of who happens to be on the roster.
+        const automatic=input.toLead===true;
+        if(automatic&&selected.length)throw Error('Send this to the lead or to named agents, not both.');
+        if(!automatic&&!selected.length)throw Error('Name an agent with @ to send this to the team, or send it as a normal message.');
         if(automatic){
           const route=chatLead(projectId,chatId);
           if(!route.group||!route.lead)throw Error(route.reason??'Open an active project group chat.');

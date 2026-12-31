@@ -114,7 +114,7 @@ test('every team-chat turn is told to answer in its final message, so a read-onl
   h.sayWhen(/Project task: Atlas lead ·/, '@Quill specialist: Check the sources.');
   h.sayWhen(/Project task: Quill specialist ·/, 'Sources checked.');
   const {id: chatId} = await h.s.invoke('chat.create', {projectId, folderId: h.folder.id});
-  await h.s.invoke('project.team.message', {projectId, chatId, requestId: 'reply-note', text: 'Compare licences', memberIds: []});
+  await h.s.invoke('project.team.message', {projectId, chatId, requestId: 'reply-note', text: 'Compare licences', memberIds: [], toLead: true});
   await until(async () => (await h.s.invoke('chat.timeline', {id: chatId})).items.some(i => i.data?.groupStage === 'summary'), 'lead summary');
   assert.ok(h.calls.length >= 3);
   for (const call of h.calls) {
