@@ -11,7 +11,9 @@ import type { AgentEvent } from '../../shared/protocol.ts';
 import { OfficeRuntime, type OfficeRuntimeOptions } from '../office-runtime.ts';
 import { OfficeLibraries, bundledOfficeManifest, localOfficeModules, type OfficeLibrariesOptions } from '../office-libraries.ts';
 import { renderOfficeFile, type RenderOfficeOptions } from '../office-render.ts';
-import { OFFICE_MCP, OFFICE_TOOL_TIMEOUT_SEC, OfficeToolHost, officeNote } from '../office-agent-tools.ts';
+import { OFFICE_MCP, OFFICE_TOOL_TIMEOUT_SEC, OfficeToolHost, officeNote, requestsOfficeFiles } from '../office-agent-tools.ts';
+import { LAZY_TOOLS_ENV } from '../../shared/tool-packs.ts';
+import { chatLazyPacks, markPackUsed, notePackUse } from '../tool-pack-use.ts';
 import { musterSkillsDir } from '../office-skills.ts';
 import { activeOfficeRuntime, setOfficeRuntime } from '../document-preview.ts';
 import { OfficeLivePreviews, type DirWatch } from '../office-live.ts';
@@ -97,11 +99,18 @@ export function createOfficeDomain(ctx: DomainContext): DomainModule {
   }
   const liveId = (value: unknown): string => { if (typeof value !== 'string' || !value || value.length > 2048 || value.includes('\0')) throw new Error('Invalid preview id.'); return value; };
 
+  // #1247: until a chat asks for an office file or uses an office tool, the server lists only its office_tool proxy, which
+  // runs any office tool in the same turn. A message that names one (or attaches one) gets every office tool from then on.
   const removeRunOptions = ctx.hooks.addRunOptionsContributor(async chat => {
     if (chat.mode !== 'agent') return null;
     const command = await launcher();
-    return { developerInstructions: officeNote(skillsDir), configOverrides: { [`mcp_servers.${OFFICE_MCP}.command`]: command, [`mcp_servers.${OFFICE_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${OFFICE_MCP}.tool_timeout_sec`]: OFFICE_TOOL_TIMEOUT_SEC } };
+    // Bare test contexts may carry a partial store; without the newest message the chat simply stays on demand.
+    const last = typeof ctx.store.lastUserItem === 'function' ? ctx.store.lastUserItem(chat.id) : undefined;
+    if (last && requestsOfficeFiles(`${last.text}\n${JSON.stringify(last.data?.attachments ?? '')}`)) markPackUsed(chat.id, OFFICE_MCP);
+    const lazy = chatLazyPacks(chat.id).office === true;
+    return { developerInstructions: officeNote(skillsDir, lazy), configOverrides: { [`mcp_servers.${OFFICE_MCP}.command`]: command, [`mcp_servers.${OFFICE_MCP}.env.MUSTER_CHAT_ID`]: chat.id, [`mcp_servers.${OFFICE_MCP}.tool_timeout_sec`]: OFFICE_TOOL_TIMEOUT_SEC, ...(lazy ? { [`mcp_servers.${OFFICE_MCP}.env.${LAZY_TOOLS_ENV}`]: '1' } : {}) } };
   });
+  const offPackUse = typeof ctx.hooks.onProviderEvent === 'function' ? ctx.hooks.onProviderEvent(event => notePackUse(event.chat.id, event.method, event.params, [OFFICE_MCP])) : () => undefined;
 
   return {
     handlers: {
@@ -120,7 +129,7 @@ export function createOfficeDomain(ctx: DomainContext): DomainModule {
       'office.live.pages': input => live.pages(liveId(input.id)),
     },
     dispose() {
-      removeRunOptions(); offStarted();
+      removeRunOptions(); offStarted(); offPackUse();
       host?.dispose();
       live.dispose();
       if (activeOfficeRuntime() === runtime) setOfficeRuntime(null);
