@@ -9,6 +9,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
 - Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Agent chats on models without tool search send about 4,500 fewer tokens of tool definitions per message. The browser, computer-use and office tools load when the agent first needs them, in the same turn, and the office tools load at once when a message asks for a Word, Excel, PowerPoint or PDF file.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
@@ -17,6 +18,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Project discussions show times in your local clock and render replies as Markdown, like the chat view.
 - Keep and Undo on an inline diff no longer cover the first changed line.
 - Shortcuts in search and on the send button read Ctrl and Alt on Windows and Linux. Search snippets no longer show Markdown marks.
+- A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 
 ## 0.3.26
