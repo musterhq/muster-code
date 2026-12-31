@@ -17,7 +17,7 @@ import {ComputerTools,handleComputerMessage} from '../src/main/agent-tools/compu
 import {textResult} from '../src/main/agent-tools/browser-tools.ts';
 import {pluginSourceOptions} from '../src/runtime/plugin-providers.ts';
 import {CANVAS_MCP,CANVAS_TOOL_SPECS} from '../src/runtime/canvas-agent-tools.ts';
-import {OFFICE_MCP,OFFICE_TOOL_SPECS} from '../src/runtime/office-agent-tools.ts';
+import {OFFICE_MCP,OFFICE_TOOL_SPECS,officeListedTools} from '../src/runtime/office-agent-tools.ts';
 import {ASK_MCP,ASK_USER_SPEC} from '../src/runtime/ask-user.ts';
 import {REQUEST_SECRET_SPEC} from '../src/runtime/secret-requests.ts';
 import {DELEGATION_TOOL_SPECS} from '../src/runtime/domains/delegation.ts';
@@ -150,7 +150,7 @@ const schemaTokens = (tools: readonly {name: string; description: string; inputS
 async function musterToolSchemas(overrides: ProviderInput['configOverrides']): Promise<Record<string, {tools: string[]; tokens: number}>> {
   const o = overrides ?? {}, env = (server: string, key: string) => o[`mcp_servers.${server}.env.${key}`];
   const listed = async (handle: (write: (line: string) => void) => Promise<void>) => { let out = ''; await handle(line => { out = line; }); return (JSON.parse(out) as {result: {tools: {name: string; description: string; inputSchema: unknown}[]}}).result.tools; };
-  const fixed: Record<string, readonly {name: string; description: string; inputSchema: unknown}[]> = {[CANVAS_MCP]: CANVAS_TOOL_SPECS, [OFFICE_MCP]: OFFICE_TOOL_SPECS, [ASK_MCP]: [ASK_USER_SPEC, REQUEST_SECRET_SPEC], [DELEGATION_MCP]: DELEGATION_TOOL_SPECS, [MAILBOX_MCP]: MAILBOX_TOOL_SPECS, [BACKGROUND_MCP]: BACKGROUND_TOOL_SPECS, [TERMINAL_MCP]: TERMINAL_TOOL_SPECS};
+  const fixed: Record<string, readonly {name: string; description: string; inputSchema: unknown}[]> = {[CANVAS_MCP]: CANVAS_TOOL_SPECS, [ASK_MCP]: [ASK_USER_SPEC, REQUEST_SECRET_SPEC], [DELEGATION_MCP]: DELEGATION_TOOL_SPECS, [MAILBOX_MCP]: MAILBOX_TOOL_SPECS, [BACKGROUND_MCP]: BACKGROUND_TOOL_SPECS, [TERMINAL_MCP]: TERMINAL_TOOL_SPECS};
   const out: Record<string, {tools: string[]; tokens: number}> = {};
   for (const key of Object.keys(o)) {
     const server = /^mcp_servers\.(muster_[a-z_]+)\.command$/.exec(key)?.[1];
@@ -159,7 +159,9 @@ async function musterToolSchemas(overrides: ProviderInput['configOverrides']): P
       ? await listed(write => handleMcpMessage({jsonrpc: '2.0', id: 1, method: 'tools/list'}, {call: async () => textResult(''), write, lazy: env(server, 'MUSTER_LAZY_TOOLS') === '1'}))
       : server === 'muster_computer'
         ? await listed(write => handleComputerMessage({jsonrpc: '2.0', id: 1, method: 'tools/list'}, new ComputerTools(async () => ({}), {readOnly: env(server, 'MUSTER_COMPUTER_READ_ONLY') === '1'}), write, env(server, 'MUSTER_LAZY_TOOLS') === '1'))
-        : fixed[server] ?? assert.fail(`uncounted Muster MCP server ${server}`);
+        : server === OFFICE_MCP
+          ? officeListedTools(env(server, 'MUSTER_LAZY_TOOLS') === '1')
+          : fixed[server] ?? assert.fail(`uncounted Muster MCP server ${server}`);
     out[server] = {tools: tools.map(tool => tool.name), tokens: schemaTokens(tools)};
   }
   return out;
@@ -205,6 +207,7 @@ test('#1247 a plain hi in a default Agent chat on a model without tool search ca
   assert.ok(total <= PLAIN_CHAT_TOOL_SCHEMA_TOKENS, `a plain hi carries ${total} tokens of Muster tool schemas (budget ${PLAIN_CHAT_TOOL_SCHEMA_TOKENS})`);
   assert.match(first.developerInstructions ?? '', /browser_tool\(\{tool: "<name>"/, 'the notes say how to reach every browser tool in this turn');
   assert.match(first.developerInstructions ?? '', /computer_tool\(\{tool: "<name>"/, 'and every computer-use tool');
+  assert.match(first.developerInstructions ?? '', /office_tool\(\{tool: "<name>"/, 'and every office tool');
   const second = await send('and again');
   assert.deepEqual(second.configOverrides, first.configOverrides, 'the tool list stays the same from turn to turn, so the provider can cache it');
 });
@@ -221,4 +224,25 @@ test('#1247 a chat that used the browser gets every browser tool on its later tu
   const servers = await musterToolSchemas(bothOn.configOverrides);
   assert.equal(servers.muster_computer!.tools.length, 12, 'the full computer-use list is back');
   assert.doesNotMatch(bothOn.developerInstructions ?? '', /browser_tool|computer_tool/, 'the notes name the tools directly again');
+});
+
+// Spec: MUS-SPEC-04-1247E (docs/spec/clauses/04-context-window-and-compaction.md#mus-spec-04-1247e)
+test('#1247 an office request gets every office tool, office_verify included, and a plain chat reaches them through office_tool', async t => {
+  const officeTools = OFFICE_TOOL_SPECS.map(tool => tool.name);
+  assert.ok(officeTools.includes('office_verify'));
+  const {send} = await plainAgentChat(t);
+  const hi = await send('hi');
+  assert.deepEqual((await musterToolSchemas(hi.configOverrides)).muster_office!.tools, ['office_tool'], 'a plain chat lists only the office proxy');
+  for (const tool of officeTools) assert.ok((hi.developerInstructions ?? '').includes(`office_tool "${tool}"`), `the notes say how to reach ${tool} in this turn`);
+  const asked = await send('Put the Q3 numbers in budget.xlsx and write a short summary in a Word document');
+  assert.deepEqual((await musterToolSchemas(asked.configOverrides)).muster_office!.tools, officeTools, 'an office request lists every office tool in that turn');
+  assert.match(asked.developerInstructions ?? '', /muster_office office_verify on every \.docx or \.xlsx you saved/);
+  assert.doesNotMatch(asked.developerInstructions ?? '', /office_tool/);
+  const later = await send('thanks');
+  assert.deepEqual((await musterToolSchemas(later.configOverrides)).muster_office!.tools, officeTools, 'and on the turns after it');
+
+  const other = await plainAgentChat(t);
+  await other.send('check what I saved', [{server: OFFICE_MCP, tool: 'office_tool', arguments: {tool: 'office_verify', arguments: {path: 'notes.txt'}}}]);
+  const used = await other.send('ok');
+  assert.deepEqual((await musterToolSchemas(used.configOverrides)).muster_office!.tools, officeTools, 'a chat that used an office tool through the proxy gets every office tool next turn');
 });

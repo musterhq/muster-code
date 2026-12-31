@@ -61,7 +61,7 @@ export const BROWSER_NOTE = browserNote('codex');
  *  transcript; the agent reaches any of them in the same turn and asks for their parameters when it needs them. */
 export const BROWSER_PROXY_TOOL = 'browser_tool';
 export const COMPUTER_PROXY_TOOL = 'computer_tool';
-function proxyHow(server: string, proxy: string, tools: readonly string[]): string {
+export function proxyHow(server: string, proxy: string, tools: readonly string[]): string {
   return `Its tools are called through the ${server} MCP server's ${proxy} tool: ${proxy}({tool: "<name>", arguments: {...}}). Call ${proxy} without tool once to get every tool's parameters. Tools: ${tools.join(', ')}.`;
 }
 export const LAZY_BROWSER_NOTE = (() => {

@@ -10,6 +10,8 @@ import {computerRunOptions} from '../src/runtime/domains/computer.ts';
 import {adapterBrowser, createProviderAdapter, type CoreClient, type ProviderInput, type ProviderResult} from '../src/runtime/provider.ts';
 import {BROWSER_NOTE, LAZY_BROWSER_NOTE, LAZY_COMPUTER_NOTE, MUSTER_COMPUTER_NOTE} from '../src/shared/computer-use.ts';
 import {unwrapPackItem} from '../src/shared/tool-packs.ts';
+import {OFFICE_TOOL_SPECS, OfficeToolHost, officeMcpServerSource, type OfficeToolResult} from '../src/runtime/office-agent-tools.ts';
+import {requestsOfficeFiles} from '../src/shared/office-tools.ts';
 
 type Reply = {id: number; result: {content?: {type: string; text?: string}[]; isError?: boolean; tools?: {name: string}[]}};
 const ask = async (handle: (write: (line: string) => void) => Promise<void>): Promise<Reply> => { let out = ''; await handle(line => { out = line; }); return JSON.parse(out) as Reply; };
@@ -97,4 +99,29 @@ test('#1247 the transcript and approvals see the real tool, and routes that do n
   assert.equal(claude.mcpServers?.muster_browser?.env?.MUSTER_LAZY_TOOLS, undefined);
   assert.match(claude.instructions ?? '', /mcp__muster_browser__browser_navigate/);
   assert.doesNotMatch(claude.instructions ?? '', /browser_tool|computer_tool/);
+});
+
+// Spec: MUS-SPEC-04-1247F (docs/spec/clauses/04-context-window-and-compaction.md#mus-spec-04-1247f)
+test('#1247 office_tool runs office_verify and the other office tools in the same turn', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'muster-office-pack-')); t.after(() => rm(dir, {recursive: true, force: true}));
+  const host = new OfficeToolHost({dir, execPath: process.execPath, knownChat: () => true, deps: {
+    libraries: {ensure: async () => ({dir, command: 'node-with-office', versions: {}}) as never},
+    render: async () => { throw new Error('render ran'); }, rendersDir: join(dir, 'renders'), cwd: () => dir, progress: () => {},
+  }});
+  const text = (result: OfficeToolResult) => result.content.map(part => part.type === 'text' ? part.text : '').join('\n');
+  const index = await host.call('chat-1', 'office_tool', {});
+  for (const spec of OFFICE_TOOL_SPECS) assert.ok(text(index).includes(`${spec.name}: ${spec.description}`), `${spec.name} and its parameters are one call away`);
+  const missing = await host.call('chat-1', 'office_tool', {tool: 'office_verify'});
+  assert.equal(missing.isError, true); assert.match(text(missing), /office_verify needs path; nothing ran/);
+  await writeFile(join(dir, 'broken.docx'), 'not a zip');
+  const verified = await host.call('chat-1', 'office_tool', {tool: 'office_verify', arguments: {path: 'broken.docx'}});
+  assert.equal(verified.isError, true, 'office_verify ran and failed the broken file');
+  assert.doesNotMatch(text(verified), /Unknown office tool|nothing ran/);
+  assert.deepEqual(await host.call('chat-1', 'office_tool', {tool: 'office_render', arguments: {path: 'broken.docx'}}).then(result => result.isError), true, 'office_render runs through it too');
+  assert.match(text(await host.call('chat-1', 'office_tool', {tool: 'office_teleport'})), /Tools: office_setup, office_render, office_verify/);
+  // The stdio server lists the proxy only when started on demand, and both lists are baked in.
+  assert.match(officeMcpServerSource(), /process\.env\.MUSTER_LAZY_TOOLS==='1'\?\[\{"name":"office_tool"/);
+  assert.match(officeMcpServerSource(), /"name":"office_verify"/);
+  for (const yes of ['write it up as report.docx', 'Make a spreadsheet of these costs', 'turn this into a slide deck', 'export a PDF', 'put it in an Excel sheet', 'check the Word document I attached']) assert.equal(requestsOfficeFiles(yes), true, yes);
+  for (const no of ['hi', 'and again', 'fix the word count bug', 'refactor the presentation layer', 'she will excel at this', 'push the branch']) assert.equal(requestsOfficeFiles(no), false, no);
 });

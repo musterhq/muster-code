@@ -2,6 +2,7 @@ import {BROWSER_NOTE, COMPUTER_USE_NOTE, LAZY_BROWSER_NOTE, LAZY_COMPUTER_NOTE, 
 import {CANVAS_NOTE} from '../canvas-agent-tools.ts';
 import {BACKGROUND_TOOL_NOTE} from '../background-agent-tools.ts';
 import {routeSandboxNote} from '../sandbox-note.ts';
+import {LAZY_OFFICE_TOOLS_NOTE, OFFICE_TOOLS_NOTE} from '../../shared/office-tools.ts';
 import {headAndTail, type ChatMessage} from './shared.ts';
 
 export const HISTORY_SUMMARY = '[Earlier conversation summary';
@@ -11,7 +12,7 @@ export interface HttpMessage {role: string; content?: unknown; tool_calls?: Arra
 export function httpToolNotes(text: string | undefined): string | undefined {
   return routeSandboxNote(routeBrowserNote(text ? [CANVAS_NOTE, BACKGROUND_TOOL_NOTE, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE, LAZY_COMPUTER_NOTE, LAZY_BROWSER_NOTE].reduce((out, note) => out.replaceAll(note, ''), text) : undefined, 'native'), 'openai-chat-completions')
     ?.replaceAll('Reply with mailbox_reply (message_id "#N"); acknowledge handled mail with mailbox_ack.', '')
-    .replaceAll(BROWSER_NOTE, '').trim() || undefined;
+    .replaceAll(BROWSER_NOTE, '').replaceAll(LAZY_OFFICE_TOOLS_NOTE, OFFICE_TOOLS_NOTE).trim() || undefined;
 }
 
 /** Shrink old history and completed rounds, never split a tool call from its replies or shorten the current request.

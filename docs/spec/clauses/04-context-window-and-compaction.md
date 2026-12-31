@@ -39,6 +39,8 @@ Boundaries:
 | [MUS-SPEC-04-1247B](04-context-window-and-compaction.md#mus-spec-04-1247b) | After the chat used the browser, its next turn lists all 21 browser tools while computer use stays on demand; after it used computer use, all 12 computer-use tools are back and the notes name the tools directly. | [`#1247 a chat that used the browser gets every browser tool on its later turns, and computer use once it used that too`](../../../packages/agent-app/tests/context-budget.test.ts) |
 | [MUS-SPEC-04-1247C](04-context-window-and-compaction.md#mus-spec-04-1247c) | A lazy server lists one tool; calling it without a tool returns every tool's description and parameters and runs nothing; a named call runs the real tool with its arguments; a missing argument or unknown tool runs nothing; a read-only chat still cannot click. | [`#1247 an on-demand browser or computer-use tool runs in the same turn through its proxy, with the same rules`](../../../packages/agent-app/tests/tool-packs.test.ts) |
 | [MUS-SPEC-04-1247D](04-context-window-and-compaction.md#mus-spec-04-1247d) | On Codex, a proxy call reaches the transcript as the real tool and the approval prompt names the real action; a tool-search model and Claude Code get the full lists and notes. | [`#1247 the transcript and approvals see the real tool, and routes that do not need packs keep every tool`](../../../packages/agent-app/tests/tool-packs.test.ts) |
+| [MUS-SPEC-04-1247E](04-context-window-and-compaction.md#mus-spec-04-1247e) | A plain chat lists only office_tool and its notes say how to reach office_setup, office_render and office_verify; a message that names an office file lists all three office tools in that turn and later turns; a chat that used office_tool gets all three next turn. | [`#1247 an office request gets every office tool, office_verify included, and a plain chat reaches them through office_tool`](../../../packages/agent-app/tests/context-budget.test.ts) |
+| [MUS-SPEC-04-1247F](04-context-window-and-compaction.md#mus-spec-04-1247f) | office_tool runs office_verify and office_render, answers with every office tool's parameters, runs nothing on a missing path or unknown tool; the stdio server lists the proxy only when started on demand; plain messages do not count as office requests. | [`#1247 office_tool runs office_verify and the other office tools in the same turn`](../../../packages/agent-app/tests/tool-packs.test.ts) |
 
 ### Which window a chat uses
 
@@ -244,11 +246,11 @@ Boundaries:
 ### Tool schemas on every turn
 
 <a id="mus-spec-04-1247a"></a>
-#### MUS-SPEC-04-1247A: A plain message carries few tool schemas when the chat has not used the browser or computer use
+#### MUS-SPEC-04-1247A: A plain message carries few tool schemas when the chat has not used the browser, computer use or office tools
 
 - Precondition: A default Agent chat (Workspace access, not in a project) on a model without tool search. The in-app browser bridge and Muster's computer use are available, as on a Mac. Before this change such a chat carried about 5,950 tokens of Muster tool schemas on every request (browser about 2,960, computer use about 1,630).
 - Action: Send "hi", then send another message.
-- Expected result: The run carries at most 1,500 tokens of Muster tool schemas (counted as characters / 4 over what each server lists). The browser and computer-use servers are still registered. The notes tell the agent how to reach every browser and computer-use tool. The second turn has the same tool list, so the provider can cache it.
+- Expected result: The run carries at most 1,500 tokens of Muster tool schemas (counted as characters / 4 over what each server lists). The browser and computer-use servers are still registered. The notes tell the agent how to reach every browser, computer-use and office tool. The second turn has the same tool list, so the provider can cache it.
 - Test: `packages/agent-app/tests/context-budget.test.ts::#1247 a plain hi in a default Agent chat on a model without tool search carries at most 1500 tokens of Muster tool schemas`
 - Environment: Node test runner; the agent service with a fake provider; the browser and computer-use servers' own handlers answer tools/list; no network.
 - Known gaps: Tokens are estimated as characters / 4, not counted by a tokenizer. Does not run the Codex binary or a live model, so it does not show how often a model asks for parameters before a first call.
@@ -285,4 +287,26 @@ Boundaries:
 - Test: `packages/agent-app/tests/tool-packs.test.ts::#1247 the transcript and approvals see the real tool, and routes that do not need packs keep every tool`
 - Environment: Node test runner; the provider adapter with a fake Codex core; no network.
 - Known gaps: The approval prompt text comes from Codex; the test uses the shape seen in Codex 0.180. HTTP routes keep their native browser tools unchanged.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-1247e"></a>
+#### MUS-SPEC-04-1247E: Office tools stay one call away and load in full for an office request
+
+- Precondition: The chat from MUS-SPEC-04-1247A. The muster_office server offers office_setup, office_render and office_verify (about 450 tokens of schemas since office_verify was added; with them listed in full a plain "hi" carried about 1,665 tokens).
+- Action: Send "hi". Then send a message that names budget.xlsx and a Word document, then "thanks". In a second chat, the agent calls office_verify through office_tool; send another message.
+- Expected result: After "hi" the office server lists only office_tool, and the notes name office_tool "office_setup", "office_render" and "office_verify". The office request turn and the turn after it list all three office tools, and the notes name muster_office office_verify directly. The second chat lists all three office tools after its proxy call.
+- Test: `packages/agent-app/tests/context-budget.test.ts::#1247 an office request gets every office tool, office_verify included, and a plain chat reaches them through office_tool`
+- Environment: Node test runner; the agent service with a fake provider that reports tool calls; no network.
+- Known gaps: An office request is spotted from words and file names in the newest message and its attachments; a request worded otherwise still reaches every office tool through office_tool in the same turn. Like the other packs, which chats used office tools is kept in memory.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-04-1247f"></a>
+#### MUS-SPEC-04-1247F: office_tool runs the real office tools
+
+- Precondition: The office tool host, as the muster_office server reaches it for a chat with on-demand office tools.
+- Action: Call office_tool without a tool, with office_verify and no path, with office_verify on a broken .docx, with office_render, and with an unknown tool. Read the stdio server source. Check a few messages for office requests.
+- Expected result: Without a tool it returns every office tool's description and parameters. office_verify without a path runs nothing and says so. office_verify on the broken file runs and fails it. office_render runs. An unknown tool lists the office tools. The server lists only office_tool when started on demand and every office tool otherwise. "write it up as report.docx" and "Make a spreadsheet of these costs" count as office requests; "hi", "fix the word count bug" and "refactor the presentation layer" do not.
+- Test: `packages/agent-app/tests/tool-packs.test.ts::#1247 office_tool runs office_verify and the other office tools in the same turn`
+- Environment: Node test runner; the office tool host without its HTTP endpoint, with a fake renderer; no network.
+- Known gaps: Does not start the stdio server process.
 - Evidence: UNVERIFIED

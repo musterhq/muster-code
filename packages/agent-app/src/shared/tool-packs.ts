@@ -13,8 +13,12 @@
  * tool's parameters and runs nothing. Once a chat used a pack, its next turns get the full schemas again (static per run,
  * so the provider's prompt cache stays intact within a run). Routes other than Codex, and models with tool search (they
  * defer MCP schemas anyway), always get the full list. Pure: shared by main (the servers) and the runtime.
+ *
+ * #1247: the office tools (office_setup, office_render, office_verify) are a pack too; their proxy, office_tool, is resolved
+ * by the office tool host. A message that names an office file also turns the office pack's full list on (domains/office.ts).
  */
 import {BROWSER_MCP, BROWSER_NOTE, BROWSER_PROXY_TOOL, COMPUTER_MCP, COMPUTER_PROXY_TOOL, LAZY_BROWSER_NOTE, LAZY_COMPUTER_NOTE, MUSTER_COMPUTER_NOTE} from './computer-use.ts';
+import {LAZY_OFFICE_TOOLS_NOTE, OFFICE_MCP, OFFICE_PROXY_TOOL, OFFICE_TOOLS_NOTE} from './office-tools.ts';
 
 /** Set to "1" in a server's environment (`mcp_servers.<server>.env`) to list only its proxy tool. */
 export const LAZY_TOOLS_ENV = 'MUSTER_LAZY_TOOLS';
@@ -22,7 +26,9 @@ export interface PackToolSpec { name: string; description: string; inputSchema: 
 export interface ToolPack { server: string; proxy: string; lazyNote: string; fullNote: string }
 export const BROWSER_PACK: ToolPack = {server: BROWSER_MCP, proxy: BROWSER_PROXY_TOOL, lazyNote: LAZY_BROWSER_NOTE, fullNote: BROWSER_NOTE};
 export const COMPUTER_PACK: ToolPack = {server: COMPUTER_MCP, proxy: COMPUTER_PROXY_TOOL, lazyNote: LAZY_COMPUTER_NOTE, fullNote: MUSTER_COMPUTER_NOTE};
-export const TOOL_PACKS: readonly ToolPack[] = [BROWSER_PACK, COMPUTER_PACK];
+/** #1247: the office tools (setup, render, verify). Their note is the tool sentence only; the skill paths around it stay. */
+export const OFFICE_PACK: ToolPack = {server: OFFICE_MCP, proxy: OFFICE_PROXY_TOOL, lazyNote: LAZY_OFFICE_TOOLS_NOTE, fullNote: OFFICE_TOOLS_NOTE};
+export const TOOL_PACKS: readonly ToolPack[] = [BROWSER_PACK, COMPUTER_PACK, OFFICE_PACK];
 export const lazyEnvKey = (pack: ToolPack) => `mcp_servers.${pack.server}.env.${LAZY_TOOLS_ENV}`;
 
 /** The one tool a lazy server lists. */
