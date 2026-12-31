@@ -98,6 +98,10 @@ Boundaries:
 | [MUS-SPEC-08-1278A](08-git-changes-and-review.md#mus-spec-08-1278a) | The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model. | [`an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list. | [`only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1263A](08-git-changes-and-review.md#mus-spec-08-1263a) | The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. | [`an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263B](08-git-changes-and-review.md#mus-spec-08-1263b) | Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex. | [`when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263C](08-git-changes-and-review.md#mus-spec-08-1263c) | The created 4-line file with a final newline counts +4 (not +5), equal to git numstat; the turn and Summary totals are +4 and +60 −60. | [`a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263D](08-git-changes-and-review.md#mus-spec-08-1263d) | The turn baseline tree does not contain the new file, and the turn's review lists it as added with +4. | [`a model that writes the moment its turn starts still gets a baseline from before the write, so the created file is in the turn`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -942,3 +946,46 @@ Boundaries:
 - Known gaps: Measured: the 5,000-line insert takes 4 ms. The fallback for a full rewrite stays by design and is not a complete inline diff.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
 
+<a id="mus-spec-08-1263a"></a>
+#### MUS-SPEC-08-1263A: An HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context
+
+- Precondition: A Git folder with a committed 600-line file.
+- Action: Rewrite the file with write_file over an HTTP route so every tenth line changes, then make one edit_file edit in another file.
+- Expected result: The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. An edit_file patch has real line numbers and Git's count.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Covers the HTTP-route tools. Patches other providers report are passed through as they are.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1263b"></a>
+#### MUS-SPEC-08-1263B: When the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file
+
+- Precondition: A file of 101 lines in which one line is replaced by 2,500 generated lines.
+- Action: Build the editor review hunks and the Changes diff for the edit.
+- Expected result: Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Past the shared line diff's own limit both views still give up; #1230 replaces that engine.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1263c"></a>
+#### MUS-SPEC-08-1263C: A created file and a large rewrite count the same in the tool row, the turn, the Summary and Git
+
+- Precondition: A Git folder with a committed 600-line file.
+- Action: Create a 4-line file and rewrite the 600-line file with write_file over an HTTP route, then total the turn's file changes.
+- Expected result: The created 4-line file with a final newline counts +4 (not +5), equal to git numstat; the turn and Summary totals are +4 and +60 −60.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Rows saved before this fix keep the counts they were recorded with.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1263d"></a>
+#### MUS-SPEC-08-1263D: A model that writes the moment its turn starts still gets a baseline from before the write
+
+- Precondition: A chat in a Git folder whose model answers at once, with no network round trip before its first tool call.
+- Action: Start a turn whose first action asks to create a file and writes it as soon as the request is answered.
+- Expected result: The turn baseline tree does not contain the new file, and the turn's review lists it as added with +4.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a model that writes the moment its turn starts still gets a baseline from before the write, so the created file is in the turn`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: A provider that writes without asking first (no tool request) is not held; its own model round trip still comes before the write.
+- Evidence: UNVERIFIED

@@ -1274,6 +1274,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             if (method === REQUEST_SECRET_METHOD) return {...await secretRequests.request(chatId, params, 'env')};
             // Muster's own ask_user MCP server never needs a card: calling it only posts a question.
             if ((/^item\/mcpToolCall\/requestApproval$/.test(method) || isElicitationRequest(method)) && (params.server === ASK_MCP || params.serverName === ASK_MCP || elicitationServer(params) === ASK_MCP)) return isElicitationRequest(method) ? elicitationResult(true) : {decision: 'accept'};
+            // Nothing this run asks to do goes ahead before its run-start work (the review baseline) is recorded.
+            await domainHooks.beforeChange(chatId);
+            if (disposed || closing || run.stopped) return undefined;
             if (method === 'item/tool/requestUserInput') {
               const rawQuestions = Array.isArray(params.questions) ? params.questions : [];
               if (rawQuestions.length === 0 || rawQuestions.length > 32) throw new Error('Invalid provider questions.');

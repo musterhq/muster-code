@@ -9,6 +9,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- Files that local and API-key models write now show their real diff in the edit card: unchanged lines are no longer marked as added, and long rewrites are no longer cut at 200 lines.
+- Line counts agree everywhere. A new file's final newline no longer counts as an extra line, and a file created at the start of a turn is no longer left out of the turn's total.
+- Changes now shows an edit the file view sent you there to review, such as a line replaced by thousands of generated lines, instead of saying it is too complex.
 
 ## 0.3.26
 
