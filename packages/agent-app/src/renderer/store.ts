@@ -18,6 +18,7 @@ import type {
   MemoryEntry,
   Snapshot,
   TimelineItem,
+  TimelineReplay,
 } from '../shared/protocol';
 import type {ReviewBaseline} from '../shared/domains/review-protocol';
 import {reviewBaselineFor} from './reviewState';
@@ -487,10 +488,11 @@ export async function boot(): Promise<void> {
       const id = state.activeChatId;
       if (!id) return;
       const replica = timelineReplicas.get(id);
-      if (!replica?.value || replica.needsSnapshot) return readTimeline(id);
-      // A focus refresh may follow missed events. Compare cursors before copying a large history.
+      if (!replica?.value) return readTimeline(id);
+      if (replica.needsSnapshot) return catchUpTimeline(id);
+      // A focus refresh may follow missed events. Compare cursors, then replay only what changed (#1239).
       return invoke('chat.timelineRevision', {id}).then(result => {
-        if (state.activeChatId === id && (result?.revision !== replica.value?.revision || replica.needsSnapshot)) return readTimeline(id);
+        if (state.activeChatId === id && (result?.revision !== replica.value?.revision || replica.needsSnapshot)) return catchUpTimeline(id);
       }, () => state.activeChatId === id ? readTimeline(id) : undefined);
     }).catch(cause => notifyError(cause)).finally(() => { refreshingFocus = false; });
   };
@@ -508,7 +510,7 @@ export async function boot(): Promise<void> {
       const replica = timelineReplica(event.chatId);
       replica.patch(event.patch);
       publishTimeline(event.chatId);
-      if (replica.needsSnapshot) void readTimeline(event.chatId);
+      if (replica.needsSnapshot) void catchUpTimeline(event.chatId);
       refreshAfterAgentEdits(event.chatId, event.patch.items);
     } else if (event.type === 'timeline') {
       timelineReplicas.delete(event.chatId);
@@ -652,6 +654,31 @@ async function readTimeline(id: string, select = false): Promise<void> {
   if (succeeded && timelineReplicas.get(id)?.needsSnapshot) void readTimeline(id);
 }
 
+/** #1239: missed events (a gap in the patch revisions, a hidden window, a stale stream) are replayed from the
+ *  runtime's per-chat revision log: only the rows changed after the replica's revision cross the bridge. The
+ *  runtime answers reset when it cannot replay that cursor (an Edit › Replace removed rows); then, and when the
+ *  view has no baseline yet, the whole snapshot is read as before. */
+const timelineCatchUps = new Map<string, Promise<void>>();
+async function catchUpTimeline(id: string): Promise<void> {
+  const running = timelineCatchUps.get(id);
+  if (running) return running;
+  const task = (async () => {
+    const replica = timelineReplicas.get(id);
+    const after = replica?.value?.revision;
+    if (after === undefined || timelineReads.has(id)) return readTimeline(id);
+    let replay: TimelineReplay;
+    try { replay = await invoke('chat.timelineSince', {id, after}); }
+    catch { return readTimeline(id); }
+    if (replay.reset) return readTimeline(id);
+    // A snapshot or newer patches may have landed while this was in flight; the replica ignores what it already has.
+    replica!.patch({items: replay.items, revision: replay.revision, after: replay.after});
+    publishTimeline(id);
+    if (replica!.needsSnapshot) return readTimeline(id);
+  })();
+  timelineCatchUps.set(id, task);
+  try { await task; } finally { timelineCatchUps.delete(id); }
+}
+
 /** PER-14: one freshness probe for a silent running chat. Reads the durable timeline; a newer revision
  *  than the replica means events were missed (subscription broke on a healthy transport) and resyncs it.
  *  Transport health is recorded by bridge.invoke itself. */
@@ -663,6 +690,16 @@ export async function probeTimeline(id: string, timeoutMs = 4_000): Promise<'liv
     // #39: a silent chat usually has not changed; the revision alone says so without copying its whole history.
     const {revision} = await Promise.race([invoke('chat.timelineRevision', {id}), deadline]);
     if (local !== undefined && revision <= local) return 'live';
+    if (local !== undefined) {
+      // #1239: a known baseline replays only the missed rows.
+      const replay = await Promise.race([invoke('chat.timelineSince', {id, after: local}), deadline]);
+      const replica = timelineReplica(id);
+      if (!replay.reset) {
+        replica.patch({items: replay.items, revision: replay.revision, after: replay.after});
+        publishTimeline(id);
+        if (!replica.needsSnapshot) return 'resynced';
+      }
+    }
     const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true}), deadline]);
     timelineReplica(id).snapshot(snapshot);
     publishTimeline(id);
