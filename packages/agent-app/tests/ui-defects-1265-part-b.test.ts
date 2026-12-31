@@ -75,3 +75,11 @@ test('D51: a squeezed local-server pill ellipsizes its label and keeps the whole
   assert.match(label, /text-overflow:\s*ellipsis/);
   assert.match(rule(sheet, '.local-server-name'), /flex-shrink:\s*100/, 'the process name gives way before the label');
 });
+
+test('D52: Tab reaches the chat header controls before the bottom terminal, and an ended terminal lets Tab through', () => {
+  const app = src('renderer/App.tsx');
+  const chat = app.indexOf('<ChatView />'), controls = app.indexOf('<WorkControls/>'), terminal = app.indexOf('<TerminalDock ');
+  assert.ok(chat > 0 && controls > chat && terminal > controls, 'ChatView, then WorkControls, then TerminalDock in tree order');
+  assert.match(src('renderer/components/WorkControls.tsx'), /center=element\?\.closest<HTMLElement>\('\.center'\)/, 'still measures against .center');
+  assert.match(src('renderer/components/TerminalView.tsx'), /if\(entry\.readOnly&&event\.key==='Tab'\)return false;/);
+});
