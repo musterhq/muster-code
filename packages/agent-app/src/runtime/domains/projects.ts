@@ -673,13 +673,15 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const { tasks: store, scheduler: s } = open(), reason = s.takeBudgetReason(chat.id), task = store.taskByRunChat(chat.id);
     if (reason && task) store.annotateRun(task.id, reason);
     if (task || store.coordinator(chat.projectId) === chat.id) changed(chat.projectId, task?.id ?? '');
+    // #1226: read before the settle consumes it, so the manager hears that the budget stopped this run.
+    const budgetStopped = gov.budgetStopReason(chat.id);
     gov.settled(chat, status);
     if(!task)return;
     if(status==='completed'&&task.state==='implemented'&&gov.effectivePolicy(task)?.stages.length){
       if(store.groupRecipient(task))store.briefs.checkResult(task.projectId,task.id,chat.id,ctx.store.lastAssistantItem(chat.id)?.text??'');
       return;
     }
-    deliverGroup(task,status==='completed');
+    deliverGroup(task,status==='completed',budgetStopped);
   });
 
   function teamReview(task:ProjectTask,note:string,reviewer?:string,problem=false){
@@ -714,7 +716,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     } catch { /* the task stays as it was; the scheduler's own failure handling still applies */ }
   }
 
-  function deliverGroup(task:ProjectTask,completed:boolean){
+  function deliverGroup(task:ProjectTask,completed:boolean,stopped?:string|null){
     const store=open().tasks,target=store.groupRecipient(task),source=task.runChatId&&ctx.store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||ctx.store.chat(target.chatId)?.projectId!==task.projectId)return;
     const outdated=store.briefs.outdated(task.id,source.id);
@@ -723,8 +725,8 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const answer=mismatch?undefined:raw;
     // A failed run says why and what to change, not only that something went wrong.
     const failure=mismatch?'Reply check failed. '+mismatch+'. Open the run to inspect it.':outdated?'The brief changed before this result was confirmed. Check the earlier work in the linked run.':
-      answer?undefined:failedReplyText(target.name,source.error??task.runError);
-    const link=store.settleGroup(task,target,answer??(outdated||mismatch?failure! : ''),team.store().list(task.projectId),outdated||!!mismatch||!completed,id=>gov.agentGov(task.projectId,id).capabilities);
+      answer?undefined:stopped?`${target.name} stopped: ${stopped.replace(/^Stopped: /,'')}`:failedReplyText(target.name,source.error??task.runError);
+    const link=store.settleGroup(task,target,answer??(outdated||mismatch?failure! : stopped??''),team.store().list(task.projectId),outdated||!!mismatch||!completed,id=>gov.agentGov(task.projectId,id).capabilities);
     if(!ctx.store.hasGroupReply(target.chatId,task.id)){
       const itemId=appendGroup(target.chatId,'assistant',answer||failure!,{
         ...link,agentName:target.name,agentMemberId:target.memberId,sourceChatId:source.id,groupRequestId:target.requestId,taskId:task.id
