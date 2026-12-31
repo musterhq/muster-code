@@ -66,6 +66,6 @@ export function checkMemoryCommand(command: string, engine: Engine) {
   if (engine === 'local' && /^(hindsight\.|memory\.(recall$|reflect|config\.test|engine|document\.|deletes\.retry))/.test(command)) {
     throw new PolicyError('This account uses local memory only.', 403, 'forbidden');
   }
-  // These desktop operations use a process-wide archive/offer index, not an account scope.
-  if (/^memory\.(archives|export|import\.|offers|offer\.|bank\.)/.test(command)) throw new PolicyError('This operation needs a private desktop memory store.', 403, 'forbidden');
+  // These desktop operations use a process-wide archive/offer index or a shared-server bank choice (#1235), not an account scope.
+  if (/^memory\.(archives|export|import\.|offers|offer\.|bank\.|scope\.)/.test(command)) throw new PolicyError('This operation needs a private desktop memory store.', 403, 'forbidden');
 }

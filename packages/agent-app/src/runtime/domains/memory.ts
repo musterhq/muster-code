@@ -6,7 +6,7 @@ import type { MemoryEntry } from '../../shared/protocol.ts';
 import type {
   MemoryArchive, MemoryBankPreview, MemoryDeleteEngineState, MemoryModelPreview, MemoryPendingDelete, MemoryRecallExcluded, MemoryCapability, MemoryCapabilityView, MemoryConfigInput, MemoryDirective, MemoryDirectiveInput,
   MemoryEngineView, MemoryExportManifest, MemoryExportPart, MemoryImportPreview, MemoryJob, MemoryMentalModel, MemoryModelRefresh,
-  MemoryModelVersion, MemoryObservation, MemoryOffer, MemoryRecallChipItem, MemoryRecord, MemorySaveResult, MemorySource, MemoryStatusView, MemoryTestResult,
+  MemoryBankScope, MemoryModelVersion, MemoryObservation, MemoryOffer, MemoryRecallChipItem, MemoryRecord, MemorySaveResult, MemorySource, MemoryStatusView, MemoryTestResult,
 } from '../../shared/domains/memory-protocol.ts';
 import { HindsightService, type HindsightServiceOptions } from '../hindsight-service.ts';
 import { redactSecrets } from '../secret-redaction.ts';
@@ -14,6 +14,7 @@ import { applyRecallFilters, compileRunContext, validateRecallFilters, type RunC
 import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, suggestRunSummary, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
 import { MemoryJobs } from '../memory-jobs.ts';
 import { createMemoryIdentity, type MemoryIdentity } from '../memory-identity.ts';
+import { MemoryBankScopes } from '../memory-bank-scope.ts';
 import type { DomainContext, DomainFactory, DomainModule, PromptContributor } from './types.ts';
 
 const ENGINE_BASELINE = '0.10.0';
@@ -150,23 +151,48 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   };
   const archiveDir = join(context.dataDir, 'memory-archives');
 
-  /** The Hindsight bank for a scope (memory-identity.ts): Personal per person, a git folder per repository (shared by the
-   *  team), a Project per repository and name; folders without a remote stay private. Local memory keeps its own scopes.
+  /** The Hindsight bank for a scope (memory-identity.ts): Personal per person; a git folder or Project on its Personal bank
+   *  (salted with the person) or its Team bank (shared by everyone on the server who chose Team, #1235); folders without a
+   *  remote stay private. Local memory keeps its own scopes.
    *  `project:<id>` is a Project's own bank (PRJ-X5); anything else is a workspace folder, or Personal when omitted. */
   const identity = options.identity ?? createMemoryIdentity({ env: env as NodeJS.ProcessEnv });
+  const bankScopes = new MemoryBankScopes(db, env);
+  /** A Project's primary folder: its repository decides whether the Project has a repository bank. */
+  const projectPrimary = (projectId: string) => {
+    const project = context.store.project(projectId) as { id: string; name?: string; primaryFolderId?: string | null; folderIds?: string[] } | undefined;
+    if (!project) return undefined;
+    const primaryId = project.primaryFolderId ?? project.folderIds?.[0];
+    let primary: { id: string; path: string } | undefined;
+    try { primary = primaryId ? context.folderFor(primaryId) : undefined; } catch { primary = undefined; }
+    return { project, primary };
+  };
   const resolveScope = (folderId: string): { kind: string; id: string } | undefined => {
     if (access) return hostedBank(access().account, folderId);
     if (folderId === 'personal') return identity.personal();
     if (folderId.startsWith('project:')) {
-      const project = context.store.project(folderId.slice(8)) as { id: string; name?: string; primaryFolderId?: string | null; folderIds?: string[] } | undefined;
-      if (!project) return undefined;
-      const primaryId = project.primaryFolderId ?? project.folderIds?.[0];
-      let primary: { id: string; path: string } | undefined;
-      try { primary = primaryId ? context.folderFor(primaryId) : undefined; } catch { primary = undefined; }
-      return identity.project({ id: project.id, name: project.name ?? project.id }, primary);
+      const found = projectPrimary(folderId.slice(8));
+      if (!found) return undefined;
+      return identity.project({ id: found.project.id, name: found.project.name ?? found.project.id }, found.primary, bankScopes.get(folderId));
     }
-    try { return identity.folder(context.folderFor(folderId)); } catch { return undefined; }
+    try { return identity.folder(context.folderFor(folderId), bankScopes.get(folderId)); } catch { return undefined; }
   };
+  /** True where the Personal or Team choice applies: a git folder or a Project whose primary folder is one, not hosted. */
+  const hasBankChoice = (folderId: string): boolean => {
+    if (access || folderId === 'personal') return false;
+    try {
+      if (folderId.startsWith('project:')) { const primary = projectPrimary(folderId.slice(8))?.primary; return Boolean(primary && identity.repoBacked(primary)); }
+      return identity.repoBacked(context.folderFor(folderId));
+    } catch { return false; }
+  };
+  // #1235: a memory server set up before this version has been writing every folder and Project to its Team bank. Pin
+  // those to Team once, so nothing changes for existing users; anything added later starts Personal.
+  if (!access) {
+    try {
+      const snapshot = context.store.snapshot() as { folders: { id: string }[]; projects?: { id: string }[] };
+      const configured = Boolean(config.view('none').endpoint || env.HINDSIGHT_API_URL?.trim());
+      bankScopes.pinExistingOnce(configured, [...snapshot.folders.map(folder => folder.id), ...(snapshot.projects ?? []).map(project => `project:${project.id}`)]);
+    } catch { /* an unreadable profile keeps the safe default, Personal */ }
+  }
   // Fill the identity caches off the event loop, so resolveScope (sync, used by status()) rarely has to spawn git itself.
   try { void identity.warm(context.store.snapshot().folders as { id: string; path: string }[]); } catch { /* no folders yet */ }
   let hindsight: HindsightService | undefined, unavailable = false;
@@ -483,7 +509,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       if (!folderId || folderId === 'personal') return 'personal';
       if (access) return 'private';
       if (folderId.startsWith('project:')) { const scope = resolveScope(folderId); return scope?.id.startsWith('repo-') ? 'team' : 'private'; }
-      return identity.describe(context.folderFor(folderId));
+      return identity.describe(context.folderFor(folderId), bankScopes.get(folderId));
     } catch { return undefined; }
   };
   const status = (folderId?: string): MemoryStatusView => {
@@ -498,6 +524,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       ...(value.checkedAt ? { checkedAt: value.checkedAt } : {}),
       ...(value.connectionError ?? value.error ? { error: value.connectionError ?? value.error } : {}),
       ...(sharingOf(folderId) ? { sharing: sharingOf(folderId)! } : {}),
+      ...(folderId && hasBankChoice(folderId) ? { bankScope: bankScopes.get(folderId) } : {}),
     };
   };
   const view = () => { service()?.refresh(); return config.view(service()?.configSource() ?? (config.hindsight() ? 'app' : env.HINDSIGHT_API_URL?.trim() ? 'environment' : 'none')); };
@@ -701,6 +728,17 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       return { ok: true, stage: 'ok', latencyMs, message: `Connected to ${url.host} in ${latencyMs} ms.` };
     },
     'memory.status': input => status(optionalId(input.folderId)),
+    'memory.scope.set': input => {
+      const folderId = str(input.folderId, 'folderId', 128);
+      const scope = input.scope as MemoryBankScope;
+      if (scope !== 'personal' && scope !== 'team') throw new Error('Choose Personal or Team.');
+      if (access) throw new Error('Muster Server keeps memory private to each account.');
+      if (folderId === 'personal') throw new Error('Personal memory is always yours alone.');
+      scopeOf(folderId); // the folder or Project must exist
+      if (!hasBankChoice(folderId)) throw new Error('Only a git repository folder or Project has a team bank to choose.');
+      bankScopes.set(folderId, scope);
+      return status(folderId);
+    },
     'memory.browse': async input => {
       const folderId = optionalId(input.folderId), query = input.query === undefined ? '' : str(input.query, 'query', 2048, false).trim();
       const scope = scopeOf(folderId), filters = validateRecallFilters(input);

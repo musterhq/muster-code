@@ -7,6 +7,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - On a shared memory server, Remember and the after-run notice say when a repository note goes to team memory.
+- Memory: on a shared memory server, a repository folder added from now on keeps its notes in a personal bank, so two people with the same repository no longer share notes by accident. Folders you already had keep their team bank. Set MUSTER_MEMORY_BANK_SCOPE=team to start new folders on the team bank.
 
 ## 0.3.26
 

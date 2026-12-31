@@ -47,6 +47,9 @@ Boundaries:
 | [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1233A](11-memory.md#mus-spec-11-1233a) | On a repository bank on a memory server the suggestion button reads "Remember for team" and the form button "Save for team"; local-only, not set up, Personal and no-remote banks keep "Remember" and "Save memory". | [`on a repository bank shared on a memory server the Remember controls name the team, and local or personal banks keep their words`](../../../packages/agent-app/tests/memory-team-wording-dom.tsx) |
 | [MUS-SPEC-11-1233B](11-memory.md#mus-spec-11-1233b) | A repository folder with a memory server is 'team' with an endpoint, and its after-run notice reads "Saved a note about this run to team memory."; without a server there is no endpoint and the notice is unchanged. | [`a repository folder on a shared memory server is team memory and the after-run notice says so; without a server it does not`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1235A](11-memory.md#mus-spec-11-1235a) | Two people on one repository get different bank ids on Personal and one bank id on Team; the Team id is the old id, so existing banks stay readable. | [`the same repository gives two people different banks on Personal and one bank on Team, and Team keeps the old bank id`](../../../packages/agent-app/tests/memory-identity.test.ts) |
+| [MUS-SPEC-11-1235B](11-memory.md#mus-spec-11-1235b) | Folders that existed when a memory server was already set up stay on their Team bank; later folders and fresh setups start Personal; the choice persists and moves saves. | [`an existing memory server keeps existing folders on their team bank, new folders start Personal, and the choice moves saves`](../../../packages/agent-app/tests/memory-bank-scope.test.ts) |
+| [MUS-SPEC-11-1235C](11-memory.md#mus-spec-11-1235c) | Two people on one memory server with the same repository only share notes when both choose Team. | [`two people on one memory server with the same repository share notes only when both choose Team`](../../../packages/agent-app/tests/memory-bank-scope.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -405,5 +408,40 @@ Boundaries:
 - Expected result: With a server the folder is 'team' with an endpoint, and the after-run notice reads "Saved a note about this run to team memory." with `team` in its data. Without a server there is no endpoint and the notice reads "Saved a note about this run to memory."; a folder without a remote is 'private'.
 - Test: `packages/agent-app/tests/memory-run.test.ts::a repository folder on a shared memory server is team memory and the after-run notice says so; without a server it does not`
 - Environment: Node test runner: the real memory domain, a fake Hindsight client and a fixed identity with a fixed git remote.
-- Known gaps: Bank ids and storage do not change; repository notes stay shared by design. Making them personal by default is a later change.
+- Known gaps: The fixture's folder exists when the memory server is set up, so it is pinned to its Team bank (MUS-SPEC-11-1235B); a folder on its Personal bank reports 'private', which this test does not drive.
+- Evidence: UNVERIFIED
+
+### Memory bank scope on a shared memory server (#1235)
+
+<a id="mus-spec-11-1235a"></a>
+#### MUS-SPEC-11-1235A: The same repository gives two people separate banks unless they choose Team
+
+- Precondition: Two people with different git emails clone github.com/acme/app into different paths, with the URL written in two different forms.
+- Action: Compute the folder and Project bank ids for each person, once with Personal and once with Team, and once with no choice given.
+- Expected result: On Personal the two people get different bank ids, and the same person on another computer gets the same one. On Team they get the same bank id, and it equals the id Muster used before this change (repo-5ea3e9f8f39c0fad5a852e01), so existing team banks keep their notes. No choice means Personal. The ids carry no email or URL. Folders without a remote and Personal memory keep their old ids.
+- Test: `packages/agent-app/tests/memory-identity.test.ts::the same repository gives two people different banks on Personal and one bank on Team, and Team keeps the old bank id`
+- Environment: Node test runner; injected git reader, no git process and no network.
+- Known gaps: Checks the identity function only; the domain paths that use it are covered by MUS-SPEC-11-1235B and 1235C. The Team id is still computable from the repository URL; the server's API keys remain the access control.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1235b"></a>
+#### MUS-SPEC-11-1235B: Existing setups keep their team bank; new folders start Personal
+
+- Precondition: A profile with a memory server set up and a git folder already added, from before this change. Then a second clone of the same repository is added. Separately, a fresh profile with no memory server.
+- Action: Start the memory domain, read the status of each folder, save a note to each, switch the first folder to Personal and back, restart. In the fresh profile, set up a memory server afterwards and read the status. In a profile with MUSTER_MEMORY_BANK_SCOPE=team, add a folder, save a note, then choose Personal. Try the choice on Personal, a folder without a remote, and as a Muster Server account.
+- Expected result: The existing folder starts on Team, its status says shared with the team, and its notes go to the old team bank. The new folder starts on Personal, its status says private, and its notes go to a personal bank. A switch changes where the next note goes and survives a restart, and the restart does not pin the new folder to Team. The fresh profile starts on Personal. With MUSTER_MEMORY_BANK_SCOPE=team a new folder starts on Team and its note goes to the team bank, and an explicit Personal choice still wins. The choice is refused for Personal, folders without a remote and Muster Server accounts, and their status carries no bank scope.
+- Test: `packages/agent-app/tests/memory-bank-scope.test.ts::an existing memory server keeps existing folders on their team bank, new folders start Personal, and the choice moves saves`
+- Environment: Node test runner; the memory domain on a temp database, injected git reader, fake memory engine client; no network.
+- Known gaps: The legacy hindsight.* commands in service.ts use the same stored choice through the same helper but are not driven here. Notes already in a bank are never moved. There is no control on the Memory screen yet; the choice is set through the memory.scope.set command or MUSTER_MEMORY_BANK_SCOPE.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1235c"></a>
+#### MUS-SPEC-11-1235C: Two people share notes only when both choose Team
+
+- Precondition: Two profiles (two people) on one fake memory engine that keeps one store per bank, each with a clone of the same repository added after the update.
+- Action: Each saves a note on Personal, then each builds the memory context for a run. Then both choose Team, save again and recall again.
+- Expected result: On Personal, neither person's run context contains the other's note. On Team, each run context contains the other's Team note and still not the other's Personal note.
+- Test: `packages/agent-app/tests/memory-bank-scope.test.ts::two people on one memory server with the same repository share notes only when both choose Team`
+- Environment: Node test runner; two memory domains on temp databases sharing one in-process fake engine; no network.
+- Known gaps: The fake engine is a model of Hindsight, not Hindsight; a real server was not run.
 - Evidence: UNVERIFIED

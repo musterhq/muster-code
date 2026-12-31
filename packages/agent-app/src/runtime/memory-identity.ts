@@ -4,16 +4,21 @@
  * mean the same thing on every Mac:
  * - Personal: one bank per person. The identity is MUSTER_MEMORY_IDENTITY (IT can push it), else the
  *   person's git user.email, else `username@host`. Only a hash of it reaches the server.
- * - A folder that is a git repository: one bank per repository, keyed by its normalised `origin` URL, so
- *   everyone working on the same codebase shares its memory. A folder without a remote stays private: its
- *   bank is keyed by the person and the folder.
- * - A Project: keyed by its primary folder's repository and the Project name, so a team's Project of the
- *   same name on the same repository shares one bank; otherwise private to the person.
+ * - A folder that is a git repository has a bank scope the person chooses (#1235, memory-bank-scope.ts):
+ *   - Personal (the default): keyed by the person and the normalised `origin` URL, so two people on one server
+ *     with the same repository never share notes by accident, and the same person finds theirs on every Mac.
+ *   - Team: keyed by the normalised `origin` URL alone, so everyone on the server who chose Team for the same
+ *     codebase shares its memory. This is the id every repository bank had before #1235, so those banks keep
+ *     their notes.
+ *   A folder without a remote stays private: its bank is keyed by the person and the folder.
+ * - A Project: keyed by its primary folder's repository and the Project name, with the same Personal or Team
+ *   choice; otherwise private to the person.
  * Access control on a shared server is the server's job (keys per person or team); these ids only decide
- * which memories belong together. */
+ * which memories belong together. The Team id can be computed from the repository URL. */
 import {createHash} from 'node:crypto';
 import {execFile, execFileSync} from 'node:child_process';
 import {hostname, userInfo} from 'node:os';
+import type {MemoryBankScope} from '../shared/domains/memory-protocol.ts';
 
 export interface MemoryIdentityDeps {
   env?: NodeJS.ProcessEnv;
@@ -88,36 +93,43 @@ export function createMemoryIdentity(deps: MemoryIdentityDeps = {}) {
     }
     return remotes.get(path) ?? undefined;
   };
+  const folderBank = (repo: string | undefined, folderId: string, person: string, scope: MemoryBankScope) => repo
+    ? {kind: 'workspace', id: scope === 'team' ? `repo-${hash(`repo:${repo}`)}` : `mine-${hash(`${person}:repo:${repo}`)}`}
+    : {kind: 'workspace', id: `private-${hash(`${person}:${folderId}`)}`};
+  const projectBank = (repo: string | undefined, project: {id: string; name: string}, person: string, scope: MemoryBankScope) => {
+    const name = project.name.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!repo) return {kind: 'project', id: `private-${hash(`${person}:${project.id}`)}`};
+    return {kind: 'project', id: scope === 'team' ? `repo-${hash(`project:${repo}:${name}`)}` : `mine-${hash(`${person}:project:${repo}:${name}`)}`};
+  };
   return {
     /** True once the person id and this folder's remote are cached, so the sync methods cannot spawn git. */
     isWarm: (path?: string) => Boolean(person) && (path === undefined || remotes.has(path)),
     /** Pre-fills the person and per-folder remote caches without blocking. */
     async warm(folders: Array<{id: string; path: string}>) { await personAsync(); await Promise.all(folders.map(folder => repoOfAsync(folder.path))); },
     async personalAsync() { return {kind: 'user', id: await personAsync()}; },
-    async folderAsync(folder: {id: string; path: string}) {
+    async folderAsync(folder: {id: string; path: string}, scope: MemoryBankScope = 'personal') {
       const repo = await repoOfAsync(folder.path);
-      return repo ? {kind: 'workspace', id: `repo-${hash(`repo:${repo}`)}`} : {kind: 'workspace', id: `private-${hash(`${await personAsync()}:${folder.id}`)}`};
+      return folderBank(repo, folder.id, await personAsync(), scope);
     },
-    async projectAsync(project: {id: string; name: string}, primary?: {id: string; path: string}) {
+    async projectAsync(project: {id: string; name: string}, primary?: {id: string; path: string}, scope: MemoryBankScope = 'personal') {
       const repo = primary ? await repoOfAsync(primary.path) : undefined;
-      const name = project.name.trim().toLowerCase().replace(/\s+/g, ' ');
-      return repo ? {kind: 'project', id: `repo-${hash(`project:${repo}:${name}`)}`} : {kind: 'project', id: `private-${hash(`${await personAsync()}:${project.id}`)}`};
+      return projectBank(repo, project, await personAsync(), scope);
     },
     /** Hindsight scope for a local memory scope. */
     personal: () => ({kind: 'user', id: personId()}),
-    folder(folder: {id: string; path: string}) {
-      const repo = repoOf(folder.path);
-      return repo ? {kind: 'workspace', id: `repo-${hash(`repo:${repo}`)}`} : {kind: 'workspace', id: `private-${hash(`${personId()}:${folder.id}`)}`};
+    /** A folder's bank. `scope` only matters for a git repository; Personal unless the person chose Team. */
+    folder(folder: {id: string; path: string}, scope: MemoryBankScope = 'personal') {
+      return folderBank(repoOf(folder.path), folder.id, personId(), scope);
     },
-    project(project: {id: string; name: string}, primary?: {id: string; path: string}) {
-      const repo = primary ? repoOf(primary.path) : undefined;
-      const name = project.name.trim().toLowerCase().replace(/\s+/g, ' ');
-      return repo ? {kind: 'project', id: `repo-${hash(`project:${repo}:${name}`)}`} : {kind: 'project', id: `private-${hash(`${personId()}:${project.id}`)}`};
+    project(project: {id: string; name: string}, primary?: {id: string; path: string}, scope: MemoryBankScope = 'personal') {
+      return projectBank(primary ? repoOf(primary.path) : undefined, project, personId(), scope);
     },
+    /** True when the folder has a git remote, so its bank is a Personal or Team choice. */
+    repoBacked: (folder: {path: string}) => Boolean(repoOf(folder.path)),
     /** What the Memory screen can say about where a scope's memories go. */
-    describe(folder?: {path: string}): 'personal' | 'team' | 'private' {
+    describe(folder?: {path: string}, scope: MemoryBankScope = 'personal'): 'personal' | 'team' | 'private' {
       if (!folder) return 'personal';
-      return repoOf(folder.path) ? 'team' : 'private';
+      return repoOf(folder.path) && scope === 'team' ? 'team' : 'private';
     },
   };
 }
