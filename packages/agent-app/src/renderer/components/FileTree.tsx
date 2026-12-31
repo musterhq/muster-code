@@ -77,12 +77,15 @@ export const FileTree = React.memo(function FileTreeView({
   path,
   activePath,
   level = 1,
+  rootActions = true,
 }: {
   folderId: string;
   path: string;
   activePath?: string;
   /** aria-level of this listing's rows; 1 renders the tree root. */
   level?: number;
+  /** The folder's own ⋯ menu above the root listing. Off when the host already shows it in its header row. */
+  rootActions?: boolean;
 }): React.ReactElement {
   const entries = useStoreSelector(state=>state.files[dirKey(folderId,path)]);
   // Git badges reuse the Changes list the Files tab already loads for this folder (no git call per row).
@@ -262,7 +265,7 @@ export const FileTree = React.memo(function FileTreeView({
         <Tip label="Clear selection" shortcut="Esc"><button type="button" className="icon-button" aria-label="Clear selection" onClick={()=>setSelectionState(clearSelection())}><X size={14}/></button></Tip>
       </div>
     )}
-    {path === '' && <div className="file-tree-actions"><FileActions folderId={folderId} path="" kind="directory" root/></div>}
+    {path === '' && rootActions && <div className="file-tree-actions"><FileActions folderId={folderId} path="" kind="directory" root/></div>}
     {items.length === 0 ? <ResourceState kind="empty" message="This folder is empty." compact/> :
       <ul className="tree" role="tree" aria-label="Files" aria-multiselectable="true" onKeyDown={onTreeRootKeyDown} onKeyUp={event => { if (event.key === ' ' && (event.target as HTMLElement).getAttribute('role') === 'treeitem') event.preventDefault(); }} onFocus={onTreeFocus}>{rows}{more}{limited}</ul>}
     <ConfirmSheet

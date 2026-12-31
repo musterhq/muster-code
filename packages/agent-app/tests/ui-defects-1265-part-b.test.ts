@@ -39,3 +39,12 @@ test('D26: a disabled Commit takes the secondary button look, not a faded solid 
   }
   assert.match(disabled, /border-color:\s*var\(--hairline\)/);
 });
+
+test('D29: the Files tab shows the folder ⋯ menu in its header row, and the tree does not add a second row for it', () => {
+  const workspace = src('renderer/components/Workspace.tsx');
+  const head = /<header className="files-section-head">([\s\S]*?)<\/header>/.exec(workspace)?.[1] ?? '';
+  assert.match(head, /<FileActions folderId=\{folderId\} path="" kind="directory" root\/>/);
+  assert.match(workspace, /<FileTree folderId=\{folderId\} path="" activePath=\{highlighted\} rootActions=\{false\}\/>/);
+  assert.match(src('renderer/components/FileTree.tsx'), /path === '' && rootActions && <div className="file-tree-actions">/);
+  assert.match(css('renderer/components/file-actions.css'), /\.files-section-head>\.file-action-trigger\{opacity:1\}|\.files-section-head>\.file-action-trigger[,{][^}]*opacity:1/);
+});
