@@ -21,6 +21,8 @@ import {
   type MonitorPolicy, type PolicyInput, type RecoveryAction, type RecoveryItem, type RunReason, type SecretProposal, type StopMode, type TaskHold, type TaskMonitor, type TaskStageState, type Watchdog, type WatchdogVerdict, type WakeRecord,
 } from '../../shared/domains/project-governance-protocol.ts';
 import { budgetUse } from '../../shared/domains/paperclip-protocol.ts';
+import type { BudgetAsk, BudgetChoice, BudgetUnit } from '../../shared/domains/project-governance-protocol.ts';
+import { admission, amountFor, chatSpend, formatAmount, runEstimate, type Reservation } from '../governance/budget-reservation.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import { forgetLiterals, lendLiterals } from '../literal-redaction.ts';
 import { activeSecretStore, SecretStore } from '../secret-store.ts';
@@ -66,6 +68,8 @@ export interface GovernanceDeps {
   changed(projectId: string, taskId?: string, snapshot?: boolean): void;
   /** Secret store override (tests). Defaults to the runtime's open store. */
   secrets?: () => VaultStore;
+  /** F05 c: a run chat's spend in the budget's unit (tests). Defaults to the turn ledger. */
+  chatSpend?: (chatId: string, unit: BudgetUnit) => number;
   now?: () => number;
   timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
 }
@@ -142,21 +146,33 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
       const cap = agentGov(t.projectId, mid).heartbeat.maxConcurrent;
       if (cap > 0) { const reserved = [...reservations].filter(([task, who]) => task !== t.id && who === `${t.projectId}:${mid}`).length; const live = reserved + taskList(t.projectId).filter(x => x.id !== t.id && x.owner.kind === 'agent' && x.owner.id === mid && LIVE.has(x.state) && !reservations.has(x.id)).length; if (live >= cap) return `${nameOf(t.projectId, mid)} is already working on ${live} ${live === 1 ? 'task' : 'tasks'} (the limit is ${cap}). It can take another when one finishes.`; }
     }
+    // F05 c: a run of a team request that chose to go over its budget is not stopped by the budget it accepted.
+    const mine = gov().reservations.forTask(t.id);
     const b = budgetBlock.get(t.projectId);
-    if (b) return b;
+    if (b && !mine?.override) return b;
+    // Money a running team request holds is not free for other starts.
+    const use = budgetRead.get(t.projectId);
+    if (!mine && use) {
+      const held = gov().reservations.held(t.projectId, spendOf);
+      if (held > 0 && use.used + held >= use.limit) return `The rest of this project's budget is held for a team request that is still running (${formatAmount(use.unit, held)} held, ${formatAmount(use.unit, use.used)} of ${formatAmount(use.unit, use.limit)} spent). This run can start when that request finishes.`;
+    }
     return null;
   }
   // C28: at 100% of the project's monthly budget no new run starts. The spend is read at most once a minute, and again after each run.
   const budgetBlock = new Map<string, string>(), budgetAt = new Map<string, number>(), budgetDirty = new Set<string>(), budgetLater = new Set<unknown>();
+  /** F05 c: the last spend read against the budget, per project with the budget stop on. */
+  const budgetRead = new Map<string, { unit: BudgetUnit; used: number; limit: number }>();
   async function refreshBudget(projectId: string, force = false): Promise<void> {
+    sweepReservations(projectId);
     if (!force && !budgetDirty.has(projectId) && now() - (budgetAt.get(projectId) ?? 0) < 60_000) return;
     budgetDirty.delete(projectId);
     budgetAt.set(projectId, now());
     try {
       const t = team().settings(projectId);
-      if (!settings(projectId).budgetHardStop || (!t.monthlyBudgetUsd && !t.monthlyBudgetTokens)) { budgetBlock.delete(projectId); return; }
+      if (!settings(projectId).budgetHardStop || (!t.monthlyBudgetUsd && !t.monthlyBudgetTokens)) { budgetBlock.delete(projectId); budgetRead.delete(projectId); return; }
       const dash = await ctx.invoke('paperclip.dashboard', { projectId });
       const use = budgetUse({ usd: t.monthlyBudgetUsd, tokens: t.monthlyBudgetTokens ?? null }, { usd: dash.spend.usd, tokens: dash.spend.tokens });
+      if (use) budgetRead.set(projectId, { unit: use.unit, used: use.used, limit: use.limit }); else budgetRead.delete(projectId);
       const open = gov().openBreaker(projectId, 'budget', projectId);
       if (use && use.ratio >= 1) {
         const fmt = (n: number) => use.unit === 'usd' ? `$${n.toFixed(2)}` : `${Math.round(n).toLocaleString('en-US')} tokens`;
@@ -167,16 +183,75 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
   }
   // C15: a start that passed its checks holds a place until its dispatch finishes, so two starts racing through the awaits cannot both take the last slot.
   const reservations = new Map<string, string>();
-  /** Before every dispatch: holds, per-agent concurrency and the budget stop. A start that passes holds its slot until `release`. */
+  /** Before every dispatch: holds, per-agent concurrency, the budget stop and the team request's budget share. A start that passes holds its slot until `release`. */
   async function preflight(t: ProjectTask): Promise<string | null> {
     await refreshBudget(t.projectId);
-    const blocked = gate(t);
+    const blocked = gate(t) ?? drawBudget(t);
     if (!blocked && t.owner.kind === 'agent') reservations.set(t.id, `${t.projectId}:${t.owner.id}`);
     return blocked;
   }
-  const release = (taskId: string) => { reservations.delete(taskId); };
+  /** After a dispatch, started or not: the slot is free again, and a budget share whose run never got a chat goes back. */
+  const release = (taskId: string) => { reservations.delete(taskId); try { gov().reservations.undo(taskId); } catch { /* store closed */ } };
+
+  // ── F05 c: team-request budget reservations (#1241) ─────────────────────────
+  const ledgerDb = () => { try { return ctx.db(); } catch { return null; } };
+  const spendOf = (chatId: string, unit: BudgetUnit): number => deps.chatSpend?.(chatId, unit) ?? chatSpend(ledgerDb(), chatId, unit);
+  const budgetWaitNoted = new Set<string>();
+  /** A start of a task in a team request takes one share of its reservation, or says why it cannot. */
+  function drawBudget(t: ProjectTask): string | null {
+    const d = gov().reservations.draw(t.id, spendOf);
+    if (d.ok) { budgetWaitNoted.delete(t.id); return null; }
+    const r = d.reservation, fmt = (n: number) => formatAmount(r.unit, n);
+    if (d.exhausted) return `Not started: the budget reserved for this team request ran out (${fmt(d.left)} left, about ${fmt(r.perRun)} needed for a run). Raise the monthly budget, then start it again.`;
+    if (!budgetWaitNoted.has(t.id)) { budgetWaitNoted.add(t.id); record(t.projectId, 'task.budget-wait', `“${clip(t.title, 60)}” waits for budget: the other runs of its team request are using the reservation (${fmt(d.left)} left of ${fmt(r.amount)}).`, t.id, 'system'); }
+    return `Waiting for budget: the other runs of this team request are using its reservation (${fmt(d.left)} left, about ${fmt(r.perRun)} needed). It starts when one finishes and enough is left.`;
+  }
+  const STARTABLE = new Set<TaskState>(['todo', 'running', 'needs-input']);
+  /** Releases reservations whose tasks are all done (or that are a day old), with one activity line each. */
+  function sweepReservations(projectId: string): void {
+    try {
+      for (const r of gov().reservations.sweep(projectId, id => { const x = tasks().getTask(id); return Boolean(x && STARTABLE.has(x.state)); })) {
+        const used = r.taskIds.reduce((n, id) => { const chat = tasks().getTask(id)?.runChatId; return n + (chat ? spendOf(chat, r.unit) : 0); }, 0);
+        record(projectId, 'task.budget-released', `Released the team request's budget reservation: ${formatAmount(r.unit, Math.max(0, r.amount - used))} of ${formatAmount(r.unit, r.amount)} was not used and is free again.`, null, 'system');
+        for (const id of r.taskIds) budgetWaitNoted.delete(id);
+      }
+    } catch { /* bookkeeping never blocks a start */ }
+  }
+  function teamAsk(projectId: string, runs: number): { ask: BudgetAsk | null; unit: BudgetUnit; perRun: number } | null {
+    const use = budgetRead.get(projectId);
+    if (!use || runs < 1) return null;
+    const { perRun, estimated } = runEstimate(ledgerDb(), projectId, use.unit);
+    return { ask: admission({ unit: use.unit, perRun, runs, limit: use.limit, spent: use.used, held: gov().reservations.held(projectId, spendOf), estimated }), unit: use.unit, perRun };
+  }
+  /** Would `runs` more agent runs fit in the free budget? Null when they fit, or when no budget stop applies. Reads spend fresh. */
+  async function budgetCheck(projectId: string, runs: number): Promise<BudgetAsk | null> {
+    await refreshBudget(projectId, true);
+    return teamAsk(projectId, runs)?.ask ?? null;
+  }
+  type TeamPlan = { unit: BudgetUnit; perRun: number; amount: number; override: boolean; runs: number };
+  /**
+   * Synchronous, right before a team request's tasks are made (after `budgetStop(projectId, true)`): what to reserve, or null when
+   * no budget stop applies or the request has one run. Throws the estimate as a sentence when it does not fit and no choice was made.
+   */
+  function planTeam(projectId: string, runs: number, choice: BudgetChoice | undefined): TeamPlan | null {
+    if (runs < 2) return null;
+    const a = teamAsk(projectId, runs);
+    if (!a) return null;
+    return { unit: a.unit, perRun: a.perRun, runs, ...amountFor(a.ask, a.perRun, runs, choice) };
+  }
+  /** Holds the plan's money for the request's tasks. Tasks already in a reservation (a repeated request) keep theirs. */
+  function reserveTeam(projectId: string, plan: TeamPlan | null, taskIds: string[]): Reservation | null {
+    if (!plan || !taskIds.length) return null;
+    const r = gov().reservations.create({ projectId, unit: plan.unit, perRun: plan.perRun, amount: plan.amount, override: plan.override, taskIds });
+    if (!r) return null;
+    const fmt = (n: number) => formatAmount(plan.unit, n), share = Math.round(plan.amount / plan.perRun);
+    record(projectId, 'task.budget-reserved', plan.override
+      ? `Reserved ${fmt(plan.amount)} for ${plan.runs} agent runs (about ${fmt(plan.perRun)} each). You chose to run them all, so the project may go over its budget by choice.`
+      : `Reserved ${fmt(plan.amount)} for ${share} of ${plan.runs} agent runs (about ${fmt(plan.perRun)} each).${share < plan.runs ? ' The others wait for what is left.' : ''}`, null, 'user');
+    return r;
+  }
   /** The monthly-budget stop in force for a project right now (as last read), or null. */
-  const budgetStop = async (projectId: string): Promise<string | null> => { await refreshBudget(projectId); return budgetBlock.get(projectId) ?? null; };
+  const budgetStop = async (projectId: string, force = false): Promise<string | null> => { await refreshBudget(projectId, force); return budgetBlock.get(projectId) ?? null; };
   /** The scheduler asks once per candidate task: the index is shared for a second instead of rebuilt each time. */
   const heldMemo = new Map<string, { at: number; fn: (id: string) => HoldInfo | null }>();
   const held = (t: ProjectTask): boolean => {
@@ -249,6 +324,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
     const note = wake?.notes?.length ? wake.notes.join('\n') : wake?.note ?? null;
     gov().upsertRunMeta(projectId, chatId, { taskId: task.id, memberId: wake?.memberId ?? ownerMemberId(task), reason, note: note ? redactSecrets(note).slice(0, 500) : null, liveness: null, comment: null, settledAt: null, pendingAt: null });
     pendingMeta.set(chatId, { ...wake, reason, taskId: task.id, memberId: wake?.memberId ?? ownerMemberId(task) });
+    gov().reservations.bind(task.id, chatId);
   }
   const runReasonOf = (chatId: string): RunReason | null => gov().runMeta(chatId)?.reason ?? null;
 
@@ -1027,6 +1103,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
       if (status === 'completed' && fresh?.state === 'implemented') await startStage(fresh);
     } finally {
       forgetLiterals(chat.id);
+      try { const after = tasks().getTask(task.id); if (!after || !LIVE.has(after.state)) gov().reservations.finish(chat.id); } catch { /* bookkeeping */ }
       try { autoRelease(projectId); budgetDirty.add(projectId); const later = timers.set(() => { budgetLater.delete(later); void refreshBudget(projectId, true); }, 1500); budgetLater.add(later); await wakeQueue().released(projectId, task.id); scheduleEval(projectId); } catch { /* housekeeping never fails a run */ }
       deps.changed(projectId, task.id);
     }
@@ -1434,6 +1511,11 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
       } else { gov().setProposalState(p.id, 'denied'); gov().addSecretEvent(projectId, p.name, 'deny', 'You', `declined for ${p.memberName}`); record(projectId, 'task.secret-approved', `You declined ${p.memberName}'s request for ${p.name}.`, p.taskId, 'user'); }
       deps.changed(projectId, p.taskId ?? '', true); return enrich(gov().getProposal(p.id)!);
     },
+    'project.budget.check': async (input: Record<string, unknown>) => {
+      const projectId = project(input), runs = Number(input.runs);
+      if (!Number.isSafeInteger(runs) || runs < 1 || runs > 9) throw new Error('Runs are 1 to 9.');
+      return { ask: await budgetCheck(projectId, runs) };
+    },
     'project.secrets.audit': (input: Record<string, unknown>) => { const projectId = project(input), limit = input.limit === undefined ? 100 : Math.max(1, Math.min(500, Number(input.limit) || 100)); return { events: gov().secretEvents(projectId, typeof input.name === 'string' ? validName(input.name) : undefined, limit) }; },
   } satisfies Record<string, DomainHandler>);
 
@@ -1460,7 +1542,7 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
   }
   return {
     handlers: commands() as unknown as Record<string, DomainHandler>,
-    effectivePolicy, agentGov, gate, preflight, release, held, dispatchFailed, identityForFolder, budgetStop, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
+    effectivePolicy, agentGov, gate, preflight, release, held, dispatchFailed, identityForFolder, budgetStop, planTeam, reserveTeam, noteWorktree, clampAccess, beforeSend, prepareDispatch, taskLines, taskSections, runOptions, decideTool, started, settled, idle, purgeTask, purgeProject, memberGone, taskView, holdFor, evaluate: scheduleEval, armAll, dispose,
     /** For tests: the stores and queues behind the commands. */
     internals: { gov, wakeQueue, heartbeatTimers, retryTimers, tick, fireMonitors, evaluateWatchdogs, evaluateChildren, readyTaskFor, recoveryItems, effectivePolicy, startStage },
   };
