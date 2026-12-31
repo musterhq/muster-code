@@ -8,6 +8,7 @@ import {invoke} from '../bridge';
 import {createChat, getState, loadGitChanges, notifyError, notifySuccess, openChangesTab, openConflictTab} from '../store';
 import {useStoreSlice} from '../useStore';
 import {GitSync} from './GitStatus';
+import {WorktreeSetupForm, WorktreeSetupLine} from './WorktreeSetupForm';
 import './branch-picker.css';
 import { plural } from '../../shared/wording.ts';
 
@@ -77,6 +78,7 @@ function BranchPickerContent({folder, initialMode, close}: {folder: Folder; init
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [carry, setCarry] = useState<{branch: string; create: boolean; revision: string; files: string[]; total: number}>();
+  const [setupOpen, setSetupOpen] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -176,6 +178,9 @@ function BranchPickerContent({folder, initialMode, close}: {folder: Folder; init
     </div>
   </div>;
 
+  // #1227: the repository's worktree setup, opened from the new-worktree view.
+  if (setupOpen) return <WorktreeSetupForm folderId={folder.id} onDone={() => setSetupOpen(false)}/>;
+
   const placeholder = mode === 'create' ? 'New branch name' : mode === 'worktree' ? 'Branch for the worktree' : 'Search branches';
   const heading = {recent: 'Recent', branches: mode === 'worktree' ? 'Check out an existing branch' : 'Branches', actions: ''} as const;
   return <>
@@ -187,6 +192,7 @@ function BranchPickerContent({folder, initialMode, close}: {folder: Folder; init
       {busy && <Loader2 size={13} className="branch-picker-spin" aria-label="Working"/>}
     </label>
     {mode === 'worktree' && <p className="branch-picker-note">A worktree is a separate checkout with its own chat, so both can work at once.</p>}
+    {mode === 'worktree' && <WorktreeSetupLine folderId={folder.id} onOpen={() => setSetupOpen(true)}/>}
     {mode === 'switch' && running && <p className="branch-picker-note">A chat is running here. Stop it to switch branches.</p>}
     {error && <p className="branch-picker-error" role="alert">{error}</p>}
     <div className="branch-picker-list" role="listbox" id={listId} aria-label="Branches">

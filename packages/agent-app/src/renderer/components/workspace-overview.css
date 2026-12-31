@@ -75,6 +75,7 @@ div.workspace-overview.activity-pane-content .workspace-launchers > button span:
 .worktree-row > svg { flex:none; color:var(--text-faint); }
 .worktree-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-variant-ligatures:none; }
 .worktree-facts { flex:none; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-faint); font-size:var(--fs-11); font-variant-numeric:tabular-nums; }
+.worktree-prepared { flex:none; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 6px; border:1px solid color-mix(in srgb,var(--accent) 45%,transparent); border-radius:var(--radius-full); color:var(--accent); font-size:var(--fs-11); font-variant-numeric:tabular-nums; }
 .worktree-row .icon-button { opacity:.7; }
 .worktree-row:hover .icon-button:not(:disabled), .worktree-row .icon-button:focus-visible { opacity:1; }
 .worktree-row .icon-button:disabled { opacity:.3; }
