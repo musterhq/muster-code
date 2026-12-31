@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- On a shared memory server, Remember and the after-run notice say when a repository note goes to team memory.
 
 ## 0.3.26
 

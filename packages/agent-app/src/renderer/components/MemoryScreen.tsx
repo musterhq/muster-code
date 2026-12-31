@@ -20,6 +20,14 @@ const KIND_LABEL: Record<string, string> = { fact: 'Fact', decision: 'Decision',
 const kindLabel = (kind: string) => KIND_LABEL[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 const RETAIN_LABEL: Record<MemoryAutoRetain, string> = { never: 'Never', ask: 'Ask after runs', verified: 'Save after completed runs' };
 
+/** #1233: a repository bank on a memory server the person set up (in the app or HINDSIGHT_API_URL) is shared with everyone
+ *  who points Muster at that server and works on the same repository (memory-identity.ts). Only then does the status carry an
+ *  endpoint: local-only memory and Muster Server accounts (private per account) have none, and Personal or a folder without a
+ *  git remote is not 'team'. The Remember controls then name the team. */
+export function isTeamMemory(status: Pick<MemoryStatusView, 'sharing' | 'endpoint'> | undefined): boolean {
+  return status?.sharing === 'team' && Boolean(status.endpoint);
+}
+
 export function statusLabel(status: MemoryStatusView | undefined): string {
   if (!status) return 'Checking…';
   return status.connection === 'connected' ? 'Connected' : status.connection === 'unchecked' ? 'Configured' : status.connection === 'local-only' ? 'Local only' : 'Not configured';
@@ -101,7 +109,7 @@ function MemoryRow({ record, open, onToggle, onDelete, onCorrect, onDeleteDocume
 }
 
 /** A run lesson the runtime suggested: edit it, then remember or dismiss it. */
-function OfferCard({ offer, onDone }: { offer: MemoryOffer; onDone: (notice: string) => void }): React.ReactElement {
+function OfferCard({ offer, team, onDone }: { offer: MemoryOffer; team: boolean; onDone: (notice: string) => void }): React.ReactElement {
   const [text, setText] = useState(offer.summary);
   const [expanded, setExpanded] = useState(false);
   const summary = offer.summary.trim().split(/\n/).find(line => line.trim())?.trim() ?? 'Suggested memory';
@@ -125,13 +133,13 @@ function OfferCard({ offer, onDone }: { offer: MemoryOffer; onDone: (notice: str
       {error && <p className="memory-error" role="alert">{error}</p>}
       <div className="new-memory-actions">
         <button type="button" className="settings-button ghost" disabled={busy !== null} onClick={() => void act('dismiss')}>{busy === 'dismiss' ? 'Dismissing…' : 'Dismiss'}</button>
-        <button type="button" className="settings-button" disabled={busy !== null || !text.trim()} onClick={() => void act('save')}>{busy === 'save' ? 'Saving…' : 'Remember'}</button>
+        <button type="button" className="settings-button" disabled={busy !== null || !text.trim()} onClick={() => void act('save')}>{busy === 'save' ? 'Saving…' : team ? 'Remember for team' : 'Remember'}</button>
       </div></>}
     </li>
   );
 }
 
-function NewMemoryForm({ folderId, scopeName, onClose, onSaved }: { folderId: string | undefined; scopeName: string; onClose: () => void; onSaved: (notice: string) => void }): React.ReactElement {
+function NewMemoryForm({ folderId, scopeName, team, onClose, onSaved }: { folderId: string | undefined; scopeName: string; team: boolean; onClose: () => void; onSaved: (notice: string) => void }): React.ReactElement {
   const [text, setText] = useState('');
   const [kind, setKind] = useState('fact');
   const [source, setSource] = useState('');
@@ -161,7 +169,7 @@ function NewMemoryForm({ folderId, scopeName, onClose, onSaved }: { folderId: st
       <div className="new-memory-actions">
         <span>Saved to {scopeName}</span>
         <button type="button" className="settings-button ghost" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="submit" className="settings-button" disabled={busy || !text.trim()}>{busy ? 'Saving…' : 'Save memory'}</button>
+        <button type="submit" className="settings-button" disabled={busy || !text.trim()}>{busy ? 'Saving…' : team ? 'Save for team' : 'Save memory'}</button>
       </div>
     </form>
   );
@@ -319,6 +327,7 @@ export function MemoryScreen(): React.ReactElement {
     setOpen(undefined); setNotice('Correction saved.'); await load(searched);
   };
   const connection = status?.connection;
+  const team = isTeamMemory(status);
 
   return (
     <section className="settings-screen memory-screen" aria-label="Memory" onKeyDown={event => {
@@ -352,7 +361,7 @@ export function MemoryScreen(): React.ReactElement {
         </div>
         {panel === 'settings' && config && <MemorySettings config={config} folderId={folderId} onClose={() => setPanel(null)} onSaved={next => { setConfig(next); setNotice('Memory settings saved.'); void load(); }} />}
         {panel === 'advanced' && <MemoryAdvanced folderId={folderId} scopeName={scopeName} />}
-        {panel === 'add' && <NewMemoryForm folderId={folderId} scopeName={scopeName} onClose={() => setPanel(null)} onSaved={message => { setPanel(null); setNotice(message); void load(); }} />}
+        {panel === 'add' && <NewMemoryForm folderId={folderId} scopeName={scopeName} team={team} onClose={() => setPanel(null)} onSaved={message => { setPanel(null); setNotice(message); void load(); }} />}
         {notice && <p className="memory-notice" role="status">{notice}</p>}
         {pendingDeletes.length > 0 && <p className="memory-delete-status" role="status">
           {pendingDeletes.length} document deletion{pendingDeletes.length === 1 ? '' : 's'} hidden in Muster, not yet confirmed by the memory engine{pendingDeletes[0]?.lastError ? ` · ${pendingDeletes[0].lastError}` : ''}.{' '}
@@ -360,7 +369,7 @@ export function MemoryScreen(): React.ReactElement {
         </p>}
         {offers.length > 0 && <section className="memory-offers" aria-label="Suggested from runs">
           <h2>Suggested from runs <span>{offers.length}</span></h2>
-          <ul>{offers.map(offer => <OfferCard key={offer.itemId} offer={offer} onDone={message => { setOffers(current => current.filter(item => item.itemId !== offer.itemId)); setNotice(message); void load(); }} />)}</ul>
+          <ul>{offers.map(offer => <OfferCard key={offer.itemId} offer={offer} team={team} onDone={message => { setOffers(current => current.filter(item => item.itemId !== offer.itemId)); setNotice(message); void load(); }} />)}</ul>
         </section>}
         <form className="memory-search" onSubmit={event => { event.preventDefault(); void load(query.trim()); }}>
           <Search size={14} aria-hidden="true" />
