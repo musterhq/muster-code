@@ -72,7 +72,7 @@ Boundaries:
 | [MUS-SPEC-12-1068A](12-projects-orgs-and-tasks.md#mus-spec-12-1068a) | Both findings reach the next manager together with one blocker and no repeated assignments. | [`a paused lead returns all parallel findings and one blocker to the next manager`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1065C](12-projects-orgs-and-tasks.md#mus-spec-12-1065c) | Return the two recorded versions only and reject unrelated chats, projects and paths. | [`ticket evidence opens the original code after later edits and refuses mismatched requests`](../../../packages/agent-app/tests/task-recorded-file.test.ts) |
 | [MUS-SPEC-12-1064B](12-projects-orgs-and-tasks.md#mus-spec-12-1064b) | Only matching replies appear and the sender opens by member ID. | [`group thread shows a compact reply count and expands linked stages`](../../../packages/agent-app/tests/group-thread.tsx) |
-| [MUS-SPEC-12-1066A](12-projects-orgs-and-tasks.md#mus-spec-12-1066a) | Only untagged plain text takes the automatic route. | [`untagged project chat routes plain text to its resolved lead while attachments stay normal`](../../../packages/agent-app/tests/composer-lead.tsx) |
+| [MUS-SPEC-12-1066A](12-projects-orgs-and-tasks.md#mus-spec-12-1066a) | Ordinary messages stay in the active chat. Only selected agent mentions delegate. | [`ordinary project follow-ups stay in the active chat`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
 | [MUS-SPEC-12-1066B](12-projects-orgs-and-tasks.md#mus-spec-12-1066b) | Never choose a blocked or ambiguous identity. | [`selects an explicit or uniquely responsible active lead and skips blocked identities`](../../../packages/agent-app/tests/project-lead.test.ts) |
 | [MUS-SPEC-12-1065A](12-projects-orgs-and-tasks.md#mus-spec-12-1065a) | Route to the correct identity and baseline and distinguish test commands from tests. | [`task evidence shows real linked runs, files, tests and agent navigation`](../../../packages/agent-app/tests/task-evidence.tsx) |
 | [MUS-SPEC-12-1065B](12-projects-orgs-and-tasks.md#mus-spec-12-1065b) | Give the ticket title and the assigned agent separate targets. | [`sidebar task rows keep the ticket target separate from the validated assignee avatar control`](../../../packages/agent-app/tests/sidebar-agent-tree.test.ts) |
@@ -164,8 +164,8 @@ Boundaries:
 | [MUS-SPEC-12-1260G](12-projects-orgs-and-tasks.md#mus-spec-12-1260g) | Every team-chat turn is told to answer in its final message, so a plan-mode engine still replies and hands off. | [`every team-chat turn is told to answer in its final message, so a read-only plan-mode engine still replies and hands off`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
 | [MUS-SPEC-12-1266A](12-projects-orgs-and-tasks.md#mus-spec-12-1266a) | Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change. | [`Assign & start with a model the provider refuses leaves the task failed and its thread says why and what to change`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
 | [MUS-SPEC-12-1266B](12-projects-orgs-and-tasks.md#mus-spec-12-1266b) | Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it. | [`Launch with a specialist whose model is refused fails that ticket with the reason and keeps the lead waiting on it`](../../../packages/agent-app/tests/project-delegation-feedback.test.ts) |
-| [MUS-SPEC-12-1267A](12-projects-orgs-and-tasks.md#mus-spec-12-1267a) | The first message of a draft inside a project with a lead goes to the lead, not to a plain run. | [`the first message of a draft inside a project with a lead goes to the lead, not to a plain run`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
-| [MUS-SPEC-12-1267B](12-projects-orgs-and-tasks.md#mus-spec-12-1267b) | A failed handoff to the lead keeps the message in the composer and shows the reason. | [`a failed handoff to the lead keeps the message in the composer and shows the reason`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
+| [MUS-SPEC-12-1267A](12-projects-orgs-and-tasks.md#mus-spec-12-1267a) | The first project message uses direct chat even with a lead. | [`the first project message uses direct chat even with a lead`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
+| [MUS-SPEC-12-1267B](12-projects-orgs-and-tasks.md#mus-spec-12-1267b) | A failed direct project send retains its draft without delegating. | [`a failed direct project send retains its draft without delegating`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1267C](12-projects-orgs-and-tasks.md#mus-spec-12-1267c) | Without a lead group, outside a project, or for a slash command the first message is an ordinary send. | [`without a lead group, outside a project, or for a slash command the first message is an ordinary send`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
 
@@ -901,12 +901,12 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1066a"></a>
-#### MUS-SPEC-12-1066A: untagged project chat routes plain text to its resolved lead while attachments stay normal
+#### MUS-SPEC-12-1066A: ordinary project follow-ups stay in the active chat
 
 - Precondition: A project resolves a lead agent.
-- Action: Compare plain messages, explicit mentions and attached files.
-- Expected result: Only untagged plain text takes the automatic route.
-- Test: `packages/agent-app/tests/composer-lead.tsx::untagged project chat routes plain text to its resolved lead while attachments stay normal`
+- Action: Send a presentation request and follow up without selecting an agent.
+- Expected result: Ordinary messages stay in the active chat. Only selected agent mentions delegate.
+- Test: `packages/agent-app/tests/composer-s3a-components.tsx::ordinary project follow-ups stay in the active chat`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
@@ -1578,26 +1578,26 @@ Boundaries:
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-delegation-feedback.test.ts; exit 0; 9 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
 
 <a id="mus-spec-12-1267a"></a>
-#### MUS-SPEC-12-1267A: The first message of a draft inside a project with a lead goes to the lead, not to a plain run
+#### MUS-SPEC-12-1267A: The first project message uses direct chat even with a lead
 
 - Precondition: A New chat draft aimed at a project whose chat has a lead agent group.
 - Action: Type a message and send it.
-- Expected result: The runtime receives one team message for the new chat with no named recipient, so the lead takes it. No plain single-agent run is started, and the text leaves the composer.
-- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::the first message of a draft inside a project with a lead goes to the lead, not to a plain run`
+- Expected result: Send one direct chat message and clear the sent draft. Do not assign a ticket.
+- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::the first project message uses direct chat even with a lead`
 - Environment: Renderer DOM suite over the real store and draft module with a stubbed bridge.
-- Known gaps: The lead lookup and team message are stubbed; their runtime behaviour is covered by 12-1260D.
-- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+- Known gaps: Runtime delegation is covered separately by 12-1260D.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1267b"></a>
-#### MUS-SPEC-12-1267B: A failed handoff to the lead keeps the message in the composer and shows the reason
+#### MUS-SPEC-12-1267B: A failed direct project send retains its draft without delegating
 
-- Precondition: The same draft, and the team message is refused (the lead is paused).
+- Precondition: A project draft whose direct send fails.
 - Action: Send the first message.
-- Expected result: No plain run starts in its place. The text stays in the new chat's composer and the refusal reason is shown as a notice.
-- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::a failed handoff to the lead keeps the message in the composer and shows the reason`
+- Expected result: The draft remains available and no handoff starts.
+- Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::a failed direct project send retains its draft without delegating`
 - Environment: Renderer DOM suite with a stubbed bridge.
 - Known gaps: None.
-- Evidence: local; cd packages/agent-app && tests/draft-project-lead-dom.tsx (esbuild bundle run under linkedom); exit 0; 3 passed, 0 failed, 0 skipped; commit b6a74adcd9b31032484737fa73bea17f30c3877a
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1267c"></a>
 #### MUS-SPEC-12-1267C: Without a lead group, outside a project, or for a slash command the first message is an ordinary send
@@ -1697,7 +1697,7 @@ Boundaries:
 #### MUS-SPEC-12-1143B: Consent clears after sending
 
 - Precondition: The employee has a workspace-enabled project conversation with a lead.
-- Action: Choose Allow edits and send a message. Send a second message normally.
+- Action: Select an agent, choose Allow edits and send a message. Select the agent again for a second message.
 - Expected result: Only the first request authorizes eligible workers to edit files.
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::the team edit choice clears after one send`
 - Environment: Local renderer workflow.

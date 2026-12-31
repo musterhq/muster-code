@@ -122,20 +122,17 @@ test('an ordinary reopened conversation opens the selected diff without losing t
 });
 
 // Spec: MUS-SPEC-23-1066A (docs/spec/clauses/23-mobile.md#mus-spec-23-1066a)
-test('untagged project messages use the lead and preserve drafts when no lead is available',async()=>{
+test('plain project messages use direct chat with or without a lead',async()=>{
   for(const ready of [true,false]){
     const connection=fakeConnection({'chat.open':{chat:{...chat(),projectId:'p'},items:[],revision:1},
-      'chat.agents':{group:true,agents:[{id:'a',name:'Mira'}],...(ready?{lead:{id:'a',name:'Mira'}}:{reason:'Select a lead'})},'chat.group':{count:1}});
+      'chat.agents':{group:true,agents:[{id:'a',name:'Mira'}],...(ready?{lead:{id:'a',name:'Mira'}}:{reason:'Select a lead'})},'chat.send':{runId:'r1'},'chat.group':{count:1}});
     const ui=await render(<ChatScreen connection={connection} chatId="c1"/>);
     await layOutTimeline();
-    await screen.findByText(ready?'Lead · Mira':'Select a lead');
+    expect(screen.queryByText(ready?'Lead · Mira':'Select a lead')).toBeNull();
     await fireEvent.changeText(screen.getByTestId('composer-input'),'Are checkout retries safe?');
     await fireEvent.press(screen.getByRole('button',{name:'Send'}));
-    const messages=connection.calls.filter(c=>c.method==='chat.group');
-    expect(messages.length).toBe(ready?1:0);
-    if(ready)expect(messages[0]?.params).toMatchObject({memberIds:[],text:'Are checkout retries safe?'});
-    else expect(screen.getByTestId('composer-input').props.value).toBe('Are checkout retries safe?');
-    expect(connection.calls.some(c=>c.method==='chat.send')).toBe(false);
+    expect(connection.calls.filter(c=>c.method==='chat.group')).toHaveLength(0);
+    expect(connection.calls.find(c=>c.method==='chat.send')?.params).toMatchObject({id:'c1',text:'Are checkout retries safe?'});
     await ui.unmount();
   }
 });
