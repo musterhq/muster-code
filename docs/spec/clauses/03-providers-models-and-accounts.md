@@ -150,7 +150,7 @@ Boundaries:
 | [MUS-SPEC-03-920Z](03-providers-models-and-accounts.md#mus-spec-03-920z) | Settings has Use Fast when available, off by default, with the higher-spend text; a chat with its own choice keeps it and any other follows the default. | [`Settings › Conversations has Use Fast when available, off by default, and saves the default`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-975A](03-providers-models-and-accounts.md#mus-spec-03-975a) | A deferred update requests exactly the displayed CLI version. | [`a deferred CLI update authorizes only the displayed release`](../../../packages/agent-app/tests/settings-shell.tsx) |
 | [MUS-SPEC-03-1226A](03-providers-models-and-accounts.md#mus-spec-03-1226a) | Requests to OpenRouter carry `provider.allow_fallbacks: false`; other OpenAI-compatible endpoints get no `provider` field. | [`an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
-| [MUS-SPEC-03-1226B](03-providers-models-and-accounts.md#mus-spec-03-1226b) | When the gateway can't serve the chosen model, the error names that model and says Muster did not switch to another. | [`when the chosen model is unavailable the error names it and says nothing else answered`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1226B](03-providers-models-and-accounts.md#mus-spec-03-1226b) | When the gateway can't serve the chosen model, the turn is not retried and the error names that model and says Muster did not switch to another. | [`when the chosen model is unavailable the error names it and says nothing else answered`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 | [MUS-SPEC-03-1226C](03-providers-models-and-accounts.md#mus-spec-03-1226c) | A reply that comes from a different model leaves one chat notice naming both models. | [`a reply from a different model leaves a notice naming both models`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 
 ### Configured routers
@@ -1668,7 +1668,7 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 
 - Precondition: An OpenRouter connection whose chosen model has no host that can serve it.
 - Action: Send a message. The gateway answers HTTP 404 "No endpoints found".
-- Expected result: The turn fails. The error names the chosen model, says Muster did not switch to another model, and keeps the gateway's own reason.
+- Expected result: The turn fails once, without automatic retries. The error names the chosen model, says Muster did not switch to another model, and keeps the gateway's own reason.
 - Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::when the chosen model is unavailable the error names it and says nothing else answered`
 - Environment: Local runtime with a scripted fetch.
 - Known gaps: The wording of live gateway errors may change; the test uses OpenRouter's documented message.

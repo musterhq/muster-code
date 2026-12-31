@@ -11,7 +11,7 @@ import {openAICompatibleAdapter} from '../src/runtime/adapters/http-chat.ts';
 import {ConversationMemory} from '../src/runtime/adapters/shared.ts';
 import type {AdapterRunInput} from '../src/runtime/adapters/types.ts';
 import {createAgentService} from '../src/runtime/service.ts';
-import type {ProviderAdapter} from '../src/runtime/provider.ts';
+import {createProviderAdapter, type ProviderAdapter, type ProviderInput} from '../src/runtime/provider.ts';
 
 const OPENROUTER = 'https://openrouter.ai/api/v1';
 const sse = (events: unknown[]) => new Response(new ReadableStream({start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`)); c.enqueue(new TextEncoder().encode('data: [DONE]\n\n')); c.close(); }}), {status: 200, headers: {'content-type': 'text/event-stream'}});
@@ -52,6 +52,17 @@ test('when the chosen model is unavailable the error names it and says nothing e
   assert.match(result.errorMessage ?? '', /^openai\/gpt-5 isn’t available on OpenRouter right now, and Muster didn’t switch to another model\./);
   assert.match(result.errorMessage ?? '', /OpenRouter returned HTTP 404: No endpoints found for openai\/gpt-5\./, 'the gateway’s own reason is kept');
   assert.match(result.errorMessage ?? '', /Pick another model, or try again later\.$/);
+  // Through the provider: a model that is not there is never resent automatically, so the person sees this error at once.
+  let requests = 0;
+  const route = {info: {id: 'env-openrouter', name: 'OpenRouter', available: true, bindingId: 'b1', identityMasked: 'x', models: [{id: 'openai/gpt-5', name: 'GPT-5'}]}, command: '', env: {}, sessionsRoot: '',
+    adapter: openAICompatibleAdapter({endpoint: OPENROUTER, apiKey: () => 'k', label: 'OpenRouter', tools: false, memory: new ConversationMemory(), fetch: async () => { requests++; return Response.json({error: {message: 'No endpoints found for openai/gpt-5.'}}, {status: 404}); }})};
+  const provider = createProviderAdapter({instances: () => [route]});
+  try {
+    const failed = await provider.run({chat: {id: 'c', mode: 'agent', providerId: 'env-openrouter', model: 'openai/gpt-5'} as ProviderInput['chat'], cwd: '/work', prompt: 'p', onDelta() {}, onReasoning() {}, onEvent() {}, onTurnAccepted() {}, async onRequest() { return undefined; }});
+    assert.equal(failed.recovery?.retryable, false, 'not retried five times before the person hears why');
+    assert.match(failed.recovery?.reason ?? '', /openai\/gpt-5 isn’t available on OpenRouter/);
+    assert.equal(requests, 1);
+  } finally { provider.dispose(); }
 });
 
 // Spec: MUS-SPEC-03-1226C (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-1226c)
