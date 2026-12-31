@@ -6,6 +6,7 @@ import {basename, dirname, extname, isAbsolute, join, matchesGlob, relative, sep
 import {headAndTail} from './shared.ts';
 import {isInsidePath, normalizeFsPath} from '../../shared/path-normalize.ts';
 import {agentCommandEnvironment} from '../command-environment.ts';
+import {worktreeEnvironment} from '../worktree-setup.ts';
 import {killTreeAndEscapees, WINDOWS} from '../process-tree.ts';
 import {redactSecrets} from '../secret-redaction.ts';
 import type {AdapterRunInput} from './types.ts';
@@ -233,7 +234,7 @@ function runCommand(command: string, timeoutSeconds: number, ctx: ToolContext): 
     const cwd = normalizeFsPath(ctx.cwd);
     const {file, args} = shellInvocation(command);
     // Its own process group on POSIX (so Stop can end everything it started); taskkill /T does the same job on Windows.
-    const child = spawnOwned(file, args, {cwd, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'], env: agentCommandEnvironment(ctx.env)});
+    const child = spawnOwned(file, args, {cwd, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'], env: {...agentCommandEnvironment(ctx.env), ...worktreeEnvironment(cwd)}});
     let head = '', tail = '', total = 0, done = false;
     // One decoder per stream: a multi-byte character split across two pipe chunks is joined, not turned into U+FFFD.
     const reader = (decoder: StringDecoder) => (chunk: Buffer) => {
