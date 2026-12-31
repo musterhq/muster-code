@@ -70,7 +70,9 @@ test('the heavy diff runs in short chunks: the page is never blocked for more th
   const model = await chunkedModel!(before, after, false, {onSlice});
   probe.disable();
   Object.assign(times, {slices: cpu.length, longestSliceCpuMs: Math.round(Math.max(...cpu)), longestSliceWallMs: Math.round(Math.max(...wall)), eventLoopMaxDelayMs: Math.round(probe.max / 1e6)});
-  assert.ok(cpu.length > 20, `the work is split into many slices (${cpu.length})`);
+  // The slice count depends on how fast the machine is (a fast CI Mac needs only a handful), so only require that the work was split; the
+  // guarantee itself is the longest-slice bound below.
+  assert.ok(cpu.length > 1, `the work is split into slices (${cpu.length})`);
   assert.ok(times.longestSliceCpuMs! < 50, `no slice held the page for 50 ms (longest ${times.longestSliceCpuMs} ms of CPU)`);
   assert.deepEqual(hunks, reviewHunks.computeHunks(before, after), 'the chunked hunks are the same hunks the host computes (Keep/Undo ids match)');
   assert.deepEqual(model.stats, {adds: 5_000, dels: 5_000});
