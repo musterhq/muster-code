@@ -109,6 +109,8 @@ Boundaries:
 | [MUS-SPEC-02-147B](02-turns-streaming-and-queue.md#mus-spec-02-147b) | The answer streams into the chat. | [`Claude Code in a folder on an SSH host runs there, streams into the chat and resumes its session`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-02-147C](02-turns-streaming-and-queue.md#mus-spec-02-147c) | The steer reaches the running CLI and its answer streams in. | [`a message sent mid-run reaches the CLI on the host, and Stop ends its process there`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-02-147D](02-turns-streaming-and-queue.md#mus-spec-02-147d) | The run settles as interrupted with a sentence that names the host and says to send again. | [`a dropped connection interrupts the run with a sentence, and the next run ends what was left on the host`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-02-1239A](02-turns-streaming-and-queue.md#mus-spec-02-1239a) | Asking for changes after a revision returns only the rows added or changed since then, also after a restart, nothing when up to date, and reset for a cursor ahead of the chat or older than an Edit › Replace. | [`chat.timelineSince replays only the rows changed after a revision, across a restart, and says reset when it cannot`](../../../packages/agent-app/tests/reconnect-replay-1239.test.ts) |
+| [MUS-SPEC-02-1239B](02-turns-streaming-and-queue.md#mus-spec-02-1239b) | A window that missed a whole turn shows it after the next live event, and a stale probe catches up, both through the replay and without downloading the chat again. | [`a window that missed chat events catches up with only the missed rows, without re-reading the whole chat`](../../../packages/agent-app/tests/reconnect-replay-1239.test.ts) |
 | [MUS-SPEC-02-1264A](02-turns-streaming-and-queue.md#mus-spec-02-1264a) | While Muster retries an HTTP 500, the retry row shows the provider’s own error instead of “did not start”; after the retries the chat fails with that error and no rate-limit resume is armed. A 503 or 529, and a 500 whose words say rate limit or quota, still count as limits. | [`an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit`](../../../packages/agent-app/tests/admission-retry.test.ts) |
 | [MUS-SPEC-02-1264B](02-turns-streaming-and-queue.md#mus-spec-02-1264b) | A message sent while a provider retry is pending is queued, not refused; after the retried turn it is sent once, in order. A caller that does not ask for the queue still gets the plain answer. | [`a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back`](../../../packages/agent-app/tests/admission-retry.test.ts) |
 
@@ -1171,6 +1173,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/steering-433.test.ts::a delayed input channel rechecks team access before writing`
 - Environment: Local desktop runtime with a scripted CLI.
 - Known gaps: No live provider account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1239a"></a>
+#### MUS-SPEC-02-1239A: Missed chat changes are replayed from the chat's revision
+
+- Precondition: A chat with 300 rows was saved by an earlier run of Muster. The client remembered revision R. Then one row was added and one older row changed.
+- Action: Start Muster and ask for the changes after R. Ask again with the newest revision, with a revision ahead of the chat, and with -1. Then do an Edit › Replace and ask with a revision from before it and one from after it.
+- Expected result: The first answer has exactly the 2 changed rows, as they are now, with the newest revision. Up to date gives no rows. A revision ahead of the chat, or one from before the Edit › Replace, answers reset with no rows, so the client takes a full snapshot. A revision taken after the Edit › Replace replays normally. -1 is refused.
+- Test: `packages/agent-app/tests/reconnect-replay-1239.test.ts::chat.timelineSince replays only the rows changed after a revision, across a restart, and says reset when it cannot`
+- Environment: Node test runner; the real agent service and SQLite store in a temp folder; no network.
+- Known gaps: An Edit › Replace made by a version of Muster from before this change left no reset mark, so a phone cursor older than that edit could replay without the removal. The window's cursor never outlives the app run, so it is not affected.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1239b"></a>
+#### MUS-SPEC-02-1239B: A window that missed events catches up without downloading the whole chat
+
+- Precondition: A 200-row chat is open in the window. Main stops sending the window events (hidden window) while a whole turn runs.
+- Action: Show the window again and send another message. Then hide it during a third turn and run the stream-health probe.
+- Expected result: The window shows every row the runtime has, including the missed turn. It filled the gap with `chat.timelineSince` and never called `chat.timeline` again after opening the chat. The probe makes one revision check and one replay call.
+- Test: `packages/agent-app/tests/reconnect-replay-1239.test.ts::a window that missed chat events catches up with only the missed rows, without re-reading the whole chat`
+- Environment: Node test runner; the real agent service with a fake provider; the renderer store bundled with esbuild, with a stub bridge that drops events while hidden.
+- Known gaps: The window focus refresh uses the same replay but is not driven here (its debounce needs a real focus event). The phone still reopens the chat after a reconnect.
 - Evidence: UNVERIFIED
 
 ### Provider errors while retrying (#1264)

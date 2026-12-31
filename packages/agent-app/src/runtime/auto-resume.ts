@@ -133,11 +133,11 @@ export function resetClock(at: number, now = Date.now()): string {
 }
 
 export type AutoResumeKind = 'limit' | 'restart';
-/** armed: waits for its time · off: this chat's "Don't resume" · check: waits for a provider status check · running: its continuation is the current run ·
+/** armed: waits for its time · off: this chat's "Don't resume" (#1239 restart rows: waits for the person's Resume) · check: waits for a provider status check · running: its continuation is the current run ·
  *  gave-up: stopped after repeated refusals · shutdown: the run was working when Muster quit (continues after the next start). */
 export type AutoResumeState = 'armed' | 'off' | 'check' | 'running' | 'gave-up' | 'shutdown';
-export interface AutoResumeRow { chatId: string; kind: AutoResumeKind; state: AutoResumeState; /** limit rows: a usage window or a rate limit. */ limitClass?: LimitClass; resumeAt: string | null; attempts: number; prompt: string | null; reuseItemId: string | null; attachmentIds: string[]; noticeId: string | null; native: boolean; createdAt: string }
-interface Row { chat_id: string; kind: string; state: string; limit_class: string | null; resume_at: string | null; attempts: number; prompt: string | null; reuse_item_id: string | null; attachment_ids: string | null; notice_id: string | null; native: number; created_at: string }
+export interface AutoResumeRow { chatId: string; kind: AutoResumeKind; state: AutoResumeState; /** limit rows: a usage window or a rate limit. */ limitClass?: LimitClass; /** #1239 restart rows: what closed Muster (absent: a quit). */ cause?: 'update'; resumeAt: string | null; attempts: number; prompt: string | null; reuseItemId: string | null; attachmentIds: string[]; noticeId: string | null; native: boolean; createdAt: string }
+interface Row { chat_id: string; kind: string; state: string; limit_class: string | null; cause?: string | null; resume_at: string | null; attempts: number; prompt: string | null; reuse_item_id: string | null; attachment_ids: string | null; notice_id: string | null; native: number; created_at: string }
 export const MAX_CHAT_FALLBACKS = 4;
 export function isChatFallback(value: unknown): value is ChatFallback {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -153,6 +153,8 @@ export class AutoResumeStore {
     db.exec(`CREATE TABLE IF NOT EXISTS chat_auto_resume (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, resume_at TEXT, attempts INTEGER NOT NULL DEFAULT 0,
       prompt TEXT, reuse_item_id TEXT, attachment_ids TEXT, notice_id TEXT, native INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, limit_class TEXT);
       CREATE TABLE IF NOT EXISTS chat_fallbacks (chat_id TEXT PRIMARY KEY, models TEXT NOT NULL)`);
+    // #1239: added later; older databases get the column on first open.
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('chat_auto_resume') WHERE name = 'cause'").get()) db.exec('ALTER TABLE chat_auto_resume ADD COLUMN cause TEXT');
   }
   /** This chat's opt-in fallback models, in order (empty: off, the default). */
   fallbacks(chatId: string): ChatFallback[] {
@@ -170,13 +172,13 @@ export class AutoResumeStore {
   }
   private read(row: Row | undefined): AutoResumeRow | undefined {
     if (!row || !KINDS.includes(row.kind) || !STATES.includes(row.state)) return undefined;
-    return { chatId: row.chat_id, kind: row.kind as AutoResumeKind, state: row.state as AutoResumeState, ...(row.limit_class === 'quota' || row.limit_class === 'rate' ? { limitClass: row.limit_class } : {}), resumeAt: row.resume_at, attempts: row.attempts, prompt: row.prompt, reuseItemId: row.reuse_item_id, attachmentIds: ids(row.attachment_ids), noticeId: row.notice_id, native: row.native === 1, createdAt: row.created_at };
+    return { chatId: row.chat_id, kind: row.kind as AutoResumeKind, state: row.state as AutoResumeState, ...(row.limit_class === 'quota' || row.limit_class === 'rate' ? { limitClass: row.limit_class } : {}), ...(row.cause === 'update' ? { cause: 'update' as const } : {}), resumeAt: row.resume_at, attempts: row.attempts, prompt: row.prompt, reuseItemId: row.reuse_item_id, attachmentIds: ids(row.attachment_ids), noticeId: row.notice_id, native: row.native === 1, createdAt: row.created_at };
   }
   get(chatId: string): AutoResumeRow | undefined { return this.read(this.db.prepare('SELECT * FROM chat_auto_resume WHERE chat_id = ?').get(chatId) as Row | undefined); }
   all(): AutoResumeRow[] { return (this.db.prepare('SELECT * FROM chat_auto_resume').all() as unknown as Row[]).flatMap(row => this.read(row) ?? []); }
   set(row: Omit<AutoResumeRow, 'createdAt'> & { createdAt?: string }): AutoResumeRow {
-    this.db.prepare(`INSERT OR REPLACE INTO chat_auto_resume (chat_id, kind, state, resume_at, attempts, prompt, reuse_item_id, attachment_ids, notice_id, native, created_at, limit_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.chatId, row.kind, row.state, row.resumeAt, row.attempts, row.prompt, row.reuseItemId, JSON.stringify(row.attachmentIds), row.noticeId, row.native ? 1 : 0, row.createdAt ?? new Date().toISOString(), row.limitClass ?? null);
+    this.db.prepare(`INSERT OR REPLACE INTO chat_auto_resume (chat_id, kind, state, resume_at, attempts, prompt, reuse_item_id, attachment_ids, notice_id, native, created_at, limit_class, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(row.chatId, row.kind, row.state, row.resumeAt, row.attempts, row.prompt, row.reuseItemId, JSON.stringify(row.attachmentIds), row.noticeId, row.native ? 1 : 0, row.createdAt ?? new Date().toISOString(), row.limitClass ?? null, row.cause ?? null);
     return this.get(row.chatId)!;
   }
   update(chatId: string, patch: Partial<Omit<AutoResumeRow, 'chatId' | 'createdAt'>>): AutoResumeRow | undefined {

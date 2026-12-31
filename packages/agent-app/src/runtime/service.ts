@@ -250,6 +250,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let disposed = false;
   let closing = false;
+  /** #1239: what is closing Muster (an update install), for the interrupted chats' wording. */
+  let closingCause: 'update' | undefined;
   let disposal: Promise<void> | undefined;
   const invocations = new Set<Promise<unknown>>();
   // #448/#449: pending automatic continuations live in SQLite, so they are re-armed after a restart.
@@ -329,7 +331,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** Queue chips and pause, the goal strip and a usage limit's resume (#448) ride on the snapshot's chats. */
   function decorateChat(chat: Chat, goal: ChatGoal | undefined, resume: AutoResumeRow | undefined, fallbacks: ChatFallback[] | undefined = autoResume.fallbacks(chat.id)): Chat {
     const decorated = queue.decorate(chat), view = autoResumeView(resume);
-    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(fallbacks?.length ? {fallbacks} : {})};
+    // #1239: interrupted by a quit or an update and not continued by itself: the chat offers Resume.
+    const resumable = resume?.kind === 'restart' && resume.state === 'off' && chat.status === 'interrupted' && !chat.archived ? {cause: resume.cause ?? 'quit' as const} : undefined;
+    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(resumable ? {resumable} : {}), ...(fallbacks?.length ? {fallbacks} : {})};
   }
   /** Goals live in the goals domain table; chats carry them so the composer strip survives restarts. */
   const goalsByChat = (): Map<string, ChatGoal> => {
@@ -866,6 +870,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // A gateway's live model listing may still be loading (app just started) or have failed once: wait for it, bounded, then validate.
     if (chat.providerId) { await provider.awaitListing?.(chat.providerId, PROVIDER_LISTING_WAIT_MS).catch(() => undefined); chat = chatFor(chatId); }
     validateRunnableModel(chat.model,chat.providerId);
+    // #1239: a new message is the person's own way on; an interrupted chat's Resume offer goes away.
+    if (autoResume.get(chatId)?.kind === 'restart' && autoResume.get(chatId)?.state === 'off') autoResume.delete(chatId);
     const project = chat.projectId ? store.snapshot().projects.find(p => p.id === chat.projectId) : undefined;
     const context = project ? `Project: ${project.name}\nShared goal: ${project.goal || '(not set)'}` : '';
     const skillContext = [...attachedSkills.map(entry => selectedSkillBlock(entry, prompt)), invokedPluginContext(plugins)].filter(Boolean).join('\n\n');
@@ -1578,7 +1584,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   }
   // --- #448 / #449: automatic continuation after a usage limit resets, and after a restart ---
   /** A run Muster's own quit interrupted: a neutral ending (never "Stopped", never "will not resume"). */
- const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
+ const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: closingCause === 'update'
+   // #1239: an update names itself. Without automatic continuation the chat stays resumable (Chat.resumable).
+   ? continues && settingOn('chats.resumeAfterRestart') ? 'Muster updated while this was working. It continues when Muster starts again.' : 'Muster updated while this was working. Send a message to continue.'
+   : continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
   const resumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Settings are read live (sync handler); anything unreadable keeps the default, on. */
   /** #920: off unless the person turned Fast on as their default. Read live; unreadable means off. */
@@ -1726,7 +1735,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     armResume(chatId);
   }
   /** Continues a chat at its stored time: the limited turn's own prompt (never dispatched), or a short continuation. */
-  async function fireResume(chatId: string): Promise<void> {
+  async function fireResume(chatId: string, manual = false): Promise<void> {
     cancelResumeTimer(chatId);
     const row = autoResume.get(chatId);
     if (!row || row.state !== 'armed' || disposed || closing) return;
@@ -1734,7 +1743,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (!chat || chat.archived) { clearAutoResume(chatId); state(); return; }
     // The user (or another run) already took over; nothing to continue.
     if (runs.has(chatId) || busy(chat) || dispatching.has(chatId) || compactions.has(chatId) || chat.recovery?.kind === 'recovery-needed') { if (row.kind === 'restart' || busy(chat)) clearAutoResume(chatId); state(); return; }
-    if (!settingOn(row.kind === 'limit' ? 'chats.resumeAfterLimit' : 'chats.resumeAfterRestart')) { if (row.kind === 'limit') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId); state(); return; }
+    if (!manual && !settingOn(row.kind === 'limit' ? 'chats.resumeAfterLimit' : 'chats.resumeAfterRestart')) { if (row.kind === 'limit') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId); state(); return; }
     autoResume.update(chatId, {state:'running'});
     // Queued messages wait for this continuation, then send in order once it completes.
     if (queue.paused(chatId)) queue.resume(chatId);
@@ -1771,7 +1780,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // is not paused sends it now, instead of holding it until the user acts.
     for (const chat of store.snapshot().chats) if (!chat.archived && !restartCandidates.includes(chat.id) && store.queue(chat.id).length && !queue.paused(chat.id) && !busy(chat) && !runs.has(chat.id) && !autoResume.get(chat.id)) dispatchQueued(chat.id);
     if (!restartCandidates.length) return;
-    if (!settingOn('chats.resumeAfterRestart')) { for (const chatId of restartCandidates) if (autoResume.get(chatId)?.kind === 'restart') autoResume.delete(chatId); return; }
+    if (!settingOn('chats.resumeAfterRestart')) {
+      // #1239: a turn a clean quit or an update settled waits for the person's Resume instead of being forgotten.
+      for (const chatId of restartCandidates) {
+        const row = autoResume.get(chatId), chat = store.chat(chatId);
+        if (row?.kind !== 'restart') continue;
+        if (row.state === 'shutdown' && chat?.status === 'interrupted' && chat.recovery?.kind !== 'recovery-needed' && !chat.archived) autoResume.update(chatId, {state:'off'});
+        else autoResume.delete(chatId);
+      }
+      state();
+      return;
+    }
     await firstProviderProbe();
     await new Promise(resolve => { const timer = setTimeout(resolve, autoResumeTiming.restartDelayMs); timer.unref?.(); });
     if (disposed || closing) return;
@@ -2149,6 +2168,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'chat.select': { const chatId = id(p.id); chatFor(chatId); store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); return store.timeline(chatId); }
       // #39: a stream-health probe compares revisions before it ever asks for the history.
       case 'chat.timelineRevision': return {revision: store.timelineRevision(chatFor(id(p.id)).id)};
+      // #1239: reconnect replay from the chat's durable revision; a client that cannot replay is told to take a snapshot.
+      case 'chat.timelineSince': {
+        const chatId = chatFor(id(p.id)).id;
+        if (typeof p.after !== 'number') throw new Error('Invalid timeline revision cursor.');
+        segmentFlushes.get(chatId)?.();
+        return store.timelineSince(chatId, p.after);
+      }
       case 'chat.timeline': {
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
@@ -2600,6 +2626,15 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         state();
         return decorateChat(chatFor(chatId), goalsByChat().get(chatId), autoResume.get(chatId));
       }
+      // #1239: the person's Resume for a chat interrupted by a quit or an update: the same one-time continuation as at launch.
+      case 'chat.resumeInterrupted': {
+        const chatId = id(p.id), chat = chatFor(chatId), row = autoResume.get(chatId);
+        if (row?.kind !== 'restart' || row.state !== 'off' || chat.status !== 'interrupted' || chat.archived) throw new Error('This chat is not waiting to resume.');
+        if (runs.has(chatId) || busy(chat) || dispatching.has(chatId)) throw new Error('This chat is already working.');
+        autoResume.update(chatId, {state:'armed', resumeAt:new Date().toISOString()});
+        await fireResume(chatId, true);
+        return decorateChat(chatFor(chatId), goalsByChat().get(chatId), autoResume.get(chatId));
+      }
       case 'chat.fallbacks': {
         const chatId = id(p.id); chatFor(chatId);
         if (!Array.isArray(p.fallbacks) || p.fallbacks.length > MAX_CHAT_FALLBACKS || !p.fallbacks.every(isChatFallback)) throw new Error(`Choose at most ${MAX_CHAT_FALLBACKS} fallback models.`);
@@ -2935,9 +2970,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       if (!options.memoryAccess || disposed || closing) throw new Error('Hosted projects unavailable.');
       return domainHooks.hooks.settleProposal!(input);
     },
-    dispose(): Promise<void> {
+    dispose(disposeOptions?: {cause?: 'update'}): Promise<void> {
     if (disposal) return disposal;
     closing = true;
+    if (disposeOptions?.cause === 'update') closingCause = 'update';
     if (snoozeTimer) clearTimeout(snoozeTimer);
     if (remoteIconTimer) clearTimeout(remoteIconTimer);
     if (brandTopUp) clearTimeout(brandTopUp);
@@ -2954,7 +2990,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (!run.stopped) run.quit = true;
         if (chat && !run.stopped && !approvalsFor(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
           run.shutdown = true;
-          autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat)});
+          autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});
         }
         run.stopped = true; run.retry.abort(); settleApprovals(chatId); settleQuestions(chatId);
       }
