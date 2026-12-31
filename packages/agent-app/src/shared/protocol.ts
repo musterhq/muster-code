@@ -83,7 +83,10 @@ export interface TimelineSnapshot {
   /** Opt-in renderer wire format only. Indices and offsets are UTF-16 code units. */
   outputSpans?: Array<[index:number,start:number,length:number]>;
 }
-export interface TimelinePatch extends TimelineSnapshot { after: number }
+/** #1229: main→window wire only. The new end of one streaming message's text; its row in `items` then carries `text: ''`.
+ *  `seq` counts appends per message from 1 after a whole copy; `at` is the length (UTF-16 code units) the append starts at. */
+export interface TimelineTextDelta { id: string; seq: number; at: number; append: string }
+export interface TimelinePatch extends TimelineSnapshot { after: number; textDeltas?: TimelineTextDelta[] }
 export interface TimelineReplay extends TimelinePatch { reset?: true }
 export interface Project { id: string; name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null; archived?: boolean }
 export type TaskStatus = 'todo' | 'running' | 'blocked' | 'implemented' | 'verified';
@@ -200,6 +203,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
   *  sequence number, the same `after`/`revision` every timelinePatch carries). `reset` means the log cannot replay that
   *  cursor (it is ahead of the chat, or an Edit › Replace removed rows after it): read `chat.timeline` instead. */
  'chat.timelineSince': { input: {id: string; after: number}; output: TimelineReplay };
+ /** #1229: one row, for the window to resync a streaming message whose appends did not fit. */
+ 'chat.timelineItem': { input: {id: string; itemId: string}; output: {item: TimelineItem | null} };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and
   *  assistant messages). Every whitespace-separated term must appear in one message; one hit per chat (its best
   *  message), phrase matches first, then recency. Paged by `offset`/`limit` (default 20, max 50): a full page means

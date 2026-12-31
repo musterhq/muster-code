@@ -122,6 +122,7 @@
  "chat.steer": "write",
  "chat.stop": "write",
  "chat.timeline": "read",
+ "chat.timelineItem": "read",
  "chat.timelineRevision": "read",
  "chat.timelineSince": "read",
  "chat.update": "write",

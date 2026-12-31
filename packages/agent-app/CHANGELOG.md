@@ -12,6 +12,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
+- A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 
 ## 0.3.26

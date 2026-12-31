@@ -36,6 +36,7 @@ const COMMANDS = {
   'chat.timeline': true,
   'chat.timelineRevision': true,
   'chat.timelineSince': true,
+  'chat.timelineItem': true,
   'chat.search': true,
   'chat.editOwners': true,
   'chat.update': true,
