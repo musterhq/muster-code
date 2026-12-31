@@ -24,6 +24,9 @@
 .git-commit-row button:hover:not(:disabled) { background: var(--bg-hover); }
 .git-commit-row .is-primary { background: var(--text); border-color: transparent; color: var(--bg); }
 .git-commit-row .is-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 88%, transparent); }
+/* Disabled, the primary drops to the secondary button's own look (then the shared .45 fade), so it never reads louder than
+   the enabled Commit & Push beside it (#1265 D26). */
+.git-commit-row .is-primary:disabled { background: var(--bg-raised); border-color: var(--hairline); color: var(--text); }
 .git-amend { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--text-dim); cursor: pointer; user-select: none; }
 .git-amend input { margin: 0; accent-color: var(--accent); }
 .git-amend:has(input:disabled) { opacity: .45; cursor: default; }

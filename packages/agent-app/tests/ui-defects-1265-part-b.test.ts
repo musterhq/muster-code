@@ -27,3 +27,15 @@ test('D23: the capped inline diff box hands the wheel back to the transcript at 
   assert.match(body, /overscroll-behavior-x:\s*contain/);
   assert.doesNotMatch(body, /overscroll-behavior(-y)?:\s*contain/);
 });
+
+test('D26: a disabled Commit takes the secondary button look, not a faded solid slab', () => {
+  const sheet = css('renderer/components/git-actions.css');
+  const secondary = rule(sheet, '.git-commit-row button');
+  const disabled = rule(sheet, '.git-commit-row .is-primary:disabled');
+  for (const property of ['background', 'border-color', 'color']) {
+    const value = new RegExp(`(?:^|[;{\\s])${property}:\\s*([^;]+);`).exec(disabled)?.[1];
+    assert.ok(value, `${property} set on the disabled primary`);
+    if (property !== 'border-color') assert.ok(secondary.includes(`${property}: ${value}`), `${property} matches the secondary button`);
+  }
+  assert.match(disabled, /border-color:\s*var\(--hairline\)/);
+});
