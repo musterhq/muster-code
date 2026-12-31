@@ -8,6 +8,9 @@
  *                  office-render.ts. The first render of an office file downloads LibreOffice when there is none; the
  *                  chat's tool row shows the progress while it runs. The answer lists the image paths and carries the
  *                  first pages as images, so the agent can look at them.
+ *  - office_verify (#1228) reopens a saved .docx/.xlsx through office-verify.ts and checks what a render cannot show:
+ *                  the file opens, formula cells keep cached values, tracked changes and comments survive, and what
+ *                  changed against a pre-edit copy. A failed check is an error result, so the chat's row shows it.
  *
  * Same shape as the canvas tools: a 127.0.0.1 endpoint guarded by a bearer token in a 0600 file, plus a stdio MCP
  * server and launcher written at start that the coding client spawns per chat with the chat id in its environment.
@@ -22,6 +25,7 @@ import type { OfficeLibrariesProgress, OfficeLibrariesReady } from './office-lib
 import { describeVersions } from './office-libraries.ts';
 import type { OfficeRuntimeProgress } from './office-runtime.ts';
 import type { RenderOfficeResult } from './office-render.ts';
+import { formatOfficeVerifyReport, verifyOfficeFile } from './office-verify.ts';
 
 export const OFFICE_MCP = 'muster_office';
 export const OFFICE_SKILL_NAMES = ['documents', 'spreadsheets', 'presentations', 'pdf'] as const;
@@ -34,7 +38,7 @@ const KEEP_RENDERS_PER_CHAT = 12;
 /** The turn note: which skill to read for each file type, and the tools. `skillsDir` holds Muster's own skills. */
 export function officeNote(skillsDir: string): string {
   const skill = (name: string) => path.join(skillsDir, name, 'SKILL.md');
-  return `Office files: for Word (.docx), Excel (.xlsx), PowerPoint (.pptx) or PDF work, first read Muster's skill for that type and follow it: documents ${skill('documents')}, spreadsheets ${skill('spreadsheets')}, presentations ${skill('presentations')}, pdf ${skill('pdf')}. They take precedence over any other documents, spreadsheets, presentations or PDF skill. Call ${OFFICE_MCP} office_setup once before writing a script (it answers with the command that runs scripts with docx, exceljs, pptxgenjs, pdf-lib, jszip and pdfjs-dist importable), and ${OFFICE_MCP} office_render to turn a file into page images you look at before you reply.`;
+  return `Office files: for Word (.docx), Excel (.xlsx), PowerPoint (.pptx) or PDF work, first read Muster's skill for that type and follow it: documents ${skill('documents')}, spreadsheets ${skill('spreadsheets')}, presentations ${skill('presentations')}, pdf ${skill('pdf')}. They take precedence over any other documents, spreadsheets, presentations or PDF skill. Call ${OFFICE_MCP} office_setup once before writing a script (it answers with the command that runs scripts with docx, exceljs, pptxgenjs, pdf-lib, jszip and pdfjs-dist importable), ${OFFICE_MCP} office_render to turn a file into page images you look at before you reply, and ${OFFICE_MCP} office_verify on every .docx or .xlsx you saved before you say it is done.`;
 }
 
 /** Finds the note in a run's instructions (its skill paths vary), for routes that do not offer these tools. */
@@ -48,6 +52,11 @@ export const OFFICE_TOOL_SPECS = [
       path: { type: 'string', description: 'The file: absolute, or relative to the chat\'s working folder' },
       max_pages: { type: 'integer', minimum: 1, maximum: 50, description: 'Pages to render (default 20)' },
       inline_pages: { type: 'integer', minimum: 0, maximum: MAX_INLINE_PAGES, description: 'Pages to show as images in this answer (default 3); the rest are listed by path' },
+    }, required: ['path'] } },
+  { name: 'office_verify', description: 'Reopen a saved .docx or .xlsx and check it before you say the work is done: the file opens, every formula cell keeps a cached value (cells without one are named), and the tracked changes and comments of the pre-edit copy are still there. With before (a copy of the file made before your first edit) it also lists the changed cells or paragraphs. A failed check names what to fix or tell the person.',
+    inputSchema: { type: 'object', properties: {
+      path: { type: 'string', description: 'The saved file: absolute, or relative to the chat\'s working folder' },
+      before: { type: 'string', description: 'A copy of the file made before your first edit (absolute or relative); leave it out for a file you created' },
     }, required: ['path'] } },
 ] as const;
 export const OFFICE_TOOL_NAMES = new Set<string>(OFFICE_TOOL_SPECS.map(spec => spec.name));
@@ -122,6 +131,15 @@ export async function runOfficeTool(deps: OfficeToolDeps, chatId: string, tool: 
         for (const page of result.pages.slice(0, inline)) images.push({ type: 'image', data: (await fs.promises.readFile(page)).toString('base64'), mimeType: 'image/png' });
         return { content: [{ type: 'text', text: lines.join('\n') }, ...images] };
       }
+      case 'office_verify': {
+        const raw = typeof args.path === 'string' ? args.path.trim() : '';
+        if (!raw) return text('office_verify needs a path.', true);
+        const before = typeof args.before === 'string' ? args.before.trim() : '';
+        const base = deps.cwd(chatId);
+        if ((!path.isAbsolute(raw) || (before && !path.isAbsolute(before))) && !base) return text('Pass absolute paths: this chat has no working folder.', true);
+        const report = await verifyOfficeFile(path.resolve(base ?? '/', raw), before ? path.resolve(base ?? '/', before) : undefined);
+        return text(formatOfficeVerifyReport(report), report.problems.length > 0);
+      }
       default: return text(`Unknown office tool ${tool}.`, true);
     }
   } catch (error) {
@@ -158,7 +176,7 @@ const write=line=>{process.stdout.write(line+'\\n');};
 async function handle(message){
   const respond=body=>{if(message.id!==undefined&&message.id!==null)write(JSON.stringify({jsonrpc:'2.0',id:message.id,...body}));};
   switch(message.method){
-    case 'initialize':respond({result:{protocolVersion:typeof (message.params||{}).protocolVersion==='string'?message.params.protocolVersion:'2025-06-18',capabilities:{tools:{listChanged:false}},serverInfo:{name:'${OFFICE_MCP}',title:'Muster office files',version:'1.0.0'},instructions:'Installs the office libraries for scripts and renders Word, Excel, PowerPoint and PDF files to page images for review.'}});return;
+    case 'initialize':respond({result:{protocolVersion:typeof (message.params||{}).protocolVersion==='string'?message.params.protocolVersion:'2025-06-18',capabilities:{tools:{listChanged:false}},serverInfo:{name:'${OFFICE_MCP}',title:'Muster office files',version:'1.0.0'},instructions:'Installs the office libraries for scripts, renders Word, Excel, PowerPoint and PDF files to page images for review, and reopens saved Word and Excel files to verify them.'}});return;
     case 'ping':respond({result:{}});return;
     case 'tools/list':respond({result:{tools:TOOLS}});return;
     case 'tools/call':{const name=typeof (message.params||{}).name==='string'?message.params.name:'';let result;try{result=await call(name,(message.params||{}).arguments||{});}catch(error){result=text('Muster office tools are not reachable: '+(error&&error.message||String(error))+'. Is Muster still open?',true);}respond({result});return;}

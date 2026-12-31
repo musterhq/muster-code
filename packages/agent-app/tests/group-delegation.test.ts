@@ -114,20 +114,38 @@ test('a failed worker prevents dependent review and reports a blocker to the man
  assert.ok(!h.calls.some(c=>c.prompt.includes('Project task: Reviewer ·')));
 });
 
+// Spec: MUS-SPEC-12-1225A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1225a)
+test('a team message with no named agent is refused and creates no task',async t=>{
+ const h=await wave2(t),projectId=h.project.id;
+ const owner=await h.member('Aiko');await h.member('Lucía',{reportsTo:owner.id});
+ const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
+ const msg={projectId,chatId,requestId:'untagged',text:'Review the launch plan',memberIds:[] as string[]};
+ await assert.rejects(()=>h.s.invoke('project.team.message',msg),/Name an agent/);
+ assert.equal((await h.work()).tasks.items.length,0);
+ assert.equal(h.calls.length,0);
+ assert.ok(!(await h.s.invoke('chat.timeline',{id:chatId})).items.some(i=>i.data?.groupRequestId==='untagged'));
+ // Explicit intent still reaches the lead.
+ const handed=await h.s.invoke('project.team.message',{...msg,requestId:'to-lead',toLead:true});
+ assert.equal((await h.task(handed.tasks[0]!)).owner.id,owner.id);
+});
+
 // Spec: MUS-SPEC-12-1066C (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1066c)
-test('an untagged team message routes to its lead while direct mentions and child runs stay independent',async t=>{
+// Changed by #1225: an untagged message used to go to the lead by itself. Now only an explicit `toLead` hand-off does.
+test('an explicit lead hand-off routes to its lead while untagged messages, direct mentions and child runs stay independent',async t=>{
  const h=await wave2(t),projectId=h.project.id;
  const owner=await h.member('Aiko'),child=await h.member('Lucía',{reportsTo:owner.id});
  const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
  const lead=await h.s.invoke('project.team.lead',{projectId,chatId});
  assert.equal(lead.lead?.id,owner.id);
- const msg={projectId,chatId,requestId:'untagged',text:'Review the launch plan',memberIds:[]};
+ await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId,requestId:'untagged',text:'Review the launch plan',memberIds:[]}),/Name an agent/);
+ const msg={projectId,chatId,requestId:'to-lead',text:'Review the launch plan',memberIds:[] as string[],toLead:true};
  const result=await h.s.invoke('project.team.message',msg);
  await h.settled(result.tasks[0]!,'implemented','review');
  const assigned=await h.task(result.tasks[0]!);
  assert.equal(assigned.owner.id,owner.id);
  assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId:assigned.runChatId!})).group,false);
- const direct=await h.s.invoke('project.team.message',{...msg,requestId:'direct',memberIds:[child.id],text:'@Lucía Check the copy'});
+ await assert.rejects(()=>h.s.invoke('project.team.message',{...msg,requestId:'both',memberIds:[child.id]}),/not both/);
+ const direct=await h.s.invoke('project.team.message',{projectId,chatId,requestId:'direct',memberIds:[child.id],text:'@Lucía Check the copy'});
  await h.settled(direct.tasks[0]!,'implemented','review');
  assert.equal((await h.task(direct.tasks[0]!)).owner.id,child.id);
  await h.s.invoke('project.team.lead.set',{projectId,memberId:child.id});
@@ -183,7 +201,7 @@ test('recovering a team after the summary commits restores missing replies witho
   h.sayWhen(/Project task: QA ·/,'The negative path passed.');
   h.sayWhen(/Project task: Report back · Lead/,'The independent check passed.');
   const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
-  const message={projectId,chatId,memberIds:[],requestId:'recovery',text:'Verify the release.'};
+  const message={projectId,chatId,memberIds:[],toLead:true,requestId:'recovery',text:'Verify the release.'};
   const original=await h.s.invoke('project.team.message',message);
   await until(async()=>(await h.s.invoke('chat.timeline',{id:chatId})).items.some(r=>r.data?.groupStage==='summary'),'manager response');
   await h.s.dispose();
@@ -213,7 +231,7 @@ test('a long project brief reaches the lead intact and delegates once',async t=>
  h.sayWhen(/./,({prompt})=>prompt.includes('Project task: Lead ·')?'@Writer: Prepare the caption.':'Reviewed.');
  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
  const text='Review this release brief.\n'+'Keep this example intact.\n'.repeat(165)+'Final instruction: draft only.';
- const msg={projectId,chatId:id,requestId:'long-brief',memberIds:[],text};
+ const msg={projectId,chatId:id,requestId:'long-brief',memberIds:[],toLead:true,text};
  const result=await h.s.invoke('project.team.message',msg);
  assert.deepEqual(await h.s.invoke('project.team.message',msg),result);
  await until(async()=> (await h.s.invoke('chat.timeline',{id})).items.some(i=>i.data?.groupStage==='summary'),'summary for long brief');
@@ -235,7 +253,7 @@ test('workspace consent applies only to the intended team turn and eligible work
  const {id}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
  await h.s.invoke('chat.setPermissionMode',{id,permissionMode:'workspace'});
  h.sayWhen(/./,({prompt})=>prompt.includes('Project task: Lead ·')?'@Writer: Prepare notes.\n@Review: Read the acceptance cases.':'Ready for review.');
- const request={projectId,chatId:id,text:'Prepare a release note',memberIds:[],requestId:'work-turn',allowEdits:true};
+ const request={projectId,chatId:id,text:'Prepare a release note',memberIds:[],toLead:true,requestId:'work-turn',allowEdits:true};
  const first=await h.s.invoke('project.team.message',request);
  assert.deepEqual(await h.s.invoke('project.team.message',request),first);
  await until(async()=> (await h.s.invoke('chat.timeline',{id})).items.some(e=>e.data?.groupStage==='summary'),'team report');
@@ -266,7 +284,7 @@ test('a manager cannot erase an unresolved descendant in a polished summary',asy
    if(prompt.includes('Project task: Dev ·'))return '@Kai: Check the source.';
    return '@Unknown: Finish it for me.';
  });
- await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'handoff',memberIds:[],text:'Check the release.'});
+ await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'handoff',memberIds:[],toLead:true,text:'Check the release.'});
  const rows=async()=> (await h.s.invoke('chat.timeline',{id})).items.filter(i=>i.kind==='assistant'&&i.data?.groupStage==='summary');
  await until(async()=> (await rows()).length===2,'both manager summaries');
  const summaries=await rows();

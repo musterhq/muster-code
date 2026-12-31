@@ -70,7 +70,8 @@ Boundaries:
 | [MUS-SPEC-23-1067B](23-mobile.md#mus-spec-23-1067b) | Return highlighted historical code only for a matching project, task, run, chat and file. | [`a read-only phone opens a ticket’s recorded patch after another edit and rejects unrelated scopes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1067A](23-mobile.md#mus-spec-23-1067a) | Use the ticket-specific request and keep historical review read-only. | [`recorded project review reads through the project command and hides write controls`](../../../packages/mobile/tests/diff-screen.test.tsx) |
 | [MUS-SPEC-23-1067C](23-mobile.md#mus-spec-23-1067c) | The ticket stays in review and opens its own recorded file without a write action. | [`the ticket board keeps implemented work in review and opens evidence for the selected run`](../../../packages/mobile/tests/projects.test.tsx) |
-| [MUS-SPEC-23-1066B](23-mobile.md#mus-spec-23-1066b) | Use the current eligible lead for first delivery and preserve one ticket across retries. | [`a paired phone resolves the current lead at delivery and never replays a message after leadership changes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1066B](23-mobile.md#mus-spec-23-1066b) | No lead is reported; an untagged group message is refused with no task and no run; a named one makes one ticket across retries. | [`a paired phone is not offered a lead, its untagged team message is refused and a named one is delivered once`](../../../packages/agent-app/tests/mobile-326.test.ts) |
+| [MUS-SPEC-23-1225A](23-mobile.md#mus-spec-23-1225a) | A queued message with an empty recipient list is never sent and is marked failed with a reason; plain queued messages still go. | [`a queued team message with no named agent is not sent and fails with a reason`](../../../packages/mobile/tests/outbox.test.tsx) |
 | [MUS-SPEC-23-1065A](23-mobile.md#mus-spec-23-1065a) | Open the linked conversation. | [`project board filters status lanes and opens actual task conversations`](../../../packages/mobile/tests/project-board.test.tsx) |
 | [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Send to the current chat without a lead lookup blocking delivery or creating a task. | [`plain project messages use direct chat with or without a lead`](../../../packages/mobile/tests/chat-screen.test.tsx) |
 | [MUS-SPEC-23-1062A](23-mobile.md#mus-spec-23-1062a) | Save the avatar without losing the draft. | [`a phone changes the selected agent avatar without losing the current draft`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
@@ -2522,14 +2523,25 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-23-1066b"></a>
-#### MUS-SPEC-23-1066B: a paired phone resolves the current lead at delivery and never replays a message after leadership changes
+#### MUS-SPEC-23-1066B: a paired phone is not offered a lead, its untagged team message is refused and a named one is delivered once
 
-- Precondition: A paired phone reads a lead before leadership changes.
-- Action: Deliver the plain message and retry it after restoring the original lead.
-- Expected result: Use the current eligible lead for first delivery and preserve one ticket across retries.
-- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone resolves the current lead at delivery and never replays a message after leadership changes`
+- Precondition: A paired phone with act access opens a project chat whose project has a lead.
+- Action: List the agents, send a group message with no agents, then send one to a named agent and retry it after the lead changes.
+- Expected result: The agent list carries no lead or group flag. The untagged message is refused with "Update Muster on this phone, or pick an agent", with no task and no run. The named message makes one ticket, and the retry does not make another.
+- Test: `packages/agent-app/tests/mobile-326.test.ts::a paired phone is not offered a lead, its untagged team message is refused and a named one is delivered once`
 - Environment: Local test harness with controlled inputs.
-- Known gaps: Live accounts and packaged releases require separate testing.
+- Known gaps: That phones up to 0.3.26 fall back to plain chat when no lead is reported is read from their code, not run on a device.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1225a"></a>
+#### MUS-SPEC-23-1225A: a queued team message with no named agent is not sent and fails with a reason
+
+- Precondition: The phone outbox holds a message an older phone queued with an empty recipient list, and a plain message.
+- Action: Flush the outbox when the computer is back.
+- Expected result: Only the plain message is sent, as normal chat. The empty-recipient message stays in the outbox, marked failed with "Pick an agent with @".
+- Test: `packages/mobile/tests/outbox.test.tsx::a queued team message with no named agent is not sent and fails with a reason`
+- Environment: Jest with an in-memory SQLite cache and a fake connection.
+- Known gaps: The failed row's look on screen is the existing outbox failure style, not checked here.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-23-1067c"></a>

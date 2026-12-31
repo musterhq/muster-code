@@ -48,7 +48,7 @@ test('an untagged request reaches the top lead, fans out through two branches, a
   },{delayMs:25});
   const id=await chat(h);
   assert.equal((await h.s.invoke('project.team.lead',{projectId,chatId:id})).lead?.id,o.ceo.id,'the single root of the tree leads');
-  const sent=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'tree',memberIds:[],text:'Is the release safe to ship?'});
+  const sent=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'tree',memberIds:[],toLead:true,text:'Is the release safe to ship?'});
   await until(async()=>(await replies(h,id)).some(r=>r.data?.agentName==='CEO'&&r.data?.groupStage==='summary'),'CEO summary',20000);
   assert.equal((await h.task(sent.tasks[0]!)).owner.id,o.ceo.id,'the untagged request went to the CEO, not a specialist');
   const names=h.calls.map(c=>/Project task: (?:Report back · )?([A-Za-z]+)/.exec(c.prompt)?.[1]);
@@ -64,7 +64,7 @@ test('an untagged request reaches the top lead, fans out through two branches, a
   assert.ok(at(h,'Project task: CFO ·')<at(h,'Project task: Report back · CTO'),'CFO branch started before the CTO branch was joined');
   assert.ok(at(h,'Project task: Analyst ·')<at(h,'Project task: Report back · EngLead')||at(h,'Project task: Dev ·')<at(h,'Project task: Report back · FinLead'),'two lines ran in parallel');
   assert.equal(h.calls.filter(c=>c.prompt.includes('Report back · CEO')).length,1,'one report back to the top');
-  assert.deepEqual(await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'tree',memberIds:[],text:'Is the release safe to ship?'}),sent);
+  assert.deepEqual(await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'tree',memberIds:[],toLead:true,text:'Is the release safe to ship?'}),sent);
   assert.equal(h.calls.length,13,'a repeated request dispatches nothing');
 });
 
@@ -73,7 +73,7 @@ test('a manager cannot skip a level: a CEO naming a specialist two levels down i
   const h=await wave2(t),projectId=h.project.id,o=await company(h);
   h.sayWhen(/Project task: CEO ·/,'@Dev: Just do it yourself.');
   const id=await chat(h);
-  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'skip',memberIds:[],text:'Ship it.'});
+  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'skip',memberIds:[],toLead:true,text:'Ship it.'});
   await until(async()=>(await replies(h,id)).some(r=>['blocked','summary'].includes(String(r.data?.groupStage))),'refusal',8000);
   assert.ok(!h.calls.some(c=>c.prompt.includes('Project task: Dev ·')),'the specialist was not started');
   const last=(await replies(h,id)).at(-1)!;
@@ -86,7 +86,7 @@ test('equal leads, a missing top lead and a reporting loop refuse to guess and s
   const h=await wave2(t),projectId=h.project.id;
   const a=await h.member('Ana'),b=await h.member('Ben'),a2=await h.member('Ana Deputy',{reportsTo:a.id}),b2=await h.member('Ben Deputy',{reportsTo:b.id});
   const id=await chat(h);
-  const msg=(requestId:string)=>({projectId,chatId:id,requestId,memberIds:[] as string[],text:'Who handles this?'});
+  const msg=(requestId:string)=>({projectId,chatId:id,requestId,memberIds:[] as string[],toLead:true,text:'Who handles this?'});
   const route=await h.s.invoke('project.team.lead',{projectId,chatId:id});
   assert.equal(route.lead,undefined);assert.match(route.reason??'',/More than one agent can lead.*Choose a lead/);
   await assert.rejects(()=>h.s.invoke('project.team.message',msg('equal')),/More than one agent can lead.*Choose a lead/);
@@ -115,7 +115,7 @@ test('with the top of the tree paused or revoked, the request is refused and the
   assert.equal(route.lead,undefined);
   assert.match(route.reason??'',/resume|restore|Choose/i,'the reason says what the person can do: '+route.reason);
   assert.match(route.reason??'',/CEO/,'and names the paused member: '+route.reason);
-  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'top-paused',memberIds:[],text:'Ship it.'}),/resume|restore|Choose/i);
+  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'top-paused',memberIds:[],toLead:true,text:'Ship it.'}),/resume|restore|Choose/i);
   assert.equal(h.calls.length,0);
 });
 
@@ -126,7 +126,7 @@ test('a lead whose assign permission was revoked cannot dispatch, and an unavail
   h.sayWhen(/Project task: Lead ·/,'@Worker: Do the work.');
   const id=await chat(h);
   await h.s.invoke('project.agent.gov.set',{projectId,memberId:lead.id,capabilities:{canAssign:false}});
-  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'revoked',memberIds:[],text:'Do it.'});
+  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'revoked',memberIds:[],toLead:true,text:'Do it.'});
   await until(async()=>(await replies(h,id)).some(r=>r.data?.groupStage==='blocked'),'blocked',8000);
   assert.ok(!h.calls.some(c=>c.prompt.includes('Project task: Worker ·')),'the worker never ran');
   const note=(await replies(h,id)).at(-1)!;
@@ -137,7 +137,7 @@ test('a lead whose assign permission was revoked cannot dispatch, and an unavail
   await h.s.invoke('project.team.lead.set',{projectId,memberId:ghost.id});
   const before=h.calls.length;
   const id2=await chat(h);
-  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id2,requestId:'ghost',memberIds:[],text:'Do it too.'}),/Ghost’s model is not available here.*Change Ghost’s model in Project team, or choose another lead/);
+  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id2,requestId:'ghost',memberIds:[],toLead:true,text:'Do it too.'}),/Ghost’s model is not available here.*Change Ghost’s model in Project team, or choose another lead/);
   await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id2,requestId:'ghost2',memberIds:[ghost.id],text:'@Ghost Do it too.'}),/Change Ghost’s model in Project team, or choose another agent/);
   assert.equal(h.calls.length,before,'no provider call was made for an unavailable model');
   assert.equal((await h.work()).tasks.items.filter(i=>i.owner.id===ghost.id).length,0,'nothing is left queued behind it');
@@ -152,7 +152,7 @@ test('every delegated task states its owner, purpose, scope, expected result, bu
   h.sayWhen(/Project task: Lead ·/,'@Worker: Count the receipts.');
   h.sayWhen(/Project task: Worker ·/,'46 received.');
   const id=await chat(h);
-  const sent=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'record',memberIds:[],text:'Count the receipts for the invoice.'});
+  const sent=await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'record',memberIds:[],toLead:true,text:'Count the receipts for the invoice.'});
   await until(async()=>(await replies(h,id)).some(r=>r.data?.groupStage==='summary'),'summary',8000);
   const items=(await h.work()).tasks.items,root=items.find(i=>i.id===sent.tasks[0])!,child=items.find(i=>i.title.startsWith('Worker ·'))!;
   assert.equal(child.owner.id,worker.id,'owner');
@@ -241,7 +241,7 @@ test('when the project budget is spent, a new request is refused with what to ch
   h.sayWhen(/Project task: Worker ·/,'Counted.',{delayMs:2200});
   h.sayWhen(/Project task: Report back · Lead/,'Should never run.');
   const id=await chat(h);
-  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'budget',memberIds:[],text:'Do it.'});
+  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'budget',memberIds:[],toLead:true,text:'Do it.'});
   // The lead's spend (1,500 tokens) passes the 1,000-token budget while the worker is still running: running work finishes, new runs do not start.
   await until(async()=>(await h.s.invoke('project.gov.state',{projectId})).breakers.some(b=>b.kind==='budget'&&b.state==='open'),'budget stop',12000);
   await until(async()=>(await replies(h,id)).some(r=>r.data?.agentName==='Lead'&&r.data?.groupStage==='blocked')||h.calls.length>=3,'bounded outcome',15000);
@@ -252,7 +252,7 @@ test('when the project budget is spent, a new request is refused with what to ch
   assert.match(blocked.map(r=>String(r.data?.groupProblem??r.text)).join(' '),/budget/i);
   // A new request while the stop is open is refused up front.
   const calls=h.calls.length,id2=await chat(h);
-  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id2,requestId:'again',memberIds:[],text:'More.'}),/monthly budget[\s\S]*Raise the budget/i);
+  await assert.rejects(()=>h.s.invoke('project.team.message',{projectId,chatId:id2,requestId:'again',memberIds:[],toLead:true,text:'More.'}),/monthly budget[\s\S]*Raise the budget/i);
   assert.equal(h.calls.length,calls);
 });
 
@@ -264,7 +264,7 @@ test('a specialist whose model is unavailable is refused at hand-off and the man
   h.sayWhen(/Project task: Report back · Lead/,'Ghost could not run; Worker finished.');
   h.sayWhen(/Project task: Worker ·/,'Worker result.');
   const id=await chat(h);
-  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'ghost-child',memberIds:[],text:'Do it.'});
+  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'ghost-child',memberIds:[],toLead:true,text:'Do it.'});
   await until(async()=>(await replies(h,id)).some(r=>['blocked','summary'].includes(String(r.data?.groupStage))&&r.data?.agentName==='Lead'),'a bounded outcome',15000);
   const report=h.calls.find(c=>c.prompt.includes('Project task: Report back · Lead'));
   assert.ok(report,'the lead was woken once with what came back');
@@ -306,7 +306,7 @@ test('two specialists citing the same source with different numbers stay separat
   h.sayWhen(/Project task: (Cy|Di) ·/,'The PO is approved.');
   h.sayWhen(/Project task: Report back · Lead/,'Ann and Bob disagree; escalating.');
   const id=await chat(h);
-  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'disagree',memberIds:[],text:'Reconcile.'});
+  await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'disagree',memberIds:[],toLead:true,text:'Reconcile.'});
   await until(()=>h.calls.some(c=>c.prompt.includes('Project task: Report back · Lead')),'the lead is told what came back',15000);
   const prompt=h.calls.find(c=>c.prompt.includes('Project task: Report back · Lead'))!.prompt;
   assert.match(prompt,/Ann: [^\n]*50 units/);
