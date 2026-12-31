@@ -38,7 +38,7 @@ export const RECALL_TIMEOUT_MS = 4_000;
 /** Recall query bounds: the task (first request) plus the last few user messages, so "continue" still recalls what matters. */
 export const RECALL_QUERY_MAX_CHARS = 1_600, RECALL_RECENT_MESSAGES = 3;
 const TEST_TIMEOUT_MS = 5_000;
-type HindsightEntry = { id?: string; text: string; type?: string; score?: number; occurredAt?: string; mentionedAt?: string; documentId?: string; context?: string; tags?: readonly string[] };
+type HindsightEntry = { id?: string; text: string; type?: string; score?: number; occurredAt?: string; mentionedAt?: string; documentId?: string; context?: string; tags?: readonly string[]; localId?: string };
 
 export interface MemoryDomainOptions {
   env?: Record<string, string | undefined>;
@@ -209,8 +209,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   /** MEM-14: a deleted source document never comes back from recall, whatever the engine has reconciled so far. */
   const deletedDocuments = (scope: { kind: string; id: string }): Set<string> =>
     new Set((db.prepare('SELECT document_id FROM memory_deleted_documents WHERE scope = ?').all(scopeKey(scope)) as { document_id: string }[]).map(row => row.document_id));
+  /** An engine copy carries its own id; the local note it was retained from is its document id or `metadata.local_id` (see save()).
+   *  A note deleted or corrected locally is tombstoned, so its engine copy is hidden by either link, before the engine has deleted it. */
   const suppressedEntry = (scope: { kind: string; id: string }, entry: HindsightEntry, deleted = deletedDocuments(scope)): boolean =>
-    Boolean((entry.documentId && deleted.has(entry.documentId)) || (entry.id && (deleted.has(entry.id) || tombstones().has(entry.id))));
+    [entry.id, entry.documentId, entry.localId].some(id => Boolean(id && (deleted.has(id) || tombstones().has(id))));
   const visibleEntries = (scope: { kind: string; id: string }, entries: readonly HindsightEntry[]): HindsightEntry[] => {
     const deleted = deletedDocuments(scope);
     return entries.filter(entry => !suppressedEntry(scope, entry, deleted));
@@ -318,6 +320,28 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     db.prepare("UPDATE memory_deleted_documents SET engine = 'deleted', last_error = NULL, next_at = NULL, updated_at = ? WHERE scope = ? AND document_id = ?").run(new Date().toISOString(), row.scope, documentId);
     if (row.job_id && jobs.get(row.job_id)) jobs.completed(row.job_id, { documentId, engine: 'deleted' }, `Deleted ${documentId} from the engine`);
     return 'deleted';
+  };
+  /** Records a deleted document (suppressing it at once) and, when an engine is configured, queues its engine delete with one deduped job. */
+  const queueDocumentDelete = (folderId: string | undefined, scope: Scope, documentId: string): { configured: boolean; existing?: DeletedRow } => {
+    const configured = Boolean(service()?.status(folderId ?? 'personal').configured);
+    const now = new Date().toISOString();
+    if (!configured) {
+      db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, created_at, updated_at) VALUES (?, ?, NULL, 'deleted', 0, ?, ?) ON CONFLICT(scope, document_id) DO NOTHING").run(documentId, scopeKey(scope), now, now);
+      return { configured };
+    }
+    const existing = deletedRow(scope, documentId);
+    if (!existing) {
+      const bankId = service()?.status(folderId ?? 'personal').bankId ?? null;
+      const { job } = jobs.submit({ kind: 'delete', scope: scopeKey(scope), ...(bankId ? { bankId } : {}), operationId: `document:${documentId}`, detail: `Delete document ${documentId}` });
+      db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, job_id, created_at, updated_at) VALUES (?, ?, ?, 'pending', 0, ?, ?, ?)").run(documentId, scopeKey(scope), bankId, job.id, now, now);
+    }
+    return { configured, ...(existing ? { existing } : {}) };
+  };
+  /** Deleting a note also deletes the engine's copy: save() retained it under the run id (run lessons) or the note's own id. */
+  const deleteEngineCopy = (folderId: string | undefined, scope: Scope, provenance: readonly string[], localId: string) => {
+    const documentId = provenance.find(entry => entry.startsWith('run:'))?.slice(4) || localId;
+    const { configured, existing } = queueDocumentDelete(folderId, scope, documentId);
+    if (configured && existing?.engine !== 'deleted') void attemptEngineDelete(folderId, scope, documentId).catch(() => undefined);
   };
   const listPendingDeletes = (scope: Scope): MemoryPendingDelete[] =>
     (db.prepare("SELECT * FROM memory_deleted_documents WHERE scope = ? AND engine != 'deleted' ORDER BY created_at DESC LIMIT 200").all(scopeKey(scope)) as unknown as DeletedRow[]).map(pendingFromRow);
@@ -754,13 +778,17 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     'memory.delete': async input => {
       const folderId = optionalId(input.folderId), id = str(input.id, 'id', 256);
       if (folderId?.startsWith('project:')) {
-        const info = db.prepare('SELECT deletable FROM memory_shared WHERE id = ? AND scope = ?').get(id, scopeKey(scopeOf(folderId))) as { deletable: number } | undefined;
+        const scope = scopeOf(folderId);
+        const info = db.prepare('SELECT deletable, provenance FROM memory_shared WHERE id = ? AND scope = ?').get(id, scopeKey(scope)) as { deletable: number; provenance: string } | undefined;
         if (!info) throw new Error('That memory is not in this scope, or it was already deleted.');
         db.prepare('DELETE FROM memory_shared WHERE id = ?').run(id);
+        if (!localOnly()) deleteEngineCopy(folderId, scope, JSON.parse(info.provenance) as string[], id);
         return { deleted: true };
       }
-      if (!(await localEntries(folderId)).some(entry => entry.id === id)) throw new Error('That memory is not in this scope, or it was already deleted.');
+      const entry = (await localEntries(folderId)).find(candidate => candidate.id === id);
+      if (!entry) throw new Error('That memory is not in this scope, or it was already deleted.');
       tombstones().add(id);
+      if (!localOnly()) deleteEngineCopy(folderId, scopeOf(folderId), entry.provenance, id);
       return { deleted: true };
     },
     'memory.rememberText': async input => {
@@ -975,18 +1003,8 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         }
       }
       // Suppress first: from this moment recall in Muster never returns the document, whatever the engine does next.
-      const configured = Boolean(service()?.status(folderId ?? 'personal').configured);
-      const now = new Date().toISOString();
-      if (!configured) {
-        db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, created_at, updated_at) VALUES (?, ?, NULL, 'deleted', 0, ?, ?) ON CONFLICT(scope, document_id) DO NOTHING").run(documentId, scopeKey(scope), now, now);
-        return { engine: 'skipped' satisfies MemoryDeleteEngineState, local };
-      }
-      const existing = deletedRow(scope, documentId);
-      if (!existing) {
-        const bankId = service()?.status(folderId ?? 'personal').bankId ?? null;
-        const { job } = jobs.submit({ kind: 'delete', scope: scopeKey(scope), ...(bankId ? { bankId } : {}), operationId: `document:${documentId}`, detail: `Delete document ${documentId}` });
-        db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, job_id, created_at, updated_at) VALUES (?, ?, ?, 'pending', 0, ?, ?, ?)").run(documentId, scopeKey(scope), bankId, job.id, now, now);
-      }
+      const { configured, existing } = queueDocumentDelete(folderId, scope, documentId);
+      if (!configured) return { engine: 'skipped' satisfies MemoryDeleteEngineState, local };
       const outcome = existing?.engine === 'deleted' ? 'deleted' : await attemptEngineDelete(folderId, scope, documentId);
       const row = deletedRow(scope, documentId);
       const engine: MemoryDeleteEngineState = outcome;

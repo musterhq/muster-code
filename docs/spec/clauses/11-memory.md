@@ -45,6 +45,7 @@ Boundaries:
 | [MUS-SPEC-11-1292B](11-memory.md#mus-spec-11-1292b) | Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight). | [`SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1292C](11-memory.md#mus-spec-11-1292c) | The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight). | [`SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1279A](11-memory.md#mus-spec-11-1279a) | After a note is deleted, its engine copy (stored under its own engine id, linked by document id) is absent from the run context, browse and recall; the engine delete is queued; a corrected note's engine copy is not recalled either. | [`a deleted note's engine copy (same document_id) never reaches the run context`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -381,3 +382,16 @@ Boundaries:
 - Environment: Real Muster memory service against a loopback fake engine.
 - Known gaps: Real engine error wording and retry behaviour were not observed.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+### Memory engine fixes (#1279)
+
+<a id="mus-spec-11-1279a"></a>
+#### MUS-SPEC-11-1279A: A deleted note's engine copy never reaches an agent
+
+- Precondition: A memory engine is set up (a local HTTP engine that stores each saved note under its own new id, with the note's document id and local id). A folder note "The API server runs on port 8080 in development." is saved, so it exists locally and in the engine.
+- Action: Delete the note in Memory, then build the memory context for "Which port does the API server use in development?", browse and recall. Then save "port 4000", correct it to "port 3000" and build the context again.
+- Expected result: The engine still answers with its copy, but no run context, browse or recall result contains "8080", and the engine document delete is queued for the note's id. After the correction, the context has "port 3000" and not "4000".
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a deleted note's engine copy (same document_id) never reaches the run context`
+- Environment: Node test runner; the memory domain on a temp database with the vendored engine client (bundled with esbuild) talking HTTP to a loopback engine; no real engine.
+- Known gaps: A real engine's recall format was not observed; the loopback engine sends `document_id`, `mentioned_at`, `tags` and `metadata.local_id`. The engine here does not support document deletion, so the delete stays queued; the actual engine-side delete is covered by the MEM-14 tests.
+- Evidence: UNVERIFIED
