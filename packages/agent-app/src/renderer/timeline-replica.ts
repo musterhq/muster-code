@@ -1,4 +1,4 @@
-import type {TimelineItem, TimelinePatch, TimelineSnapshot} from '../shared/protocol.ts';
+import type {TimelineItem, TimelinePatch, TimelineSnapshot, TimelineTextDelta} from '../shared/protocol.ts';
 import {shareStructure} from './structuralShare.ts';
 
 /** Snapshot + ordered deltas, following T3's thread reducer approach. Completed
@@ -9,9 +9,15 @@ export class TimelineReplica {
   private pending: TimelinePatch[] = [];
   private requiredRevision = 0;
   private indices = new Map<string, number>();
+  /** #1229: the last append number applied per streaming message; a whole copy of the row clears it. */
+  private appends = new Map<string, number>();
+  /** An append arrived for a row this copy does not hold; only a whole read can place it. */
+  private missingRow = false;
+  /** Asked for one message whose appends did not fit; the owner answers with `resyncItem`. */
+  onResync?: (itemId: string) => void;
 
   get needsSnapshot(): boolean {
-    return !this.value || this.value.revision < this.requiredRevision || this.pending.length > 0;
+    return !this.value || this.value.revision < this.requiredRevision || this.pending.length > 0 || this.missingRow;
   }
 
   patch(patch: TimelinePatch): void {
@@ -47,8 +53,40 @@ export class TimelineReplica {
       this.value = previous && items === previous.items && snapshot.revision === previous.revision ? previous : {items, revision: snapshot.revision};
       snapshot = this.value;
       this.indices = new Map(snapshot.items.map((item, index) => [item.id, index]));
+      this.appends.clear();
+      this.missingRow = false;
     }
     this.drain();
+  }
+
+  /** The answer to `onResync`: the message as stored now. Text that already ran past it here is kept. */
+  resyncItem(item: TimelineItem | null): void {
+    if (!item || !this.value) return;
+    const index = this.indices.get(item.id);
+    if (index === undefined) return;
+    const current = this.value.items[index]!;
+    this.appends.delete(item.id);
+    if (current.text.length > item.text.length && current.text.startsWith(item.text)) return;
+    const items = this.value.items.slice();
+    items[index] = item;
+    this.value = {...this.value, items};
+  }
+
+  /** Joins one append onto the text held here, or returns undefined (and asks for the message) when it does not fit. */
+  private joinAppend(current: TimelineItem | undefined, incoming: TimelineItem, delta: TimelineTextDelta): TimelineItem | undefined {
+    if (!current) { this.missingRow = true; return undefined; }
+    const last = this.appends.get(delta.id);
+    // An append numbered at or below one already applied is a repeat.
+    if (last !== undefined && delta.seq <= last) return current;
+    const held = current.text, end = delta.at + delta.append.length;
+    let text: string;
+    if (delta.at === held.length) text = held + delta.append;
+    // After a resync this copy can already hold part (or all) of the append: join the rest once.
+    else if (delta.at < held.length) text = end > held.length ? held + delta.append.slice(held.length - delta.at) : held;
+    // Text is missing in between: never guess it.
+    else { this.appends.delete(delta.id); this.onResync?.(delta.id); return undefined; }
+    if (incoming.status === 'running') this.appends.set(delta.id, delta.seq); else this.appends.delete(delta.id);
+    return {...incoming, text};
   }
 
   private apply(patch: TimelinePatch): void {
@@ -56,8 +94,13 @@ export class TimelineReplica {
     let items = previous.items;
     if (patch.items.length) {
       items = items.slice();
-      for (const item of patch.items) {
-        const index = this.indices.get(item.id);
+      const deltas = patch.textDeltas?.length ? new Map(patch.textDeltas.map(delta => [delta.id, delta])) : undefined;
+      for (const incoming of patch.items) {
+        const index = this.indices.get(incoming.id), delta = deltas?.get(incoming.id);
+        let item: TimelineItem | undefined = incoming;
+        if (delta) item = this.joinAppend(index === undefined ? undefined : items[index], incoming, delta);
+        else this.appends.delete(incoming.id);
+        if (!item) continue;
         if (index === undefined) { this.indices.set(item.id, items.length); items.push(item); }
         else items[index] = item;
       }

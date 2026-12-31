@@ -32,8 +32,12 @@ Boundaries:
 | [MUS-SPEC-20-1237C](20-performance.md#mus-spec-20-1237c) | A coloured code block keeps its DOM element and its colours through 40 later updates. | [`code blocks keep their element and colours while the rest of the reply streams`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
 | [MUS-SPEC-20-1237D](20-performance.md#mus-spec-20-1237d) | At every streamed prefix the segments hold the same nodes and positions as a one-shot parse. | [`random documents streamed in random steps always split like a one-shot parse`](../../../packages/agent-app/tests/markdown-blocks-1237.test.ts) |
 | [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. Known failure until #1245. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
-| [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. Known failure until #1229. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1229A](20-performance.md#mus-spec-20-1229a) | A 20,000-word streamed reply sends at most twice its size to the window in total; the window's rows deeply equal durable history. | [`streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
+| [MUS-SPEC-20-1229B](20-performance.md#mus-spec-20-1229b) | A missed append asks for that one message, never guesses text, and the resync plus a later overlapping append give the exact text. | [`a missing or mismatched append asks for that message again, and the resync restores the exact text`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
+| [MUS-SPEC-20-1229C](20-performance.md#mus-spec-20-1229c) | New rows, rewrites, a reloaded window, tool rows and settled rows go whole; the event other listeners see keeps its whole text. | [`text that is not a pure append, a reloaded window and a finished row are sent whole`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
+| [MUS-SPEC-20-1229D](20-performance.md#mus-spec-20-1229d) | In the app store, an append that does not fit makes exactly one `chat.timelineItem` read and no other timeline read. | [`an append that does not fit reads that one message again, not the whole chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 
 ### Startup size
 
@@ -250,7 +254,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 
 - Precondition: A fake provider streams a reply of 3,000 tokens in 60 batches of 50, waiting for one window update after each batch.
 - Action: Send a message and let the reply finish.
-- Expected result: The saved reply equals the streamed text. Everything the runtime sends to the window during the stream, except full snapshots, averages at most 32 bytes per token. Today each update resends the whole reply (about 150 bytes per token, growing with the reply), so the case is a known failure until #1229.
+- Expected result: The saved reply equals the streamed text. Everything main sends to the window during the stream (through the encoder main uses, #1229), except full snapshots, averages at most 32 bytes per token. Before #1229 each update resent the whole reply (about 150 bytes per token, growing with the reply); with appends it is about 13.
 - Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 3,000-token reply sends at most 32 bytes to the window per token`
 - Environment: Node test runner; the real agent service on a temporary SQLite profile; fake provider; no network. Bytes are the JSON size of each event. The batches are counted, not timed.
 - Known gaps: Measure: bytes per token. Full snapshots are excluded (they are a separate cost); SQLite write volume is not measured.
@@ -266,3 +270,49 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Environment: Node test runner; the real `createMarkdownSplitter` over remark-parse with GFM; no network.
 - Known gaps: Measure: characters handed to the parser. Rendering and React work after the parse are not counted.
 - Evidence: UNVERIFIED
+
+### Streaming replies cross to the window as appends (#1229)
+
+<a id="mus-spec-20-1229a"></a>
+#### MUS-SPEC-20-1229A: A long streamed reply is sent to the window about once, not once per update
+
+- Precondition: A chat is open in the window. A provider streams a 20,000-word reply (with accented letters, CJK text and emoji) in 100 chunks, each more than 33 ms apart, so each chunk is its own timeline update.
+- Action: Each timeline update goes through the main-process encoder (what `main/index.ts` hands to the window) into the window's timeline copy.
+- Expected result: The bytes sent over all updates are at most twice the reply's own size (before the change: 12.52 MB for a 0.24 MB reply; after: 0.28 MB). The reply text in the window equals the stored text exactly, and every row in the window deeply equals durable history.
+- Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`
+- Environment: Node 24 test runner, Linux x64 (8 cores); the real agent runtime with a fixture provider and a temporary data folder; `v8.serialize` stands in for Electron's structured clone. Limits are byte counts, so they do not depend on the machine.
+- Known gaps: Measures bytes, not frame time. The runtime still reads the whole streaming row from SQLite and rewrites its text once per update (store.ts `timelineChanges` and `updateItem`); only the copy to the window shrinks.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
+
+<a id="mus-spec-20-1229b"></a>
+#### MUS-SPEC-20-1229B: A missed append resyncs that message only
+
+- Precondition: The window holds part of a streaming reply.
+- Action: One append is lost, then the next append arrives; the window reads that message again; a later append overlaps what the read returned.
+- Expected result: The window asks for the one message (not the whole chat), keeps its last good text instead of guessing, keeps the rest of the chat in step, and after the resync and the overlapping append holds the exact text and the final status.
+- Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::a missing or mismatched append asks for that message again, and the resync restores the exact text`
+- Environment: Node 24 test runner; encoder and timeline copy only; no app launch.
+- Known gaps: The lost append is simulated; the real causes are a hidden window (events are not sent) or a reload.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
+
+<a id="mus-spec-20-1229c"></a>
+#### MUS-SPEC-20-1229C: Anything that is not a pure append is sent whole
+
+- Precondition: The main-process encoder has sent some rows.
+- Action: Send a row the window has not seen, a row whose earlier text changed (for example a redaction), the same row after a window reload, tool rows, and a row after it settled.
+- Expected result: Each of these goes as the whole row. The event that other listeners in main see (phones, notifications) still has the whole text.
+- Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::text that is not a pure append, a reloaded window and a finished row are sent whole`
+- Environment: Node 24 test runner; encoder only; no app launch.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
+
+<a id="mus-spec-20-1229d"></a>
+#### MUS-SPEC-20-1229D: The app store reads one message, not the history, to fix a gap
+
+- Precondition: Chat "one" is open in the store with a fake app bridge.
+- Action: A streaming reply arrives as a whole row, then an append, then an append that starts past the text the window holds.
+- Expected result: Of the timeline commands, the store calls only `chat.timelineItem`, once (no `chat.timeline` or `chat.timelineSince`), and then shows the message's stored text.
+- Test: `packages/agent-app/tests/store-selectors.tsx::an append that does not fit reads that one message again, not the whole chat`
+- Environment: DOM suite (linkedom) with the real store and a fake bridge; no network.
+- Known gaps: Does not run against the real runtime.
+- Evidence: UNVERIFIED: Recheck against the committed revision in CI.
