@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-10-1261A](10-terminal-and-processes.md#mus-spec-10-1261a) | A plain message reaches the provider with no process list and no path from another chat or folder. | [`a plain "hi" reaches the provider with no terminal process list and no foreign paths`](../../../packages/agent-app/tests/turn-process-privacy-1261.test.ts) |
+| [MUS-SPEC-10-1261B](10-terminal-and-processes.md#mus-spec-10-1261b) | The note lists only this chat's groups and those in its folder, with folder-relative paths and no absolute path. | [`the user-process note keeps only this chat and folder, with folder-relative paths`](../../../packages/agent-app/tests/turn-process-privacy-1261.test.ts) |
 | [MUS-SPEC-10-455A](10-terminal-and-processes.md#mus-spec-10-455a) | The user-process note lists the chat's folder first, forbids touching only the listed local process groups, allows remote hosts and services, and is empty when nothing is running. | [`the agent is told which live processes belong to the user`](../../../packages/agent-app/tests/dogfood-runtime-fixes.test.ts) |
 | [MUS-SPEC-10-455B](10-terminal-and-processes.md#mus-spec-10-455b) | The rule text says local machine only, names the user's terminals, Commands-tab commands and dev servers, and lists the allowed exceptions. | [`the process-ownership rule is scoped to local processes and names the allowed exceptions`](../../../packages/agent-app/tests/dogfood-runtime-fixes.test.ts) |
 | [MUS-SPEC-10-634A](10-terminal-and-processes.md#mus-spec-10-634a) | A terminal whose start finishes after its pane was closed is sent a kill request. | [`a terminal that finishes starting after its pane closed is shut down`](../../../packages/agent-app/tests/processes-components.tsx) |
@@ -42,12 +44,34 @@ Boundaries:
 <a id="mus-spec-10-455a"></a>
 #### MUS-SPEC-10-455A: The agent is told which live processes are the user's, and only local ones
 
-- Precondition: The user has two terminals running in Muster, one in the chat's folder and one in another folder.
+- Precondition: The user has two terminals running in Muster: one opened from another chat in this chat's folder, and one opened from this chat in another folder.
 - Action: Build the note that tells the agent about the user's live processes. Build it again with no processes.
 - Expected result: The note lists both process groups, the one in the chat's folder first. It tells the agent never to signal, kill or restart the listed process groups. It says remote hosts (ssh, servers), systemd or launchd services and anything the user explicitly asks for are allowed. With no processes the note is empty.
 - Test: `packages/agent-app/tests/dogfood-runtime-fixes.test.ts::the agent is told which live processes belong to the user`
 - Environment: Node test runner; no provider or network.
 - Known gaps: Calls the note builder directly, not through a running turn. It does not show a model obeying the note.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1261a"></a>
+#### MUS-SPEC-10-1261A: A plain message carries no terminal process list to the provider
+
+- Precondition: Terminals and commands from other chats and other folders are running in Muster.
+- Action: Send "hi" from a new chat and capture everything the provider is given.
+- Expected result: The prompt, the developer instructions and the command context carry no process group, process id, command label or path of those processes.
+- Test: `packages/agent-app/tests/turn-process-privacy-1261.test.ts::a plain "hi" reaches the provider with no terminal process list and no foreign paths`
+- Environment: Node test runner with a fake provider; synthetic processes; no network.
+- Known gaps: The process registry is a stub; real terminals are not started.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1261b"></a>
+#### MUS-SPEC-10-1261B: The user-process note stays inside its chat and folder
+
+- Precondition: Process groups run from this chat, from other chats in this chat's folder, from this chat in another folder, and from other chats in other folders (one in a folder whose name starts with this folder's name).
+- Action: Build the note for this chat and folder.
+- Expected result: Only this chat's groups and the groups in this folder are listed. Paths are shown relative to the folder, and no absolute path appears. With only other chats' groups in other folders, the note is empty.
+- Test: `packages/agent-app/tests/turn-process-privacy-1261.test.ts::the user-process note keeps only this chat and folder, with folder-relative paths`
+- Environment: Node test runner; no provider or network.
+- Known gaps: Calls the note builder directly. Processes outside the note are still protected by the kill guard, which `user-process-guard.test.ts` covers.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-10-455b"></a>
