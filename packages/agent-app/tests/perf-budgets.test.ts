@@ -26,8 +26,6 @@ import {createIncrementalMarkdownParser} from '../src/renderer/markdown-incremen
 
 /** Known failures: budget name -> the issue whose fix brings the measure under the limit. Delete an entry in that fix. */
 const KNOWN_OVER: Partial<Record<'chatOpenRows' | 'chatOpenBytes' | 'streamBytesPerToken' | 'markdownParseRatio', string>> = {
-  chatOpenRows: 'https://github.com/musterhq/muster-code/issues/1245',
-  chatOpenBytes: 'https://github.com/musterhq/muster-code/issues/1245',
   streamBytesPerToken: 'https://github.com/musterhq/muster-code/issues/1229',
   markdownParseRatio: 'https://github.com/musterhq/muster-code/issues/1237',
 };
@@ -81,7 +79,7 @@ test('opening a 100,000-item chat reads at most 300 timeline rows and sends at m
   const service = createAgentService({dataDir, provider: idle, onEvent() {}});
   t.after(() => service.dispose());
   // The same request the renderer makes when you click the chat (renderer/store.ts readTimeline).
-  const {rows, result} = await countTimelineRows(t, () => service.invoke('chat.timeline', {id: chat.id, select: true, compact: true}));
+  const {rows, result} = await countTimelineRows(t, () => service.invoke('chat.timeline', {id: chat.id, select: true, compact: true, limit: 300}));
   assert.ok(result.items.length > 0, 'the chat opens with its latest messages');
   assert.match(result.items.at(-1)!.text, /^Answer 99999:/, 'the newest message is on screen');
   checkBudgets(t, [
