@@ -19,6 +19,12 @@ A PR that changes this area adds its cases here first: one row in this table, th
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-21-964A](21-visuals-and-artifacts.md#mus-spec-21-964a) | Charts and tables share the reading column. | [`chart data stays inline and table controls clear the headings`](../../../packages/agent-app/tests/reading.browser.tsx) |
+| [MUS-SPEC-21-1249A](21-visuals-and-artifacts.md#mus-spec-21-1249a) | preview_html draws a page off-screen at 728 px (240-1600) in the theme asked for and answers with a PNG (at most 4000 px tall), the content height and at most 20 console messages; network only in a Full access chat; a check row, never a browser step. | [`preview_html draws the page off-screen at a width and theme and answers with a PNG, its content height and console output`](../../../packages/agent-app/tests/inline-pages-1249.test.ts) |
+| [MUS-SPEC-21-1249B](21-visuals-and-artifacts.md#mus-spec-21-1249b) | render_html measures the page at 320-1144 px (fresh load per width, three at a time, 728 last, 6 s budget) and stores the heights; the frame opens at the nearest measured width, then the page's own height up to 20000 px; the agent height is 80-2000. | [`a shown page is measured at every reference width and the frame opens at the height for its own width`](../../../packages/agent-app/tests/inline-pages-1249.test.ts) |
+| [MUS-SPEC-21-1249C](21-visuals-and-artifacts.md#mus-spec-21-1249c) | A page that keeps flipping between heights is held at the taller one until its width changes; steady growth is paused. | [`a page that chases its own height is held instead of growing without end`](../../../packages/agent-app/tests/inline-pages-1249.test.ts) |
+| [MUS-SPEC-21-1249D](21-visuals-and-artifacts.md#mus-spec-21-1249d) | render_html and preview_html refuse viewport-height units (vh, vb, vmax and s/l/d forms) in styles, style attributes and scripts, and height:100% on html or body, with a message that says why; vmin, comments, strings, data: URLs and class names are not flagged; the answer to a shown page says not to describe it. | [`render_html and preview_html refuse a page whose height follows the frame, and store nothing`](../../../packages/agent-app/tests/inline-pages-1249.test.ts) |
+| [MUS-SPEC-21-1249E](21-visuals-and-artifacts.md#mus-spec-21-1249e) | The stock Light and Dark variables hold every reference token (popover, secondary, input, primary, -surface and -foreground variants, info, code-background) in Muster's colours, --background is the thread background, the base sheet has the 8px gutter; render_html and preview_html carry the reference wording; the visualize skill has the check step and the chart rules. | [`pages get the reference token set in Muster colours on the thread background, and agents get the reference guidance`](../../../packages/agent-app/tests/inline-pages-1249.test.ts) |
+| [MUS-SPEC-21-1249F](21-visuals-and-artifacts.md#mus-spec-21-1249f) | Before the page reports, the card opens at the height measured for its frame width (728, then 375 when the frame narrows to 390 px), then the page's own height; that height is saved per page and width; Full screen stays. | [`an agent page opens at the height measured for its frame width, then follows the page and remembers it`](../../../packages/agent-app/tests/html-preview-components.tsx) |
 | [MUS-SPEC-21-956A](21-visuals-and-artifacts.md#mus-spec-21-956a) | Simple comparisons render in the reply without a surrounding card. | [`bar values read directly in the reply and keep exact proportions after resizing`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-947A](21-visuals-and-artifacts.md#mus-spec-21-947a) | Short workflows reflow as labeled icons and preserve the original graph. | [`a short workflow reflows in a split without losing a step or its original`](../../../packages/agent-app/tests/reading.browser.tsx) |
 | [MUS-SPEC-21-946B](21-visuals-and-artifacts.md#mus-spec-21-946b) | A branching workflow fits the reading column. | [`the complete order workflow fits inline with readable labels`](../../../packages/agent-app/tests/reading.browser.tsx) |
@@ -1603,4 +1609,72 @@ An MCP tool can declare an interactive UI (the MCP Apps extension, spec version 
 - Test: `packages/agent-app/tests/reading.browser.tsx::chart data stays inline and table controls clear the headings`
 - Environment: Chrome in light and dark themes.
 - Known gaps: User-defined scales stay under the author's control.
+- Evidence: UNVERIFIED
+
+### Inline pages match the reference (#1249)
+
+<a id="mus-spec-21-1249a"></a>
+#### MUS-SPEC-21-1249A: preview_html shows the agent its page before the reader does
+
+- Precondition: A chat whose agent has the muster_browser tools; a fake off-screen window that lays a page out 5321 px tall and logs 23 long console errors.
+- Action: The agent calls preview_html with a page, then with widths 100, 390 and 9000, with `appearance: "light"` and `network: true` in a Workspace chat and in a Full access chat, and on a window without previews.
+- Expected result: The answer holds JSON with width 728, contentHeight 5322 and capturedHeight 4000, a PNG image part, 20 console messages of at most 500 characters and a line "3 more console messages were omitted."; widths become 240, 390 and 1600; network is used only in the Full access chat; without previews the tool says it is unavailable. The tool row reads "Checked page at 390px (dark)" and opens nothing in the browser.
+- Test: `packages/agent-app/tests/inline-pages-1249.test.ts::preview_html draws the page off-screen at a width and theme and answers with a PNG, its content height and console output`
+- Environment: Node with fake Electron windows; no network.
+- Known gaps: The real off-screen Electron window (fonts, console events) is exercised only in the desktop app and the screenshots in the PR.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1249b"></a>
+#### MUS-SPEC-21-1249B: A shown page is measured at every width and opens at the right height
+
+- Precondition: A page whose height depends on its width (1000 px at 320, 400 px at 1144), fake off-screen windows and a render_html bridge.
+- Action: Measure the page; measure it again with windows too slow for the budget; ask the frame for its height at 728, 390, 600 and 1400 px and after the page reports; call render_html with and without a height and with measuring that fails.
+- Expected result: Nine heights, one per reference width, are stored with the page and its agent height; at most three windows are open and none is left; the slow run gives up. The frame height is the 728 measurement at 728 px, the 375 measurement at 390 px, the 640 measurement at 600 px, the widest at 1400 px, and the page's own height (capped at 20000) once it reports. A failed measurement still shows the page; with no agent height the 728 measurement is used.
+- Test: `packages/agent-app/tests/inline-pages-1249.test.ts::a shown page is measured at every reference width and the frame opens at the height for its own width`
+- Environment: Node with fake Electron windows.
+- Known gaps: Fonts in the real app can wrap differently from the measuring window; the live frame then follows the page.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1249c"></a>
+#### MUS-SPEC-21-1249C: A page that chases its own height is held
+
+- Precondition: The height follower with a fake clock.
+- Action: Report ordinary growth, then flips between 380 and 440 px, then a shrink, then a new width; separately, eight growing reports in 160 ms.
+- Expected result: Ordinary growth is followed; after the flips the frame stays at 440 px at that width and follows again at a new width; the steady growth is paused below its last report.
+- Test: `packages/agent-app/tests/inline-pages-1249.test.ts::a page that chases its own height is held instead of growing without end`
+- Environment: Node.
+- Known gaps: Timing of real pages in a browser is not simulated.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1249d"></a>
+#### MUS-SPEC-21-1249D: Pages whose height follows the frame are refused
+
+- Precondition: A render_html bridge with a page store and a fake preview.
+- Action: Check pages that use 100vh, 50dvh, 1vmax, 20svb, an encoded 100vh, a script-written 80lvh and html/body height:100%, and pages that only mention them; call render_html and preview_html with such pages and with a page over 512 KB; call render_html with a good page.
+- Expected result: Every viewport-height length is found and the harmless mentions are not; render_html answers an error naming 100vh and stores nothing; preview_html refuses height:100% and draws nothing; the large page is refused. The good page's answer starts "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say." and names its muster-html reference.
+- Test: `packages/agent-app/tests/inline-pages-1249.test.ts::render_html and preview_html refuse a page whose height follows the frame, and store nothing`
+- Environment: Node.
+- Known gaps: CSS written at run time by a script in ways other than a style block or attribute is not seen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1249e"></a>
+#### MUS-SPEC-21-1249E: Pages get the full theme on the thread background, and agents get the guidance
+
+- Precondition: The shared theme module, the served page, the tool list and the bundled visualize skill.
+- Action: Read the stock variables, the stylesheet's stock tokens, a themed served page, the render_html and preview_html descriptions and schema, and the skill.
+- Expected result: Both appearances have exactly the reference token names, --background equals the stylesheet's --bg, --chart-1 is the accent, --radius is 10px, and the stock colours match styles.css. The served page has the 8px gutter, no scrollbar and the new tokens, and reports its width. The descriptions hold the reference layout and theme sentences and "Use the contentHeight from preview_html"; height is required. The skill names preview_html and the six chart rules.
+- Test: `packages/agent-app/tests/inline-pages-1249.test.ts::pages get the reference token set in Muster colours on the thread background, and agents get the reference guidance`
+- Environment: Node.
+- Known gaps: Imported themes are read live in the renderer and are not listed here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1249f"></a>
+#### MUS-SPEC-21-1249F: The inline frame uses the height for its width and remembers it
+
+- Precondition: A stored page with an agent height of 600 px and nine measured heights; a fake ResizeObserver and localStorage.
+- Action: Show the card, bring it near the viewport, narrow its frame to 390 px, then let the page report 1012.4 px at 390 px.
+- Expected result: The frame height is 600 px, then 980 px, then 1013 px; localStorage holds the height 1013 for this page at 390 px; the Full screen action is present.
+- Test: `packages/agent-app/tests/html-preview-components.tsx::an agent page opens at the height measured for its frame width, then follows the page and remembers it`
+- Environment: DOM suite (linkedom) with a stubbed bridge.
+- Known gaps: linkedom has no layout or CSS: the floating glass Full screen button is checked in the screenshots.
 - Evidence: UNVERIFIED

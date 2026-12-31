@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Pages an agent shows in the chat open at the right height for your window or phone, sit on the chat background, and are checked by the agent before you see them.
 
 ## 0.3.26
 

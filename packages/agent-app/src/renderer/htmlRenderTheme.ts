@@ -1,26 +1,25 @@
 /**
  * #html-preview: the active Muster theme as the CSS variables an agent page reads (shared/html-render.ts). Read from the live
  * tokens through richTheme.ts, so Light, Dark, System, the built-in and imported colour themes all reach the page, and a theme
- * change reaches an open page through one message (no reload).
+ * change reaches an open page through one message (no reload). #1249: the reference's full token set, mapped from Muster's
+ * tokens by `htmlRenderVariables` (the same mapping main uses for the stock themes); the page sits on the thread background.
  */
 import {useMemo} from 'react';
-import type {HtmlRenderTheme} from '../shared/html-render';
-import {readRichTheme, token, useRichThemeSignature} from './richTheme';
+import {htmlRenderVariables, type HtmlRenderTheme} from '../shared/html-render';
+import {mix, readRichTheme, token, useRichThemeSignature} from './richTheme';
 
 export function readHtmlRenderTheme(): HtmlRenderTheme {
   const theme = readRichTheme();
-  const [c1, c2, c3, c4, c5, c6] = theme.palette;
+  const bg = token('bg', theme.bg), accent = theme.accent;
+  const hue = (name: string) => token(name, accent);
   return {
     appearance: theme.dark ? 'dark' : 'light',
-    variables: {
-      // The page sits on the card's own surface, so it reads as part of the reply.
-      '--background': theme.surface, '--foreground': theme.text, '--muted': theme.fill, '--muted-foreground': theme.textDim,
-      '--card': theme.bg, '--card-foreground': theme.text, '--border': theme.line, '--ring': token('focus-ring', theme.accent),
-      '--accent': theme.accent, '--accent-foreground': theme.onPalette[0] ?? theme.bg,
-      '--success': token('ok', theme.accent), '--warning': token('warn', theme.accent), '--destructive': theme.danger, '--info': token('info', theme.accent),
-      '--chart-1': c1 ?? theme.accent, '--chart-2': c2 ?? theme.accent, '--chart-3': c3 ?? theme.accent, '--chart-4': c4 ?? theme.accent, '--chart-5': c5 ?? theme.accent, '--chart-6': c6 ?? theme.accent,
-      '--font-sans': theme.font, '--font-mono': theme.mono, '--radius': '8px',
-    },
+    variables: htmlRenderVariables({
+      bg, raised: token('bg-raised', bg), menu: token('bg-menu', bg), text: theme.text, accent, onAccent: token('on-accent', bg), focus: token('focus-ring', accent),
+      primary: token('primary-bg', theme.text), onPrimary: token('primary-fg', bg), danger: theme.danger, ok: hue('ok'), warn: hue('warn'), info: hue('info'),
+      chart: [hue('file-teal'), hue('file-yellow'), hue('file-purple'), hue('file-red'), hue('file-green')],
+      font: theme.font, mono: theme.mono,
+    }, mix),
   };
 }
 

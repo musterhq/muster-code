@@ -29,7 +29,7 @@
  */
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {McpAppView} from '../../shared/mcp-apps';
-import {htmlRenderThemeFragment, htmlRenderThemeMessage, readReportHeight, readReportLink, type HtmlRenderView} from '../../shared/html-render';
+import {htmlRenderThemeFragment, htmlRenderThemeMessage, readReportLink, readReportSize, type HtmlRenderView} from '../../shared/html-render';
 import {invoke} from '../bridge';
 import {useHtmlRenderTheme} from '../htmlRenderTheme';
 import {openBrowserTab} from '../store';
@@ -44,8 +44,9 @@ export interface SandboxedHtmlProps {
   /** Re-uses one served document across edits (a Canvas being typed into) instead of registering a new one per change. */
   storeKey?: string;
   className?: string;
-  /** Called with the page's own height (CSS px) whenever it changes; only meaningful with scripts or `measure`. Batched to one call per frame. */
-  onHeight?(height: number): void;
+  /** Called with the page's own height (CSS px) whenever it changes, and the width it was laid out at when the page says
+   *  (#1249); only meaningful with scripts or `measure`. Batched to one call per frame. */
+  onHeight?(height: number, width?: number): void;
   /** Called with the served document's token (for PDF export). */
   onToken?(token: string): void;
   /** Wait this long after the last change before re-registering (typing). Default 0 for the first load. */
@@ -140,16 +141,16 @@ export function SandboxedHtml({html, scripts = false, title, storeKey, className
   }, [isThemed, loaded, theme]);
 
   useEffect(() => {
-    let pending: number | undefined, latest = 0;
-    const flush = () => { pending = undefined; heightCallback.current?.(latest); };
+    let pending: number | undefined, latest = 0, latestWidth: number | undefined;
+    const flush = () => { pending = undefined; heightCallback.current?.(latest, latestWidth); };
     const onMessage = (event: MessageEvent) => {
       const target = frame.current?.contentWindow;
       // Only this frame, whose sandboxed origin is opaque ("null").
       if (!target || event.source !== target || event.origin !== 'null') return;
-      const height = readReportHeight(event.data);
-      if (height !== undefined) {
+      const size = readReportSize(event.data);
+      if (size !== undefined) {
         // One layout write per frame however often the page reports.
-        latest = height;
+        latest = size.height; latestWidth = size.width;
         if (pending === undefined) pending = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(flush) : (flush(), undefined);
         return;
       }

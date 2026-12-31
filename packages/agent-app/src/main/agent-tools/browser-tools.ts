@@ -1,5 +1,5 @@
 /** The in-app browser tools the agent sees through the muster_browser MCP server. Pure: no Electron. */
-import {HTML_RENDER_LAYOUT_GUIDE, HTML_RENDER_NETWORK_GUIDE, HTML_RENDER_THEME_GUIDE} from '../../shared/html-render.ts';
+import {HTML_PREVIEW_MAX_WIDTH, HTML_PREVIEW_MIN_WIDTH, HTML_RENDER_COLUMN_WIDTH, HTML_RENDER_LAYOUT_GUIDE, HTML_RENDER_MAX_FIT_HEIGHT, HTML_RENDER_MAX_HEIGHT, HTML_RENDER_MIN_HEIGHT, HTML_RENDER_NETWORK_GUIDE, HTML_RENDER_PAGE_RULES, HTML_RENDER_THEME_GUIDE} from '../../shared/html-render.ts';
 export interface BrowserToolSpec { name: string; description: string; mutates: boolean; inputSchema: Record<string, unknown> }
 /** #424: a sub-agent's own tab. Optional on every tool; without it the chat's main tab is used. */
 const session = {session: {type: 'string', description: 'Own tab name for parallel sub-agents; omit for the chat tab.'}};
@@ -28,12 +28,26 @@ export const BROWSER_TOOL_SPECS: readonly BrowserToolSpec[] = [
   {name: 'browser_wait_for', mutates: false, description: 'Wait for text to appear or disappear, or for a number of seconds (max 30).', inputSchema: obj({text: {type: 'string'}, textGone: {type: 'string'}, time: {type: 'number'}})},
   {name: 'browser_console_messages', mutates: false, description: 'Recent console and network errors of the page.', inputSchema: obj({})},
   // Previews and inline pages (#html-preview). Not browser actions: the bridge answers them itself.
-  {name: 'render_html', mutates: false, description: `Show a finished HTML page (dashboard, chart, table, report, mockup) inline in the chat, above your reply; call it before replying and don't repeat the page in prose. To change a page shown earlier, pass its reference as replaces (its card gets a new version). Sandboxed: no access to Muster, the user's files or (by default) the network. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE} ${HTML_RENDER_NETWORK_GUIDE}`, inputSchema: {type: 'object', properties: {html: {type: 'string', description: 'Complete self-contained HTML with inline <style>/<script>, max 512 KB.'}, title: {type: 'string', description: 'Short name, shown in the card header.'}, network: {type: 'boolean', description: 'Ask the user to let the page load https resources (CDN library, remote images). Default false.'}, replaces: {type: 'string', description: 'muster-html:<id> of an earlier page this one replaces (its card updates in place, keeping earlier versions). Omit for a new page.'}, image: {type: 'boolean', description: 'Also save a PNG; the answer gives its path and ![title](path) Markdown. Default false.'}}, required: ['html', 'title'], additionalProperties: false}},
+  // #1249: the check step and the page, worded after the reference's html_preview and html_render.
+  {name: 'preview_html', mutates: false, description: `Check HTML before render_html. Returns PNG, contentHeight, and console output. ${HTML_RENDER_PAGE_RULES} Theme and layout rules are in render_html.`, inputSchema: {type: 'object', properties: {
+    html: {type: 'string', description: 'Complete self-contained HTML with inline <style>/<script>, max 512 KB.'},
+    width: {type: 'integer', minimum: HTML_PREVIEW_MIN_WIDTH, maximum: HTML_PREVIEW_MAX_WIDTH, description: `CSS pixels, ${HTML_PREVIEW_MIN_WIDTH} to ${HTML_PREVIEW_MAX_WIDTH}. Default ${HTML_RENDER_COLUMN_WIDTH}. Use about 390 for phones.`},
+    appearance: {type: 'string', enum: ['dark', 'light'], description: 'Override viewer mode.'},
+    network: {type: 'boolean', description: 'Let the page load https resources, as render_html with network: true would (only in a Full access chat). Default false.'},
+  }, required: ['html'], additionalProperties: false}},
+  {name: 'render_html', mutates: false, description: `Show a finished HTML page (chart, diagram, mockup, dashboard, table) inline in this chat, above your final reply. Do not announce or restate the page. Frame fits height to ${HTML_RENDER_MAX_FIT_HEIGHT}px. On mobile, content past the given height scrolls. Check it with preview_html first. To change a page shown earlier, pass its reference as replaces (its card gets a new version). Sandboxed: no access to Muster, the user's files or (by default) the network. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE} ${HTML_RENDER_NETWORK_GUIDE}`, inputSchema: {type: 'object', properties: {
+    html: {type: 'string', description: 'Complete self-contained HTML with inline <style>/<script>, max 512 KB.'},
+    title: {type: 'string', description: 'Short name, shown in full screen and downloads.'},
+    height: {type: 'integer', minimum: HTML_RENDER_MIN_HEIGHT, maximum: HTML_RENDER_MAX_HEIGHT, description: `Frame height in CSS pixels, ${HTML_RENDER_MIN_HEIGHT} to ${HTML_RENDER_MAX_HEIGHT}. Use the contentHeight from preview_html.`},
+    network: {type: 'boolean', description: 'Ask the user to let the page load https resources (CDN library, remote images). Default false.'},
+    replaces: {type: 'string', description: 'muster-html:<id> of an earlier page this one replaces (its card updates in place, keeping earlier versions). Omit for a new page.'},
+    image: {type: 'boolean', description: 'Also save a PNG; the answer gives its path and ![title](path) Markdown. Default false.'},
+  }, required: ['html', 'title', 'height'], additionalProperties: false}},
   {name: 'preview_open', mutates: false, description: 'Preview what you built: a local dev server or web URL (url, e.g. http://localhost:5173) opens in your browser tab with a live mini player in the chat; a self-contained .html workspace file (file) opens as a sandboxed page in the right pane. Start the dev server first (in the background) and pass the URL it prints. panel: true opens it in the right pane. Returns what loaded, or why not.', inputSchema: obj({url: {type: 'string', description: 'http(s) URL, usually http://localhost:<port>'}, file: {type: 'string', description: '.html file in the workspace'}, panel: {type: 'boolean', description: 'Open in the right pane, not the mini player'}})},
   {name: 'preview_close', mutates: false, description: 'Close the preview opened with preview_open (tab and mini player).', inputSchema: obj({})},
 ];
 /** The bridge answers these itself; they never reach a page. */
-export const PREVIEW_TOOL_NAMES: ReadonlySet<string> = new Set(['render_html', 'preview_open', 'preview_close']);
+export const PREVIEW_TOOL_NAMES: ReadonlySet<string> = new Set(['preview_html', 'render_html', 'preview_open', 'preview_close']);
 export const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOL_SPECS.map(tool => tool.name));
 export type McpContent = {type: 'text'; text: string} | {type: 'image'; data: string; mimeType: string};
 export interface McpToolResult { content: McpContent[]; isError?: boolean }

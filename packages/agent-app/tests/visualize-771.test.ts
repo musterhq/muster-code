@@ -95,7 +95,7 @@ test('the page is drawn to a PNG in a hidden window sized to its content, with n
   assert.equal(first.log[0]!.startsWith(`load ${REPORT_SCHEME}://`), true);
   assert.match(first.log[0]!, /\/index\.html\?v=1#muster-theme=/);
   assert.equal(JSON.parse(decodeURIComponent(first.log[0]!.split('#muster-theme=')[1]!)).appearance, 'light', 'drawn in the app theme');
-  assert.deepEqual(first.log.slice(1), ['size 720x4000', 'capture', 'destroy'], 'sized to the page, clamped');
+  assert.deepEqual(first.log.slice(1), ['size 728x4000', 'capture', 'destroy'], 'sized to the page, clamped');
   const token = /muster-report:\/\/([a-f0-9]{32})\//.exec(first.log[0]!)![1]!;
   const served = registry.respond(`${REPORT_SCHEME}://${token}/index.html`);
   assert.match(served.headers['content-security-policy']!, /connect-src 'none'/, 'no network without a grant');
@@ -103,7 +103,7 @@ test('the page is drawn to a PNG in a hidden window sized to its content, with n
   const granted = fake({}, 300);
   await capturePage(registry, page(true), {theme, createWindow: ({network}) => { networks.push(network); return granted.window; }, wait: async () => {}});
   assert.deepEqual(networks, [false, true], 'the window gets network only for a page that has it');
-  assert.ok(granted.log.includes('size 720x300'));
+  assert.ok(granted.log.includes('size 728x300'));
   const grantedToken = /muster-report:\/\/([a-f0-9]{32})\//.exec(granted.log[0]!)![1]!;
   assert.match(registry.respond(`${REPORT_SCHEME}://${grantedToken}/index.html`).headers['content-security-policy']!, /connect-src https:/);
 
