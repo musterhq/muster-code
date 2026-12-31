@@ -48,6 +48,12 @@ A PR that changes this area adds its cases here first: one row in this table, th
 | [MUS-SPEC-21-772Q](21-visuals-and-artifacts.md#mus-spec-21-772q) | PDF and .xlsx preview with nothing else installed; .docx and .pptx convert through Muster's own office runtime. | [`each office type previews in Muster with no other app installed`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-21-789M](21-visuals-and-artifacts.md#mus-spec-21-789m) | The service sends officeToolProgress events for that chat with "Downloading LibreOffice…" while the tool waits, then one with no message. | [`the first render shows LibreOffice download progress on the chat's tool row`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-21-789N](21-visuals-and-artifacts.md#mus-spec-21-789n) | The pinned library tarballs download once with progress, keep the lockfile layout, are refused on a bad integrity or non-registry URL, and can be removed. | [`a packaged app downloads the pinned office libraries once, checks each against its integrity and installs them atomically`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
+| [MUS-SPEC-21-1228A](21-visuals-and-artifacts.md#mus-spec-21-1228a) | A formula cell saved without its cached value fails the check, names Budget!C13, and the result lists the cell diff (Budget!C7: 700 → 4200) and says not to call the work done. | [`an xlsx saved without cached values fails, naming C13`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
+| [MUS-SPEC-21-1228B](21-visuals-and-artifacts.md#mus-spec-21-1228b) | Cached values pass; the result lists Budget!C7 and Budget!C13 (formula and value) as the 2 changed cells; without a pre-edit copy the checks run and the diff is skipped. | [`an xlsx whose formulas keep their cached values passes and lists the changed cells`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
+| [MUS-SPEC-21-1228C](21-visuals-and-artifacts.md#mus-spec-21-1228c) | Lost w:ins and w:del text and a lost comment fail the check, each named, and the paragraph diff shows the tracked text that disappeared. | [`a docx whose tracked changes and comments are dropped fails, naming the lost text`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
+| [MUS-SPEC-21-1228D](21-visuals-and-artifacts.md#mus-spec-21-1228d) | Tracked changes kept means a pass; the result counts 2 tracked changes before and after and lists the changed and the added paragraph. | [`a docx edited around its tracked changes passes and reports the paragraph diff`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
+| [MUS-SPEC-21-1228E](21-visuals-and-artifacts.md#mus-spec-21-1228e) | A cut-short zip, malformed XML inside a valid zip and a missing file each fail; a .pptx or a call without a path is refused. | [`a saved file that does not open fails, and only docx and xlsx are checked`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
+| [MUS-SPEC-21-1228F](21-visuals-and-artifacts.md#mus-spec-21-1228f) | office_verify is a muster_office tool in the stdio server, the turn note names it, and the documents and spreadsheets skills require it before saying done and say to tell the person about flagged items. | [`the muster_office server offers office_verify and the note and skills require it before saying done`](../../../packages/agent-app/tests/office-verify-772.test.ts) |
 | [MUS-SPEC-21-789Q](21-visuals-and-artifacts.md#mus-spec-21-789q) | A tarball that fails its checksum while others are still unpacking: the install waits for them, reports the checksum error (never a cleanup error) and leaves no staging folder. | [`a tarball that fails its checksum while other downloads are still running reports the checksum and leaves nothing behind`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-21-789O](21-visuals-and-artifacts.md#mus-spec-21-789o) | docx, exceljs, pptxgenjs, pdf-lib, jszip and pdfjs-dist are pinned to their lockfile versions, every entry is an npm registry tarball with a sha512 integrity, no @types package is included, and every runtime dependency of a pinned package is pinned too. | [`the build pins every office library and its dependencies from the lockfile`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-21-789P](21-visuals-and-artifacts.md#mus-spec-21-789p) | Only this chat's message shows, as a live status line, and it goes away when cleared. | [`A running office tool row shows the first download progress and clears it when done`](../../../packages/agent-app/tests/office-tool-progress-789-dom.tsx) |
@@ -999,7 +1005,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 - Precondition: Another app's home is absent (HOME is an empty folder). LibreOffice is a stand-in soffice that writes a two-page PDF. A project folder holds a picture.
 - Action: In an agent-mode chat, a fake coding client follows the note: it reads the documents skill the note names, calls office_setup, copies the skill's example script into the project, runs it with the command office_setup returned, then calls office_render on report.docx.
-- Expected result: The note names Muster's shipped documents skill. The server lists office_setup and office_render, and setup reports docx. report.docx has Heading 1 paragraphs, a table, a numbered list, the title text and the image in word/media. The render answer lists a PDF and two page PNGs and carries the first two pages as images. An edit with jszip (as the skill shows) keeps word/styles.xml byte for byte. Nothing is created in another app's home.
+- Expected result: The note names Muster's shipped documents skill. The server lists office_setup, office_render and office_verify, and setup reports docx. report.docx has Heading 1 paragraphs, a table, a numbered list, the title text and the image in word/media. The render answer lists a PDF and two page PNGs and carries the first two pages as images. An edit with jszip (as the skill shows) keeps word/styles.xml byte for byte. Nothing is created in another app's home.
 - Test: `packages/agent-app/tests/office-skills-772.test.ts::an agent makes a .docx with Muster's documents skill and sees its pages, with no other app installed`
 - Environment: Node test runner; the real service and office domain, a fake provider and a stand-in soffice; real docx, pdf.js and canvas; no network.
 - Known gaps: A real LibreOffice conversion is not run in the test (checked by hand: the example renders to one clean page).
@@ -1010,7 +1016,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 
 - Precondition: As 772A.
 - Action: The same agent turn with the spreadsheets skill and its example script, writing budget.xlsx.
-- Expected result: The workbook has Sales and Summary sheets. Revenue, totals and a cross-sheet reference are formulas (B2*C2, SUM(D2:D4), Sales!D5), money and percent cells keep their number formats, and the workbook is set to recalculate on open. The skill names Muster's chart writer, and the workbook has one native column chart part whose series reads Sales!$D$2:$D$4. Page images come back as in 772A. Changing an input and saving keeps the formulas and formats.
+- Expected result: The workbook has Sales and Summary sheets. Revenue, totals and a cross-sheet reference are formulas (B2*C2, SUM(D2:D4), Sales!D5), money and percent cells keep their number formats, and the workbook is set to recalculate on open. The skill names Muster's chart writer, and the workbook has one native column chart part whose series reads Sales!$D$2:$D$4. Page images come back as in 772A. Every formula cell carries its cached value, so office_verify passes (11 formula cells, all with cached values). Changing an input and saving keeps the formulas and formats.
 - Test: `packages/agent-app/tests/office-skills-772.test.ts::an agent makes an .xlsx with live formulas using Muster's spreadsheets skill and sees its pages`
 - Environment: As 772A.
 - Known gaps: Saving again with exceljs drops charts; the skill adds charts after the last save. Recalculated values were checked by hand with a real LibreOffice render.
@@ -1146,6 +1152,74 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/office-tool-progress-789-dom.tsx::A running office tool row shows the first download progress and clears it when done`
 - Environment: DOM suite (linkedom) with a stubbed bridge.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### Verifying saved office files (#1228)
+
+<a id="mus-spec-21-1228a"></a>
+#### MUS-SPEC-21-1228A: An xlsx saved without cached values fails, naming C13
+
+- Precondition: A budget workbook: C2..C12 are inputs and C13 is =SUM(C2:C12) with its cached value. A copy of it is kept as the pre-edit copy.
+- Action: The workbook is saved again with C7 changed and C13's formula written without a cached value, then office_verify runs on it with the copy as before.
+- Expected result: The result is an error result headed FAILED. It names Budget!C13 as a formula cell with no cached value, lists Budget!C7: 700 → 4200 among the changes, and says not to say the work is done.
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::an xlsx saved without cached values fails, naming C13`
+- Environment: Node test runner; real exceljs; office_verify called through runOfficeTool; no network.
+- Known gaps: A cached value that is present but stale (an input changed, the result did not) is not detected: that needs a calculation engine.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1228b"></a>
+#### MUS-SPEC-21-1228B: An xlsx whose formulas keep their cached values passes and lists the changed cells
+
+- Precondition: The same budget saved twice with cached values, the second with C7 changed.
+- Action: office_verify runs with absolute paths and the first file as before, then again with no before.
+- Expected result: The first result passes and lists Budget!C7: 700 → 4200 and Budget!C13: =SUM(C2:C12) (7700) → =SUM(C2:C12) (11200) under 2 cells changed. The second passes and says no pre-edit copy was given.
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::an xlsx whose formulas keep their cached values passes and lists the changed cells`
+- Environment: As 1228A.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1228c"></a>
+#### MUS-SPEC-21-1228C: A docx whose tracked changes and comments are dropped fails, naming the lost text
+
+- Precondition: A .docx with a paragraph holding a tracked insertion ("strong") and a tracked deletion ("flat") by Ana, and one comment, kept as the pre-edit copy.
+- Action: The paragraph is rewritten from its plain text ("Growth was .") and the comments part dropped, as a script that rewrites paragraph text does; office_verify runs with the copy as before.
+- Expected result: The result is an error result headed FAILED. It says 2 tracked changes are gone, naming inserted "strong" (Ana) and deleted "flat" (Ana), says 1 comment is gone, and lists ¶2: "Growth was [+strong+][-flat-]." → "Growth was .".
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::a docx whose tracked changes and comments are dropped fails, naming the lost text`
+- Environment: Node test runner; .docx parts written with jszip; no network.
+- Known gaps: Tracked changes are matched by type, author and text, so a change moved to another paragraph with the same text still counts as kept.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1228d"></a>
+#### MUS-SPEC-21-1228D: A docx edited around its tracked changes passes and reports the paragraph diff
+
+- Precondition: As 1228C.
+- Action: The first paragraph is changed and a new last paragraph added, keeping the tracked paragraph and the comment; office_verify runs with the copy as before.
+- Expected result: The result passes, says Tracked changes: 2 in the pre-edit copy, 2 now, and lists ¶1: "Draft" → "Final" and + ¶3: "A new closing line.".
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::a docx edited around its tracked changes passes and reports the paragraph diff`
+- Environment: As 1228C.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1228e"></a>
+#### MUS-SPEC-21-1228E: A saved file that does not open fails, and only docx and xlsx are checked
+
+- Precondition: A valid .xlsx, a copy cut to half its bytes, and a .docx whose document.xml has an unclosed element.
+- Action: office_verify runs on the cut workbook, the broken document, a missing file, a .pptx and with no path.
+- Expected result: Each is an error result: the cut workbook and the missing file say the file does not open, the broken document names word/document.xml, the .pptx answer says only .docx and .xlsx are checked, and a call without a path fails.
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::a saved file that does not open fails, and only docx and xlsx are checked`
+- Environment: As 1228A.
+- Known gaps: Opening is checked by reading the zip and the XML, not by launching an office app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-21-1228f"></a>
+#### MUS-SPEC-21-1228F: The muster_office server offers office_verify and the skills require it before saying done
+
+- Precondition: The shipped muster_office server source, turn note and skills.
+- Action: Read the tool names, the server source, the note and the documents and spreadsheets SKILL.md files.
+- Expected result: office_verify is in the tool list and the server source, the note names it, and both skills name office_verify, say to call it before you say the work is done, and say to tell the person about anything flagged.
+- Test: `packages/agent-app/tests/office-verify-772.test.ts::the muster_office server offers office_verify and the note and skills require it before saying done`
+- Environment: Node test runner; no network.
+- Known gaps: Whether a real model follows the skill is not tested here.
 - Evidence: UNVERIFIED
 
 ### Muster's visualize plugin (#771)
