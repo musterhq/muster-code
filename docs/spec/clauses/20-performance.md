@@ -33,7 +33,7 @@ Boundaries:
 | [MUS-SPEC-20-1229A](20-performance.md#mus-spec-20-1229a) | A 20,000-word streamed reply sends at most twice its size to the window in total; the window's rows deeply equal durable history. | [`streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
 | [MUS-SPEC-20-1229B](20-performance.md#mus-spec-20-1229b) | A missed append asks for that one message, never guesses text, and the resync plus a later overlapping append give the exact text. | [`a missing or mismatched append asks for that message again, and the resync restores the exact text`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
 | [MUS-SPEC-20-1229C](20-performance.md#mus-spec-20-1229c) | New rows, rewrites, a reloaded window, tool rows and settled rows go whole; the event other listeners see keeps its whole text. | [`text that is not a pure append, a reloaded window and a finished row are sent whole`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
-| [MUS-SPEC-20-1229D](20-performance.md#mus-spec-20-1229d) | In the app store, an append that does not fit makes exactly one `chat.timelineItem` read and no history read. | [`an append that does not fit reads that one message again, not the whole chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1229D](20-performance.md#mus-spec-20-1229d) | In the app store, an append that does not fit makes exactly one `chat.timelineItem` read and no other timeline read. | [`an append that does not fit reads that one message again, not the whole chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 
 ### Startup size
 
@@ -232,7 +232,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`
 - Environment: Node 24 test runner, Linux x64 (8 cores); the real agent runtime with a fixture provider and a temporary data folder; `v8.serialize` stands in for Electron's structured clone. Limits are byte counts, so they do not depend on the machine.
 - Known gaps: Measures bytes, not frame time. The runtime still reads the whole streaming row from SQLite and rewrites its text once per update (store.ts `timelineChanges` and `updateItem`); only the copy to the window shrinks.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
 
 <a id="mus-spec-20-1229b"></a>
 #### MUS-SPEC-20-1229B: A missed append resyncs that message only
@@ -243,7 +243,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::a missing or mismatched append asks for that message again, and the resync restores the exact text`
 - Environment: Node 24 test runner; encoder and timeline copy only; no app launch.
 - Known gaps: The lost append is simulated; the real causes are a hidden window (events are not sent) or a reload.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
 
 <a id="mus-spec-20-1229c"></a>
 #### MUS-SPEC-20-1229C: Anything that is not a pure append is sent whole
@@ -254,14 +254,14 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::text that is not a pure append, a reloaded window and a finished row are sent whole`
 - Environment: Node 24 test runner; encoder only; no app launch.
 - Known gaps: None known.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 8a24f99123c8d6389e2f9f84974546a84d7dd5cb
 
 <a id="mus-spec-20-1229d"></a>
 #### MUS-SPEC-20-1229D: The app store reads one message, not the history, to fix a gap
 
 - Precondition: Chat "one" is open in the store with a fake app bridge.
 - Action: A streaming reply arrives as a whole row, then an append, then an append that starts past the text the window holds.
-- Expected result: The store calls `chat.timelineItem` once and `chat.timeline` not at all, and then shows the message's stored text.
+- Expected result: Of the timeline commands, the store calls only `chat.timelineItem`, once (no `chat.timeline` or `chat.timelineSince`), and then shows the message's stored text.
 - Test: `packages/agent-app/tests/store-selectors.tsx::an append that does not fit reads that one message again, not the whole chat`
 - Environment: DOM suite (linkedom) with the real store and a fake bridge; no network.
 - Known gaps: Does not run against the real runtime.

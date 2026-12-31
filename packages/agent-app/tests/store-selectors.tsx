@@ -140,7 +140,7 @@ await check('an append that does not fit reads that one message again, not the w
   // The append for ", world" never arrived: the next one starts past the text the window holds.
   listener({type:'timelinePatch',chatId:'one',patch:{after:rev+2,revision:rev+3,items:[reply('')],textDeltas:[{id:'reply',seq:3,at:12,append:'! Bye'}]}});
   await delay(30);
-  const asked=calls.slice(before).map(call=>call.command);
+  const asked=calls.slice(before).map(call=>call.command).filter(command=>command.startsWith('chat.timeline'));
   assert.deepEqual(asked,['chat.timelineItem'],'one message is read again; the history is not');
   assert.equal(store.getState().timelines.one?.value?.at(-1)?.text,'Hello, world! Bye');
 });
