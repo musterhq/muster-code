@@ -257,7 +257,7 @@ Boundaries:
 
 - Precondition: A chat is running, with nothing stored for the Enter setting, and the draft is "follow up".
 - Action: Press Enter in the composer. The steer is refused.
-- Expected result: The setting reads Steer and the send button reads "Steer (Enter) · Queue ⌘Enter". Enter calls steer with the draft. When refused, show the reason and retain the draft. Only Queue sends it later.
+- Expected result: The setting reads Steer and the send button reads "Steer (Enter) · Queue ⌘Enter" on macOS, "Steer (Enter) · Queue Ctrl+Enter" on Windows and Linux. Enter calls steer with the draft. When refused, show the reason and retain the draft. Only Queue sends it later.
 - Test: `packages/agent-app/tests/composer-components.tsx::while a run goes, Enter steers by default and a refused steer keeps the editable draft`
 - Environment: Node script with a fake DOM (linkedom); the real composer and store; no Electron.
 - Known gaps: The fake DOM has no real keyboard or layout. The steer refusal is faked by the test host.

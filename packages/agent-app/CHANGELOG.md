@@ -10,6 +10,11 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
+- A word starting with / in the middle of a message stays text unless it names a command, so Enter sends it. The new-chat goal box matches the chat goal editor.
+- The welcome window opens in your saved theme (dark on a first run), so it no longer flashes light before the dark app.
+- Project discussions show times in your local clock and render replies as Markdown, like the chat view.
+- Keep and Undo on an inline diff no longer cover the first changed line.
+- Shortcuts in search and on the send button read Ctrl and Alt on Windows and Linux. Search snippets no longer show Markdown marks.
 
 ## 0.3.26
 

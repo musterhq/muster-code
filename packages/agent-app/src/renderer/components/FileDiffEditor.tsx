@@ -79,7 +79,7 @@ export function DiffEditorView({model,path,review,maxHeight=480,label,fold,wrap=
     const kind=row.kind==='deleted'?'del':row.added?'add':'context';
     const hunk=hunkStart?hunks.get(hunkStart):undefined;
     const extra=lineExtras?.render(row);
-    const line=<div key={key} className={`inline-diff-row is-${kind}`} role="row" data-hunk-start={hunkStart} data-line={row.kind==='line'?row.line??undefined:undefined}>
+    const line=<div key={key} className={`inline-diff-row is-${kind}${hunk&&review?' has-hunk-actions':''}`} role="row" data-hunk-start={hunkStart} data-line={row.kind==='line'?row.line??undefined:undefined}>
       <span className="fde-num" role="cell">{row.line??''}{lineExtras?.onAdd&&row.line!=null&&<button type="button" className="fde-line-add" aria-label={`${lineExtras.addLabel??'Comment on line'} ${row.line}`} title={lineExtras.addLabel??'Comment on this line'} onClick={()=>lineExtras.onAdd!(row)}>+</button>}</span>
       <span className="fde-mark" role="cell" aria-label={kind==='add'?'added':kind==='del'?'removed':undefined}>{kind==='add'?'+':kind==='del'?'−':''}</span>
       <code className="fde-code" role="cell">{segments.length?segments.map((segment,index)=>segment.changed||segment.color

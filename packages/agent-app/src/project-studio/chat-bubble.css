@@ -6,6 +6,10 @@
 .group-bubble .gb-meta strong{font-weight:600;color:var(--gb-color);overflow-wrap:anywhere}
 .group-bubble .gb-meta time{font-size:11px;white-space:nowrap}
 .group-bubble .gb-text,.group-bubble .gb-typing{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 14px;border-radius:5px 17px 17px 17px;color:var(--gb-fg);line-height:1.55;background:color-mix(in srgb,var(--gb-color) 10%,var(--gb-base))}
+/* A reply rendered as Markdown (#1265) lays out its own blocks; the bubble's pre-wrap is for plain text only. */
+.group-bubble .gb-text>.md-body{white-space:normal}
+/* The transcript is a list, so a reply's own top-level list would take the browser's nested-list circle; keep the chat view's disc. */
+.group-bubble .gb-text>.md-body>ul{list-style-type:disc}
 .group-bubble[data-side=right]{justify-content:flex-end}
 .group-bubble[data-side=right] .gb-stack{align-items:flex-end}
 .group-bubble[data-side=right] .gb-text{border-radius:17px 5px 17px 17px;color:light-dark(#fff,#fff);background:light-dark(#4057bc,#384eac)}

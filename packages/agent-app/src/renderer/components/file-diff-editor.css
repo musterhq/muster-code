@@ -46,8 +46,10 @@ button.fde-path { cursor: pointer; }
 .fde .inline-diff-row.is-add .diff-char { background: var(--fde-add-strong); }
 .fde .inline-diff-row.is-del .diff-char { background: var(--fde-del-strong); }
 
-/* Keep / Undo float at the top-right of each change block. */
-.fde-hunk-actions { position: absolute; top: 1px; right: 8px; z-index: 2; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-8); background: var(--bg-raised); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), 0 4px 12px color-mix(in srgb, var(--shadow-ink) 28%, transparent); font-family: var(--ui); transform: translateY(-2px); }
+/* Keep / Undo float at the top-right of each change block, in a gap kept open above its first line so they never
+   cover code (#1265). The gap is the pill's height (22px buttons + 2px padding each side) plus 2px. */
+.fde .inline-diff-row.has-hunk-actions { margin-top: 28px; }
+.fde-hunk-actions { position: absolute; bottom: calc(100% + 1px); right: 8px; z-index: 2; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-8); background: var(--bg-raised); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent), 0 4px 12px color-mix(in srgb, var(--shadow-ink) 28%, transparent); font-family: var(--ui); }
 .fde-hunk-actions > button { height: 22px; padding: 0 8px; font-size: var(--fs-12); }
 .fde-hunk-actions > button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
 

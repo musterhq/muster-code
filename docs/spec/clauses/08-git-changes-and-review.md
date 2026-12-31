@@ -98,6 +98,7 @@ Boundaries:
 | [MUS-SPEC-08-1278A](08-git-changes-and-review.md#mus-spec-08-1278a) | The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model. | [`an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list. | [`only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1265A](08-git-changes-and-review.md#mus-spec-08-1265a) | No code text rectangle meets the pill, which ends above the first changed line at its right edge. | [`the Keep/Undo pill floats above the change block and covers no line of code`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 
 ### Refs, dash-named files and submodules
 
@@ -942,3 +943,13 @@ Boundaries:
 - Known gaps: Measured: the 5,000-line insert takes 4 ms. The fallback for a full rewrite stays by design and is not a complete inline diff.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
 
+<a id="mus-spec-08-1265a"></a>
+#### MUS-SPEC-08-1265A: The Keep/Undo pill never covers a line of code
+
+- Precondition: An inline diff 520 px wide whose first changed line is long enough to run under the pill, with a review baseline.
+- Action: Render the change block.
+- Expected result: The pill sits in a gap above the first changed line, at its top-right corner, and no line of code is under it.
+- Test: `packages/agent-app/tests/existing-ui-1265.browser.tsx::the Keep/Undo pill floats above the change block and covers no line of code`
+- Environment: Headless Chromium, dark and light theme, real stylesheets and components; no Electron.
+- Known gaps: One change block at one width; the gap above each change block adds 28 px per block.
+- Evidence: UNVERIFIED

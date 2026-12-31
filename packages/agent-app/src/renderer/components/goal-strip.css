@@ -48,5 +48,7 @@
 .goal-editor-footer button:hover:not(:disabled) { color: var(--text); background: var(--bg-hover); }
 .goal-editor-footer button.is-primary { border-color: transparent; background: var(--text); color: var(--bg); }
 .goal-editor-footer button:disabled { opacity: .45; cursor: default; }
+/* The new-chat goal popover holds the same editor; it takes the strip's own inset (above), as the strip is not there. */
+.new-chat-goal-popover .goal-editor { padding: 6px 6px 0 12px; }
 @keyframes goal-strip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .goal-strip { animation: none; } }
