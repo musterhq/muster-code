@@ -46,6 +46,30 @@ export function summarizeTurns(rows:readonly TranscriptEntry[],previous:readonly
   }
   return previous.length===turns.length&&turns.every((turn,index)=>turn===previous[index])?previous:turns;
 }
+/** #1245: the turns above a long chat's loaded page, from the digest of its older rows (every user message, with its
+ *  turn's first reply in `replies`), summarized as the projection would. Their row indexes are negative and ascending,
+ *  so `turnAtRow` still finds the turn a loaded row belongs to, including one that began above the page. */
+export function summarizeOlderTurns(items:readonly TimelineItem[],replies:Readonly<Record<string,string>>={}):readonly TurnSummary[] {
+  const turns:TurnSummary[]=[];
+  for(const item of items)if(item.kind==='user'){const reply=replies[item.id];turns.push({id:item.id,rowIndex:0,prompt:preview(promptText(item),150),response:reply?preview(reply,240):''});}
+  turns.forEach((turn,index)=>{turn.rowIndex=index-turns.length;});
+  return turns;
+}
+/** A turn that began above a long chat's loaded page and has no reply there yet takes the first reply among the loaded
+ *  rows before the next message, as the projection over the whole chat would. */
+export function boundaryReply(older:readonly TurnSummary[]|undefined,rows:readonly TranscriptEntry[]):string {
+  if(!older?.length||older.at(-1)!.response)return '';
+  for(const row of rows){
+    if(row.kind==='user')break;
+    if(row.kind==='assistant'){const response=preview(row.text,240);if(response)return response;}
+  }
+  return '';
+}
+/** The older turns, then the loaded ones. */
+export function joinTurns(older:readonly TurnSummary[]|undefined,turns:readonly TurnSummary[],reply=''):readonly TurnSummary[] {
+  if(!older?.length)return turns;
+  return [...(reply?[...older.slice(0,-1),{...older.at(-1)!,response:reply}]:older),...turns];
+}
 /** The timeline already groups every immutable update. Build navigation in that
  * same pass, caching prose prefixes and retaining the row index on text deltas.
  * There is no second per-token scan or DOM query. Arbitrary historical edits

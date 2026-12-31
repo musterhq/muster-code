@@ -2147,6 +2147,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'chat.select': { const chatId = id(p.id); chatFor(chatId); store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); return store.timeline(chatId); }
       // #39: a stream-health probe compares revisions before it ever asks for the history.
       case 'chat.timelineRevision': return {revision: store.timelineRevision(chatFor(id(p.id)).id)};
+      // #1245: what whole-chat views need from the rows above a long chat's loaded page, in one read.
+      case 'chat.timelineDigest': {
+        const chatId = id(p.id); chatFor(chatId);
+        if (typeof p.beforeSeq !== 'number' || !Number.isSafeInteger(p.beforeSeq) || p.beforeSeq < 0) throw new Error('Invalid beforeSeq.');
+        return store.timelineDigest(chatId, p.beforeSeq);
+      }
       // #1239: reconnect replay from the chat's durable revision; a client that cannot replay is told to take a snapshot.
       case 'chat.timelineSince': {
         const chatId = chatFor(id(p.id)).id;

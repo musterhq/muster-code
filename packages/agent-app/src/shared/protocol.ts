@@ -93,6 +93,12 @@ export interface TimelinePatch extends TimelineSnapshot { after: number; seqs?: 
 /** Rows a chat opens with: the latest page. Older pages load as the reader scrolls up. */
 export const TIMELINE_PAGE = 300;
 export interface TimelineReplay extends TimelinePatch { reset?: true }
+/** #1245: the rows above a long chat's loaded page that views summarizing the whole chat read (the Summary card, the
+ *  composer's message history, the turn list, the import banner): every user message, file edits, file reads (without
+ *  their output), subagent reports, started chats, import notices and the latest tool row. `seqs[i]` is the store
+ *  position of `items[i]`; all are before `beforeSeq`. `replies` maps a user message to its turn's first reply with
+ *  visible text (its first 2,000 characters), which the turn list previews. */
+export interface TimelineDigest { items: TimelineItem[]; seqs: number[]; replies: Record<string, string>; beforeSeq: number; revision: number }
 export interface Project { id: string; name: string; goal: string; folderIds: string[]; primaryFolderId?: string | null; archived?: boolean }
 export type TaskStatus = 'todo' | 'running' | 'blocked' | 'implemented' | 'verified';
 export interface ProjectTask { id:string; projectId:string; title:string; status:TaskStatus; dependencies:string[]; acceptance:string; evidence:string[]; runChatId?:string; runRequestId?:string; runError?:string; revision:number; createdAt:string; updatedAt:string }
@@ -214,6 +220,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
   *  sequence number, the same `after`/`revision` every timelinePatch carries). `reset` means the log cannot replay that
   *  cursor (it is ahead of the chat, or an Edit › Replace removed rows after it): read `chat.timeline` instead. */
  'chat.timelineSince': { input: {id: string; after: number}; output: TimelineReplay };
+ /** #1245: one read of what whole-chat views need from the rows before `beforeSeq` (see `TimelineDigest`). */
+ 'chat.timelineDigest': { input: {id: string; beforeSeq: number}; output: TimelineDigest };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and
   *  assistant messages). Every whitespace-separated term must appear in one message; one hit per chat (its best
   *  message), phrase matches first, then recency. Paged by `offset`/`limit` (default 20, max 50): a full page means

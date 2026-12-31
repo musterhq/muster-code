@@ -14,11 +14,11 @@ import { ModelPicker } from './ModelPicker';
 import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
-import { createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
+import { chatHistory, createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
 import { ADD_CONTEXT_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
 import { setTerminalDock, setTerminalPaneView, terminalDock } from '../processSummary';
 import { ChipMirror, ContextStrip, TokenCard } from './ComposerTokens';
-import { useStoreSelector, useStoreSlice } from '../useStore';
+import { useStoreSelector, useStoreSlice, useTimelineDigest } from '../useStore';
 import { AttachmentStrip, type ComposerAttachment } from './AttachmentStrip';
 import { CaptureSourcePicker, type CaptureResult } from './CaptureSourcePicker';
 import { accessibilityAttachment, utf8Base64 } from '../captureRegion';
@@ -194,7 +194,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const mirror = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const programmatic = useRef(false);
-  const recall = useRef<{ values: string[]; index: number } | null>(null);
+  const recall = useRef<{ values: string[]; index: number; complete: boolean } | null>(null);
+  // #1245: up-arrow recalls every message you sent, also those above a long chat's loaded page.
+  useTimelineDigest(chat.id);
   const recoveryNeeded = chat.recovery?.kind === 'recovery-needed';
   const running = chat.status === 'running' || chat.status === 'stopping';
   const stopping = chat.status === 'stopping';
@@ -1230,12 +1232,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const style = getComputedStyle(field);
     const oneLine = field.scrollHeight <= parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + 1;
     if (text && !(oneLine || (up ? field.selectionStart === 0 : field.selectionEnd === text.length))) return;
+    const sent = () => {
+      const current = getState();
+      return { values: chatHistory(current, chat.id).filter(item => item.kind === 'user').map(item => item.text).reverse(), complete: !current.timelineEarlier[chat.id] || Boolean(current.timelineDigests[chat.id]) };
+    };
     if (!recall.current) {
       if (!up || text !== '') return;
-      const values = (getState().timelines[chat.id]?.value ?? []).filter(item => item.kind === 'user').map(item => item.text).reverse();
-      if (!values.length) return;
-      recall.current = { values, index: -1 };
-    }
+      const found = sent();
+      if (!found.values.length) return;
+      recall.current = { ...found, index: -1 };
+    } else if (!recall.current.complete) recall.current = { ...recall.current, ...sent() }; // older messages arrived: newest first, so the index holds
     const history = recall.current;
     const index = Math.max(-1, Math.min(history.values.length - 1, history.index + (up ? 1 : -1)));
     event.preventDefault();

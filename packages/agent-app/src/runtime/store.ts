@@ -13,7 +13,7 @@ import { runSchemaMigrations, type MigrationResult, type SchemaMigration } from 
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from './chat-title.ts';
 import { shellPatchChanges } from './shell-patch.ts';
-import type { TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
+import type { TimelineDigest, TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
 
 /** Transcripts of subagents that run inside a CLI provider (Claude Code Task/Agent): rows keyed by the child thread id, never mixed into the parent timeline. */
 const SUBAGENT_ITEMS_SQL = `
@@ -806,6 +806,42 @@ export class AgentStore {
       'SELECT t.* FROM timeline t JOIN timeline_changes c ON c.chat_id = t.chat_id AND c.seq = t.seq WHERE t.chat_id = ? AND c.revision > ? ORDER BY t.seq',
     ).all(chatId, since) as unknown as TimelineRow[];
     return { items: rows.map(rowToItem), revision, ...(rows.length ? {seqs: rows.map(row => row.seq)} : {}) };
+  }
+
+  /** #1245: one read of what views summarizing a whole chat need from the rows before `beforeSeq`, so a chat opened on its
+   *  latest page still shows its whole Summary, message history, turn list and import banner without reading every row.
+   *  Each user message carries its turn's first reply with visible text (its first 2,000 characters: the turn preview
+   *  reads no more) rather than the reply row itself. Reads keep their paths, not their output. The latest tool row is
+   *  whole (the Summary's "now" line falls back to it). */
+  timelineDigest(chatId: string, beforeSeq: number): TimelineDigest {
+    const rows = this.db.prepare(`WITH t AS (
+        SELECT seq, id, chat_id, kind, text, status, created_at, data,
+          CASE WHEN kind = 'tool' THEN json_extract(data, '$.type') END AS tool_type,
+          -- An older shell edit becomes a file edit on read (rowToItem); its output says so.
+          kind = 'tool' AND status = 'completed' AND json_extract(data, '$.type') = 'commandExecution'
+            AND instr(COALESCE(json_extract(data, '$.aggregatedOutput'), json_extract(data, '$.output'), ''), 'Success. Updated the following files') > 0 AS shell_edit,
+          kind = 'assistant' AND length(trim(substr(text, 1, 2000), char(32, 9, 10, 11, 12, 13, 160))) > 0 AS spoken,
+          SUM(kind = 'user') OVER (ORDER BY seq ROWS UNBOUNDED PRECEDING) AS turn
+        FROM timeline WHERE chat_id = ?1 AND seq < ?2
+      ), ranked AS (
+        SELECT *,
+          CASE WHEN spoken AND turn > 0 THEN ROW_NUMBER() OVER (PARTITION BY turn, spoken ORDER BY seq) END AS reply_rank,
+          CASE WHEN kind = 'tool' THEN ROW_NUMBER() OVER (PARTITION BY kind = 'tool' ORDER BY seq DESC) END AS recent
+        FROM t
+      ), replies AS (SELECT turn, substr(text, 1, 2000) AS reply FROM ranked WHERE reply_rank = 1)
+      SELECT r.seq, r.id, r.chat_id, r.kind, r.status, r.created_at,
+        CASE WHEN r.kind = 'tool' AND r.recent > 1 AND NOT r.shell_edit AND r.tool_type IN ('fileRead', 'imageView', 'commandExecution') THEN '' ELSE r.text END AS text,
+        CASE WHEN r.kind = 'tool' AND r.recent > 1 AND NOT r.shell_edit AND r.tool_type IN ('fileRead', 'imageView', 'commandExecution') THEN json_remove(r.data, '$.output', '$.aggregatedOutput') ELSE r.data END AS data,
+        replies.reply AS reply
+      FROM ranked r LEFT JOIN replies ON r.kind = 'user' AND replies.turn = r.turn
+      WHERE r.kind = 'user'
+        OR (r.kind = 'notice' AND json_extract(r.data, '$.kind') IN ('imported', 'delegated-task'))
+        OR (r.kind = 'tool' AND (r.recent = 1 OR r.shell_edit OR r.tool_type IN ('fileChange', 'collabAgentToolCall', 'fileRead', 'imageView')
+          OR (r.tool_type = 'commandExecution' AND json_extract(r.data, '$.commandActions[0].type') = 'read')))
+      ORDER BY r.seq`).all(chatId, beforeSeq) as unknown as Array<TimelineRow & {reply: string | null}>;
+    const replies: Record<string, string> = {};
+    for (const row of rows) if (row.reply !== null) replies[row.id] = row.reply;
+    return {items: rows.map(rowToItem), seqs: rows.map(row => row.seq), replies, beforeSeq, revision: this.timelineRevision(chatId)};
   }
 
   /** #1239: reconnect replay. The rows added or changed after `after` (a revision the client applied), or `reset` when the log

@@ -19,6 +19,7 @@ window.HTMLElement.prototype.getBoundingClientRect=function(){return{height:this
 window.HTMLElement.prototype.scrollTo=function({top}:any){this.scrollTop=Math.max(0,Math.min(top,this.scrollHeight-this.clientHeight));queueMicrotask(()=>this.dispatchEvent(new window.Event('scroll')));};
 const React=await import('react');const {createRoot}=await import('react-dom/client');
 const {Timeline}=await import('../src/renderer/components/ChatView');
+const {summarizeOlderTurns}=await import('../src/renderer/components/timeline-navigation-model');
 const at='2026-09-19T10:00:00Z';
 const row=(n:number):any=>({id:`m${n}`,chatId:'long',kind:n%2?'assistant':'user',text:`message ${n}`,createdAt:at});
 const range=(from:number,to:number)=>Array.from({length:to-from},(_,i)=>row(from+i));
@@ -65,6 +66,40 @@ await check('Find in a long chat loads the rest of its history',async()=>{
   items=[...range(0,400),...items];earlier=undefined;render();
   await until(()=>/of 111$/.test(document.querySelector('.timeline-search-count')?.textContent??''));
   assert.match(document.querySelector('.timeline-search-count')?.textContent??'',/of 111$/,'matches count the whole history (message 3, 30–39, 300–399)');
+});
+
+// Spec: MUS-SPEC-20-1245F (docs/spec/clauses/20-performance.md#mus-spec-20-1245f)
+await check('the turn list of a long chat lists every turn, and a turn above the loaded page opens there',async()=>{
+  const ticks=()=>Array.from(document.querySelectorAll<HTMLElement>('.turn-tick')).map(node=>node.getAttribute('aria-label'));
+  // Home and End in the rail show its first and last turns.
+  const press=async(key:string)=>{
+    const tick=document.querySelector<HTMLElement>('.turn-tick[tabindex="0"]')!;
+    const event=new window.Event('keydown',{bubbles:true});Object.defineProperty(event,'key',{value:key});tick.dispatchEvent(event);
+    const want=key==='Home'?'Turn 1: message 0':'Turn 500: message 998';
+    await until(()=>ticks().includes(want));
+    return ticks();
+  };
+  // The whole chat, as it opened before #1245.
+  root.render(<Timeline key="whole" chatId="whole" items={range(0,1000)}/>);
+  await until(()=>ticks().length);
+  const whole={first:await press('Home'),last:await press('End')};
+  assert.equal(whole.first[0],'Turn 1: message 0');assert.equal(whole.last.at(-1),'Turn 500: message 998');
+  // The latest page, with the older turns read on their own.
+  const asked:Array<boolean|undefined>=[];
+  let pageItems=range(700,1000),pageEarlier:'more'|undefined='more';
+  const older=summarizeOlderTurns(range(0,700).filter(item=>item.kind==='user'),Object.fromEntries(range(0,700).filter(item=>item.kind==='user').map(item=>[item.id,`message ${Number(item.id.slice(1))+1}`])));
+  const show=()=>root.render(<Timeline key="page" chatId="page" items={pageItems} earlier={pageEarlier} olderTurns={pageEarlier?older:undefined} onEarlier={async all=>{asked.push(all);return true;}}/>);
+  show();
+  await until(()=>document.querySelector('[data-item-id="m999"]'));
+  await until(()=>ticks().length);
+  assert.deepEqual({first:await press('Home'),last:await press('End')},whole,'the rail lists the same turns, numbered from the first message of the chat');
+  await press('Home');
+  document.querySelector<HTMLElement>('.turn-tick[aria-label="Turn 1: message 0"]')!.click();
+  await until(()=>asked.includes(true));
+  assert.deepEqual(asked,[true],'opening a turn above the loaded page asks for the rest of the history');
+  pageItems=range(0,1000);pageEarlier=undefined;show();
+  await until(()=>document.querySelector('[data-item-id="m0"]'));
+  assert.ok(document.querySelector('[data-item-id="m0"]'),'the transcript opens at that turn once its rows arrive');
 });
 assert.deepEqual(errors,[]);
 process.exit(0);

@@ -29,15 +29,15 @@ import {invoke} from '../bridge';
 import {editResend,forkChat,retryTarget,retryTurn,turnEnd} from '../messageActions';
 import {useEventLoad} from '../orgHooks';
 import {consumePendingJump,notifyError,notifySuccess} from '../store';
-import { useStoreSlice } from '../useStore';
+import { useChatHistory, useOlderHistory, useStoreSlice } from '../useStore';
 import {findMentionSpans} from '../mentionChips';
 import {resolveToolPath} from './toolPresentation';
 import {tokenStyle} from '../agentIdentity';
 import {captureAnchor,isAtBottom,recallPosition,rememberPosition,resolveAnchorIndex,type ReadingAnchor} from './chatContinuity';
-import {createTimelineProjection,findTranscriptMatches,turnAtRow,type TranscriptMatch} from './timeline-navigation-model';
+import {boundaryReply,createTimelineProjection,findTranscriptMatches,joinTurns,summarizeOlderTurns,turnAtRow,type TranscriptMatch,type TurnSummary} from './timeline-navigation-model';
 import {TimelineNavigation} from './TimelineNavigation';
 import {ForkOrigin,MessageEditor,MessageMeta,type MessageActions} from './MessageMeta';
-import {ImportOrigin} from './ImportConversations';
+import {ImportOrigin,importedNotice} from './ImportConversations';
 import {DelegationReportRow, DelegationRow} from './DelegationRows';
 import './chat-continuity.css';
 import {TurnChanges} from './TurnChanges';
@@ -220,13 +220,17 @@ const TAIL_HEIGHT=40;
 const EARLIER_PRELOAD_PX=800;
 type EarlierState='more'|'loading'|'error';
 
-export function Timeline({ items, chatId, onScrolled, running, planMode=false, earlier, onEarlier }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+export function Timeline({ items, chatId, onScrolled, running, planMode=false, earlier, onEarlier, olderTurns }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+  /** #1245: the turns above a long chat's loaded page, so the turn list still lists the whole chat. */
+  olderTurns?: readonly TurnSummary[];
   /** A long chat holds only its latest rows: older ones exist ('more'), are loading, or failed to load. */
   earlier?: EarlierState;
   /** Load the next page up, or (`all`) every older row: Find and jumps need the whole history. */
   onEarlier?: (all?:boolean)=>Promise<boolean> }): React.ReactElement {
   const project=useMemo(()=>createTimelineProjection(),[]);
-  const {rows,turns,rowIndexes}=useMemo(()=>project(items),[items,project]);
+  const {rows,turns:loadedTurns,rowIndexes}=useMemo(()=>project(items),[items,project]);
+  const olderReply=useMemo(()=>boundaryReply(olderTurns,rows),[olderTurns,rows]);
+  const turns=useMemo(()=>joinTurns(olderTurns,loadedTurns,olderReply),[olderTurns,loadedTurns,olderReply]);
   const dividers=useMemo(()=>dividerRows(rows),[rows]);
   const modelMarks=useMemo(()=>modelChangeRows(rows),[rows]);
   const live=running??items.some(item=>item.status==='running');
@@ -355,7 +359,13 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
       navigationFrame.current=requestAnimationFrame(()=>{navigationFrame.current=undefined;restoring.current=false;updateCurrentTurn();after?.();});
     });
   },[chatId,virtualizer,updateCurrentTurn]);
-  const jumpToTurn=useCallback((id:string)=>{if(!rowIndexesRef.current.has(id))return;saveReadingPosition();goToAnchor({itemId:id,offset:0});},[saveReadingPosition,goToAnchor]);
+  // A turn above the loaded page brings in the rest of the history first, then opens there.
+  const pendingTurn=useRef<string|undefined>(undefined);
+  const jumpToTurn=useCallback((id:string)=>{
+    if(!rowIndexesRef.current.has(id)){if(earlierRef.current==='more'||earlierRef.current==='error'){pendingTurn.current=id;void onEarlierRef.current?.(true);}return;}
+    pendingTurn.current=undefined;saveReadingPosition();goToAnchor({itemId:id,offset:0});
+  },[saveReadingPosition,goToAnchor]);
+  useEffect(()=>{const id=pendingTurn.current;if(id&&rowIndexes.has(id)){pendingTurn.current=undefined;saveReadingPosition();goToAnchor({itemId:id,offset:0});}},[rowIndexes,saveReadingPosition,goToAnchor]);
   // Find: CSS Custom Highlight ranges over rendered text. No DOM is mutated, so
   // React-owned and streaming Markdown nodes stay intact.
   const highlight=useRef<()=>Range|undefined>(()=>undefined);
@@ -572,6 +582,11 @@ export function ChatView(): React.ReactElement {
   const [scrolled,setScrolled]=useState(false);
   useEffect(()=>setScrolled(false),[chat?.id]);
   const liveItems=(chat&&state.timelines[chat.id]?.value)||NO_ITEMS;
+  // #1245: a long chat holds its latest rows; the turn list and the import banner still read the whole chat.
+  const history=useChatHistory(chat?.id);
+  const older=useOlderHistory(chat?.id);
+  const replies=useStoreSelector(current=>chat?current.timelineDigests[chat.id]?.replies:undefined);
+  const olderTurns=useMemo(()=>older.length?summarizeOlderTurns(older,replies):undefined,[older,replies]);
   useEffect(()=>{
     if(!chat?.folderId || newChat.open || chat.status!=='completed')return;
     const reply=liveItems.findLast(item=>item.kind==='assistant');
@@ -604,7 +619,7 @@ export function ChatView(): React.ReactElement {
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}
       </header>
       {chat.originChatId&&(()=>{const origin=state.snapshot?.chats.find(c=>c.id===chat.originChatId);return <ForkOrigin title={origin?.title} onOpen={origin?()=>void selectChat(origin.id):undefined}/>;})()}
-      {timeline.phase==='ready'&&(()=>{const imported=timeline.value?.find(item=>item.kind==='notice'&&item.data?.kind==='imported');return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
+      {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
       <RecoveryNotice key={`${chat.id}:${chat.providerThreadId ?? ""}:${chat.providerTurnId ?? ""}:${chat.recovery?.kind ?? ""}`} chat={chat} onRetry={retryId?()=>retryTurn(chat.id,retryId):undefined}/>
       {timeline.phase === 'loading' || timeline.phase === 'idle' ? (
         <div className="chat-loading" role="status">
@@ -623,7 +638,7 @@ export function ChatView(): React.ReactElement {
         </div>
       ) : (
         <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'}
-          earlier={state.timelineEarlier[chat.id]} onEarlier={all=>loadEarlierTimeline(chat.id,{all})} />
+          earlier={state.timelineEarlier[chat.id]} onEarlier={all=>loadEarlierTimeline(chat.id,{all})} olderTurns={olderTurns} />
       )}
       {timeline.value&&<LiveAnnouncer key={`announce:${chat.id}`} status={chat.status} items={timeline.value}/>}
       <TurnChanges key={`changes:${chat.id}`} items={timeline.value??[]} inline={state.showInlineFileDiffs} folder={folder?{id:folder.id,name:folder.name}:undefined}/>
