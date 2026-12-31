@@ -210,7 +210,7 @@ Boundaries:
 
 - Precondition: The transcript shows the latest 300 rows of a longer chat; the reader is at the bottom.
 - Action: Scroll near the top. A page of 300 older rows arrives.
-- Expected result: Nothing older is asked for while the reader is at the bottom. Near the top, one page is asked for, silently: no indicator or button is added. After the page arrives, the message the reader was on is still on screen, the new rows are above the view, and no second page is asked for until the reader scrolls up again. A failed page shows the app's usual error notice; the next scroll retries.
+- Expected result: Nothing older is asked for while the reader is at the bottom. Near the top, one page is asked for, silently: no indicator or button is added. After the page arrives, the message the reader was on is still on screen, the new rows are above the view, the Jump to latest button does not say "New activity" for them, and no second page is asked for until the reader scrolls up again. A failed page shows the app's usual error notice; the next scroll retries.
 - Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::scrolling to the top of a long chat loads the next page silently and keeps the reading position`
 - Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows, a 350 px view); the page loader is a stub.
 - Known gaps: linkedom has no layout, so row heights are fixed; real heights are measured by the virtualizer as in every transcript. The failed-page notice is not driven here.

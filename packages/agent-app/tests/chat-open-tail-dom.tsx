@@ -51,6 +51,7 @@ await check('scrolling to the top of a long chat loads the next page silently an
   assert.ok(shown.includes(anchor),`the message the reader was on (${anchor}) is still on screen`);
   assert.ok(!shown.includes('m400'),'the new oldest rows are above the view, not under the reader');
   assert.equal(requests.length,1,'no second page until the reader scrolls up again');
+  assert.ok(!/New activity/.test(document.querySelector('.jump-latest')?.textContent??''),'older rows loading above are not announced as new activity');
 });
 
 // Spec: MUS-SPEC-20-1245D (docs/spec/clauses/20-performance.md#mus-spec-20-1245d)

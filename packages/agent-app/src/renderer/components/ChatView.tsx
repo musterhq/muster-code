@@ -315,7 +315,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
   const [backCount,setBackCount]=useState(0),[navigationNotice,setNavigationNotice]=useState('');
   const backPositions=useRef<ReadingAnchor[]>([]);
   const navigationFrame=useRef<number|undefined>(undefined);
-  const revision=`${items.length}:${items.at(-1)?.id}:${items.at(-1)?.status}:${items.at(-1)?.text.length}`;
+  // The newest row alone: older pages added above the reader are not new activity.
+  const revision=`${items.at(-1)?.id}:${items.at(-1)?.status}:${items.at(-1)?.text.length}`;
   const lastRevision=useRef(revision);
   const tail=live?TAIL_HEIGHT:0;
   const virtualizer = useVirtualizer({
