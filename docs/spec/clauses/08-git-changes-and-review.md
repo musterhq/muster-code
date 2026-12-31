@@ -959,7 +959,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/review-baseline-gc.test.ts::a run baseline survives git gc --prune=now`
 - Environment: Node test runner; real git in a temp repo with `gc.auto 0`; the production capture and review functions.
 - Known gaps: Real gc runs are triggered by `gc.auto` or maintenance jobs; the test forces one.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/review-baseline-gc.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
 
 <a id="mus-spec-08-1224b"></a>
 #### MUS-SPEC-08-1224B: Pins are released with their turns, so refs do not pile up
@@ -970,7 +970,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/review-baseline-gc.test.ts::turns past the 50 kept per chat, a deleted chat and orphan pins release their refs`
 - Environment: Node test runner; real git in a temp repo; the production store, capture, sweep and review domain.
 - Known gaps: The sweep runs once per launch on the first turn and only in repositories this profile has pinned in. Pins of a folder whose repository was deleted go with it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/review-baseline-gc.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
 
 <a id="mus-spec-08-1224c"></a>
 #### MUS-SPEC-08-1224C: A baseline git already deleted reads as expired
@@ -981,7 +981,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/review-baseline-gc.test.ts::a baseline git already deleted reads as expired, not as a raw git error or an empty diff`
 - Environment: Node test runner; real git in a temp repo; the production review domain handlers.
 - Known gaps: Undo and Keep for that turn fail with the same message; not asserted separately.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/review-baseline-gc.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
 
 <a id="mus-spec-08-1224d"></a>
 #### MUS-SPEC-08-1224D: Writing a pin does not refresh review
@@ -992,7 +992,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/workspace-watch.test.ts::a review-baseline pin under .git/refs/muster does not notify; a branch ref does`
 - Environment: Node test runner; the production watcher on a temp folder.
 - Known gaps: Packed refs are watched as one file, so a `git pack-refs` still refreshes once.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/workspace-watch.test.ts; exit 0; 14 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
 
 <a id="mus-spec-08-1224e"></a>
 #### MUS-SPEC-08-1224E: Changes shows a "Baseline expired" notice with a way on
@@ -1003,4 +1003,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/review-baseline-expired-1224-dom.tsx::a turn whose snapshot Git cleaned up shows Baseline expired with a way on, not a git error`
 - Environment: Production ChangesView with a bridge that returns the runtime's error as IPC wraps it, linkedom.
 - Known gaps: The look is checked with screenshots of the app, not in this suite.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && esbuild tests/review-baseline-expired-1224-dom.tsx (bundle, node, esm, packages external) to dist/tests/review-baseline-expired-1224-dom.mjs, then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/review-baseline-expired-1224-dom.mjs; exit 0; 1 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
