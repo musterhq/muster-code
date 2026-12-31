@@ -232,7 +232,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`
 - Environment: Node 24 test runner, Linux x64 (8 cores); the real agent runtime with a fixture provider and a temporary data folder; `v8.serialize` stands in for Electron's structured clone. Limits are byte counts, so they do not depend on the machine.
 - Known gaps: Measures bytes, not frame time. The runtime still reads the whole streaming row from SQLite and rewrites its text once per update (store.ts `timelineChanges` and `updateItem`); only the copy to the window shrinks.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit dfcd25729da61c8805fa78963812113e4ee446f4
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
 
 <a id="mus-spec-20-1229b"></a>
 #### MUS-SPEC-20-1229B: A missed append resyncs that message only
@@ -243,7 +243,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::a missing or mismatched append asks for that message again, and the resync restores the exact text`
 - Environment: Node 24 test runner; encoder and timeline copy only; no app launch.
 - Known gaps: The lost append is simulated; the real causes are a hidden window (events are not sent) or a reload.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit dfcd25729da61c8805fa78963812113e4ee446f4
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
 
 <a id="mus-spec-20-1229c"></a>
 #### MUS-SPEC-20-1229C: Anything that is not a pure append is sent whole
@@ -254,7 +254,7 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Test: `packages/agent-app/tests/stream-reply-deltas.test.ts::text that is not a pure append, a reloaded window and a finished row are sent whole`
 - Environment: Node 24 test runner; encoder only; no app launch.
 - Known gaps: None known.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit dfcd25729da61c8805fa78963812113e4ee446f4
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/stream-reply-deltas.test.ts (Linux x64, Node 24.13.0); exit 0; 3 passed, 0 failed, 0 skipped; commit 436dcb77056da121449fe2671e28ad69de58d1db
 
 <a id="mus-spec-20-1229d"></a>
 #### MUS-SPEC-20-1229D: The app store reads one message, not the history, to fix a gap
