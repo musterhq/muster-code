@@ -1,4 +1,4 @@
-import type {TimelineItem, TimelinePatch, TimelineSnapshot} from '../shared/protocol.ts';
+import type {TimelineItem, TimelinePatch, TimelineSnapshot, TimelineTextDelta} from '../shared/protocol.ts';
 import {shareStructure} from './structuralShare.ts';
 
 /** Older rows that changed while they were not loaded. Bounded: past this a page simply shows what it read. */
@@ -35,9 +35,15 @@ export class TimelineReplica {
   private indices = new Map<string, number>();
   private offset = 0;
   private detached = new Map<string, {item: TimelineItem; revision: number}>();
+  /** #1229: the last append number applied per streaming message; a whole copy of the row clears it. */
+  private appends = new Map<string, number>();
+  /** An append arrived for a row this copy does not hold; only a whole read can place it. */
+  private missingRow = false;
+  /** Asked for one message whose appends did not fit; the owner answers with `resyncItem`. */
+  onResync?: (itemId: string) => void;
 
   get needsSnapshot(): boolean {
-    return !this.value || this.value.revision < this.requiredRevision || this.pending.length > 0;
+    return !this.value || this.value.revision < this.requiredRevision || this.pending.length > 0 || this.missingRow;
   }
 
   patch(patch: TimelinePatch): void {
@@ -67,6 +73,8 @@ export class TimelineReplica {
       this.offset = 0;
       this.indices = new Map(this.value.items.map((item, index) => [item.id, index]));
       for (const [id, entry] of this.detached) if (entry.revision <= snapshot.revision || !this.hasEarlier) this.detached.delete(id);
+      this.appends.clear();
+      this.missingRow = false;
     }
     this.drain();
   }
@@ -91,13 +99,49 @@ export class TimelineReplica {
     return true;
   }
 
+  /** The answer to `onResync`: the message as stored now. Text that already ran past it here is kept. */
+  resyncItem(item: TimelineItem | null): void {
+    if (!item || !this.value) return;
+    const index = this.indices.get(item.id);
+    if (index === undefined) return;
+    const current = this.value.items[index + this.offset]!;
+    this.appends.delete(item.id);
+    if (current.text.length > item.text.length && current.text.startsWith(item.text)) return;
+    const items = this.value.items.slice();
+    items[index + this.offset] = item;
+    this.value = {...this.value, items};
+  }
+
+  /** Joins one append onto the text held here, or returns undefined (and asks for the message) when it does not fit. */
+  private joinAppend(current: TimelineItem | undefined, incoming: TimelineItem, delta: TimelineTextDelta): TimelineItem | undefined {
+    if (!current) { this.missingRow = true; return undefined; }
+    const last = this.appends.get(delta.id);
+    // An append numbered at or below one already applied is a repeat.
+    if (last !== undefined && delta.seq <= last) return current;
+    const held = current.text, end = delta.at + delta.append.length;
+    let text: string;
+    if (delta.at === held.length) text = held + delta.append;
+    // After a resync this copy can already hold part (or all) of the append: join the rest once.
+    else if (delta.at < held.length) text = end > held.length ? held + delta.append.slice(held.length - delta.at) : held;
+    // Text is missing in between: never guess it.
+    else { this.appends.delete(delta.id); this.onResync?.(delta.id); return undefined; }
+    if (incoming.status === 'running') this.appends.set(delta.id, delta.seq); else this.appends.delete(delta.id);
+    return {...incoming, text};
+  }
+
   private apply(patch: TimelinePatch): void {
     const previous = this.value!;
     let items = previous.items;
     if (patch.items.length) {
       items = items.slice();
-      patch.items.forEach((item, position) => {
-        const index = this.indices.get(item.id);
+      const deltas = patch.textDeltas?.length ? new Map(patch.textDeltas.map(delta => [delta.id, delta])) : undefined;
+      patch.items.forEach((incoming, position) => {
+        const index = this.indices.get(incoming.id), delta = deltas?.get(incoming.id);
+        let item: TimelineItem | undefined = incoming;
+        // An append for a row not held here (never one parked below) asks for a whole read.
+        if (delta) item = this.joinAppend(index === undefined ? undefined : items[index + this.offset], incoming, delta);
+        else this.appends.delete(incoming.id);
+        if (!item) return;
         if (index !== undefined) { items[index + this.offset] = item; return; }
         const seq = patch.seqs?.[position];
         // A row from before the held window changed (a late status, say): keep it for when its page loads.

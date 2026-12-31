@@ -463,8 +463,26 @@ const timelineReplicas = new Map<string, TimelineReplica>();
 const timelineReads = new Map<string, Promise<void>>();
 function timelineReplica(chatId: string): TimelineReplica {
   let replica = timelineReplicas.get(chatId);
-  if (!replica) { replica = new TimelineReplica(); timelineReplicas.set(chatId, replica); }
+  if (!replica) {
+    const created = replica = new TimelineReplica();
+    created.onResync = itemId => resyncTimelineItem(chatId, created, itemId);
+    timelineReplicas.set(chatId, replica);
+  }
   return replica;
+}
+/** #1229: appends to one streaming message did not fit (a missed event, a reload): read that message alone, not the chat. */
+const timelineItemResyncs = new Set<string>();
+function resyncTimelineItem(chatId: string, replica: TimelineReplica, itemId: string): void {
+  const key = `${chatId}\u0000${itemId}`;
+  if (timelineItemResyncs.has(key)) return;
+  timelineItemResyncs.add(key);
+  void invoke('chat.timelineItem', {id: chatId, itemId}).then(({item}) => {
+    if (timelineReplicas.get(chatId) !== replica) return;
+    // A row that is gone was replaced or restored; only a whole read can say what stands in its place.
+    if (!item) return void readTimeline(chatId);
+    replica.resyncItem(item);
+    publishTimeline(chatId);
+  }, () => timelineReplicas.get(chatId) === replica ? readTimeline(chatId) : undefined).finally(() => timelineItemResyncs.delete(key));
 }
 function publishTimeline(chatId: string): void {
   const replica = timelineReplicas.get(chatId), value = replica?.value;

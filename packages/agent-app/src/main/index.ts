@@ -23,6 +23,7 @@ import { ARCHIVE_RUNNING_WARNING, type AgentEvent, type Commands, type Snapshot 
 import {chatMenuTemplate,folderMenuTemplate,projectMenuTemplate,popupChoice,type ChatMenuCommand,type FolderMenuCommand,type ProjectMenuCommand} from './chat-menu.ts';
 import {attentionAllowed,createAttentionTracker,createSettleTracker,notificationPrefs,notificationsMuted,wantedNotices,type NotificationPrefs} from './chat-notifications.ts';
 import { isCommandName } from './commands.ts';
+import { createTimelineDeltaEncoder } from './timeline-deltas.ts';
 import {createImageMenu} from './image-menu.ts';
 import { fileOperation, mutablePath } from '../runtime/file-operations.ts';
 import { accessSync, constants as fsConstants, existsSync, readFileSync, promises as fs } from 'node:fs';
@@ -247,6 +248,7 @@ async function main(): Promise<void> {
   // R3: event delivery runs inside runtime domain code (emit); a delivery fault is logged, never thrown back into it.
   // #326 phase 6: a paired phone watching a terminal hears its output through the phone terminal host below.
   const phoneTerminalListeners = new Set<(event: PhoneTerminalEvent) => void>();
+  const timelineDeltas = createTimelineDeltaEncoder();
   const onEvent = (event: AgentEvent): void => {
     if (phoneTerminalListeners.size && (event.type === 'terminalData' || event.type === 'terminalExit')) {
       const forward: PhoneTerminalEvent = event.type === 'terminalData' ? {type: 'data', id: event.id, data: event.data} : {type: 'exit', id: event.id};
@@ -269,7 +271,8 @@ async function main(): Promise<void> {
       notifyAttention();
     }
     if (window && !window.isDestroyed() && window.isVisible()) {
-      window.webContents.send('muster:event', event);
+      // #1229: a streaming reply crosses as appends; only events the window really receives move the encoder.
+      window.webContents.send('muster:event', timelineDeltas.encode(event));
     }
   };
   let userProcessGroups: () => ReturnType<ProcessSessions['userProcessGroups']> = () => [];
@@ -483,7 +486,7 @@ async function main(): Promise<void> {
   catch (error) { console.warn(`Muster computer use unavailable: ${error instanceof Error?error.message:String(error)}`); }
   window.on('hide',()=>nativePreview.hide());
   window.on('closed',()=>nativePreview.hide());
-  window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();});
+  window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();timelineDeltas.reset();});
   if (geometry.maximized) window.maximize();
   window.once('ready-to-show', () => { window?.show(); finishPersonalHandoff(); });
 

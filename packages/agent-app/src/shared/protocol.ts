@@ -87,9 +87,12 @@ export interface TimelineSnapshot {
   /** Windowed reads only: older rows exist before `items[0]` and were left out. */
   hasEarlier?: boolean;
 }
+/** #1229: main→window wire only. The new end of one streaming message's text; its row in `items` then carries `text: ''`.
+ *  `seq` counts appends per message from 1 after a whole copy; `at` is the length (UTF-16 code units) the append starts at. */
+export interface TimelineTextDelta { id: string; seq: number; at: number; append: string }
 /** `seqs[i]` is the store position of `items[i]`, so a replica holding only the latest rows can tell a new row from an
  *  older one it has not loaded. */
-export interface TimelinePatch extends TimelineSnapshot { after: number; seqs?: number[] }
+export interface TimelinePatch extends TimelineSnapshot { after: number; seqs?: number[]; textDeltas?: TimelineTextDelta[] }
 /** Rows a chat opens with: the latest page. Older pages load as the reader scrolls up. */
 export const TIMELINE_PAGE = 300;
 export interface TimelineReplay extends TimelinePatch { reset?: true }
@@ -222,6 +225,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.timelineSince': { input: {id: string; after: number}; output: TimelineReplay };
  /** #1245: one read of what whole-chat views need from the rows before `beforeSeq` (see `TimelineDigest`). */
  'chat.timelineDigest': { input: {id: string; beforeSeq: number}; output: TimelineDigest };
+ /** #1229: one row, for the window to resync a streaming message whose appends did not fit. */
+ 'chat.timelineItem': { input: {id: string; itemId: string}; output: {item: TimelineItem | null} };
  /** NAV-11 global search over message content (runtime full-text index of every non-archived chat's user and
   *  assistant messages). Every whitespace-separated term must appear in one message; one hit per chat (its best
   *  message), phrase matches first, then recency. Paged by `offset`/`limit` (default 20, max 50): a full page means
