@@ -60,3 +60,9 @@ test('D48: Muster Light faint text reaches 4.5:1 on the light surfaces it sits o
   const alpha = (value: string) => Number(/\/\s*([\d.]+)%/.exec(value)?.[1]);
   assert.ok(alpha(light['text-faint']) < alpha(light['text-dim']));
 });
+
+test('D49: the empty-state import link uses the secondary text colour, which clears 4.5:1 in both stock themes', async () => {
+  assert.match(rule(css('renderer/components/new-chat.css'), '.new-chat-import'), /color:\s*var\(--text-dim\)/);
+  const {BASE_TOKENS, contrastRatio} = await import('../src/shared/theme.ts');
+  for (const base of ['dark', 'light'] as const) assert.ok(contrastRatio(BASE_TOKENS[base]['text-dim'], BASE_TOKENS[base].bg) >= 4.5, base);
+});
