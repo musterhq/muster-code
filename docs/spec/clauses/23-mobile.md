@@ -2508,7 +2508,7 @@ Boundaries:
 - Test: `packages/mobile/tests/chat-screen.test.tsx::plain project messages use direct chat with or without a lead`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npm test -- tests/chat-screen.test.tsx; exit 0; 6 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-23-1065a"></a>
 #### MUS-SPEC-23-1065A: project board filters status lanes and opens actual task conversations

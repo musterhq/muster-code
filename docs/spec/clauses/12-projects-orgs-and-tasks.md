@@ -909,7 +909,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::ordinary project follow-ups stay in the active chat`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && bash ~/.muster-work/review/1222/run.sh draft-project-lead-dom composer-s3a-components; exit 0; 8 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-12-1064b"></a>
 #### MUS-SPEC-12-1064B: group thread shows a compact reply count and expands linked stages
@@ -1586,7 +1586,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::the first project message uses direct chat even with a lead`
 - Environment: Renderer DOM suite over the real store and draft module with a stubbed bridge.
 - Known gaps: Runtime delegation is covered separately by 12-1260D.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && bash ~/.muster-work/review/1222/run.sh draft-project-lead-dom composer-s3a-components; exit 0; 8 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-12-1267b"></a>
 #### MUS-SPEC-12-1267B: A failed direct project send retains its draft without delegating
@@ -1597,7 +1597,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/draft-project-lead-dom.tsx::a failed direct project send retains its draft without delegating`
 - Environment: Renderer DOM suite with a stubbed bridge.
 - Known gaps: None.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && bash ~/.muster-work/review/1222/run.sh draft-project-lead-dom composer-s3a-components; exit 0; 8 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-12-1267c"></a>
 #### MUS-SPEC-12-1267C: Without a lead group, outside a project, or for a slash command the first message is an ordinary send
@@ -1702,7 +1702,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::the team edit choice clears after one send`
 - Environment: Local renderer workflow.
 - Known gaps: No external provider.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && bash ~/.muster-work/review/1222/run.sh draft-project-lead-dom composer-s3a-components; exit 0; 8 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-12-1148a"></a>
 #### MUS-SPEC-12-1148A: a manager cannot erase an unresolved descendant in a polished summary
