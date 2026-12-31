@@ -9,6 +9,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
 - Project team chats: a reply no longer shows the project context Muster sent with the request, a plain reply is no longer marked Blocked as an unfinished plan, and a ticket's sidebar row shows the request instead of the agent's name twice.
 
 ## 0.3.26
