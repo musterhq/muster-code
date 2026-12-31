@@ -669,7 +669,7 @@ async function catchUpTimeline(id: string): Promise<void> {
     let replay: TimelineReplay;
     try { replay = await invoke('chat.timelineSince', {id, after}); }
     catch { return readTimeline(id); }
-    if (replay.reset) return readTimeline(id);
+    if (replay.reset || !Array.isArray(replay.items)) return readTimeline(id);
     // A snapshot or newer patches may have landed while this was in flight; the replica ignores what it already has.
     replica!.patch({items: replay.items, revision: replay.revision, after: replay.after});
     publishTimeline(id);
@@ -694,7 +694,7 @@ export async function probeTimeline(id: string, timeoutMs = 4_000): Promise<'liv
       // #1239: a known baseline replays only the missed rows.
       const replay = await Promise.race([invoke('chat.timelineSince', {id, after: local}), deadline]);
       const replica = timelineReplica(id);
-      if (!replay.reset) {
+      if (!replay.reset && Array.isArray(replay.items)) {
         replica.patch({items: replay.items, revision: replay.revision, after: replay.after});
         publishTimeline(id);
         if (!replica.needsSnapshot) return 'resynced';

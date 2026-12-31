@@ -1,4 +1,4 @@
-/** #1239: a turn interrupted by an update says so, and when Muster does not continue it by itself the chat offers Resume. */
+/** #1239: a turn interrupted by an update says so, and when Muster does not continue it by itself the chat stays resumable. */
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {mkdtemp, rm} from 'node:fs/promises';
@@ -56,7 +56,7 @@ test('an update that interrupts a turn says the update did it, and the turn cont
 });
 
 // Spec: MUS-SPEC-18-1239D (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1239d)
-test('with automatic continuation off, a chat interrupted by an update waits with Resume, which continues it once; a new message clears it', async t => {
+test('with automatic continuation off, a chat interrupted by an update stays resumable, chat.resumeInterrupted continues it once, and a new message clears it', async t => {
   fastTiming(t);
   const dataDir = await directory(t);
   const one = holding();
@@ -73,7 +73,7 @@ test('with automatic continuation off, a chat interrupted by an update waits wit
   await service.invoke('chat.send', {id: replaced.id, text: 'write the release notes', requestId: 'p1'});
   await until(() => one.calls.length === 3);
   await service.dispose({cause: 'update'});
-  assert.match(notices(dataDir, resumed.id), /Muster updated while this was working\. Resume it, or send a message to continue\./);
+  assert.match(notices(dataDir, resumed.id), /Muster updated while this was working\. Send a message to continue\./);
 
   const two = holding();
   const again = createAgentService({dataDir, provider: two.provider, onEvent() {}});

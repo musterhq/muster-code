@@ -104,24 +104,5 @@ await check('a failed network turn offers Retry, which re-runs the turn and neve
   finishRetry();await delay(20);
   setComposerDraft('chat-1','');
 });
-// Spec: MUS-SPEC-18-1239E (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1239e)
-await check('a chat interrupted by an update says so and offers Resume, which asks the runtime to continue it once',async()=>{
-  const interrupted={...base,draft:'',error:undefined,status:'interrupted' as const,recovery:{kind:'cancelled' as const,retryable:false,reason:'Muster updated while this was working. Resume it, or send a message to continue.'},resumable:{cause:'update' as const}};
-  root.render(<RecoveryNotice chat={interrupted}/>);await delay(20);
-  assert.ok(text().includes('Interrupted by the update'),'the headline names the update');
-  assert.ok(text().includes('Nothing ran while Muster was closed.'));
-  assert.ok(!/Stopped\./.test(text()),'an update is not a Stop');
-  const resume=document.querySelector('[data-testid="recovery-resume"]') as HTMLButtonElement|null;
-  assert.equal(resume?.textContent,'Resume');
-  const before=invoked.length;
-  resume!.click();resume!.click();await delay(20);
-  const calls=invoked.slice(before).filter(call=>call.command==='chat.resumeInterrupted');
-  assert.equal(calls.length,1,'one click, one continuation');assert.deepEqual(calls[0]!.input,{id:'chat-1'});
-  assert.equal(invoked.slice(before).some(call=>call.command==='chat.send'),false,'Resume never sends the composer draft');
-  root.render(<RecoveryNotice chat={{...interrupted,resumable:{cause:'quit' as const}}}/>);await delay(20);
-  assert.ok(text().includes('Interrupted when Muster quit'));
-  root.render(<RecoveryNotice chat={{...interrupted,status:'running' as const}}/>);await delay(20);
-  assert.equal(document.querySelector('[data-testid="recovery-resume"]'),null,'a running chat offers no Resume');
-});
 root.unmount();assert.deepEqual(errors,[]);
 console.log('PASS: admission-rejected Retry now sends the retained draft with busy/disabled states; recovery-needed keeps the reconcile button');

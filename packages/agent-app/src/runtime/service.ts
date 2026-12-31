@@ -1585,8 +1585,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   // --- #448 / #449: automatic continuation after a usage limit resets, and after a restart ---
   /** A run Muster's own quit interrupted: a neutral ending (never "Stopped", never "will not resume"). */
  const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: closingCause === 'update'
-   // #1239: an update names itself. Without automatic continuation the chat offers Resume (Chat.resumable).
-   ? continues && settingOn('chats.resumeAfterRestart') ? 'Muster updated while this was working. It continues when Muster starts again.' : continues ? 'Muster updated while this was working. Resume it, or send a message to continue.' : 'Muster updated while this was working. Send a message to continue.'
+   // #1239: an update names itself. Without automatic continuation the chat stays resumable (Chat.resumable).
+   ? continues && settingOn('chats.resumeAfterRestart') ? 'Muster updated while this was working. It continues when Muster starts again.' : 'Muster updated while this was working. Send a message to continue.'
    : continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
   const resumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Settings are read live (sync handler); anything unreadable keeps the default, on. */

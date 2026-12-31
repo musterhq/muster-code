@@ -1,4 +1,4 @@
-import {CircleStop,Clock3,CloudOff,KeyRound,RefreshCw,RotateCcw} from 'lucide-react';
+import {CircleStop,Clock3,CloudOff,KeyRound,RefreshCw} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
@@ -63,7 +63,6 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
     finally {pending.current=false;}
   };
   if(chat.autoResume&&!active)return <LimitNotice chat={chat} limit={chat.autoResume}/>;
-  if(chat.resumable&&!active&&chat.status==='interrupted')return <ResumeNotice chat={chat} cause={chat.resumable.cause}/>;
   if(!chat.error && !uncertain && !rejected && !failed)return null;
   // PER-08 (F42/F43): a user Stop is a normal ending: a neutral "Stopped" note, never a red failure,
   // and nothing to resolve before sending again (the composer is not blocked for 'cancelled').
@@ -88,25 +87,6 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
     {chat.recovery?.auth && <button type="button" className="workspace-inline-link" data-testid="recovery-open-providers" onClick={()=>openProvidersTab()}>Open Accounts &amp; providers</button>}
     {details&&<details className="recovery-detail"><summary>Details</summary><div data-error-detail>{reason}</div></details>}
     {result && <p>{result}</p>}
-  </div>;
-}
-
-/** #1239: the run was cut short by an update or a quit, and Muster did not continue it by itself (Continue after a restart
- *  is off). Resume runs the same one-time continuation the automatic path would; it never sends the composer draft. */
-export function ResumeNotice({chat,cause}:{chat:Pick<Chat,'id'>;cause:NonNullable<Chat['resumable']>['cause']}) {
-  const [error,setError]=useState(''),[busy,setBusy]=useState(false),pending=useRef(false);
-  const resume=async()=>{
-    if(pending.current)return;
-    pending.current=true;setBusy(true);setError('');
-    try{await invoke('chat.resumeInterrupted',{id:chat.id});}
-    catch(cause){setError(cause instanceof Error?cause.message:'Could not resume this chat.');}
-    finally{pending.current=false;setBusy(false);}
-  };
-  return <div className="chat-error-banner is-interrupted" role="status" data-recovery="resumable">
-    <span className="recovery-heading"><RotateCcw size={15} aria-hidden/>{cause==='update'?'Interrupted by the update':'Interrupted when Muster quit'}</span>
-    <p>Nothing ran while Muster was closed. Resume continues where it stopped.</p>
-    <button type="button" className="workspace-inline-link" data-testid="recovery-resume" aria-busy={busy||undefined} disabled={busy} onClick={()=>void resume()}>Resume</button>
-    {error&&<p>{error}</p>}
   </div>;
 }
 
