@@ -249,7 +249,7 @@ export interface MobileMethods {
   'chat.open': {params: {id: string; deltas?: boolean}; result: {chat: MobileChat; items: MobileItem[]; revision: number; seq?: number}};
   'chat.close': {params: {id: string}; result: Record<string, never>};
   /** `attachmentIds`: attachments this phone uploaded to this chat (upload.finish). */
-  'chat.agents': {params:{id:string}; result:{agents:MobileAgent[];group?:boolean;lead?:MobileAgent;reason?:string}};
+  'chat.agents': {params:{id:string}; result:{agents:MobileAgent[]}};
   'chat.agentProfile': {params:{id:string;name:string;memberId?:string}; result:{id:string;name:string;avatar?:string;instructions:string;model?:string;role?:string;readOnly?:true}};
   'chat.agentPrompt': {params:{id:string;memberId:string;instructions:string}; result:{ok:true}};
   'chat.brief': {params:{rootId:string}; result:MobileBrief};
