@@ -5,7 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
-- Worktree setup (opt-in, per repository): new worktrees can get your ignored `.env` files and their own `PORT`, so two dev servers no longer collide (#1227).
+- Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 
 ## 0.3.26

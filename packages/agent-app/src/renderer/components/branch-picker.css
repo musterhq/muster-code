@@ -36,19 +36,6 @@
 @keyframes branch-picker-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .branch-picker, .branch-picker-spin { transition: none; animation: none; } }
 
-/* #1227: worktree setup line and form in the new-worktree view. */
-.worktree-setup-line { display: flex; align-items: center; gap: 8px; margin: 0 9px 6px; color: var(--text-faint); font-size: var(--fs-11); }
-.worktree-setup-line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.worktree-setup-line > button { flex: none; padding: 1px 6px; border-radius: var(--radius-6); color: var(--accent); font-size: var(--fs-11); }
-.worktree-setup-line > button:hover { background: var(--bg-hover); }
-.worktree-setup { display: flex; flex-direction: column; gap: 8px; padding: 8px 9px 6px; }
-.worktree-setup .branch-picker-note, .worktree-setup .branch-picker-error { margin: 0; }
-.worktree-setup code { font-family: var(--mono); font-size: var(--fs-11); }
-.worktree-setup-switch { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: var(--font-control); }
-.worktree-setup-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-dim); }
-.worktree-setup-field input { min-height: 28px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: var(--radius-6); background: var(--bg); color: var(--text); font: inherit; font-family: var(--mono); font-size: var(--fs-12); outline: 0; }
-.worktree-setup-field input:focus-visible { border-color: var(--accent); }
-
 /* Git colour tokens (git-colors.css): the checked-out branch in the accent, a deleted upstream in red. */
 .branch-picker-current { color: var(--git-ref-current); }
 .branch-picker-gone { color: var(--git-diverged); font-size: var(--fs-11); margin-right: 4px; }

@@ -8,12 +8,6 @@ import {formatBytes} from '../gitSummary';
 import {folderRunning} from './BranchPicker';
 import {Tip} from './Tooltip';
 
-/** `.env copied`, `.env +1 copied`, or nothing. */
-function copiedLabel(copied: readonly string[]): string {
-  if (!copied.length) return '';
-  return `${copied[0]}${copied.length > 1 ? ` +${copied.length - 1}` : ''} copied`;
-}
-
 /** Worktrees of a folder's repository: open a chat in one, see size and state, retire clean ones. Hidden when there is only the main checkout. */
 export function WorktreeList({folderId}: {folderId: string}): React.ReactElement | null {
   const state = useStore();
@@ -63,14 +57,10 @@ export function WorktreeList({folderId}: {folderId: string}): React.ReactElement
         : entry.locked ? 'Locked; unlock it in a terminal' : entry.dirty ? 'Has uncommitted or untracked changes' : running ? 'A chat is running here' : '';
       const facts = [entry.main ? 'main checkout' : entry.prunable ? 'missing' : '', entry.dirty ? 'changes' : '',
         entry.diskBytes !== undefined ? formatBytes(entry.diskBytes, entry.diskTruncated) : ''].filter(Boolean).join(' · ');
-      // #1227: a prepared worktree shows its port and the files the setup copied.
-      const prepared = entry.setup ? [`PORT ${entry.setup.port}`, copiedLabel(entry.setup.copied)].filter(Boolean).join(' · ') : '';
-      const preparedTip = entry.setup ? `PORT=${entry.setup.port}, MUSTER_PORT_OFFSET=${entry.setup.offset} in this worktree’s terminals and commands${entry.setup.copied.length ? `. Copied: ${entry.setup.copied.join(', ')}` : ''}` : '';
       const confirming = confirm === entry.path;
       return <div key={entry.path} className="worktree-row" title={entry.path}>
         {entry.main ? <Laptop size={13} aria-hidden="true"/> : <FolderGit2 size={13} aria-hidden="true"/>}
         <span className="worktree-name">{entry.branch ?? 'detached'}</span>
-        {prepared && <span className="worktree-prepared" title={preparedTip}>{prepared}</span>}
         {facts && <span className="worktree-facts">{facts}</span>}
         {!entry.current && !entry.prunable && <Tip label="New chat here"><button className="icon-button" aria-label={`New chat in ${entry.branch ?? entry.path}`} onClick={() => void openChat(entry)}><SquarePen size={13}/></button></Tip>}
         {!entry.main && (confirming
