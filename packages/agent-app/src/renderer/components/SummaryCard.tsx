@@ -17,6 +17,7 @@ import {AgentGlyph, agentDisplayNames} from '../agentIdentity';
 import './activity-group.css';
 import {commitAction, hasUncommittedChanges} from '../gitSummary';
 import {collectFileChanges} from '../turnFileChanges';
+import {useTurnCountsVersion} from '../turnCountsBackground';
 import {generatedNote, splitChangeTotals} from '../changeCounts';
 import {DiffStat, GeneratedChanges} from './DiffStat';
 import {CheckStateIcon, GitSync, PrStateIcon, PrStatePill} from './GitStatus';
@@ -363,7 +364,8 @@ export function SummaryCard() {
   const delegated = useMemo(() => delegatedChildren(items, state.snapshot?.chats), [items, state.snapshot?.chats]);
   const sources = useMemo(() => sourceList(items), [items]);
   // This chat's own edits (F23), with lockfiles/generated output counted apart like every other pill (F59).
-  const totals = useMemo(() => items.length ? splitChangeTotals(collectFileChanges(items)) : undefined, [items]);
+  const countsVersion = useTurnCountsVersion();
+  const totals = useMemo(() => items.length ? splitChangeTotals(collectFileChanges(items)) : undefined, [items, countsVersion]);
   const latestAction = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];

@@ -8,6 +8,7 @@ import {useDisclosure} from './useDisclosure';
 import {basename,resolveToolPath,uniqueFileLabels} from './toolPresentation';
 import {normalizeChange} from '../patchModel';
 import {collectFileChanges,LaterEditsContext,laterEditsKey,mergeReviewFiles,type FileChangeEntry} from '../turnFileChanges';
+import {useTurnCountsVersion} from '../turnCountsBackground';
 import {getState,openChangesTab,openDiff,openFile} from '../store';
 import {useStoreSelector} from '../useStore';
 import {useLatestTurnFiles} from '../reviewState';
@@ -96,7 +97,8 @@ export function TurnFileChanges({items,chatId,turnId,latest,showPill}:{items:rea
   const chatStatus=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===chatId)?.status);
   // The latest turn also lists what Git saw change since its baseline (shell edits report no fileChange item).
   const gitFiles=useLatestTurnFiles(latest?chatId:undefined,folder?.id,chatStatus);
-  const entries=useMemo(()=>{const reported=collectFileChanges(items);return latest?mergeReviewFiles(reported,gitFiles?.files,path=>target(chatId,path)?.path):reported;},[items,latest,gitFiles,chatId]);
+  const countsVersion=useTurnCountsVersion();
+  const entries=useMemo(()=>{const reported=collectFileChanges(items);return latest?mergeReviewFiles(reported,gitFiles?.files,path=>target(chatId,path)?.path):reported;},[items,latest,gitFiles,chatId,countsVersion]);
   // Disambiguated names across the whole turn, VS Code style, so "Edited package.json" (root)
   // and "Edited package.json" (apps/api) never collide — the second becomes "api/package.json".
   const labels=useMemo(()=>uniqueFileLabels(entries.map(entry=>entry.path)),[entries]);
