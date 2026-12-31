@@ -33,12 +33,13 @@ test('an OpenRouter request asks the gateway not to switch hosts, and other endp
   const viaRouter = await router.run(capture({onSuggestion: text => { suggested = text; }}).input);
   assert.equal(viaRouter.status, 'completed');
   for (let i = 0; i < 50 && !suggested; i++) await new Promise(r => setTimeout(r, 10));
-  const routed = bodies.filter(b => b.url.startsWith(OPENROUTER));
+  const host = (url: string) => new URL(url).hostname;
+  const routed = bodies.filter(b => host(b.url) === 'openrouter.ai');
   assert.equal(routed.length, 2, 'the turn and its follow-up suggestion');
   for (const {body} of routed) assert.deepEqual(body.provider, {allow_fallbacks: false}, 'every OpenRouter request turns host fallback off');
   const other = openAICompatibleAdapter({endpoint: 'https://llm.example/v1', apiKey: () => 'k', label: 'Example', tools: false, memory: new ConversationMemory(), fetch: fetcher});
   await other.run(capture().input);
-  const plain = bodies.find(b => b.url.startsWith('https://llm.example'));
+  const plain = bodies.find(b => host(b.url) === 'llm.example');
   assert.ok(plain && !('provider' in plain.body), 'other servers may reject the field, so it is only sent to OpenRouter');
 });
 
