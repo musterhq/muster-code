@@ -325,6 +325,8 @@
  "git.worktree.create": "write",
  "git.worktree.list": "read",
  "git.worktree.remove": "write",
+ "git.worktree.setup": "read",
+ "git.worktree.setupSave": "write",
  "github.pr.checks": "read",
  "github.pr.comment": "write",
  "github.pr.conversation": "read",
