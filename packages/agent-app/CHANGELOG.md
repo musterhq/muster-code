@@ -7,8 +7,11 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
+- Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
+- The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
 
 ## 0.3.26
 

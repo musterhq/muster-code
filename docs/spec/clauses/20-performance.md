@@ -19,7 +19,7 @@ Boundaries:
 | [MUS-SPEC-20-1090A](20-performance.md#mus-spec-20-1090a) | Work past the presentation limit can still run. | [`priority and active work beyond the board limit participate in scheduling`](../../../packages/agent-app/tests/task-coordination.test.ts) |
 | [MUS-SPEC-20-1090B](20-performance.md#mus-spec-20-1090b) | A paused agent with a long queue is skipped by the index. | [`a paused owner with ten thousand ready tickets is skipped by the index, not hydrated one by one`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
 | [MUS-SPEC-20-1090C](20-performance.md#mus-spec-20-1090c) | A paused project plans nothing and resumes cleanly. | [`a paused project plans nothing and an unpaused one resumes with the same ledger`](../../../packages/agent-app/tests/scheduler-bounds-1090.test.ts) |
-| [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus and one read after a missed change. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1075B](20-performance.md#mus-spec-20-1075b) | No extra history read on unchanged focus; after a missed change, one replay of the changed rows and no whole-history read. | [`focus checks revisions and reloads only a changed chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
 | [MUS-SPEC-20-1075A](20-performance.md#mus-spec-20-1075a) | Wire JSON is under 65% of the fixture baseline. Reconstructed history and durable history are deeply equal. | [`long tool results cross the renderer boundary once and reopen intact`](../../../packages/agent-app/tests/bounded-timeline-reads-39.test.ts) |
 | [MUS-SPEC-20-566A](20-performance.md#mus-spec-20-566a) | Building the renderer, the files the first page load pulls in do not include HubSetup.tsx or ProjectTasks.tsx. | [`the startup bundle leaves the hub setup forms and the project task page to their lazy chunks`](../../../packages/agent-app/tests/startup-bundle.test.ts) |
 | [MUS-SPEC-20-553A](20-performance.md#mus-spec-20-553a) | After 20 streamed reply tokens, the composer has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the composer`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
@@ -169,7 +169,7 @@ Boundaries:
 
 - Precondition: A loaded chat loses focus.
 - Action: Return focus repeatedly before and after a durable change.
-- Expected result: No extra history read on unchanged focus and one read after a missed change.
+- Expected result: No extra history read on unchanged focus. After a missed change, one replay of the changed rows (`chat.timelineSince`, #1239) and still no whole-history read.
 - Test: `packages/agent-app/tests/store-selectors.tsx::focus checks revisions and reloads only a changed chat`
 - Environment: Node 24, macOS arm64. Limits measure payload and reads independently of processor speed.
 - Known gaps: Automated fixtures do not measure process memory on other operating systems.
