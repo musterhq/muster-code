@@ -559,7 +559,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-1232A: a background drag that needs the window in front answers with a refusal, never Done`
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The stand-in decides when a window is covered; what the native helper checks is 1232B. Muster never brings a window forward by itself, in Full access too, so the agent can only work another way or ask the person. The chat shows the failure in the step's existing error row; there is no new control to bring the window forward.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1024 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts tests/resource-errors.test.ts tests/device-noun.test.ts tests/design-tokens.test.ts; exit 0; 24 passed, 0 failed, 9 skipped; commit c8cb13c24a1e1bcc13172b778832760fe5aac4de
 
 <a id="mus-spec-14-1232b"></a>
 #### MUS-SPEC-14-1232B: The helper posts nothing for a drag where the app has no window in front
@@ -570,7 +570,7 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-1232B: the helper posts nothing for a drag where the app has no window in front and answers needs_foreground`
 - Environment: As 906A (macOS with Accessibility granted; skipped elsewhere).
 - Known gaps: The helper refuses a drag that does not start on a slider when, at its start or its end, the top window on screen belongs to another app, or the app has no window under its start. Only the "no window" half is staged here: covering the fixture with another app's window in CI is not reliable. Sliders keep their accessibility fallback and are never refused. A drag over a window of the same app that is not the key window is still posted.
-- Evidence: UNVERIFIED
+- Evidence: UNVERIFIED: macOS with Accessibility only; skipped on Linux, runs in the macOS verify job
 
 <a id="mus-spec-14-729a"></a>
 #### MUS-SPEC-14-729A: Claude Code skills and commands are listed in the picker
