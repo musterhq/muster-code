@@ -158,14 +158,18 @@ export function approvalData(method: string, params: Record<string, unknown>, ch
 
 /** A live process group the user owns (in-app terminal or Commands-tab command). */
 export interface UserProcessGroup { pgid: number; label: string; chatId: string; cwd?: string }
-/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50). */
-export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string): string {
-  // Ports are machine-wide, so every live user group matters; the ones in this folder come first.
-  const inFolder = (group: UserProcessGroup) => !!group.cwd && (group.cwd === cwd || group.cwd.startsWith(`${cwd}/`));
-  const relevant = [...groups].sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
+/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50).
+ *  #1261: the note rides in the provider message, so it names only this chat's own groups and those running in its
+ *  folder, with folder-relative paths. Other chats' and folders' processes stay protected by the kill guard alone. */
+export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string, chatId: string): string {
+  const root = cwd.replace(/\/+$/, '');
+  const inFolder = (group: UserProcessGroup) => !!root && !!group.cwd && (group.cwd === root || group.cwd.startsWith(`${root}/`));
+  const relevant = groups.filter(group => group.chatId === chatId || inFolder(group))
+    .sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
   if (!relevant.length) return '';
+  const where = (group: UserProcessGroup) => !inFolder(group) ? '' : group.cwd === root ? ' (in this folder)' : ` (in ${group.cwd!.slice(root.length + 1).replace(/[\x00-\x1f]/g, ' ').slice(0, 200)})`;
   return ['User-owned local processes (started by the user in Muster, not by you). Never signal, kill or restart the process groups listed below or their children, and do not free ports they hold; if a local port is taken, use another port or ask. This applies to nothing else: remote hosts (ssh, servers), systemd or launchd services, and anything the user explicitly asks for are allowed:',
-    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${group.cwd ? ` (cwd ${group.cwd.slice(0, 200)})` : ''}`)].join('\n');
+    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${where(group)}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
 export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
@@ -1038,7 +1042,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (hooked) await domainHooks.runStarted({chat, runId: accepted.runId, cwd});
         if (disposed) return;
         let ownership = '';
-        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd); } catch { /* process registry unavailable */ }
+        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd, chatId); } catch { /* process registry unavailable */ }
         // Static context (project packet, directives, recalled notes, the process note) rides in the user message, which
         // the provider keeps in its thread. Send each unchanged block once per provider thread, not on every turn.
         // Attached skills and a fork digest are per-request and always sent.
