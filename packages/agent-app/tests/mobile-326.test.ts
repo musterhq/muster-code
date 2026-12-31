@@ -1366,8 +1366,9 @@ test('paired approval for an incoming event runs the reviewed prompt and clears 
 });
 
 // Spec: MUS-SPEC-23-1066B (docs/spec/clauses/23-mobile.md#mus-spec-23-1066b)
-test('a paired phone resolves the current lead at delivery and never replays a message after leadership changes',async t=>{
-  const d=await desktop(t,quick().provider);
+// Changed by #1225: an untagged phone message used to go to the current lead. Now the phone must name an agent.
+test('a paired phone is not offered a lead, its untagged team message is refused and a named one is delivered once',async t=>{
+  const fake=quick(),d=await desktop(t,fake.provider);
   const path=await mkdtemp(join(tmpdir(),'phone-lead-'));
   t.after(()=>rm(path,{recursive:true,force:true}));
   const folder=await d.service.invoke('folder.add',{path});
@@ -1376,16 +1377,23 @@ test('a paired phone resolves the current lead at delivery and never replays a m
   const add=(name:string)=>d.service.invoke('project.members.add',{projectId,kind:'agent',role:'agent',name,runner:{providerId:'fake',model:'fake-model'}});
   const first=await add('Lead A'),second=await add('Lead B');
   const {client}=await pair(t,d);
-  const message={id,text:'Check the handoff',requestId:'lead-switch',memberIds:[]};
-  assert.equal((await rejection(client.call('chat.group',message))).code,'read-only');
+  const untagged={id,text:'Check the handoff',requestId:'untagged',memberIds:[] as string[]};
+  assert.equal((await rejection(client.call('chat.group',untagged))).code,'read-only');
   await allowAct(d,client);
   await d.service.invoke('project.team.lead.set',{projectId,memberId:first.id});
-  assert.equal((await client.call('chat.agents',{id})).lead?.id,first.id);
+  const listed=await client.call('chat.agents',{id});
+  assert.deepEqual(listed.agents.map(a=>a.name).sort(),['Lead A','Lead B']);
+  assert.ok(!('group' in listed)&&!('lead' in listed)&&!('reason' in listed),'no lead is offered, so old phones send plain messages as chat');
+  const refused=await rejection(client.call('chat.group',untagged));
+  assert.equal(refused.code,'refused');
+  assert.match(refused.message,/Update Muster on this phone, or pick an agent/);
+  assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,0);
+  assert.equal(fake.prompts.length,0);
+  const named={id,text:'@Lead B Check the handoff',requestId:'named',memberIds:[second.id]};
+  assert.equal((await client.call('chat.group',named)).count,1);
+  await until(async()=>(await client.call('chat.open',{id})).items.some(i=>i.groupRequestId==='named'&&i.agentMemberId===second.id),'named agent reports');
   await d.service.invoke('project.team.lead.set',{projectId,memberId:second.id});
-  assert.equal((await client.call('chat.group',message)).count,1);
-  await until(async()=>(await client.call('chat.open',{id})).items.some(i=>i.groupRequestId==='lead-switch'&&i.agentMemberId===second.id),'second lead reports');
-  await d.service.invoke('project.team.lead.set',{projectId,memberId:first.id});
-  assert.equal((await client.call('chat.group',message)).count,1);
+  assert.equal((await client.call('chat.group',named)).count,1);
   assert.equal((await d.service.invoke('project.work',{projectId})).tasks.items.length,1);
 });
 
