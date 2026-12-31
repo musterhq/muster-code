@@ -99,7 +99,7 @@ Boundaries:
 | [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only, a block insert and a 256 KB file where every line differs are one hunk each with the right line counts; only past 40,000 changed lines does the editor review return no hunks and point to Changes, and the Changes view still shows every line. | [`only-added, only-removed, a block insert and a file rewritten line by line show inline; only past 40,000 changed lines does the editor fall back to Changes, which still shows every line`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1230A](08-git-changes-and-review.md#mus-spec-08-1230a) | The Changes view shows the whole file with every added and removed line once, in order, and the editor review decorates it with one Keep/Undo hunk per change; nothing falls back. | [`a file with 5,000 scattered changed lines shows every change in the Changes view and the editor review, with no fallback`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
-| [MUS-SPEC-08-1230B](08-git-changes-and-review.md#mus-spec-08-1230b) | The page's diff runs in many slices, none holding the thread for 50 ms, and gives exactly the hunks and model the worker and the host compute. | [`the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
+| [MUS-SPEC-08-1230B](08-git-changes-and-review.md#mus-spec-08-1230b) | The page's diff runs in many slices, none holding the thread for 50 ms of CPU, and gives exactly the hunks and model the worker and the host compute. | [`the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1230C](08-git-changes-and-review.md#mus-spec-08-1230c) | The pill and the canvas history count every change in well under a second; on the page a big count goes to the background and the pill keeps the patch counts until it lands. | [`the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 
 ### Refs, dash-named files and submodules
@@ -962,11 +962,11 @@ Boundaries:
 #### MUS-SPEC-08-1230B: The page never blocks for more than 50 ms while a big diff runs
 
 - Precondition: The 12,000-line file with 5,000 scattered changes, and no diff worker (the page's fallback path).
-- Action: Compute the review hunks and the Changes model in slices, timing every slice and sampling the event loop delay every millisecond.
-- Expected result: The work is split into more than 20 slices and none holds the thread for 50 ms. The event loop is never frozen. The results equal the hunks and the model the worker and the review host compute in one go, so Keep/Undo ids match.
+- Action: Compute the review hunks and the Changes model in slices, measuring each slice in the thread's CPU time (and recording wall time and the event loop delay).
+- Expected result: The work is split into more than 20 slices and none holds the thread for 50 ms. The results equal the hunks and the model the worker and the review host compute in one go, so Keep/Undo ids match.
 - Test: `packages/agent-app/tests/inline-diff-scattered-1230.test.ts::the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`
 - Environment: Node 24 event loop; perf_hooks.monitorEventLoopDelay.
-- Known gaps: Inside the app the diff worker does this work on its own thread; the slices are the fallback. The event loop check allows 250 ms because garbage collection and a busy machine also delay it.
+- Known gaps: Inside the app the diff worker does this work on its own thread; the slices are the fallback. CPU time is asserted, not wall time, because a busy machine deschedules the process and garbage collection pauses it; on a shared host at load 40 the longest slice measured 23 to 28 ms of CPU and 32 to 92 ms of wall time.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-08-1230c"></a>

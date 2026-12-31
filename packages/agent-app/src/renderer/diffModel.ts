@@ -86,7 +86,7 @@ function* buildDiffSteps(before: string, after: string, ignoreWhitespace: boolea
         const paired = nextLines && j < nextLines.length ? nextLines[j] : null;
         if (paired !== null) {
           let spans: ReturnType<typeof wordSpans> = null;
-          if (wordBudget > 0) {wordBudget--; spans = wordSpans(lines[j], paired); if (wordBudget % 25 === 0) yield;} else wordLimited = true;
+          if (wordBudget > 0) {wordBudget--; spans = wordSpans(lines[j], paired); if (wordBudget % 10 === 0) yield;} else wordLimited = true;
           const { del, add } = spans ?? wholeLine(lines[j], paired);
           delRows.push({ type: 'del', oldNo: oldNo++, text: lines[j], spans: del });
           addRows.push({ type: 'add', newNo: newNo++, text: paired, spans: add });
