@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 
 ## 0.3.26
