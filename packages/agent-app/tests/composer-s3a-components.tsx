@@ -49,6 +49,7 @@ const emit=()=>{for(const listener of listeners)listener({type:'snapshot',snapsh
 const plugin={id:'/cache/c/linear/1.0.0',name:'linear',version:'1.0.0',provenance:'c',path:'/cache/c/linear/1.0.0',skills:[],mcpServers:[{name:'linear-mcp',transport:'remote'}],apps:[{name:'Linear',id:'linear-app',required:false,category:'Productivity'}],readError:null,displayName:'Linear',defaultPrompts:['Triage my open issues'],
   icon:{kind:'image',dataUrl:'data:image/svg+xml;base64,TElHSFQ=',monochrome:true,darkDataUrl:'data:image/svg+xml;base64,REFSSw=='}};
 (window as any).muster={subscribe(listener:any){listeners.add(listener);return()=>listeners.delete(listener);},async invoke(command:string,input:any){
+  if(command==='project.members.list'&&teamEnabled)return {members:[{id:'lead',projectId:'project-one',name:'Morgan',kind:'agent'}]};
   if(command==='project.team.lead'&&teamEnabled)return {group:true,lead:{id:'lead',name:'Morgan'}};
   if(command==='project.team.message'&&teamEnabled){calls.push({command,input});return {tasks:['task-one']};}
   if(command==='project.secrets.save'){calls.push({command,input:{name:input.name,projectId:input.projectId}});return {name:input.name};}
@@ -400,17 +401,38 @@ assert.equal(chat.permissionMode,'full');
 assert.deepEqual(JSON.parse(memory.get('muster.fullAccess.skipConfirm')!),['folder']);
 setFullAccessSkip('folder',false);
 
+// Spec: MUS-SPEC-12-1066A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1066a)
+await check('ordinary project follow-ups stay in the active chat',async()=>{
+  teamEnabled=true;chat={...chat,id:'room',queue:[],projectId:'project-one',mode:'agent',status:'idle',permissionMode:'workspace'};emit();
+  generation++;await render();await delay(80);
+  const before=calls.length;
+  for(const text of ['Create a PowerPoint deck','Where did you save it?']){
+    await type(input(),text);
+    (byTest('composer-primary') as HTMLButtonElement).click();await delay(80);
+    assert.equal(calls.slice(before).filter(c=>c.command==='chat.send').at(-1)?.input.text,text);
+    assert.equal(calls.slice(before).some(c=>c.command==='project.team.message'),false);
+    assert.equal(!!document.querySelector('.group-turn-controls'),false);
+  }
+});
+
 // Spec: MUS-SPEC-12-1143B (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1143b)
 await check('the team edit choice clears after one send',async()=>{
-  teamEnabled=true;chat={...chat,id:'room',queue:[],projectId:'project-one',mode:'agent',status:'idle',permissionMode:'workspace'};emit();
-  store.setComposerDraft('room','Draft an operator guide');generation++;await render();await delay(80);
+  async function address(){
+    await type(input(),'@Morgan');await delay(100);
+    await key(input(),'Enter');await delay(50);
+    await type(input(),'@Morgan Draft an operator guide');
+  }
+  await address();
   const mode=()=>document.querySelector<HTMLButtonElement>('.group-turn-mode')!;
   assert.equal(mode().getAttribute('aria-pressed'),'false');
   assert.equal(mode().disabled,false,'available in an editable project room');mode().click();await delay(30);assert.equal(mode().getAttribute('aria-pressed'),'true');
   (byTest('composer-primary') as HTMLButtonElement).click();await delay(70);
   assert.equal(calls.filter(c=>c.command==='project.team.message').at(-1)?.input.allowEdits,true);
+  assert.deepEqual(calls.filter(c=>c.command==='project.team.message').at(-1)?.input.memberIds,['lead']);
+  assert.equal(!!mode(),false);
+  await address();
   assert.equal(mode().getAttribute('aria-pressed'),'false');
-  await type(input(),'Check a fact');(byTest('composer-primary') as HTMLButtonElement).click();await delay(70);
+  (byTest('composer-primary') as HTMLButtonElement).click();await delay(70);
   assert.equal(calls.filter(c=>c.command==='project.team.message').at(-1)?.input.allowEdits,undefined);
 });
 assert.equal(errors.length,0,String(errors[0]??''));root.unmount();await delay(15);

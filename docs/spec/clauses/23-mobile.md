@@ -72,7 +72,7 @@ Boundaries:
 | [MUS-SPEC-23-1067C](23-mobile.md#mus-spec-23-1067c) | The ticket stays in review and opens its own recorded file without a write action. | [`the ticket board keeps implemented work in review and opens evidence for the selected run`](../../../packages/mobile/tests/projects.test.tsx) |
 | [MUS-SPEC-23-1066B](23-mobile.md#mus-spec-23-1066b) | Use the current eligible lead for first delivery and preserve one ticket across retries. | [`a paired phone resolves the current lead at delivery and never replays a message after leadership changes`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1065A](23-mobile.md#mus-spec-23-1065a) | Open the linked conversation. | [`project board filters status lanes and opens actual task conversations`](../../../packages/mobile/tests/project-board.test.tsx) |
-| [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Use the lead and retain an unresolved draft for correction. | [`untagged project messages use the lead and preserve drafts when no lead is available`](../../../packages/mobile/tests/chat-screen.test.tsx) |
+| [MUS-SPEC-23-1066A](23-mobile.md#mus-spec-23-1066a) | Send to the current chat without a lead lookup blocking delivery or creating a task. | [`plain project messages use direct chat with or without a lead`](../../../packages/mobile/tests/chat-screen.test.tsx) |
 | [MUS-SPEC-23-1062A](23-mobile.md#mus-spec-23-1062a) | Save the avatar without losing the draft. | [`a phone changes the selected agent avatar without losing the current draft`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
 | [MUS-SPEC-23-1058E](23-mobile.md#mus-spec-23-1058e) | Only the selected agent’s connection information is displayed. Revoked accounts are labeled explicitly. | [`hosted assistant shows scoped connected source health with honest labels`](../../../packages/mobile/tests/hosted-screen.test.tsx) |
 | [MUS-SPEC-23-1064A](23-mobile.md#mus-spec-23-1064a) | Show scoped replies with authors and stage indicators. | [`group thread shows scoped replies, stages, depth and agent profile actions`](../../../packages/mobile/tests/group-thread.test.tsx) |
@@ -2500,15 +2500,15 @@ Boundaries:
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-23-1066a"></a>
-#### MUS-SPEC-23-1066A: untagged project messages use the lead and preserve drafts when no lead is available
+#### MUS-SPEC-23-1066A: plain project messages use direct chat with or without a lead
 
 - Precondition: A phone opens a team conversation.
 - Action: Send text with and without a resolved lead.
-- Expected result: Use the lead and retain an unresolved draft for correction.
-- Test: `packages/mobile/tests/chat-screen.test.tsx::untagged project messages use the lead and preserve drafts when no lead is available`
+- Expected result: Send to the current chat without a lead lookup blocking delivery or creating a task.
+- Test: `packages/mobile/tests/chat-screen.test.tsx::plain project messages use direct chat with or without a lead`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/mobile && npm test -- tests/chat-screen.test.tsx; exit 0; 6 passed, 0 failed, 0 skipped; commit 34031d4d253491e92b4cc8e9f5be124bc95fdc55
 
 <a id="mus-spec-23-1065a"></a>
 #### MUS-SPEC-23-1065A: project board filters status lanes and opens actual task conversations

@@ -1,6 +1,5 @@
 import * as React from 'react';
 import {AgentProfileContext} from '../components/AgentBubble';
-import {AgentAvatar} from '../components/AgentAvatar';
 import {AgentProfileSheet,type AgentProfile} from '../components/AgentProfileSheet';
 import {ReviewScope} from '../components/ReviewScope';
 import {ModelChooser, type ModelChoice} from '../components/ModelChooser';
@@ -94,7 +93,6 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
   const [agents,setAgents]=useState<MobileAgent[]>([]);
   const [selected,setSelected]=useState<MobileAgent[]>([]);
   const [groupBusy,setGroupBusy]=useState(false);
-  const [groupMode,setGroupMode]=useState(false),[lead,setLead]=useState<MobileAgent|undefined>(),[groupReason,setGroupReason]=useState<string|undefined>();
   useEffect(()=>{if(access!=='act'||offline)return;let live=true;void connection.call('chat.options',{}).then(result=>{if(!live)return;const choices=(result.providers??[]).flatMap(provider=>(provider.models??[]).map(model=>({providerId:provider.id,providerName:provider.name,modelId:model.id,modelName:model.name})));setModelChoices(choices);const current=choices.find(choice=>choice.providerId===(chat as (MobileChat&{providerId?:string})|null)?.providerId&&choice.modelId===(chat as (MobileChat&{model?:string})|null)?.model);setModelChoice(current??choices[0]);},()=>undefined);return()=>{live=false;};},[connection,access,offline,chat?.id,chat?.providerId,chat?.model]);
   const retry=useRef({key:'',id:''});
   const input=useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -105,9 +103,8 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     let current=true;
     setAgents([]);
     void connection.call('chat.agents',{id:chatId}).then(result=>{
-      const enriched=result as typeof result & {group?:boolean;lead?:MobileAgent;reason?:string};
-      if(current){setAgents(enriched.agents??[]);setGroupMode(enriched.group===true);setLead(enriched.lead);setGroupReason(enriched.reason);}
-    },()=>{if(current){setAgents([]);setGroupMode(false);setLead(undefined);}});
+      if(current)setAgents(result.agents??[]);
+    },()=>{if(current)setAgents([]);});
     return ()=>{current=false;};
   },[showAgents,chatId,connection,chat?.projectId,offline]);
   const matches=showAgents?agents.filter(a=>a.name.toLowerCase().includes(query.toLowerCase())&&!selected.some(s=>s.id===a.id)):[];
@@ -166,15 +163,9 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
     if (!text || !canAct || uploading) return;
     // Files go with a new message; a running turn can't take them (the desktop's rule), so Steer waits for the turn to end.
     if (steering && files.length) return;
-    const automatic=groupMode&&!selected.length&&!files.length&&!steering;
-    if(automatic&&!lead){
-      setSendError(groupReason??'Choose a project lead or tag a teammate.');
-      return;
-    }
-    if(automatic||selected.length){
+    if(selected.length){
       if(groupBusy)return;
-      // An empty recipient list asks the host to resolve the active lead at delivery.
-      const memberIds=automatic?[]:selected.map(agent=>agent.id);
+      const memberIds=selected.map(agent=>agent.id);
       if(offline&&!files.length){
         offline.cache.enqueue(offline.computerId,chatId,text,memberIds);
         setDraft('');setSelected([]);setSendError(null);haptics.light();return;
@@ -254,7 +245,6 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
         </View> : null}
         {steering && files.length ? <Text style={styles.note}>Photos and files go with your next message, once this turn ends.</Text> : null}
         {steering && typed && canAct ? <Text style={styles.note}>Steer: this goes to the running turn.</Text> : null}
-        {groupMode&&!selected.length?<View style={styles.lead}><AgentAvatar name={lead?.name??'Lead agent'} avatar={lead?.avatar} size={24}/><Text style={styles.note}>{lead?`Lead · ${lead.name}`:(groupReason??'No lead agent available')}</Text></View>:null}
         {canAct&&selected.length>0?<Text style={styles.note}>Read only · {selected.map(a=>a.name).join(', ')}</Text>:null}
         {matches.length>0&&selected.length<8?<ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.roster}>
           {matches.map(agent=><Pressable key={agent.id} style={styles.agent} accessibilityRole="button" accessibilityLabel={'Mention '+agent.name} onPress={()=>tag(agent)}>
@@ -267,7 +257,7 @@ export function ChatScreen({connection, chatId, pickAttachment, header, path, on
           <Glass radius={26} style={styles.readOnly}><Icon name="eye" size={20} color={c.muted} stroke={1.9} /><Text style={styles.readOnlyText}>{READ_ONLY_NOTE}</Text></Glass>
         ) : (
           <View style={[styles.composer,{marginBottom:Math.max(10,pane.safe.bottom+6)}]}>
-            <TextInput ref={input} editable={!groupBusy} testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : chat?.projectId ? 'Message the team' : 'Message'} placeholderTextColor={c.muted}
+            <TextInput ref={input} editable={!groupBusy} testID="composer-input" style={styles.input} placeholder={offline ? `Queued until ${offline.name} is back…` : steering ? 'Steer the agent' : 'Message'} placeholderTextColor={c.muted}
               value={draft} onChangeText={edit} onFocus={() => setAttachmentsOpen(false)} multiline />
             <View style={styles.controls} testID="composer-controls">
             {pickAttachment && !offline ? <Pressable accessibilityRole="button" accessibilityLabel="Attach" onPress={() => setAttachmentsOpen(on => !on)} style={styles.add}>
@@ -302,7 +292,6 @@ const useStyles = themed(c => StyleSheet.create({
   muted: {color: c.muted, ...type.footnote},
   error: {color: c.danger, ...type.footnote, paddingHorizontal: space.margin, paddingTop: space.xs},
   note: {color: c.muted, ...type.footnote, paddingHorizontal: space.margin + 4, paddingTop: space.s},
-  lead:{flexDirection:'row',alignItems:'center',gap:space.s,paddingHorizontal:space.card,paddingTop:space.s},
   composer: {marginHorizontal:space.m,marginTop:space.s,padding:7,borderRadius:24,backgroundColor:c.raised},
   controls:{flexDirection:'row',alignItems:'center',gap:2,minHeight:44},
   route:{flex:1,minWidth:0,alignItems:'flex-start',justifyContent:'center'},

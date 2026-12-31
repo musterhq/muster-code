@@ -5,6 +5,8 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+
 ## 0.3.26
 
 - Open a project to start a discussion, or jump straight to Kanban from its card.
