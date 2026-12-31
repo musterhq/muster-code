@@ -170,8 +170,14 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
 /** Row callbacks are rebuilt every render but only close over ids that are part of the row; compare what they expose. */
 const sameKeys=(a?:object,b?:object)=>a===b||(!!a&&!!b&&Object.keys(a).join()===Object.keys(b).join());
 const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary&&a.failed===b.failed));
+type TimelineCardProps=Parameters<typeof TimelineCardImpl>[0];
+const sameCard=(a:TimelineCardProps,b:TimelineCardProps)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn);
 /** Finished rows skip re-rendering while the tail streams. */
-const TimelineCard=React.memo(TimelineCardImpl,(a,b)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn));
+const TimelineCard=React.memo(TimelineCardImpl,sameCard);
+/** #1262: a row's error boundary and gallery coverage skip with its card, so a streamed chunk renders only the row that grew. */
+const TimelineRow=React.memo(function TimelineRow({coverage,...card}:TimelineCardProps&{coverage:ReadonlySet<string>}){
+  return <AreaBoundary area="this message" scope="item" resetKey={card.item}><GalleryCoverage.Provider value={coverage}><TimelineCard {...card}/></GalleryCoverage.Provider></AreaBoundary>;
+},(a,b)=>a.coverage===b.coverage&&sameCard(a,b));
 
 const turnDisclosures=new Map<string,boolean>();
 function rememberTurn(id:string,open:boolean){turnDisclosures.delete(id);turnDisclosures.set(id,open);if(turnDisclosures.size>300)turnDisclosures.delete(turnDisclosures.keys().next().value!);}
@@ -439,9 +445,11 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   // Follow the tail only while the reader is at the bottom; a reader scrolled
   // up keeps their anchor as new items stream in. scrollPaddingEnd keeps the
   // live "Working for" tail in view.
+  // #1262: an offset past the end lands on the bottom with one height read. scrollToIndex(last,'end') re-read the window's height
+  // from its frame loop until the target held still, several forced layouts for each streamed chunk.
   useLayoutEffect(() => {
     if (atBottom.current && rows.length > 0) {
-      virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+      virtualizer.scrollToOffset(Number.MAX_SAFE_INTEGER);
       setCurrentTurn(turnsRef.current.at(-1)?.id);
     }
   }, [rows.length, totalSize, virtualizer]);
@@ -479,9 +487,9 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
           >
             {!hidden&&dividers.has(v.index)&&<DayDivider at={dividers.get(v.index)!}/>}
             {!hidden&&modelMarks.has(v.index)&&<ModelDivider ran={modelMarks.get(v.index)!}/>}
-            {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
+            {!hidden&&<TimelineRow coverage={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE} gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
-              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/>}
             {live && !hidden && v.index===rows.length-1 && <InlineSession chatId={chatId}/>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
@@ -501,8 +509,18 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
 
 
 const NO_ITEMS:TimelineItem[]=[];
+/** #1262: `.center[data-conversation-title]` (work-controls.css) while a title is shown. `.center:has(.conversation-title)` made every key
+ *  typed in the composer restyle the whole conversation. */
+const titledCenters=new WeakMap<Element,number>();
+function markTitled(node:Element|null):(()=>void)|undefined {
+  const center=node?.closest('.center');if(!center)return;
+  titledCenters.set(center,(titledCenters.get(center)??0)+1);center.setAttribute('data-conversation-title','');
+  return()=>{const left=(titledCenters.get(center)??1)-1;titledCenters.set(center,left);if(!left)center.removeAttribute('data-conversation-title');};
+}
 function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
   const [open,setOpen]=useState(false);
+  const self=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>markTitled(self.current),[]);
   async function show(button:HTMLButtonElement) {
     if(open)return;
     const rect=button.getBoundingClientRect();
@@ -513,7 +531,7 @@ function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
       if(button.isConnected && document.activeElement===document.body)button.focus({preventScroll:true});
     }
   }
-  return <button type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
+  return <button ref={self} type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
     aria-label={`Conversation actions for ${chat.title}`} aria-haspopup="menu" aria-expanded={open}
     onClick={event=>void show(event.currentTarget)}
     onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void show(event.currentTarget);}}}>
