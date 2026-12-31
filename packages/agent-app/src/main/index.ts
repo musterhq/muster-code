@@ -271,10 +271,11 @@ async function main(): Promise<void> {
     }
   };
   let userProcessGroups: () => ReturnType<ProcessSessions['userProcessGroups']> = () => [];
+  let terminalAttention: () => ReturnType<ProcessSessions['terminals']['attention']> = () => [];
   let userProcessTargets: () => ReturnType<ProcessSessions['userProcessTargets']> = async () => userProcessGroups();
   // The runtime names this version for Muster's own plugins (#776) and in backups.
   process.env.MUSTER_APP_VERSION ??= app.getVersion();
-  const loaded = loadAgentService({ dataDir, onEvent, userProcesses: () => userProcessGroups(), userProcessTargets: () => userProcessTargets(), downscaleIcon });
+  const loaded = loadAgentService({ dataDir, onEvent, userProcesses: () => userProcessGroups(), userProcessTargets: () => userProcessTargets(), terminalAttention: () => terminalAttention(), downscaleIcon });
   service = loaded.service;
   void service.invoke('settings.get', {}).then(result => { notifyPrefs = notificationPrefs(result.values); applyBadge(pendingAttention); }, () => {});
   openLinkedChat=async id=>{
@@ -295,6 +296,8 @@ async function main(): Promise<void> {
   const processes = new ProcessSessions(path.join(dataDir,'process-sessions.json'),async input=>commandAuthority(await loaded.service.invoke('app.snapshot',undefined),dataDir,input),onEvent,undefined,
     {terminal:{shell:async()=>(await loaded.service.invoke('settings.get',{})).values['terminal.shell'],
       // #147: a terminal in a folder on an SSH host is `ssh -t` to the host through its shared connection.
+      // #1243: a terminal agent that starts or stops waiting updates Needs you, the Dock badge and toasts.
+      onAttention:()=>loaded.service.attentionChanged?.(),
       remote:async folderPath=>{const folder=(await loaded.service.invoke('app.snapshot',undefined)).folders.find(item=>item.path===folderPath);if(!folder)throw new Error('The terminal folder no longer exists.');return loaded.service.invoke('remote.terminal.launch',{folderId:folder.id});}},onExit:session=>processContinuations?.exited(session)});
   setPhoneTerminalHost({
     list: async chatId => (await processes.terminals.list({chatId})).map(info => ({id: info.id, title: info.title, status: info.status})),
@@ -316,6 +319,7 @@ async function main(): Promise<void> {
   const backgroundTools = new BackgroundToolHost({dir:path.join(dataDir,'agent-tools','background'),execPath:process.execPath,processes});
   void backgroundTools.start().then(launcher=>{process.env[BACKGROUND_MCP_LAUNCHER_ENV]=launcher;},error=>console.warn(`Agent background tool unavailable: ${error instanceof Error?error.message:String(error)}`));
   userProcessGroups = () => processes.userProcessGroups();
+  terminalAttention = () => processes.terminals.attention();
   userProcessTargets = () => processes.userProcessTargets();
   const computers = new ScopedComputers({
     maxRunning:Number(process.env.MUSTER_MAX_RUNNING_COMPUTERS),

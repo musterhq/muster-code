@@ -3,6 +3,7 @@ import {observeChatPulls,useChatPull} from '../chatPulls';
 import {PrStateIcon} from './GitStatus';
 import {Clock3, CirclePause} from 'lucide-react';
 import {loadAutomations} from '../store';
+import {openAttention} from './PendingAttention';
 import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, type HubPage } from '../hubStore';
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
@@ -219,7 +220,7 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
             if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();const rect=event.currentTarget.getBoundingClientRect();void showNativeMenu(rect.left,rect.bottom);}
             else if(event.key==='F2'){event.preventDefault();beginRename();}
           }}
-          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(pendingAttention||getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id,requests?.[0]?.itemId); }}
+          onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(requests?.[0]?.sourceLabel==='Terminal')void openAttention(chat.id,requests[0]);else if(pendingAttention||getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id,requests?.[0]?.itemId); }}
           onDoubleClick={event=>{event.preventDefault();beginRename();}}
         >
           <StatusDot status={rowStatus} unread={chat.unread} />

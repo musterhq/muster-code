@@ -23,11 +23,49 @@ export interface TerminalOptions {
   shell?:()=>Promise<string|undefined>|string|undefined;
   /** #147: the ssh command line for a terminal in an `ssh://` folder (a shell on the host, through its shared connection). */
   remote?:(folderPath:string)=>Promise<{file:string;args:string[];title:string}>;
+  /** #1243: called when a terminal starts or stops waiting for the user (read the list with `attention()`). */
+  onAttention?:()=>void;
 }
+/** #1243: a terminal whose program said it waits for the user. One entry per wait, so a new wait is announced again. */
+export interface TerminalAttention {itemId:string;terminalId:string;chatId:string;title:string;since:string}
+export type TerminalSignal='waiting'|'working';
+const MAX_OSC=4096;
+const WAITING_STATES=new Set(['waiting','blocked','attention','needs-input']);
+/** What one OSC body says about the program's state, if anything. Only explicit sequences count, never prompt text:
+ *  OSC 7501 `state=…` (agent status), and the desktop notification sequences agent CLIs send when they need the user:
+ *  OSC 9 (but not its `9;4` progress form), OSC 777 `notify` and OSC 99. */
+function classifyOsc(body:string):TerminalSignal|undefined {
+  const at=body.indexOf(';'),code=at<0?body:body.slice(0,at),rest=at<0?'':body.slice(at+1);
+  if(code==='7501'){
+    const state=rest.split(';').map(part=>part.split('=')).find(([key])=>key?.trim()==='state')?.[1]?.trim().toLowerCase();
+    return state?WAITING_STATES.has(state)?'waiting':'working':undefined;
+  }
+  if(code==='9')return rest&&!/^4(;|$)/.test(rest)?'waiting':undefined;
+  if(code==='777')return /^notify(;|$)/.test(rest)?'waiting':undefined;
+  if(code==='99')return rest?'waiting':undefined;
+  return undefined;
+}
+/** Finds status sequences in PTY output. `carry` is an unfinished sequence from the previous chunk (bounded). */
+export function scanTerminalSignals(carry:string,data:string):{carry:string;signals:TerminalSignal[]} {
+  const text=carry+data,signals:TerminalSignal[]=[];
+  let at=0;
+  for(;;){
+    const start=text.indexOf('\x1b]',at);
+    if(start<0)return {carry:text.endsWith('\x1b')?'\x1b':'',signals};
+    const bel=text.indexOf('\x07',start+2),st=text.indexOf('\x1b\\',start+2);
+    const end=bel<0?st:st<0?bel:Math.min(bel,st);
+    if(end<0)return {carry:text.length-start<=MAX_OSC?text.slice(start):'',signals};
+    const signal=classifyOsc(text.slice(start+2,end));
+    if(signal)signals.push(signal);
+    at=end+(end===st?2:1);
+  }
+}
+/** Typed keys, not the terminal's automatic replies (focus, size and colour reports are escape sequences). */
+const typed=(data:string)=>data.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>]*[ -\/]*[@-~]|\x1bO[A-Za-z]|\x1b[@-_]/g,'').length>0;
 /** C3.b4: one terminal's newest output for the agent, ANSI stripped (redaction is the caller's job). */
 export interface TerminalTail {id:string;title:string;status:TerminalInfo['status'];text:string;truncated:boolean}
 type PtyModule=typeof import('node-pty');
-interface Entry {info:TerminalInfo;ring:TerminalRing;pty?:TerminalPty;pending:string;paused:boolean;closing:boolean;done:Promise<void>;resolve:()=>void;timer?:ReturnType<typeof setTimeout>}
+interface Entry {info:TerminalInfo;ring:TerminalRing;pty?:TerminalPty;pending:string;paused:boolean;closing:boolean;done:Promise<void>;resolve:()=>void;timer?:ReturnType<typeof setTimeout>;osc?:string;waiting?:{itemId:string;since:string}}
 
 let loader:Promise<PtyModule>|undefined;
 /** A packed build (app.asar, Windows and Linux) loads node-pty from app.asar.unpacked by its real path, so node-pty's own
@@ -72,6 +110,7 @@ export class TerminalSessions {
   private starting=0;
   private readyPromise:Promise<void>;
   private remoteHosts=new Map<string,RemoteTerminalHost>();
+  private waits=0;
   constructor(private filePath:string,private authorize:TerminalAuthorize,private emit:(event:ProcessEvent)=>void,private launch?:TerminalLaunch,private options:TerminalOptions={}) {
     this.readyPromise=this.restore().catch(()=>{/* An unreadable history only loses ended-terminal notes. */});
   }
@@ -126,6 +165,16 @@ export class TerminalSessions {
   /** S3-E: running shells with their row ids, so a listening port can name the shell it came from. */
   shellGroups():{pgid:number;chatId:string;id:string}[] {
     return [...this.entries.values()].flatMap(entry=>entry.info.status==='running'&&entry.pty?.pid?[{pgid:entry.pty.pid,chatId:entry.info.chatId,id:entry.info.id}]:[]);
+  }
+  /** #1243: running terminals whose program is waiting for the user, oldest first. */
+  attention():TerminalAttention[] {
+    return [...this.entries.values()].flatMap(entry=>entry.waiting&&entry.info.status==='running'?[{itemId:entry.waiting.itemId,terminalId:entry.info.id,chatId:entry.info.chatId,title:entry.info.title,since:entry.waiting.since}]:[])
+      .sort((a,b)=>a.since.localeCompare(b.since)||a.itemId.localeCompare(b.itemId));
+  }
+  private setWaiting(entry:Entry,waiting:boolean):void {
+    if(Boolean(entry.waiting)===waiting)return;
+    entry.waiting=waiting?{itemId:`${entry.info.id}:wait-${++this.waits}`,since:new Date().toISOString()}:undefined;
+    try{this.options.onAttention?.();}catch{/* A listener error never breaks the terminal. */}
   }
   running():number {return [...this.entries.values()].filter(entry=>entry.info.status==='running').length;}
   async create(input:TerminalCreate):Promise<TerminalInfo> {
@@ -182,6 +231,10 @@ export class TerminalSessions {
     this.entries.set(info.id,entry);
     child.onData(data=>{
       entry.ring.append(data);entry.pending+=data;this.dirty.add(info.id);
+      if(entry.osc||data.includes('\x1b')){
+        const scan=scanTerminalSignals(entry.osc??'',data);entry.osc=scan.carry||undefined;
+        const last=scan.signals.at(-1);if(last)this.setWaiting(entry,last==='waiting');
+      }
       // Back-pressure: a flood (yes, cat of a huge file) pauses the PTY until the next frame is sent.
       if(entry.pending.length>PAUSE_AT&&!entry.paused){entry.paused=true;try{child.pause();}catch{}}
       this.flushTimer??=setTimeout(()=>this.flush(),FLUSH_MS);
@@ -190,6 +243,7 @@ export class TerminalSessions {
     child.onExit(({exitCode})=>{
       this.flushOne(info.id);clearTimeout(entry.timer);
       info.status=this.closing?'ended':'exited';info.exitCode=exitCode;entry.pty=undefined;
+      this.setWaiting(entry,false);
       this.emit({type:'terminalExit',id:info.id,code:exitCode});
       if(entry.closing)this.entries.delete(info.id);
       this.prune();this.scheduleSave();entry.resolve();
@@ -239,6 +293,7 @@ export class TerminalSessions {
     if(typeof input.data!=='string'||input.data.length>MAX_INPUT)throw new Error('Invalid terminal input.');
     if(entry.info.status!=='running'||!entry.pty)throw new Error('This terminal has ended.');
     entry.pty.write(input.data);
+    if(entry.waiting&&typed(input.data))this.setWaiting(entry,false);
   }
   resize(input:{id:string;cols:number;rows:number}):void {
     const entry=this.entry(input?.id);

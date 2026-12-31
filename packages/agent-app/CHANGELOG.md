@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- A CLI agent in a Muster terminal that says it is waiting for you (OSC 7501, or a terminal notification) now shows in Needs you, the Inbox, the Dock badge and a notification. It clears when you type in that terminal.
 
 ## 0.3.26
 
