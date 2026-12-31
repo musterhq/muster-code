@@ -545,12 +545,13 @@ export async function handle(ctx: BridgeContext, method: unknown, rawParams: unk
           recheck();
           const agents=members.filter(member=>member.projectId===projectId&&member.kind==='agent'&&member.id!==DEFAULT_AGENT_ID&&!member.revokedAt&&!member.pendingAt&&!member.pausedAt)
             .map(member=>({id:member.id,name:display(member.name),...(member.avatar?{avatar:member.avatar}:{}),...(member.title?{title:display(member.title)}:{})}));
-          const route=await ctx.invoke('project.team.lead',{projectId,chatId});
-          recheck();
-          return {agents,group:route.group,...(route.lead?{lead:agents.find(a=>a.id===route.lead!.id)}:{}),...(route.reason?{reason:display(route.reason)}:{})} satisfies MobileMethods['chat.agents']['result'];
+          // #1225: no group/lead here. Phones up to 0.3.26 turned plain messages into lead tasks when they saw a lead; without one
+          // they send plain messages as normal chat.
+          return {agents} satisfies MobileMethods['chat.agents']['result'];
         }
         if(!Array.isArray(p.memberIds)||p.memberIds.length>8||p.attachmentIds!==undefined)
           throw new MobileError('bad-request','Select up to eight agents and send text only.');
+        if(!p.memberIds.length)throw new MobileError('refused','Update Muster on this phone, or pick an agent with @. Plain messages go to this chat.');
         const memberIds=p.memberIds.map(value=>id(value,'agent'));
         if(new Set(memberIds).size!==memberIds.length||memberIds.includes(DEFAULT_AGENT_ID))throw new MobileError('bad-request','Choose distinct project agents.');
         const message=text(p.text,'message',3000),requestId=id(p.requestId,'requestId');
