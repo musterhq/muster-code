@@ -21,6 +21,7 @@ const mk=(id:string,extra:Record<string,unknown>={})=>({id,title:id,folderId:'fo
 let chats:any[]=[mk('one',{draft:'hello'}),mk('two')];
 const listeners=new Set<(event:any)=>void>(),listener=(event:any)=>{for(const fn of listeners)fn(event);};
 let durableRevision=0;
+let storedItem:any=null;
 const calls:{command:string;input:any}[]=[];
 const snapshot=()=>JSON.parse(JSON.stringify({version:1,chats,folders:[{id:'folder',name:'Folder',path:'/fixture'}],projects:[],activeChatId:'one'}));
 window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(fn);};},async invoke(command:string,input:any){
@@ -29,6 +30,7 @@ window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(f
   if(command==='chat.timelineRevision')return {revision:durableRevision};
   if(command==='chat.timeline')return {items:[],revision:durableRevision};
   if(command==='chat.timelineSince')return {items:[],revision:durableRevision,after:input.after};
+  if(command==='chat.timelineItem')return {item:storedItem};
   if(command==='chat.update'){chats=chats.map(chat=>chat.id===input.id?{...chat,...input}:chat);return chats.find(chat=>chat.id===input.id);}
   if(command==='chat.contextTelemetry')return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
   if(command==='providers.list')return [{id:'hybrow',name:'Hybrow',available:true,models:[{id:'fixture',name:'Fixture'}]}];
@@ -125,6 +127,22 @@ await check('switching away releases oversized tool history and keeps small chat
   assert.equal(Boolean(store.getState().timelines.one),false);
   await store.selectChat('one');
   assert.equal(store.getState().timelines.two?.phase,'ready');
+});
+
+// Spec: MUS-SPEC-20-1229D (docs/spec/clauses/20-performance.md#mus-spec-20-1229d)
+await check('an append that does not fit reads that one message again, not the whole chat',async()=>{
+  const reply=(text:string,status='running')=>({id:'reply',chatId:'one',kind:'assistant',text,status,createdAt:twoHoursAgo});
+  const rev=store.getState().timelines.one?.phase==='ready'?durableRevision:0;
+  listener({type:'timelinePatch',chatId:'one',patch:{after:rev,revision:rev+1,items:[reply('Hello')]}});
+  listener({type:'timelinePatch',chatId:'one',patch:{after:rev+1,revision:rev+2,items:[reply('')],textDeltas:[{id:'reply',seq:1,at:5,append:', wor'}]}});
+  assert.equal(store.getState().timelines.one?.value?.at(-1)?.text,'Hello, wor');
+  const before=calls.length;storedItem=reply('Hello, world! Bye');
+  // The append for ", world" never arrived: the next one starts past the text the window holds.
+  listener({type:'timelinePatch',chatId:'one',patch:{after:rev+2,revision:rev+3,items:[reply('')],textDeltas:[{id:'reply',seq:3,at:12,append:'! Bye'}]}});
+  await delay(30);
+  const asked=calls.slice(before).map(call=>call.command);
+  assert.deepEqual(asked,['chat.timelineItem'],'one message is read again; the history is not');
+  assert.equal(store.getState().timelines.one?.value?.at(-1)?.text,'Hello, world! Bye');
 });
 
 // shareStructure on its own: ids match across reorders; equal arrays come back as the same array.

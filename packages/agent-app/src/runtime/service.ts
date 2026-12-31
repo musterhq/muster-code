@@ -2154,6 +2154,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         segmentFlushes.get(chatId)?.();
         return store.timelineSince(chatId, p.after);
       }
+      // #1229: the window asks for one streaming message again when its appends did not fit; the history stays put.
+      case 'chat.timelineItem': {
+        const chatId = chatFor(id(p.id)).id, itemId = id(p.itemId);
+        segmentFlushes.get(chatId)?.();
+        const item = store.item(itemId);
+        return {item: item?.chatId === chatId ? item : null};
+      }
       case 'chat.timeline': {
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
