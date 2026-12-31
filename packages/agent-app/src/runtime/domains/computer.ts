@@ -104,7 +104,8 @@ export function createComputerDomain(context: DomainContext): DomainModule & { l
       : undefined;
     return computerRunOptions(chat, undefined, computerLauncher, undefined, endpoint, chatLazyPacks(chat.id));
   });
-  const offPackUse = context.hooks.onProviderEvent(event => notePackUse(event.chat.id, event.method, event.params));
+  // Bare test contexts may carry only some hooks; without this one every chat simply stays on demand.
+  const offPackUse = typeof context.hooks.onProviderEvent === 'function' ? context.hooks.onProviderEvent(event => notePackUse(event.chat.id, event.method, event.params)) : () => undefined;
   return {
     leaseEndpoint,
     handlers: {
