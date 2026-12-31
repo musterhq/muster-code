@@ -1408,7 +1408,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         if (retryNotice && !disposed) {
           const sent = !retried.cancelled && result.recovery?.kind !== 'admission-rejected' && result.recovery?.kind !== 'failed';
-          const lead = retryReason === 'transient' ? 'Provider attempt did not start.' : retryDetail ? asSentence(retryDetail) : 'The provider is temporarily unavailable.';
+          const lead = retryDetail ? asSentence(retryDetail) : retryReason === 'transient' ? 'Provider attempt did not start.' : 'The provider is temporarily unavailable.';
           store.updateItem(retryNotice.id, retried.cancelled ? 'Stopped while waiting to retry the provider.' : sent ? `${lead} Sent after ${retried.retries} ${retried.retries === 1 ? 'retry' : 'retries'}.` : `${lead} Gave up after ${retried.retries} automatic ${retried.retries === 1 ? 'retry' : 'retries'}.`, retried.cancelled ? 'cancelled' : sent ? 'completed' : 'failed', {...store.item(retryNotice.id)?.data, retryAt: null});
         }
         if (retried.cancelled) result = {...result, recovery: {kind:'cancelled',retryable:false,reason:'Stopped while waiting to retry the provider. The request was not accepted.'}};
@@ -1501,7 +1501,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         // #448: a provider usage or rate limit. Its own refusal ended the turn, so it is settled (never "may still be running"),
         // and the chat waits for the reset to continue.
-        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`)) {
+        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);
@@ -1823,6 +1823,27 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     invocations.add(pending); void pending.finally(() => invocations.delete(pending));
   }
   /** Validates queued/steered chips now, so a stale chip fails while the user is still looking. */
+  /** Adds a follow-up to the chat's queue and sends it when the run (or a run that already settled) allows. */
+  function enqueue(chatId: string, input: Parameters<typeof queue.add>[1]) {
+    const result = queue.add(chatId, input);
+    state();
+    // A run that settled while the user was typing: send now rather than wait for a run that never comes.
+    const current = chatFor(chatId);
+    if (!busy(current)) {
+      if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
+      // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
+      else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
+    } else if (!queue.paused(chatId)) {
+      // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
+      void nativeQueue.mirror(chatId, result).then(mirrored => {
+        const latest = store.chat(chatId);
+        if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
+        if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
+        else dispatchQueued(chatId);
+      });
+    }
+    return result;
+  }
   async function queueChips(chat: Chat, p: Record<string, unknown>): Promise<{skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}> {
     const list = (value: unknown, field: string) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > 8) throw new Error(`Attach at most 8 ${field}s to one message.`); return [...new Set(value.map(entry => text(entry, `${field} id`, 4096)))]; };
     const skillIds = list(p.skillIds, 'skill'), pluginIds = list(p.pluginIds, 'plugin');
@@ -2312,24 +2333,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const owned = queue.attachmentIds(chatId);
         if (attachmentIds.some(value => owned.has(value))) throw new Error('A file is already attached to another queued message.');
         const chips = await queueChips(chat, p);
-        const result = queue.add(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
-        state();
-        // A run that settled while the user was typing: send now rather than wait for a run that never comes.
-        const current = chatFor(chatId);
-        if (!busy(current)) {
-          if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
-          // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
-          else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
-        } else if (!queue.paused(chatId)) {
-          // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
-          void nativeQueue.mirror(chatId, result).then(mirrored => {
-            const latest = store.chat(chatId);
-            if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
-            if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
-            else dispatchQueued(chatId);
-          });
-        }
-        return result;
+        return enqueue(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
       }
       case 'chat.queue.update': { const chatId = id(p.id); chatFor(chatId); const result = queue.update(chatId, id(p.queueId), text(p.text, 'message', MAX_QUEUED_TEXT)); await nativeQueue.update(chatId, result.id, result.text); state(); return result; }
       case 'chat.queue.remove': {
@@ -2352,7 +2356,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (previous) { if (previous !== chatId) throw new Error('Request identity conflicts with its original message.'); return {steered:true}; }
         // A live turn cannot take files; the composer offers an explicit Queue action.
         if (ids(p.attachmentIds, MAX_ATTACHMENTS_PER_MESSAGE).length) return {steered:false};
-        return steerRun(chat, message, requestId, await queueChips(chat, p));
+        const chips = await queueChips(chat, p), result = await steerRun(chat, message, requestId, chips);
+        // #1264: no provider turn could take it (the run waits to retry the provider, or just ended): with `queue`, it waits in
+        // the queue and follows in order, as Queue does, instead of being handed back. A refusal with a reason is still shown.
+        if (!result.steered && !result.reason && p.queue === true && !chatFor(chatId).archived && !steered.has(requestId)) return {steered:false, queued: enqueue(chatId, {text: message, requestId, attachmentIds: [], ...chips})};
+        return result;
       }
       case 'chat.queue.steer': {
         const chatId = id(p.id), chat = chatFor(chatId), queueId = id(p.queueId);

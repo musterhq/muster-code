@@ -8,6 +8,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
+- On Linux, terminals and commands no longer inherit Muster's open files and sockets, and Muster's own debugging port is no longer shown as a local server. (#1264)
+- An HTTP 500 from a provider shows the provider's error while Muster retries, and is no longer reported as a rate limit with automatic resume. (#1264)
+- A message sent while Muster waits to retry the provider is queued and sent after the turn, instead of being refused. (#1264)
 
 ## 0.3.26
 

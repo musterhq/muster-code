@@ -34,6 +34,8 @@ Boundaries:
 | [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
 | [MUS-SPEC-10-1246A](10-terminal-and-processes.md#mus-spec-10-1246a) | The terminal catches up with the live layout at most three renders in a row and then stops; the app never reaches React’s update-depth limit and never shows “Something went wrong in the terminal” for this. | [`the bottom terminal stops re-rendering when the layout cannot give it the height it wants`](../../../packages/agent-app/tests/terminal-dock-settle.test.ts) |
 | [MUS-SPEC-10-1247A](10-terminal-and-processes.md#mus-spec-10-1247a) | The packaged smoke passes the agent terminal check only when read_thread_terminal, called with the chat token Muster issued for that chat, returns the run’s unique marker; a refusal, an error or an empty read fails, and the same token presented for another chat must be refused. | [`an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`](../../../packages/agent-app/tests/smoke-terminal-read-1247.test.ts) |
+| [MUS-SPEC-10-1264A](10-terminal-and-processes.md#mus-spec-10-1264a) | On Linux, a terminal shell and a started command list only descriptors 0, 1 and 2, although their parent holds an inherited descriptor without close-on-exec. | [`a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors`](../../../packages/agent-app/tests/child-fds-1264.test.ts) |
+| [MUS-SPEC-10-1264B](10-terminal-and-processes.md#mus-spec-10-1264b) | A port that Muster itself listens on is not listed for the chat, even when the terminal’s shell also holds the socket; the user’s own server still is. | [`Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy`](../../../packages/agent-app/tests/child-fds-1264.test.ts) |
 
 ### What the agent may stop
 
@@ -258,4 +260,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/smoke-terminal-read-1247.test.ts::an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`
 - Environment: Node test with the real TerminalToolHost on loopback, terminalRunOptions and the ACP server mapping, the offline smoke agent and synthetic terminal text in a temp dir; no provider, network or live profile.
 - Known gaps: The packaged run itself (scripts/smoke-packaged.mjs) is exercised by CI or the coordinator, not by this test. The test needs loopback listen; it could not run in the sandbox it was written in.
+- Evidence: UNVERIFIED
+
+### Descriptors and Muster's own ports (#1264)
+
+<a id="mus-spec-10-1264a"></a>
+#### MUS-SPEC-10-1264A: a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors
+
+- Precondition: Linux. A process holds descriptor 40 without close-on-exec, the way Muster's main process holds Chromium's sockets and its debugging port.
+- Action: In that process, open a terminal whose shell lists its own descriptors, and start a command (through the shared owned-process spawn) that does the same.
+- Expected result: Both list exactly 0, 1 and 2.
+- Test: `packages/agent-app/tests/child-fds-1264.test.ts::a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors`
+- Environment: Node test runner on Linux with node-pty and the built dist/runtime/muster-exec helper; skipped on macOS and Windows, where it is not used.
+- Known gaps: Runs in Node, not in the packaged Electron app; provider CLIs started outside the owned-process spawn are not covered.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1264b"></a>
+#### MUS-SPEC-10-1264B: Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy
+
+- Precondition: Muster listens on its debugging port, the terminal's bash holds a copy of that socket, and a node server started from that shell listens on 5173.
+- Action: Attribute the listening ports to the chat.
+- Expected result: Only 5173 (node, the user's) is listed; Muster's port is not.
+- Test: `packages/agent-app/tests/child-fds-1264.test.ts::Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy`
+- Environment: Node test runner with synthetic lsof and ps output; no processes are started.
+- Known gaps: Does not run lsof itself.
 - Evidence: UNVERIFIED

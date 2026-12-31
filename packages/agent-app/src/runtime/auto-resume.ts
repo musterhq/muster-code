@@ -16,17 +16,26 @@ import { isAdapterProvider } from './adapters/index.ts';
 
 /** Quota and usage-window refusals: a Codex usage window, Claude's 5-hour or weekly limit, insufficient quota. */
 const QUOTA = /usage[ _-]?limit|quota|insufficient_quota|(?:hour|weekly|session|daily|opus|sonnet)[ -]?limit|limit (?:reached|exceeded)|hit your limit/i;
-/** Rate limits and outages: a 429 (also after the provider's own retries), a 503, an overloaded or at-capacity service. */
-const RATE = /rate[ _-]?limit(?:ed)?|\b429\b|too many requests|\b503\b|overloaded|server is busy|at capacity|admission is temporarily unavailable|admission stayed unavailable/i;
+/** Rate limits: a 429 (also after the provider's own retries). */
+const RATE = /rate[ _-]?limit(?:ed)?|\b429\b|too many requests/i;
+/** Outages that clear by themselves: a 503, an overloaded or at-capacity service. */
+const OUTAGE = /\b503\b|overloaded|server is busy|at capacity|admission is temporarily unavailable|admission stayed unavailable/i;
 /** A context-window overflow mentions "limit" too; it is never a usage limit. */
 const NOT_USAGE = /context (?:window|length)|maximum context|too (?:long|large) for|prompt is too long|token limit of the model/i;
 export type LimitClass = 'quota' | 'rate';
-/** quota waits for its window to reset; rate is short-lived and retried sooner. */
-export function limitClass(text: string): LimitClass | undefined {
-  if (NOT_USAGE.test(text)) return undefined;
-  return QUOTA.test(text) ? 'quota' : RATE.test(text) ? 'rate' : undefined;
+/** #1264: an HTTP 5xx other than 503 (unavailable) and 529 (overloaded) is the provider failing, from its status code or "returned HTTP 500". */
+export function isServerError(statusCode: number | undefined, text = ''): boolean {
+  const code = statusCode ?? Number(/\bHTTP (5\d\d)\b/.exec(text)?.[1]);
+  return code >= 500 && code <= 599 && code !== 503 && code !== 529;
 }
-export const isUsageLimit = (text: string): boolean => limitClass(text) !== undefined;
+/** quota waits for its window to reset; rate is short-lived and retried sooner. A server error is neither, even when its
+ *  message says "overloaded": only its own words about a rate limit or a quota make it one. */
+export function limitClass(text: string, statusCode?: number): LimitClass | undefined {
+  if (NOT_USAGE.test(text)) return undefined;
+  if (QUOTA.test(text)) return 'quota';
+  return RATE.test(text) || (OUTAGE.test(text) && !isServerError(statusCode, text)) ? 'rate' : undefined;
+}
+export const isUsageLimit = (text: string, statusCode?: number): boolean => limitClass(text, statusCode) !== undefined;
 
 /** Automatic tries per limited turn, then Muster stops and says so: a few for a usage window, about five for a rate limit. */
 export const LIMIT_MAX_ATTEMPTS: Record<LimitClass, number> = { quota: 3, rate: 5 };
