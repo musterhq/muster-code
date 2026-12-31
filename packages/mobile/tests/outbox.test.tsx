@@ -79,3 +79,17 @@ test('offline mentions keep their recipients and retry with one request id',asyn
   await act(async()=>cache.wipe('studio'));
   expect(cache.list('studio','agents:c1')).toBeNull();
 });
+
+// Spec: MUS-SPEC-23-1225A (docs/spec/clauses/23-mobile.md#mus-spec-23-1225a)
+test('a queued team message with no named agent is not sent and fails with a reason',async()=>{
+  // An older phone queued untagged project messages with an empty recipient list. They must not reach a lead by themselves.
+  const cache=new OfflineCache(nodeSqlite());
+  const old=cache.enqueue('studio','c1','Review the launch plan',[]);
+  const plain=cache.enqueue('studio','c1','Plain follow-up');
+  const live=fakeConnection({'chat.group':{count:1},'chat.send':{runId:'r'}});
+  await flushOutbox(live,cache,'studio');
+  expect(live.calls).toEqual([{method:'chat.send',params:{id:'c1',text:'Plain follow-up',requestId:plain.id}}]);
+  const left=cache.outbox('studio');
+  expect(left.map(entry=>entry.id)).toEqual([old.id]);
+  expect(left[0]!.error).toMatch(/Pick an agent with @/);
+});
