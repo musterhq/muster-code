@@ -8,6 +8,7 @@ import {loginShell,resolveTerminalShell,shellArgs} from './terminal-shell.ts';
 import {createRequire} from 'node:module';
 import {unpackedPath} from './unpacked-path.ts';
 import {sshEnvironment} from './remote/ssh.ts';
+import {worktreeEnvironment} from './worktree-setup.ts';
 import {homedir} from 'node:os';
 import type {ProcessEvent,TerminalCreate,TerminalInfo,TerminalReplay} from '../shared/process-protocol.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
@@ -175,7 +176,7 @@ export class TerminalSessions {
       try{preference=await this.options.shell?.();}catch{/* Unreadable settings: use the login shell. */}
       file=this.launch?.file??resolveTerminalShell(preference,loginShell).file;
       const args=this.launch?.args??shellArgs(file);
-      const env=terminalEnvironment(file),clean=withCleanFds(file,args,{env,cwd});
+      const env={...terminalEnvironment(file),...worktreeEnvironment(cwd)},clean=withCleanFds(file,args,{env,cwd});
       try{child=pty.spawn(clean.command,clean.args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd,env});}
       catch(error){throw new Error(`The terminal could not start (${error instanceof Error?error.message:'launch error'}).`);}
     }
