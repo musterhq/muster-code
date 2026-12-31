@@ -21,3 +21,9 @@ test('D22: the project tab strip scrolls sideways only, so no stray vertical scr
   assert.match(body, /overflow-x:\s*auto/);
   assert.match(body, /overflow-y:\s*hidden/);
 });
+
+test('D23: the capped inline diff box hands the wheel back to the transcript at its ends (vertical overscroll is not contained)', () => {
+  const body = rule(css('renderer/components/file-diff-editor.css'), '.fde-scroll');
+  assert.match(body, /overscroll-behavior-x:\s*contain/);
+  assert.doesNotMatch(body, /overscroll-behavior(-y)?:\s*contain/);
+});
