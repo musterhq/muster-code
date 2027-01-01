@@ -67,6 +67,10 @@ Boundaries:
 | [MUS-SPEC-07-1278D](07-files-editor-and-search.md#mus-spec-07-1278d) | The over-1 MB file shows a notice that it is larger than 1 MB and that Find and selection still work; the smaller file and the text file show no notice; Find counts every planted match in the large file. | [`a file past 1 MB says its syntax colours are off, a smaller one and a plain-text file say nothing, and Find still counts the whole file`](../../../packages/agent-app/tests/file-big-512-dom.tsx) |
 | [MUS-SPEC-07-1265A](07-files-editor-and-search.md#mus-spec-07-1265a) | The first chat result shows Ctrl+1 and no Mac glyphs. | [`on Linux the search result shortcut reads Ctrl+1`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 | [MUS-SPEC-07-1265B](07-files-editor-and-search.md#mus-spec-07-1265b) | Document and reply snippets have no Markdown marks and keep the highlight. | [`search snippets read as plain words, without the Markdown marks of a reply or document`](../../../packages/agent-app/tests/existing-ui-1265.test.ts) |
+| [MUS-SPEC-07-1231A](07-files-editor-and-search.md#mus-spec-07-1231a) | The comment on "4. Payment" is found again on "5. Payment … 45 days" after a Penalties clause is inserted above it and the wording changes, never on Penalties, and is detached when the clause is removed. | [`a contract comment stays on the Payment clause after the agent inserts a Penalties clause above it`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
+| [MUS-SPEC-07-1231B](07-files-editor-and-search.md#mus-spec-07-1231b) | All 9 cell comments stay on their rows after 3 rows are inserted; the Hardware comment reads "Budget!C10 (was C7)"; a new column moves it to D10; a deleted row gives no cell; a range keeps its size. | [`all 9 spreadsheet comments stay on their rows after the agent inserts 3 rows, and the label names the new cell`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
+| [MUS-SPEC-07-1231C](07-files-editor-and-search.md#mus-spec-07-1231c) | A comment saved before anchors loads with no anchor and keeps its text; a malformed anchor is dropped and the comment kept; what a work account receives has only surface, which, label, box, body and id, with no passage, cell value, heading, quote or revision. | [`comments saved before anchors still load, and a work account still receives no file text`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
+| [MUS-SPEC-07-1231D](07-files-editor-and-search.md#mus-spec-07-1231d) | The second of three identical passages is found again after text is added before them; a 2-character passage is not matched to a different value; extra whitespace in the quote does not matter; a passage on page 2 is found on page 3. | [`a repeated passage is told apart by the text around it, and a short one is never matched approximately`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
 
 ### Large files
 
@@ -646,3 +650,47 @@ Boundaries:
 - Environment: Node 24, the real runtime service with a fake provider (wave3 harness); no Electron.
 - Known gaps: The palette rendering of the snippet is not driven here; the chat search uses the same snippet builder as the comment rows.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-07-1231a"></a>
+#### MUS-SPEC-07-1231A: A file comment stays on its text after the file changes
+
+- Precondition: A converted contract is open in the file viewer. A comment is made on the selected clause "4. Payment. Buyer pays each invoice within 30 days."
+- Action: The agent inserts a "4. Penalties" clause above it, renumbers, and changes 30 to 45 days. Later the Payment clause is removed.
+- Expected result: The comment is placed on "5. Payment. Buyer pays each invoice within 45 days.", never on Penalties, and is marked an approximate match. After the clause is removed no match is found, so the comment is not placed on other text; it stays in the comment list.
+- Test: `packages/agent-app/tests/file-anchor-1231.test.ts::a contract comment stays on the Payment clause after the agent inserts a Penalties clause above it`
+- Environment: Node test runner with the real anchoring code and synthetic contract and budget data.
+- Known gaps: The anchoring is unit-tested; the file viewer wiring was checked by hand in the built app (screenshots in the PR). Comments synced to a work account still keep only their box, so they are not re-found after that account reloads them.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/file-anchor-1231.test.ts (Linux, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit b6890a706eb884b9e041528bbff71fed44ac813b
+
+<a id="mus-spec-07-1231b"></a>
+#### MUS-SPEC-07-1231B: A spreadsheet comment follows its row when rows are inserted
+
+- Precondition: A budget sheet with an Item, Owner and Amount column and 9 item rows. A comment is made on the Amount cell of every item row.
+- Action: The agent inserts 3 rows after Software and changes the moved amounts. Then a column is inserted before Amount, a row is deleted, and a two-by-two range is checked.
+- Expected result: All 9 comments are found on their own rows. The Hardware comment is labelled "Budget!C10 (was C7)". With the new column it moves to D10. With its row deleted it is not placed anywhere. A range keeps its size: "Budget!B10:C11 (was B7:C8)".
+- Test: `packages/agent-app/tests/file-anchor-1231.test.ts::all 9 spreadsheet comments stay on their rows after the agent inserts 3 rows, and the label names the new cell`
+- Environment: Node test runner with the real anchoring code and synthetic contract and budget data.
+- Known gaps: The anchoring is unit-tested; the file viewer wiring was checked by hand in the built app (screenshots in the PR). Comments synced to a work account still keep only their box, so they are not re-found after that account reloads them.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/file-anchor-1231.test.ts (Linux, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit b6890a706eb884b9e041528bbff71fed44ac813b
+
+<a id="mus-spec-07-1231c"></a>
+#### MUS-SPEC-07-1231C: Comments saved before anchors still work, and a work account gets no file text
+
+- Precondition: A comment saved before anchors existed (box only), an anchored comment, and one with a malformed anchor.
+- Action: Read them back, then prepare all of them for a work account.
+- Expected result: The old comment loads with no anchor and is placed by its box as before. The malformed anchor is dropped and its comment kept. What a work account receives holds only surface, which, label, box, body and id: no passage, cell value, heading, quote, anchor or revision.
+- Test: `packages/agent-app/tests/file-anchor-1231.test.ts::comments saved before anchors still load, and a work account still receives no file text`
+- Environment: Node test runner with the real anchoring code and synthetic contract and budget data.
+- Known gaps: The anchoring is unit-tested; the file viewer wiring was checked by hand in the built app (screenshots in the PR). Comments synced to a work account still keep only their box, so they are not re-found after that account reloads them.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/file-anchor-1231.test.ts (Linux, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit b6890a706eb884b9e041528bbff71fed44ac813b
+
+<a id="mus-spec-07-1231d"></a>
+#### MUS-SPEC-07-1231D: A repeated or short passage is never placed on the wrong text
+
+- Precondition: A text with "Net 30 days" three times, a comment on the second; a comment on the 2-character value "42"; a contract that moves to page 3.
+- Action: Add text before the passages; change 42 to 43; search with extra whitespace in the quote; search a document where a page break moved the clause.
+- Expected result: The comment is found on the second "Net 30 days", told apart by the text before it. The "42" comment is not placed on 43. Whitespace differences do not matter. The clause is found on page 3.
+- Test: `packages/agent-app/tests/file-anchor-1231.test.ts::a repeated passage is told apart by the text around it, and a short one is never matched approximately`
+- Environment: Node test runner with the real anchoring code and synthetic text.
+- Known gaps: Approximate matching needs 8 or more characters and at least 70% of the passage unchanged.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/file-anchor-1231.test.ts (Linux, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit b6890a706eb884b9e041528bbff71fed44ac813b
