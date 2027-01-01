@@ -119,6 +119,8 @@ Boundaries:
 | [MUS-SPEC-03-910S](03-providers-models-and-accounts.md#mus-spec-03-910s) | Messages 1 to 6 and 8 and 9 carry no ledger. | [`after the provider compacts its own thread the next message carries every earlier request once, and no other message does`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-910T](03-providers-models-and-accounts.md#mus-spec-03-910t) | Message 3 carries no ledger. | [`the ledger is carried again until a message that carried it completes, and it survives a restart`](../../../packages/agent-app/tests/handover-910.test.ts) |
 | [MUS-SPEC-03-910U](03-providers-models-and-accounts.md#mus-spec-03-910u) | Messages 3 and 6 carry the ledger of earlier requests; message 11, on the new engine, carries all ten earlier requests word for word and no ledger; messages 12 and every other message carry neither. | [`after three compactions and a switch of engine the chat can still quote every request, and each reminder is sent once`](../../../packages/agent-app/tests/handover-910.test.ts) |
+| [MUS-SPEC-03-1323E](03-providers-models-and-accounts.md#mus-spec-03-1323e) | For an 8K and a 1M window the ledger names the stored file, quotes the long request's start, a heading from its middle and its end, quotes short requests whole, stays in its budget and under 8 KB; the stored text is the whole request; short requests are not stored; with no storage it shortens as before. | [`a long request is kept whole outside the ledger, which carries its path and a quoted extract; short requests stay inline`](../../../packages/agent-app/tests/ask-ledger-1323.test.ts) |
+| [MUS-SPEC-03-1323F](03-providers-models-and-accounts.md#mus-spec-03-1323f) | Messages 3, 5 and 7 each carry a ledger that points at one file under the chat's attachments, with the request's last line and every short request whole, under 8 KB; the file reads back as the full 70 KB request and is removed with the chat. | [`a 70 KB requirement survives several compactions: each ledger points at the same stored file, which reads back whole`](../../../packages/agent-app/tests/ask-ledger-1323.test.ts) |
 | [MUS-SPEC-03-914A](03-providers-models-and-accounts.md#mus-spec-03-914a) | The merged catalog adds entries only for the launch's chat and sub-agent models and stays within the source size plus two entries; catalog models are unchanged; added entries keep freeform apply_patch, direct tools and the person's 300K window. | [`a listing of 300 router models gives a merged catalog about the size of the source: only the chat and sub-agent models are added`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914B](03-providers-models-and-accounts.md#mus-spec-03-914b) | After every launch the folder holds at most four catalog files, the one in use among them; the 50 MB copies go at the first launch; a reused file counts as recent; files not named like Muster's catalogs stay. | [`repeated launches keep the catalog folder bounded: the current file survives, old and oversized copies go, other files stay`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
 | [MUS-SPEC-03-914C](03-providers-models-and-accounts.md#mus-spec-03-914c) | A running launch's catalog survives six later launches; once that launcher is killed, the next launch clears its claim and removes its file. | [`a running app-server keeps its catalog through other launches, and the claim of a killed launcher is cleared`](../../../packages/agent-app/tests/catalog-size-914.test.ts) |
@@ -1098,6 +1100,28 @@ A chat's lane (Claude Code, the router's Messages API or the Codex client) is ch
 - Environment: Node test runner; the service with a scripted provider that reports `thread/compacted`; no network.
 - Known gaps: The compactions are reported by a scripted provider; a real Codex or Claude Code summary was not produced.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/handover-910.test.ts; exit 0; 10 passed, 0 failed, 0 skipped; commit 0b05929a3e302bc165b14f98c7cb1f75532bb34b
+
+<a id="mus-spec-03-1323e"></a>
+#### MUS-SPEC-03-1323E: A long request is kept whole, and the ledger points at it
+
+- Precondition: A chat whose requests are a 70 KB requirements paste with headings and a closing question, then two short requests; storage that keeps a request as a file.
+- Action: Build the asks ledger for an 8K-token and a 1M-token window, and once with no storage.
+- Expected result: The ledger names the stored file, quotes the paste's start, its headings and its end exactly, and quotes both short requests whole, within the ledger's budget and under 8 KB. The stored text is the whole paste; short requests are not stored. With no storage the paste is shortened as before.
+- Test: `packages/agent-app/tests/ask-ledger-1323.test.ts::a long request is kept whole outside the ledger, which carries its path and a quoted extract; short requests stay inline`
+- Environment: Node test runner; pure function and a temporary folder.
+- Known gaps: The extract quotes the request; it does not reword it, so it cannot say what the middle asks beyond its headings. The agent has to read the file for that.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1323f"></a>
+#### MUS-SPEC-03-1323F: A long request survives several compactions
+
+- Precondition: A chat on a model with a 200K window whose provider compacts its thread during messages 2, 4 and 6.
+- Action: Send the 70 KB requirement, then six short steps; read the file the ledger names; delete the chat.
+- Expected result: Messages 3, 5 and 7 each carry the ledger; each names the same file under the chat's attachments folder, quotes the paste's closing question and every earlier short step whole, and is under 8 KB. The file reads back as the whole request, and it is removed with the chat.
+- Test: `packages/agent-app/tests/ask-ledger-1323.test.ts::a 70 KB requirement survives several compactions: each ledger points at the same stored file, which reads back whole`
+- Environment: Node test runner; the real service with a scripted provider; no network.
+- Known gaps: A run on an SSH host gets a path on this computer it cannot read.
+- Evidence: UNVERIFIED
 
 ### Merged model catalogs (#914)
 

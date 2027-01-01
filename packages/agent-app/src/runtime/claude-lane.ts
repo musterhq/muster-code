@@ -14,6 +14,7 @@ import {BROWSER_MCP, COMPUTER_MCP, COMPUTER_USE_NOTE, MUSTER_COMPUTER_NOTE} from
 import type {ChatPermissionMode} from '../shared/protocol.ts';
 import {BACKGROUND_MCP, BACKGROUND_TOOL_NOTE} from './background-agent-tools.ts';
 import {ASK_MCP} from './ask-user.ts';
+import {CONNECTOR_MCP} from './connector-use.ts';
 import {OFFICE_MCP, OFFICE_NOTE_PATTERN} from './office-agent-tools.ts';
 import {CANVAS_MCP, CANVAS_NOTE} from './canvas-agent-tools.ts';
 import {DELEGATION_MCP} from '../shared/domains/delegation-protocol.ts';
@@ -31,8 +32,9 @@ const MAX_PROBES = 256;
  *  offered as native tools, the others are simply not offered (their notes are dropped). Any other server carries user or
  *  Project state (mailbox, terminal consent, SSH, sandbox, Project tasks, the user's own servers) and keeps the turn on Codex.
  *  #44: delegation is offered to every agent chat above read-only, so it never holds a turn back; this route has no delegation tools.
- *  #866: the device tools ("Let agents use devices") are dropped the same way; Claude Code keeps them. */
-const LANE_SERVERS: Record<string, true> = {[BROWSER_MCP]: true, [CANVAS_MCP]: true, [BACKGROUND_MCP]: true, [ASK_MCP]: true, [COMPUTER_MCP]: true, [OFFICE_MCP]: true, [DELEGATION_MCP]: true, [DEVICE_MCP]: true};
+ *  #866: the device tools ("Let agents use devices") are dropped the same way; Claude Code keeps them.
+ *  #1323: the connector lookup only serves the app-server's connectors, so no other lane gets it and it never holds a turn back. */
+const LANE_SERVERS: Record<string, true> = {[CONNECTOR_MCP]: true, [BROWSER_MCP]: true, [CANVAS_MCP]: true, [BACKGROUND_MCP]: true, [ASK_MCP]: true, [COMPUTER_MCP]: true, [OFFICE_MCP]: true, [DELEGATION_MCP]: true, [DEVICE_MCP]: true};
 const SERVER_KEY = /^(?:secret\.)?mcp_servers\.([^.]+)\./;
 
 /** Whether a turn may leave Codex: Full access, and no tool server or goal that only the Codex client can run. */

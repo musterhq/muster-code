@@ -37,19 +37,21 @@ export function connectorPolicy(env: NodeJS.ProcessEnv = process.env): Connector
 
 /**
  * Codex `-c` feature overrides for a Muster turn.
- * - apps: ChatGPT connector tools. Kept when the model defers tools behind `tool_search` (cheap), or
- *   once the chat asked for a connector; otherwise their schemas (tens of thousands of tokens) would
- *   ride along on every request of a chat that never uses them.
+ * - apps: connector tools. Loaded only once the chat needs a connector (named or picked in a message, used earlier in
+ *   the chat, or loaded by the agent through the muster_connectors lookup; see connector-use.ts), and then only those
+ *   connectors. #1323: this holds for models with deferred tool search too; a whole catalog (835 tools measured) made a
+ *   one-line first request 248-305k tokens against a 258k window, so the chat compacted on its second turn.
  * - recommended_plugins: an "available but not installed" advert list; Muster has its own plugin UI.
  * - goals: Codex's goal tools duplicate Muster's own goal loop (goals domain), which reads the
  *   spoken `update_goal(...)` line; a tool call there would bypass it.
  */
-export function leanCodexFeatureOverrides(input: { toolSearch?: boolean; connectorsRequested: boolean; policy?: ConnectorPolicy; apps?: readonly string[] }): string[] {
+export function leanCodexFeatureOverrides(input: { /** The model catalog's `supports_search_tool`. No longer decides anything (#1323); kept for callers. */ toolSearch?: boolean; connectorsRequested: boolean; policy?: ConnectorPolicy; apps?: readonly string[] }): string[] {
   const policy = input.policy ?? 'auto';
-  const apps = policy === 'always' || (policy === 'auto' && (input.toolSearch === true || input.connectorsRequested));
-  // #756: without tool search every connector schema goes inline (500+ tools); a router keeps 128 and silently drops the rest,
-  // sub-agents and apply_patch included. Load only the connectors the chat named.
-  const scoped = apps && policy === 'auto' && input.toolSearch !== true && input.apps?.length ? input.apps : undefined;
+  const apps = policy === 'always' || (policy === 'auto' && input.connectorsRequested);
+  // #756: without scoping every connector schema goes inline (500+ tools); a router keeps 128 and silently drops the rest,
+  // sub-agents and apply_patch included. Load only the connectors the chat needs. A request Muster cannot match to a cached
+  // connector still loads the catalog, as before (and lets the app-server refresh its connector cache).
+  const scoped = apps && policy === 'auto' && input.apps?.length ? input.apps : undefined;
   return ['features.recommended_plugins=false', 'features.goals=false', ...(apps ? [] : ['features.apps=false']),
     ...(scoped ? ['apps._default.enabled=false', ...scoped.map(id => `apps.${id}.enabled=true`)] : [])];
 }
@@ -66,19 +68,28 @@ export function requestedConnectorNames(prompt: string): string[] {
   return [...names];
 }
 
-export interface ConnectorApp { id: string; name: string }
+/** A connector app the app-server listed: id, display name, a one-line description when one was cached, and its tool names. */
+export interface ConnectorApp { id: string; name: string; description?: string; tools?: string[] }
 let catalogCache: { file: string; mtime: number; apps: ConnectorApp[] } | undefined;
-/** The connector apps Codex last listed for this home (its `cache/codex_apps_tools` file): id and display name. */
+type CachedTool = { connector_id?: string; connector_name?: string; connector_description?: string; tool_name?: string; name?: string };
+/** The connector apps last listed for this home (its `cache/codex_apps_tools` file). */
 export function connectorCatalog(codexHome: string): ConnectorApp[] {
   try {
     const dir = join(codexHome, 'cache', 'codex_apps_tools');
     const newest = readdirSync(dir).filter(name => name.endsWith('.json')).map(name => ({ file: join(dir, name), mtime: statSync(join(dir, name)).mtimeMs })).sort((a, b) => b.mtime - a.mtime)[0];
     if (!newest) return [];
     if (catalogCache?.file === newest.file && catalogCache.mtime === newest.mtime) return catalogCache.apps;
-    const tools = (JSON.parse(readFileSync(newest.file, 'utf8')) as { tools?: { connector_id?: string; connector_name?: string }[] }).tools ?? [];
-    const apps = new Map<string, string>();
-    for (const tool of tools) if (tool.connector_id && /^[\w-]+$/.test(tool.connector_id) && tool.connector_name) apps.set(tool.connector_id, tool.connector_name);
-    catalogCache = { ...newest, apps: [...apps].map(([id, name]) => ({ id, name })) };
+    const tools = (JSON.parse(readFileSync(newest.file, 'utf8')) as { tools?: CachedTool[] }).tools ?? [];
+    const apps = new Map<string, ConnectorApp>();
+    for (const tool of tools) {
+      if (!tool.connector_id || !/^[\w-]+$/.test(tool.connector_id) || !tool.connector_name) continue;
+      const app = apps.get(tool.connector_id) ?? { id: tool.connector_id, name: tool.connector_name, tools: [] };
+      if (!app.description && typeof tool.connector_description === 'string' && tool.connector_description.trim()) app.description = tool.connector_description.trim().split('\n')[0]!.slice(0, 200);
+      const toolName = tool.tool_name ?? tool.name;
+      if (typeof toolName === 'string' && toolName) app.tools!.push(toolName);
+      apps.set(tool.connector_id, app);
+    }
+    catalogCache = { ...newest, apps: [...apps.values()] };
     return catalogCache.apps;
   } catch { return []; }
 }

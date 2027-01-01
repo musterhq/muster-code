@@ -11,7 +11,8 @@ import {narrowedAccess} from './access-narrowing.ts';
 import {authFailureStatus, authRecovery, coreBudgetOptions, classifyProviderFailure, lifecycleDiagnostic, requestWhileOwned, providerAccessPolicy, type ProviderBudgets, type ProviderRecovery} from './provider-run-lifecycle.ts';
 import {currentProviderUsage, formatResetEta} from './provider-usage.ts';
 import {asSentence} from './admission-retry.ts';
-import {connectorAppIds, connectorCatalog, connectorPolicy, leanCodexFeatureOverrides} from './context-budget.ts';
+import {connectorAppIds, connectorCatalog, connectorPolicy, leanCodexFeatureOverrides, type ConnectorApp} from './context-budget.ts';
+import {CONNECTOR_MCP, CONNECTOR_TOOL_NOTE} from './connector-use.ts';
 import type { Chat, ChatPermissionMode, ProviderInfo } from '../shared/protocol.ts';
 import {NativeUnavailableError} from './codex-native.ts';
 import {splitSecretOverrides} from './thread-config.ts';
@@ -93,6 +94,9 @@ export interface ProviderInput {
   connectorsRequested?: boolean;
   /** #756: the connectors this turn named (see requestedConnectorNames); only these load on a model without tool search. */
   connectorNames?: string[];
+  /** #1323: connector app ids this chat already needs (used, loaded or named earlier; see connector-use.ts). They stay loaded,
+   *  and only they, without changing the lane the way a connector request does. */
+  chatConnectors?: string[];
   /** `driver` names the lane when the thread was not made by the route's own driver (the Messages lane, #688). */
   onThreadReady?(threadId: string, driver?: string): void;
   onTurnAccepted?(identity: {threadId: string; turnId: string; dispatchState: 'dispatched'; driver?: string}): void;
@@ -157,6 +161,8 @@ export interface ProviderAdapter {
   /** SBX-13: after a sleep, idle warm sessions may hold dead sockets. Marks them for re-check (a fresh app-server that
    *  resumes the same thread) before the next send and re-probes provider availability. Returns how many were marked. */
   markStale?(): number;
+  /** #1323: the connector apps the provider's app-server route lists (its connector cache), for the muster_connectors lookup. */
+  connectorCatalog?(providerId: string): ConnectorApp[];
 }
 export interface CoreClient {
   CODEX_RUN_LIFECYCLE_VERSION?: number;
@@ -234,8 +240,11 @@ export function adapterBrowser(driver: string | undefined, mode: Chat['mode'], l
   // and the device tools (#363).
   const noMcp = style === 'native' || style === 'none';
   if (noMcp) { delete servers[BROWSER_MCP]; delete servers[DEVICE_MCP]; }
+  // #1323: connectors (and so their lookup) exist only on the app-server route; no other route is offered or told about it.
+  delete servers[CONNECTOR_MCP];
   if (driver === CLAUDE_LANE_DRIVER) for (const name of LANE_DROPPED_SERVERS) delete servers[name];
-  const notes = driver === CLAUDE_LANE_DRIVER ? withoutUnavailableToolNotes(developerInstructions) : developerInstructions;
+  const lookupless = developerInstructions?.includes(CONNECTOR_TOOL_NOTE) ? developerInstructions.replace(CONNECTOR_TOOL_NOTE, '').replace(/\n{3,}/g, '\n\n').trim() || undefined : developerInstructions;
+  const notes = driver === CLAUDE_LANE_DRIVER ? withoutUnavailableToolNotes(lookupless) : lookupless;
   const withoutDevices = noMcp && notes?.includes(DEVICE_NOTE) ? notes.replace(DEVICE_NOTE, '').replace(/\n{3,}/g, '\n\n').trim() || undefined : notes;
   const instructions = runInstructions(mode, routeSandboxNote(routeBrowserNote(withoutDevices, style), driver), subagents, permissionMode);
   return {...(instructions ? {instructions} : {}), ...(Object.keys(servers).length ? {mcpServers: servers} : {}), ...(offered && style === 'native' ? {browserTools: true as const} : {})};
@@ -262,6 +271,13 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
   const adapterRuns = new Map<string, AdapterRun>();
   /** Chats that asked for a ChatGPT connector: apps stay on for them, so a thread's tool list does not flip back and forth. */
   const connectorChats = new Map<string, Set<string>>();
+  /** The connectors an app-server route's home (and the person's own home it links) lists. */
+  const routeConnectorCatalog = (route: ProviderInstance): ConnectorApp[] => {
+    const home = route.env.CODEX_HOME ?? route.env.MUSTER_CODEX_SOURCE_HOME ?? (route.sessionsRoot ? dirname(route.sessionsRoot) : undefined);
+    const source = route.env.MUSTER_CODEX_SOURCE_HOME;
+    const apps = [...(home ? connectorCatalog(home) : []), ...(source && source !== home ? connectorCatalog(source) : [])];
+    return apps.filter((app, index) => apps.findIndex(other => other.id === app.id) === index);
+  };
   const idleListeners = new Set<(chatId: string, method: string, params: Record<string, unknown>) => void>();
   const catalog = options.catalog ?? (options.instances || options.available ? undefined : defaultCatalog());
   // Start CLI probes and model listings now so the first providers.list is already settled.
@@ -426,6 +442,11 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
 
   return {
     info() { return instances().filter(instance => !options.hosted || instance.adapter?.kind === 'http').map(instance=>({...instance.info,available:!disposed&&instance.info.available})); },
+    connectorCatalog(providerId) {
+      if (options.hosted || disposed) return [];
+      const route = instances().find(instance => instance.info.id === providerId);
+      return route && !route.adapter ? routeConnectorCatalog(route) : [];
+    },
     async awaitListing(providerId, timeoutMs) { await awaitProviderListing(instances().find(instance => instance.info.id === providerId)?.listingKey, timeoutMs); },
     async ready() { await Promise.all([catalog?.ready(), options.instances || options.available ? undefined : providerListingsSettled()]); },
     markStale() {
@@ -510,12 +531,12 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         if (full.overrides !== input.configOverrides || full.instructions !== input.developerInstructions) input = {...input, developerInstructions: full.instructions, configOverrides: full.overrides};
       }
       // Mirrors the core's scope key (instruction-only changes are already evicted by the core).
-      if (input.connectorsRequested) { const named = connectorChats.get(input.chat.id) ?? new Set<string>(); for (const name of input.connectorNames ?? []) named.add(name); connectorChats.set(input.chat.id, named); }
-      const connectorHome = route.env.CODEX_HOME ?? route.env.MUSTER_CODEX_SOURCE_HOME ?? (route.sessionsRoot ? dirname(route.sessionsRoot) : undefined);
+      const needed = [...(input.connectorsRequested ? input.connectorNames ?? [] : []), ...input.chatConnectors ?? []];
+      if (input.connectorsRequested || needed.length) { const named = connectorChats.get(input.chat.id) ?? new Set<string>(); for (const name of needed) named.add(name); connectorChats.set(input.chat.id, named); }
       const namedConnectors = [...connectorChats.get(input.chat.id) ?? []];
-      const connectorApps = namedConnectors.length && connectorHome ? connectorAppIds(namedConnectors, [...connectorCatalog(connectorHome), ...(route.env.MUSTER_CODEX_SOURCE_HOME && route.env.MUSTER_CODEX_SOURCE_HOME !== connectorHome ? connectorCatalog(route.env.MUSTER_CODEX_SOURCE_HOME) : [])]) : [];
-      // Context budget: Codex features Muster does not use, and connector (apps) tool schemas a model without deferred
-      // tool search would otherwise receive inline on every request, stay off unless this chat asked for a connector.
+      const connectorApps = namedConnectors.length ? connectorAppIds(namedConnectors, routeConnectorCatalog(route)) : [];
+      // Context budget (#1323): app-server features Muster does not use, and connector (apps) tool schemas, which stay off until
+      // this chat needs a connector and then load only the connectors it needs, with or without deferred tool search.
       const featureOverrides = [...leanCodexFeatureOverrides({toolSearch: route.info.models.find(entry => entry.id === model0)?.toolSearch, connectorsRequested: connectorChats.has(input.chat.id), policy: connectorPolicy(), apps: connectorApps}),
         ...(sandboxedRun(input.configOverrides) ? CODEX_SANDBOX_FEATURES : [])];
       // #426: the model's own window and compaction point (catalog or router listing), unless the user set them in config.toml.
