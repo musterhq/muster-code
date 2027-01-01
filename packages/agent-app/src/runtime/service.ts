@@ -103,6 +103,7 @@ import { findBinary } from './adapters/shared.ts';
 import { ASK_MCP, ASK_USER_METHOD, ASK_USER_SPEC, ASK_QUESTION_ID, askUserAnswerMessage, askUserCard, askUserReply, askUserRunOverrides, isNonBlockingQuestion, parseAskUser } from './ask-user.ts';
 import { plural } from '../shared/wording.ts';
 import { device } from '../shared/device-noun.ts';
+import { CONTEXT_NOTE, withoutMusterContext } from '../shared/muster-context.ts';
 import type { RemoteAgentRun } from './domains/types.ts';
 /** #147: the commands that touch a folder's files or repository. */
 const REMOTE_ROUTED = /^(?:files|git|review|github|ci)\./;
@@ -418,7 +419,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const target=projectTasks.groupRecipient(task), source=task.runChatId&&store.chat(task.runChatId);
     if(!target||!source||source.projectId!==task.projectId||store.chat(target.chatId)?.projectId!==task.projectId)continue;
     if(!['completed','failed','interrupted'].includes(source.status))continue;
-    const answer=source.status==='completed'?finalAssistantText(source.id):'';
+    const answer=source.status==='completed'?withoutMusterContext(finalAssistantText(source.id)):'';
     const recoveryTeam=new RecoveryRoster(options.dataDir),policy=new RecoveryGovernance(options.dataDir);
     try{
       const required=policy.policy(task.id)??policy.settings(task.projectId).defaultPolicy;
@@ -877,7 +878,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // #1239: a new message is the person's own way on; an interrupted chat's Resume offer goes away.
     if (autoResume.get(chatId)?.kind === 'restart' && autoResume.get(chatId)?.state === 'off') autoResume.delete(chatId);
     const project = chat.projectId ? store.snapshot().projects.find(p => p.id === chat.projectId) : undefined;
-    const context = project ? `Project: ${project.name}\nShared goal: ${project.goal || '(not set)'}` : '';
+    // #1254: the project packet is framed like every other context block, so an agent reads it as background, not as the request.
+    const context = project ? `<context source="project">\nProject: ${project.name}\nShared goal: ${project.goal || '(not set)'}\n</context>` : '';
     const skillContext = [...attachedSkills.map(entry => selectedSkillBlock(entry, prompt)), invokedPluginContext(plugins)].filter(Boolean).join('\n\n');
     // #729: the first picked Claude Code skill or command that Claude Code reaches by its name; a Claude Code run sends it as
     // `/<name> <request>` for Claude Code to expand. One a same-named skill or personal entry shadows is inlined, as picked.
@@ -1060,7 +1062,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
-        const preamble = [sent(projectBlock), digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
+        // #1254: once any context block rides along, one closing line says it is background and never part of the reply.
+        const framed = !!sent(projectBlock) || contributed.blocks.some(block => pendingBlocks.has(block));
+        const preamble = [sent(projectBlock), digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext, framed ? CONTEXT_NOTE : ''].filter(Boolean).join('\n\n');
         let threadReset = false;
         /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
         let laneChoice: {model: string; driver: string | null} | undefined;

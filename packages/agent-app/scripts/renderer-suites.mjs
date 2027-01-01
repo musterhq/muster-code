@@ -56,6 +56,7 @@ export const split = new Set([
   'ime-enter-dom',
   'sandbox-honesty-dom',
   'sidebar-chrome-403-dom',
+  'project-chat-1254-dom',
   'sidebar-visibility-dom',
   'ui-sweep-dom',
   'rich-block-components',

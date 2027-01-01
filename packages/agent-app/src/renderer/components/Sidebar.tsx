@@ -789,6 +789,9 @@ function HubEntry({screen,page,icon,label,title}:{screen:string;page:HubPage;ico
   return <button type="button" className={`tool-button${active?' is-active':''}`} aria-current={active?'page':undefined} title={title} onClick={()=>openHub(page)}>{icon}<span>{label}</span></button>;
 }
 
+/** #1254: a team ticket's title opens with its owner's name ("Designer · …"), which the row already shows beside it; the row
+ *  starts at the request so the narrow sidebar shows what was asked. The tooltip keeps the full title. */
+const rowTitle=(t:WorkspaceTask)=>{const prefix=t.assigneeLabel?t.assigneeLabel+' · ':'';return prefix&&t.title.startsWith(prefix)&&t.title.length>prefix.length?t.title.slice(prefix.length):t.title;};
 const taskRank=(t:WorkspaceTask)=>t.live?0:t.status==='in_review'||t.status==='blocked'?1:t.status==='in_progress'||t.status==='todo'?2:t.status==='backlog'?3:t.status==='done'?4:5;
 /** A project's tasks as nested rows (status, title, owner), opening the task thread. Open tasks first, then the last 3 done. */
 function TaskTree({tasks}:{tasks:WorkspaceTask[]}):React.ReactElement {
@@ -813,7 +816,7 @@ function TaskTree({tasks}:{tasks:WorkspaceTask[]}):React.ReactElement {
           const next=new Set(current);if(next.has(t.id))next.delete(t.id);else next.add(t.id);return next;
         })}>{folded.has(t.id)?'›':'⌄'} {nested.length}</button>}
         <button type="button" className="chat-row-main" title={`${t.key} · ${t.title}`} onClick={()=>openHub('task',t.id)}>
-          <TaskGlyph task={t}/><span className="chat-title">{t.title}</span><span className="ws-tree-agent">{t.assigneeLabel??''}</span>
+          <TaskGlyph task={t}/><span className="chat-title">{rowTitle(t)}</span><span className="ws-tree-agent">{t.assigneeLabel??''}</span>
         </button>
         {agent&&<button type="button" className="ws-tree-agent-avatar" aria-label={`Open agent ${agent.name}`} title={`Open agent ${agent.name}`} onClick={()=>openHub('agent',agent.id)}><AgentPortrait name={agent.name} avatar={agent.avatar} size={22}/></button>}
       </div>

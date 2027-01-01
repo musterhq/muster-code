@@ -80,6 +80,13 @@ export function asksOpenQuestion(text?: string): boolean {
   const last = t.split(/\n\s*\n/).pop() ?? '';
   return /\b(?:should i|shall i|want me to|do you want|would you like)\b/i.test(last);
 }
+/** #1254: a ticket title names its agent once. The @mentions that open the message only repeat who it went to, so the title
+ *  starts at the request itself ("Designer · draft a logo idea"). The brief keeps the message exactly as sent. */
+function groupTitle(text:string,agents:readonly {name:string}[]):string{
+  const names=agents.map(a=>a.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length).join('|');
+  const rest=names?text.replace(new RegExp('^(?:\\s*@(?:'+names+')(?![\\w-])[\\s,:;]*)+','i'),'').trim():text;
+  return rest||text;
+}
 export class ProjectTaskStore {
  readonly briefs:TeamBriefs;
  private db:DatabaseSync;
@@ -142,7 +149,7 @@ export class ProjectTaskStore {
        return {tasks:ids,fresh:false};
      }
      const tasks=agents.map(agent=>{
-       const task=this.insertTask({projectId,title:agent.name.slice(0,80)+' · '+text.slice(0,360),
+       const task=this.insertTask({projectId,title:agent.name.slice(0,80)+' · '+groupTitle(text,agents).slice(0,360),
          acceptance:'Reply as '+agent.name+' to this project group message. Give your own findings with evidence. Do not speak for other agents.\n'+text,
          dependencies:[],owner:{kind:'agent',id:agent.id},permissionMode:allowEdits?'workspace':'read-only'},'user',MAX_GROUP_MESSAGE+500);
        this.db.prepare('INSERT INTO group_assignments(project_id,chat_id,request_id,task_id,member_id,name,fingerprint) VALUES(?,?,?,?,?,?,?)').run(projectId,chatId,requestId,task.id,agent.id,agent.name,fingerprint);
@@ -164,6 +171,8 @@ export class ProjectTaskStore {
    if(r&&task.owner.kind==='agent'&&r.member_id===task.owner.id)return {chatId:String(r.chat_id),memberId:String(r.member_id),name:String(r.name),requestId:String(r.request_id),
      ...(String(r.fingerprint).startsWith('work:')?{allowEdits:true}:{})};
  }
+ /** A ticket made for a team chat message (or a hand-off inside one), delivered or not. */
+ isTeamReply(taskId:string){return !!this.db.prepare('SELECT 1 FROM group_assignments WHERE task_id=?').get(taskId);}
  groupStage(taskId:string){return this.db.prepare('SELECT stage FROM group_steps WHERE task_id=?').get(taskId)?.stage;}
  groupPrompt(task:ProjectTask,members:ProjectMember[],policy:Capabilities){return groupPrompt(this.db,task,members,policy);}
  settleGroup(task:ProjectTask,target:NonNullable<ReturnType<ProjectTaskStore['groupRecipient']>>,answer:string,members:ProjectMember[],failed:boolean,policy:Capabilities){

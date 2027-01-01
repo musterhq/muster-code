@@ -101,6 +101,7 @@ export class LocalWorkspace {
       assigneeId: member ? memberAgentId(member.id) : worker ? workerAgentId(worker.id) : agent ? agentIdOf(read.project.id) : 'user:local', assigneeLabel: member ? member.name : worker ? worker.name : agent ? DEFAULT_AGENT_NAME : this.personLabel?.(task.owner.id) ?? 'You',
       createdAt: task.createdAt, updatedAt: task.updatedAt, startedAt: task.attempts[0]?.startedAt ?? null, completedAt: task.verification?.verifiedAt ?? null,
       live: task.state === 'running' || task.attempts.some(a => a.status === 'running'), blockedByIds: task.dependencies, origin: 'You',
+      ...((task.state === 'blocked' || task.state === 'failed') && task.runError?.trim() ? { blockedReason: task.runError.trim().slice(0, 500) } : {}),
       ...(read.gov.hidden.has(task.id) ? { hidden: true } : {}), ...(read.gov.held.has(task.id) ? { held: true } : {}),
       ...(imported?.labels.length ? { labels: imported.labels } : {}), ...(imported?.removed ? { removedInPaperclip: true } : {}), ...(this.hosted ? { hosted: true } : {}),
     };

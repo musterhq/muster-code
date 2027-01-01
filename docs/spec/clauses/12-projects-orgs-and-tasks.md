@@ -16,6 +16,13 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1254A](12-projects-orgs-and-tasks.md#mus-spec-12-1254a) | The team chat reply has no `<context source=…>` block, no closing tag, no "Current user request:" line, no context note and no project packet; the prompt carries the project packet inside `<context source="project">` and ends its preamble with the note not to repeat context. | [`a team reply that quotes its prompt reaches the team chat without Muster context`](../../../packages/agent-app/tests/project-chat-1254.test.ts) |
+| [MUS-SPEC-12-1254B](12-projects-orgs-and-tasks.md#mus-spec-12-1254b) | With 10 decisions, rules v10 and 10 sources, the context label is at most 64 characters, ends in ")", and the prompt names the same label. | [`the project context label keeps its closing bracket when the summary is long`](../../../packages/agent-app/tests/project-chat-1254.test.ts) |
+| [MUS-SPEC-12-1254C](12-projects-orgs-and-tasks.md#mus-spec-12-1254c) | A read-only team reply ending "Let me know…" leaves its ticket unblocked, gets no "carry out the plan" push, uses one provider turn and posts one reply with stage answer. | [`a read-only team reply that reads like a plan is delivered once and is not blocked`](../../../packages/agent-app/tests/project-chat-1254.test.ts) |
+| [MUS-SPEC-12-1254D](12-projects-orgs-and-tasks.md#mus-spec-12-1254d) | The workspace ticket for a blocked task has `blockedReason` equal to the recorded reason, and none after it is reopened. | [`a blocked ticket carries the reason it was blocked`](../../../packages/agent-app/tests/project-chat-1254.test.ts) |
+| [MUS-SPEC-12-1254E](12-projects-orgs-and-tasks.md#mus-spec-12-1254e) | Titles are "Designer · draft a logo idea" and, for two recipients, each name once with the message after the opening mentions; a mention-only message keeps the mention; the brief keeps the message as sent. | [`a team message ticket names its agent once`](../../../packages/agent-app/tests/project-chat-1254.test.ts) |
+| [MUS-SPEC-12-1254F](12-projects-orgs-and-tasks.md#mus-spec-12-1254f) | The assistant reply on screen has no `<context` markup, "Shared goal" packet or "Current user request" text, and an inline code span showing `<context source="project">` is kept. | [`a reply that quotes Muster context shows only the reply, and code about it stays`](../../../packages/agent-app/tests/project-chat-1254-dom.tsx) |
+| [MUS-SPEC-12-1254G](12-projects-orgs-and-tasks.md#mus-spec-12-1254g) | The sidebar ticket row's title text is "draft a logo idea", its owner label is "Designer", and its tooltip is the full "Q1-1 · Designer · draft a logo idea". | [`a team ticket row in the sidebar starts at the request, not the owner name it shows beside it`](../../../packages/agent-app/tests/project-chat-1254-dom.tsx) |
 | [MUS-SPEC-12-1156E](12-projects-orgs-and-tasks.md#mus-spec-12-1156e) | Controls stay usable without a local ticket, text results stay separate from delivery, and a missing grant exposes no action. | [`edit text checks and inspect a hosted request before the first reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-12-1156D](12-projects-orgs-and-tasks.md#mus-spec-12-1156d) | Only the final revised output goes to the room. Both phases remain separate in worker history. | [`a late pre-change stream stays separate from the current team result`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1156C](12-projects-orgs-and-tasks.md#mus-spec-12-1156c) | A changed payload cannot reuse an operation id and contradictory checks do not start work. | [`revised requirements retain checks across edits and reject replay drift`](../../../packages/agent-app/tests/team-brief.test.ts) |
@@ -844,6 +851,83 @@ Boundaries:
 - Test: `packages/agent-app/tests/group-delegation.test.ts::a team message with no named agent is refused and creates no task`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: No visible "hand to lead" control exists yet; the hand-off is tested at the protocol level only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254a"></a>
+#### MUS-SPEC-12-1254A: a team reply that quotes its prompt reaches the team chat without Muster context
+
+- Precondition: A project has an agent whose model repeats the turn it was given before its answer.
+- Action: Send a team message to that agent and let it reply.
+- Expected result: The reply in the team chat shows the answer without any of Muster's context blocks or framing lines. The prompt sends the project name and goal inside a `<context source="project">` block like the other context blocks, and the last line before "Current user request:" tells the agent to use the context but never quote or repeat it.
+- Test: `packages/agent-app/tests/project-chat-1254.test.ts::a team reply that quotes its prompt reaches the team chat without Muster context`
+- Environment: Local test harness with a scripted provider.
+- Known gaps: A real model is only asked not to repeat the context; the test proves the guard, not that every model obeys the note.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254b"></a>
+#### MUS-SPEC-12-1254B: the project context label keeps its closing bracket when the summary is long
+
+- Precondition: A project has 10 active decisions, 10 enabled sources and rules at version 10.
+- Action: Send a message in a project chat.
+- Expected result: The "Context from …" notice and the prompt's `<context source="…">` both use one label of at most 64 characters that ends with its closing bracket; a long summary is shortened inside the brackets.
+- Test: `packages/agent-app/tests/project-chat-1254.test.ts::the project context label keeps its closing bracket when the summary is long`
+- Environment: Local test harness with a scripted provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254c"></a>
+#### MUS-SPEC-12-1254C: a read-only team reply that reads like a plan is delivered once and is not blocked
+
+- Precondition: A project chat has an agent on its roster.
+- Action: Send "@Designer draft a logo idea"; the agent answers with an idea and "Let me know if you want another."
+- Expected result: The reply reaches the team chat once. The ticket is not blocked, and the agent is not asked to carry out a plan.
+- Test: `packages/agent-app/tests/project-chat-1254.test.ts::a read-only team reply that reads like a plan is delivered once and is not blocked`
+- Environment: Local test harness with a scripted provider and the default project settings.
+- Known gaps: A team message that allows edits still gets the plan-only follow-up; only read-only replies are exempt.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254d"></a>
+#### MUS-SPEC-12-1254D: a blocked ticket carries the reason it was blocked
+
+- Precondition: A project has a task.
+- Action: Block the task with a reason, read the workspace tickets, then reopen it.
+- Expected result: The blocked ticket carries the reason as `blockedReason`; the reopened ticket carries none.
+- Test: `packages/agent-app/tests/project-chat-1254.test.ts::a blocked ticket carries the reason it was blocked`
+- Environment: Local test harness.
+- Known gaps: No screen shows the reason yet: the team chat ticket row still shows only "Blocked". Showing it needs a UI change that is not part of this fix.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254e"></a>
+#### MUS-SPEC-12-1254E: a team message ticket names its agent once
+
+- Precondition: A project has the agents Designer and Copy Writer.
+- Action: Send "@Designer draft a logo idea", then a message that opens by mentioning both agents, then a message that is only "@Designer".
+- Expected result: Each ticket title is the agent's name, then the message without the mentions it opens with. A message that is only a mention keeps it. The agent's brief still has the message exactly as sent.
+- Test: `packages/agent-app/tests/project-chat-1254.test.ts::a team message ticket names its agent once`
+- Environment: Local test harness with a scripted provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254f"></a>
+#### MUS-SPEC-12-1254F: a reply that quotes Muster context shows only the reply, and code about it stays
+
+- Precondition: A chat holds a reply that quotes two of Muster's context blocks and the request marker, and also mentions the wrapper inside inline code.
+- Action: Open the transcript.
+- Expected result: The reply shows its own words without the quoted context blocks or the marker. The inline code still shows the wrapper exactly.
+- Test: `packages/agent-app/tests/project-chat-1254-dom.tsx::a reply that quotes Muster context shows only the reply, and code about it stays`
+- Environment: Renderer DOM suite (linkedom) rendering the real transcript.
+- Known gaps: A partial quote of a block's inner text, without its opening tag, stays visible.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1254g"></a>
+#### MUS-SPEC-12-1254G: a team ticket row in the sidebar starts at the request, not the owner name it shows beside it
+
+- Precondition: A project has a team ticket titled "Designer · draft a logo idea" owned by Designer.
+- Action: Open the sidebar.
+- Expected result: The ticket row shows the request, then the owner label and avatar; hovering shows the full title.
+- Test: `packages/agent-app/tests/project-chat-1254-dom.tsx::a team ticket row in the sidebar starts at the request, not the owner name it shows beside it`
+- Environment: Renderer DOM suite (linkedom) rendering the real sidebar.
+- Known gaps: None known.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1066c"></a>

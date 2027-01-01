@@ -997,7 +997,10 @@ export function createGovernance(ctx: DomainContext, deps: GovernanceDeps) {
       // The run itself leaves the task running again when a hold or pause caught it mid-flight.
       const s = settings(projectId), facts = factsOf(chat, status), m = gov().runMeta(chat.id)!;
       // A durable handoff already started the next piece of work. Do not repeat the manager's turn.
-      const liveness: Liveness = tasks().groupStage(task.id)==='delegate'?'advanced':classifyRun(facts);
+      const classified: Liveness = tasks().groupStage(task.id)==='delegate'?'advanced':classifyRun(facts);
+      // #1254: a read-only team reply is the whole deliverable; it has no first step to carry out. A reply that reads like a
+      // plan ("Here is an idea… Let me know") is delivered as written, never pushed to continue and then blocked.
+      const liveness: Liveness = classified==='plan_only'&&task.permissionMode==='read-only'&&tasks().isTeamReply(task.id)?'completed':classified;
       gov().upsertRunMeta(projectId, chat.id, { liveness });
       if (status === 'failed') {
         const kind = failureKind(chat.error), startError = startFailureOf(chat.error);
