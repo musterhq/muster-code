@@ -17,6 +17,10 @@ Boundaries:
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-09-1108A](09-browser-and-previews.md#mus-spec-09-1108a) | Only the final position is persisted. Cancellation restores the previous size. | [`resize follows the pointer without storing intermediate positions and supports cancel and precise movement`](../../../packages/agent-app/tests/pip-placement-dom.tsx) |
+| [MUS-SPEC-09-1315A](09-browser-and-previews.md#mus-spec-09-1315a) | Three apps are sending frames during a drag; every frame changes which card is in front. The stack follows all 120 moves within 2px and stays where it is released. | [`with three apps sending frames during a drag the preview follows every move and stays where it is dropped`](../../../packages/agent-app/tests/pip-drag-1315.browser.tsx) |
+| [MUS-SPEC-09-1315B](09-browser-and-previews.md#mus-spec-09-1315b) | With one app the stack follows all 120 moves within 2px, is placed at the release point and does not move when later frames arrive. | [`with one app sending frames the dragged preview follows every move and stays where it is dropped`](../../../packages/agent-app/tests/pip-drag-1315.browser.tsx) |
+| [MUS-SPEC-09-1315C](09-browser-and-previews.md#mus-spec-09-1315c) | Frames that change the front card leave the card elements in place. A drag follows the pointer until Escape, which puts the stack back where the drag began. | [`frames from other apps never move the card elements, and Escape is the only key that ends a drag early`](../../../packages/agent-app/tests/pip-drag-1315.browser.tsx) |
+| [MUS-SPEC-09-1315D](09-browser-and-previews.md#mus-spec-09-1315d) | A click on a back card raises it without moving the stack; a click on the front card opens its sidebar tab. | [`a click without a drag still raises a back card and opens the front one`](../../../packages/agent-app/tests/pip-drag-1315.browser.tsx) |
 | [MUS-SPEC-09-1060A](09-browser-and-previews.md#mus-spec-09-1060a) | Browser identity stays bound to the agent across both entry points. | [`named agents reuse only their own signed-in browser across renames and shared work folders`](../../../packages/agent-app/tests/agent-browser-pane.test.ts) |
 | [MUS-SPEC-09-1000A](09-browser-and-previews.md#mus-spec-09-1000a) | A blank page omits the raw page title. One button reveals page tools without navigating. | [`blank browser keeps secondary tools behind one disclosure`](../../../packages/agent-app/tests/browser-components.tsx) |
 | [MUS-SPEC-09-942A](09-browser-and-previews.md#mus-spec-09-942a) | The address and page tools fit a narrow pane. | [`browser controls reflow without losing the website address`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -696,3 +700,47 @@ Boundaries:
 - Environment: Isolated test fixtures and managed clients.
 - Known gaps: Customer sign-in policies require a deployment test.
 - Evidence: local; cd packages/agent-app && tests/pip-placement-dom.tsx and tests/pip-components.tsx (isolated esbuild DOM suites) (macOS, Node 24); exit 0; 6 passed, 0 failed, 0 skipped; commit 25a90dabf7eaa4d300039ab4e23d3aeceb9305e8
+
+<a id="mus-spec-09-1315a"></a>
+#### MUS-SPEC-09-1315A: with three apps sending frames during a drag the preview follows every move and stays where it is dropped
+
+- Precondition: A running chat whose agent uses three apps (synthetic frames); the live view stack shows three cards.
+- Action: Press the front card and drag the stack with 120 trusted mouse moves while one of the three apps sends a frame every third move; release; keep sending frames.
+- Expected result: Three apps are sending frames during a drag; every frame changes which card is in front. The stack follows all 120 moves within 2px and stays where it is released.
+- Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::with three apps sending frames during a drag the preview follows every move and stays where it is dropped`
+- Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
+- Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1315b"></a>
+#### MUS-SPEC-09-1315B: with one app sending frames the dragged preview follows every move and stays where it is dropped
+
+- Precondition: A running chat whose agent uses one app (synthetic frames).
+- Action: Drag the stack with 120 trusted mouse moves while the app sends a frame every third move; release; send three more frames.
+- Expected result: With one app the stack follows all 120 moves within 2px, is placed at the release point and does not move when later frames arrive.
+- Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::with one app sending frames the dragged preview follows every move and stays where it is dropped`
+- Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
+- Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1315c"></a>
+#### MUS-SPEC-09-1315C: frames from other apps never move the card elements, and Escape is the only key that ends a drag early
+
+- Precondition: The live view stack shows three cards.
+- Action: Send frames from each app and compare the card elements; then drag with trusted moves while frames arrive and press Escape before releasing.
+- Expected result: Frames that change the front card leave the card elements in place. A drag follows the pointer until Escape, which puts the stack back where the drag began.
+- Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::frames from other apps never move the card elements, and Escape is the only key that ends a drag early`
+- Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
+- Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-09-1315d"></a>
+#### MUS-SPEC-09-1315D: a click without a drag still raises a back card and opens the front one
+
+- Precondition: The live view stack shows three cards at a placed spot.
+- Action: Click the visible strip of the back card, then click the front card, with trusted mouse input.
+- Expected result: A click on a back card raises it without moving the stack; a click on the front card opens its sidebar tab.
+- Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::a click without a drag still raises a back card and opens the front one`
+- Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
+- Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
+- Evidence: UNVERIFIED

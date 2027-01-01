@@ -5,7 +5,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}, viewport, deadlineMs=30_000}={}) {
+export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}, viewport, deadlineMs=30_000, input=false}={}) {
 await mkdir(path.join(root, 'dist'), {recursive: true});
 const outdir = await mkdtemp(path.join(root, 'dist/browser-test-'));
 const chromePath = process.env.CHROME_PATH ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
@@ -61,6 +61,22 @@ try {
     pending.get(message.id)?.done(message);
   });
   const call=(method,params={})=>bounded(method,id=>ws.send(JSON.stringify({id,method,params})));
+  // #1315: `input` lets the page send real (trusted) mouse and key events through the DevTools protocol, so pointer
+  // capture, hit testing and click targeting are Chrome's own. The page calls __musterInput(JSON.stringify({seq, events}))
+  // and waits for globalThis.__musterInputDone(seq); each event is an Input.dispatchMouseEvent or Input.dispatchKeyEvent.
+  if (input) {
+    ws.addEventListener('message', async event => {
+      const message = JSON.parse(event.data);
+      if (message.method !== 'Runtime.bindingCalled' || message.params?.name !== '__musterInput') return;
+      const {seq, events} = JSON.parse(message.params.payload);
+      let error = '';
+      try { for (const item of events) { if (item.method !== 'Input.dispatchMouseEvent' && item.method !== 'Input.dispatchKeyEvent') throw new Error(`input bridge refuses ${item.method}`); const reply = await call(item.method, item.params); if (reply.error) throw new Error(JSON.stringify(reply.error)); } }
+      catch (cause) { error = String(cause?.message ?? cause); }
+      await call('Runtime.evaluate', {expression: `globalThis.__musterInputDone(${Number(seq)}, ${JSON.stringify(error)})`});
+    });
+    await call('Runtime.enable');
+    await call('Runtime.addBinding', {name: '__musterInput'});
+  }
   // A headless page is never focused, so :focus-visible would never match; emulate a focused window.
   await call('Emulation.setFocusEmulationEnabled', {enabled: true});
   if (reduce) await call('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
