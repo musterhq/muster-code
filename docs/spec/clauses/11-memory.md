@@ -79,7 +79,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::many turns in one chat list at most one offer per day, older ones are kept as replaced, and the throttle survives a restart`
 - Environment: Node test runner; the memory domain on a temp database with a fake memory service; no network.
 - Known gaps: Uses the local clock for "today" and does not cross midnight. It reads the stored rows and the inbox list, not the rendered Memory screen.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
 
 ### Recall in every chat (#467)
 
@@ -494,7 +494,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::a second finished run in one chat on one day replaces the listed suggestion instead of being lost`
 - Environment: Node test runner; the memory domain on a temp database with a fake memory service; runs are settled through the domain hook; no provider, no network.
 - Known gaps: A replaced suggestion is kept in the store but the Memory screen does not show it. Once the day's suggestion was saved or dismissed, later ones that day are held and not listed. Uses the local clock for "today".
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
 
 <a id="mus-spec-11-1301f"></a>
 #### MUS-SPEC-11-1301F: The context-sources notice records which notes joined a run
@@ -505,7 +505,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::the recalled notes that joined a run ride on its context-sources data: ids, short redacted texts and the scope`
 - Environment: Node test runner; the memory domain's run contributor on a temp database with a stub engine client; the notice itself is checked in `tests/domain-seam.test.ts` with a mocked provider adapter; no provider CLI, no network.
 - Known gaps: Standing preferences that ride along are not listed in `notes`. The scope is the chat's own scope (folder or Personal), even when a note came from the Personal or Project bank. Data is recorded only on turns that send the memory block, not on turns where the provider thread already holds it. No screen shows the data yet.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
 
 <a id="mus-spec-11-1301g"></a>
 #### MUS-SPEC-11-1301G: memory.counts matches what browse lists per scope
@@ -516,4 +516,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::memory.counts gives each scope the number of notes browse lists`
 - Environment: Node test runner; the memory domain on a temp database with a fake memory service; no network.
 - Known gaps: Counts are of local notes, matching `memory.browse` without a search; engine-only notes are not counted. Nothing in the app calls the command yet.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
