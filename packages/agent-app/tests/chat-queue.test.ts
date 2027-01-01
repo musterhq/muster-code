@@ -10,16 +10,28 @@ import {queueActionAfter,queuePausedLabel} from '../src/runtime/chat-queue.ts';
 
 const info:ProviderAdapter['info']=()=>[{id:'hybrow',name:'Fixture',available:true,identityMasked:'fixture',models:[{id:'claude/claude-fable-5',name:'Fixture'}]}];
 async function directory(t:TestContext){const path=await mkdtemp(join(tmpdir(),'muster-queue-'));t.after(()=>rm(path,{recursive:true,force:true}));return path;}
-async function until(check:()=>boolean|Promise<boolean>){for(let i=0;i<500;i++){if(await check())return;await new Promise(resolve=>setImmediate(resolve));}assert.fail('condition not reached');}
+// Waits on progress, not on a count of event-loop turns: a queued send reads skill and plugin files and creates the scratch
+// folder on libuv's thread pool, which a loaded runner finishes after any fixed number of setImmediate turns. Every provider
+// run and every service event bumps `progress`; the check re-runs only then. A short timer also re-checks conditions no event announces; the deadline only turns a hang into a failure.
+let progress=0;const wakers=new Set<()=>void>();
+function advance(){progress++;for(const wake of [...wakers])wake();}
+async function until(check:()=>boolean|Promise<boolean>,ms=15_000){
+  const deadline=Date.now()+ms;
+  for(;;){
+    const seen=progress;if(await check())return;if(progress!==seen)continue;
+    const left=deadline-Date.now();if(left<=0)assert.fail('condition not reached');
+    await new Promise<void>(resolve=>{const wake=()=>{wakers.delete(wake);clearTimeout(timer);resolve();};const timer=setTimeout(wake,Math.min(left,25));wakers.add(wake);});
+  }
+}
 function gatedProvider(steer?:ProviderAdapter['steer']){
   const prompts:string[]=[];let gate:PromiseWithResolvers<ProviderResult>|undefined;
-  const provider:ProviderAdapter={info,run:async input=>{prompts.push(input.prompt);gate=Promise.withResolvers();return gate.promise;},stop:async()=>true,dispose(){},...(steer?{steer}:{})};
+  const provider:ProviderAdapter={info,run:async input=>{prompts.push(input.prompt);gate=Promise.withResolvers();advance();return gate.promise;},stop:async()=>true,dispose(){},...(steer?{steer}:{})};
   return {provider,prompts,finish(result:ProviderResult={status:'completed',finalMessage:'done'}){const current=gate!;gate=undefined;current.resolve(result);},get open(){return !!gate;}};
 }
 
 test('queued follow-ups persist, reorder, and dispatch in order only after a completed run',async t=>{
   const dataDir=await directory(t),fake=gatedProvider();
-  const service=createAgentService({dataDir,provider:fake.provider,onEvent(){}});
+  const service=createAgentService({dataDir,provider:fake.provider,onEvent:advance});
   const chat=await service.invoke('chat.create',{});
   const chatOf=async()=>(await service.invoke('app.snapshot',undefined)).chats.find(item=>item.id===chat.id)!;
   await service.invoke('chat.send',{id:chat.id,text:'start',requestId:'start'});
@@ -57,7 +69,7 @@ test('queued follow-ups persist, reorder, and dispatch in order only after a com
 
 test('adding to the queue of an idle chat sends immediately; the store caps the queue at 20',async t=>{
   const dataDir=await directory(t),fake=gatedProvider();
-  const service=createAgentService({dataDir,provider:fake.provider,onEvent(){}});
+  const service=createAgentService({dataDir,provider:fake.provider,onEvent:advance});
   const chat=await service.invoke('chat.create',{});
   await service.invoke('chat.queue.add',{id:chat.id,text:'go now',requestId:'now'});
   await until(()=>fake.prompts.length===1);assert.equal(fake.prompts[0],'go now');
@@ -74,7 +86,7 @@ test('adding to the queue of an idle chat sends immediately; the store caps the 
 test('steer joins the live turn once per request and reports false when nothing runs',async t=>{
   const dataDir=await directory(t);const steers:string[]=[];let live=false;
   const fake=gatedProvider(async(_chatId,text)=>{if(!live)return false;steers.push(text);return true;});
-  const service=createAgentService({dataDir,provider:fake.provider,onEvent(){}});
+  const service=createAgentService({dataDir,provider:fake.provider,onEvent:advance});
   const chat=await service.invoke('chat.create',{});
   assert.deepEqual(await service.invoke('chat.steer',{id:chat.id,text:'idle',requestId:'s0'}),{steered:false});
   await service.invoke('chat.send',{id:chat.id,text:'start',requestId:'start'});await until(()=>fake.open);
@@ -112,8 +124,8 @@ test('queued and steered messages keep their skill, plugin and effort chips',asy
   const pluginDir=join(home,'.codex','plugins','cache','openai-curated','gmail','0.1.0');
   await mkdir(join(pluginDir,'.codex-plugin'),{recursive:true});await writeFile(join(pluginDir,'.codex-plugin','plugin.json'),JSON.stringify({name:'gmail',interface:{displayName:'Gmail'}}));
   const inputs:ProviderInput[]=[],steers:string[]=[];let gate:PromiseWithResolvers<ProviderResult>|undefined;
-  const provider:ProviderAdapter={info,run:async input=>{inputs.push(input);gate=Promise.withResolvers();return gate.promise;},stop:async()=>true,dispose(){},async steer(_chatId,text){steers.push(text);return true;}};
-  let service=createAgentService({dataDir,provider,onEvent(){}});
+  const provider:ProviderAdapter={info,run:async input=>{inputs.push(input);gate=Promise.withResolvers();advance();return gate.promise;},stop:async()=>true,dispose(){},async steer(_chatId,text){steers.push(text);return true;}};
+  let service=createAgentService({dataDir,provider,onEvent:advance});
   const chat=await service.invoke('chat.create',{});
   const [skill]=await service.invoke('plugins.list',{}),gmail=(await service.invoke('plugins.inventory',undefined)).find(entry=>entry.name==='gmail')!;
   await service.invoke('chat.send',{id:chat.id,text:'start',requestId:'start'});await until(()=>Boolean(gate));
@@ -137,7 +149,7 @@ test('queued and steered messages keep their skill, plugin and effort chips',asy
   gate!.resolve({status:'completed',finalMessage:'ok'});
   await until(async()=>(await service.invoke('app.snapshot',undefined)).chats[0]?.status==='completed');
   await service.dispose();
-  service=createAgentService({dataDir,provider,onEvent(){}});
+  service=createAgentService({dataDir,provider,onEvent:advance});
   await service.invoke('chat.send',{id:chat.id,text:'next',requestId:'next'});await until(()=>inputs.length===3);
   assert.equal(inputs[2]!.reasoningEffort,undefined,'steer effort is session state, not persisted');
   gate!.resolve({status:'completed',finalMessage:'ok'});
