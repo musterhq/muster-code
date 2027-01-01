@@ -15,6 +15,9 @@ import {createMemoryDomainWith, type MemoryDomainOptions} from '../src/runtime/d
 import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
 import {hostedBank} from '../src/runtime/memory-context.ts';
 import {existsSync} from 'node:fs';
+import {createServer} from 'node:http';
+import {createRequire} from 'node:module';
+import {buildSync} from 'esbuild';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
@@ -214,6 +217,88 @@ test('access revoked while an engine call is in flight stops the answer from rea
   }
   allowed = true;
   assert.deepEqual((await f.hooks.contributePrompt({chat: f.chat, folder: f.folder, prompt: 'budget'})).sources, [], 'a run is refused too');
+});
+
+/** The vendored engine client exactly as the app bundles it (its sources use .js specifiers, so it is bundled, not imported). */
+function bundledHindsightCore(): NonNullable<MemoryDomainOptions['core']> {
+  const compiled = buildSync({entryPoints: [join(import.meta.dirname, '../vendor/muster-runtime/packages/core/src/hindsight.ts')], bundle: true, platform: 'node', format: 'cjs', write: false, define: {'import.meta.url': JSON.stringify(import.meta.url)}}).outputFiles[0]!.text;
+  const loaded = {exports: {} as Record<string, unknown>};
+  new Function('require', 'module', 'exports', compiled)(createRequire(import.meta.url), loaded, loaded.exports);
+  return loaded.exports as unknown as NonNullable<MemoryDomainOptions['core']>;
+}
+
+/** A Hindsight engine over HTTP: it keeps what it retained per bank and answers recall in its own wire format, with a new id per copy. */
+async function httpEngine(t: TestContext) {
+  const banks = new Map<string, Record<string, unknown>[]>(), deletes: string[] = [];
+  let next = 0;
+  const server = createServer((request, response) => {
+    let raw = '';
+    request.on('data', chunk => { raw += chunk; });
+    request.on('end', () => {
+      const url = request.url ?? '', bank = /\/banks\/([^/]+)\//.exec(url)?.[1] ?? '';
+      response.setHeader('content-type', 'application/json');
+      if (request.method === 'DELETE') { deletes.push(url); response.statusCode = 500; response.end('{}'); return; }
+      if (url.endsWith('/memories')) {
+        const list = banks.get(bank) ?? []; banks.set(bank, list);
+        for (const item of (JSON.parse(raw) as {items: Record<string, unknown>[]}).items) list.push({...item, id: `hs-${++next}`});
+        response.end(JSON.stringify({success: true, items_count: 1, is_async: false})); return;
+      }
+      if (url.endsWith('/memories/recall')) {
+        const results = (banks.get(bank) ?? []).map(item => ({id: item.id, text: item.content, type: 'world', document_id: item.document_id, mentioned_at: item.timestamp, metadata: item.metadata, tags: item.tags}));
+        response.end(JSON.stringify({results})); return;
+      }
+      response.statusCode = 404; response.end('{}');
+    });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  return {endpoint: `http://127.0.0.1:${(server.address() as {port: number}).port}`, banks, deletes};
+}
+
+// Spec: MUS-SPEC-11-1279A (docs/spec/clauses/11-memory.md#mus-spec-11-1279a)
+test('a deleted note\'s engine copy (same document_id) never reaches the run context', async t => {
+  const engine = await httpEngine(t);
+  const dataDir = await mkdtemp(join(tmpdir(), 'muster-memory-engine-delete-'));
+  const store = new AgentStore(dataDir);
+  t.after(async () => { store.close(); await rm(dataDir, {recursive: true, force: true}); });
+  const folder = store.addFolder(dataDir, 'Billing');
+  const chat = store.createChat({folderId: folder.id, model: 'm', mode: 'agent'});
+  const notes: MemoryEntry[] = [];
+  const hooks = createDomainHooks();
+  const context: DomainContext = {
+    dataDir, store, db: () => store.database(), emit() {}, emitSnapshot() {},
+    folderFor: id => { const found = store.folder(id); if (!found) throw new Error('Folder does not exist.'); return found; },
+    invoke: (async (command: string, input: Record<string, unknown>) => {
+      if (command === 'memory.list') return notes.filter(entry => entry.scopes.some(scope => input.folderId ? scope.id === input.folderId : scope.kind === 'user'));
+      if (command === 'memory.add') {
+        const entry = {id: `mem_${notes.length + 1}`, kind: String(input.kind), summary: String(input.summary), observedAt: new Date().toISOString(), confidence: 1, provenance: input.provenance, scopes: input.scopes, redactionState: 'none'} as MemoryEntry;
+        notes.push(entry); return entry;
+      }
+      throw new Error(`unexpected ${command}`);
+    }) as DomainContext['invoke'],
+    hooks: hooks.hooks,
+  };
+  const domain = createMemoryDomainWith({env: {HINDSIGHT_API_URL: engine.endpoint}, identity, core: bundledHindsightCore(), secretBox: () => box, recallTimeoutMs: 2_000})(context);
+  t.after(() => domain.dispose?.());
+  const call = async (command: string, input: Record<string, unknown> = {}): Promise<any> => domain.handlers[command]!(input);
+  const prompt = async () => JSON.stringify(await hooks.contributePrompt({chat, folder, prompt: 'Which port does the API server use in development?'}));
+
+  const old = await call('memory.rememberText', {folderId: folder.id, text: 'The API server runs on port 8080 in development.'});
+  assert.equal(old.hindsight, 'saved');
+  assert.match(JSON.stringify(await call('memory.recall', {folderId: folder.id, query: 'port'})), /port 8080/, 'the engine holds its own copy, under its own id');
+  assert.match(await prompt(), /port 8080/);
+  assert.deepEqual(await call('memory.delete', {folderId: folder.id, id: old.local.id}), {deleted: true});
+  assert.doesNotMatch(await prompt(), /8080/, 'the engine copy of a deleted note never reaches a run');
+  assert.doesNotMatch(JSON.stringify(await call('memory.browse', {folderId: folder.id, query: 'port'})), /8080/);
+  assert.doesNotMatch(JSON.stringify(await call('memory.recall', {folderId: folder.id, query: 'port'})), /8080/);
+  assert.deepEqual((await call('memory.deletes.list', {folderId: folder.id})).deletes.map((row: {documentId: string}) => row.documentId), [old.local.id], 'the engine document delete is queued');
+
+  // A correction replaces the old note everywhere, its engine copy included.
+  const wrong = await call('memory.rememberText', {folderId: folder.id, text: 'The API server listens on port 4000 in development.'});
+  await call('memory.correct', {folderId: folder.id, id: wrong.local.id, source: 'local', text: 'The API server listens on port 3000 in development.'});
+  const after = await prompt();
+  assert.doesNotMatch(after, /4000/, 'the corrected note\'s engine copy is not recalled');
+  assert.match(after, /port 3000/);
 });
 
 // Spec: MUS-SPEC-11-1225E (docs/spec/clauses/11-memory.md#mus-spec-11-1225e)

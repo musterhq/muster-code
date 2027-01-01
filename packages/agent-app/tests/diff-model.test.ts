@@ -1,6 +1,6 @@
 import test, {mock} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildDiff, computeDiffModel, expandFolds, foldContext, inlineWordSpans, layerSpans, mergeExpansion, wordSpans, EXPAND_STEP, WORD_PAIR_BUDGET, type DiffRow, type FoldExpansion, type FoldRow} from '../src/renderer/diffModel.ts';
+import {buildDiff, computeDiffModel, expandFolds, foldContext, inlineWordSpans, layerSpans, mergeExpansion, wordSpans, EXPAND_STEP, LINE_LIMIT, WORD_PAIR_BUDGET, type DiffRow, type FoldExpansion, type FoldRow} from '../src/renderer/diffModel.ts';
 
 const lines = (count: number, prefix = 'line') => Array.from({length: count}, (_, i) => `${prefix} ${i + 1}`).join('\n') + '\n';
 const folds = (rows: DiffRow[]) => rows.filter((row): row is FoldRow => row.type === 'fold');
@@ -82,11 +82,13 @@ test('inline patch rows pair removal runs with addition runs under the same budg
 });
 
 test('computeDiffModel applies the line budget and reports it', () => {
-  const model = computeDiffModel(lines(10_050), lines(10_050).replace('line 2\n', 'line two\n'));
+  // The budget is LINE_LIMIT (50,000 lines per side; it was 10,000, see MUS-SPEC-08-1230A).
+  const model = computeDiffModel(lines(LINE_LIMIT + 50), lines(LINE_LIMIT + 50).replace('line 2\n', 'line two\n'));
   assert.equal(model.limited, true);
   assert.deepEqual(model.stats, {adds: 1, dels: 1});
-  assert.equal(model.all.length, 10_001);
+  assert.equal(model.all.length, LINE_LIMIT + 1);
   assert.equal(model.wordLimited, false);
+  assert.equal(computeDiffModel(lines(10_050), lines(10_050).replace('line 2\n', 'line two\n')).limited, false, 'a 10,050-line file is no longer cut');
 });
 
 test('the shared diff worker client cancels superseded requests, releases after 60s idle and flags load failures', async () => {

@@ -1,9 +1,13 @@
 import React, {useEffect, useRef, useState} from 'react';
 import ReactMarkdown, {type Components} from 'react-markdown';
-import type {PluggableList} from 'unified';
+import type {PluggableList, Plugin} from 'unified';
 import {Check, Code, Copy, WrapText, X} from 'lucide-react';
 import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import {unified} from 'unified';
+import type {Root} from 'mdast';
 import {createIncrementalMarkdownPlugin} from '../markdown-incremental';
+import {createMarkdownSplitter, type MarkdownSegment} from '../markdown-blocks';
 import {remarkLeadingLabels} from '../markdown-labels';
 import {remarkProseBreaks} from '../markdown-breaks';
 import {remarkRichFences} from '../markdown-rich-fences';
@@ -124,16 +128,106 @@ const prose: Components = {
   blockquote: ({node: _node, ...props}) => <blockquote dir="auto" {...props}/>,
 };
 
+/** Heading names seen so far in each segment of one reply, in document order, so a repeated heading still gets a
+ * unique anchor when the segments before it are not rendered again. */
+class OccurrenceRegistry {
+  private readonly slots = new Map<number, string[]>();
+  begin(slot: number): void { this.slots.set(slot, []); }
+  retain(slots: ReadonlySet<number>): void { for (const slot of this.slots.keys()) if (!slots.has(slot)) this.slots.delete(slot); }
+  next(slot: number, name: string): number {
+    let count = 0;
+    for (const [key, names] of this.slots) if (key < slot) for (const seen of names) if (seen === name) count++;
+    let own = this.slots.get(slot);
+    if (!own) this.slots.set(slot, own = []);
+    for (const seen of own) if (seen === name) count++;
+    own.push(name);
+    return count;
+  }
+}
+const OccurrenceScope = React.createContext<{registry: OccurrenceRegistry; slot: number} | null>(null);
+
+/** How many earlier headings of this reply have the same `name`: 0 for the first. Call it once per rendered heading. */
+export function useHeadingOccurrence(name: string): number {
+  const scope = React.useContext(OccurrenceScope);
+  return scope ? scope.registry.next(scope.slot, name) : 0;
+}
+
+/** Hands a segment's already parsed nodes to the processor as its document. Later parses on the same processor
+ * (synthetic text from a transform) still use the real parser. */
+function segmentDocument(segment: MarkdownSegment): Plugin<[], Root> {
+  return function () {
+    const original = this.parser;
+    let parsed = false;
+    this.parser = (document, file) => {
+      if (parsed && original) return original(document, file) as Root;
+      parsed = true;
+      return {type: 'root', children: structuredClone(segment.children)} satisfies Root;
+    };
+  };
+}
+
+interface SegmentProps {
+  segment: MarkdownSegment; text: string; plugins: PluggableList; rehypePlugins?: PluggableList;
+  components: Components; registry: OccurrenceRegistry;
+}
+
+/** One segment of a reply. A finished segment never renders again while the reply grows: `text` changes on every
+ * update but the segment only reads offsets inside itself, so it is left out of the comparison. */
+const MarkdownSegmentView = React.memo(function MarkdownSegmentView({segment, text, plugins, rehypePlugins, components, registry}: SegmentProps) {
+  registry.begin(segment.key);
+  const scope = React.useMemo(() => ({registry, slot: segment.key}), [registry, segment.key]);
+  const remarkPlugins = React.useMemo<PluggableList>(() => [...plugins, segmentDocument(segment)], [plugins, segment]);
+  return <OccurrenceScope.Provider value={scope}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} skipHtml urlTransform={safeUrl} components={components}>{text}</ReactMarkdown>
+  </OccurrenceScope.Provider>;
+}, (previous, next) => previous.segment === next.segment && previous.plugins === next.plugins && previous.rehypePlugins === next.rehypePlugins
+  && previous.components === next.components && previous.registry === next.registry);
+
 /** Shared reply parser and prose. Each surface supplies its own link, image and
- * code capabilities so managed chats never import the personal runtime. */
+ * code capabilities so managed chats never import the personal runtime.
+ *
+ * #1237: the reply is split into finished blocks and the blocks still being written (markdown-blocks.ts). Only the
+ * text after the finished blocks is parsed on each update, and finished blocks are not rendered again. The output is
+ * the same as one ReactMarkdown over the whole text: segments are joined by the newline the root would put there. */
 export function MessageBodyCore({text, components, leadingLabels, asDocument, before, after, rehypePlugins}: {
   text:string; components:Components; leadingLabels?:boolean; asDocument?:boolean;
   before?:PluggableList; after?:PluggableList; rehypePlugins?:PluggableList;
 }) {
   const plugins=React.useMemo<PluggableList>(()=>[
-    ...(before??[]), remarkGfm, createIncrementalMarkdownPlugin(), remarkRichFences,
+    ...(before??[]), remarkGfm, remarkRichFences,
     ...(leadingLabels?[remarkLeadingLabels]:[]), ...(after??[]), ...(asDocument?[]:[remarkProseBreaks]),
   ],[before,after,leadingLabels,asDocument]);
-  return <ReactMarkdown remarkPlugins={plugins} rehypePlugins={rehypePlugins} skipHtml
-    urlTransform={safeUrl} components={{...prose,...components}}>{text}</ReactMarkdown>;
+  const merged=React.useMemo<Components>(()=>({...prose,...components}),[components]);
+  const registry=React.useRef<OccurrenceRegistry>(null);
+  registry.current??=new OccurrenceRegistry();
+  const mounted=React.useRef(false);
+  // A reply that opens finished renders its final blocks as one segment; after that each block gets its own.
+  const splitter=React.useMemo(()=>{
+    const processor=unified().use(remarkParse).use(plugins);
+    return createMarkdownSplitter(source=>processor.parse(source) as Root, {group: !mounted.current});
+  },[plugins]);
+  // The whole-document path (definitions, CR): the code-fence prefix cache still saves part of the parse.
+  const wholePlugins=React.useMemo<PluggableList>(()=>[...plugins, createIncrementalMarkdownPlugin()],[plugins]);
+  const segments=React.useMemo(()=>splitter(text),[splitter,text]);
+  useEffect(()=>{mounted.current=true;},[]);
+  if(!segments){
+    registry.current.retain(new Set([0]));
+    registry.current.begin(0);
+    return <OccurrenceScope.Provider value={wholeScope(registry.current)}>
+      <ReactMarkdown remarkPlugins={wholePlugins} rehypePlugins={rehypePlugins} skipHtml
+        urlTransform={safeUrl} components={merged}>{text}</ReactMarkdown>
+    </OccurrenceScope.Provider>;
+  }
+  registry.current.retain(new Set(segments.map(segment=>segment.key)));
+  return <>{segments.map((segment,index)=><React.Fragment key={segment.key}>
+    {index>0&&'\n'}
+    <MarkdownSegmentView segment={segment} text={text} plugins={plugins} rehypePlugins={rehypePlugins} components={merged} registry={registry.current!}/>
+  </React.Fragment>)}</>;
+}
+
+const wholeScopes=new WeakMap<OccurrenceRegistry,{registry:OccurrenceRegistry;slot:number}>();
+function wholeScope(registry:OccurrenceRegistry){
+  let scope=wholeScopes.get(registry);
+  if(!scope) wholeScopes.set(registry,scope={registry,slot:0});
+  return scope;
 }

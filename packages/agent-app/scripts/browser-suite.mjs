@@ -5,7 +5,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}, viewport}={}) {
+export async function browserSuite(name, {reduce=false, capture, theme='light', extra={}, viewport, deadlineMs=30_000}={}) {
 await mkdir(path.join(root, 'dist'), {recursive: true});
 const outdir = await mkdtemp(path.join(root, 'dist/browser-test-'));
 const chromePath = process.env.CHROME_PATH ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
@@ -29,7 +29,8 @@ try {
   console.log(name,theme,reduce?'reduced':'normal','starting');
   const endpoint = await new Promise((resolve, reject) => {
     let stderr = '';
-    const timeout = setTimeout(() => reject(new Error('Chrome startup timed out')), 15_000);
+    // #1291: a cold CI runner can take well over 15 s to start Chrome; give it 30 s and show the end of its stderr.
+    const timeout = setTimeout(() => reject(new Error(`Chrome startup timed out after 30 s${stderr.trim() ? `\nChrome stderr:\n${stderr.trim().split('\n').slice(-5).join('\n')}` : ''}`)), 30_000);
     chrome.once('error', error=>{clearTimeout(timeout);reject(error);});
     chrome.once('exit',(code,signal)=>{clearTimeout(timeout);reject(new Error(`${name}: browser exited before startup (${signal??code})`));});
     chrome.stderr.on('data', chunk => {stderr += chunk; const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/); if (match) {clearTimeout(timeout); resolve(match[1]);}});
@@ -67,7 +68,8 @@ try {
   if (capture || viewport) await call('Emulation.setDeviceMetricsOverride', {width:viewport?.width ?? 1320,height:viewport?.height ?? 800,deviceScaleFactor:1,mobile:false});
   const query = new URLSearchParams({theme, mode:capture?'capture':'test', motion:reduce?'reduce':'normal', ...extra});
   await call('Page.navigate', {url: `http://127.0.0.1:${server.address().port}/?${query}`});
-  const deadline = Date.now() + 30_000;
+  // A suite that times a slow page before its fix may ask for longer than the default 30 seconds.
+  const deadline = Date.now() + deadlineMs;
   while (Date.now() < deadline) {
     const check = await call('Runtime.evaluate', {expression: '!!globalThis.testResult', returnByValue: true});
     if (check.result?.result?.value) break;

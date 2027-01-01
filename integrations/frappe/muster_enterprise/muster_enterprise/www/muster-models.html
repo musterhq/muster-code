@@ -1,0 +1,56 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<main class="mx-auto py-5" style="max-width:680px">
+  <h1 class="h3">Choose your model</h1>
+  <p class="text-muted">Your choice applies to your account in this workspace. Your access and daily budget stay the same.</p>
+  {% for room in catalogs %}
+    <section class="border rounded p-4 mb-4" data-workspace="{{ room.id | e }}">
+      <h2 class="h5">{{ room.title | e }}</h2>
+      <p>Current model · {{ room.display | e }}</p>
+      {% if room.locked %}<p>Your administrator has assigned this model to you.</p>
+      {% elif room.options %}
+        <label for="filter{{ loop.index }}">Find a model</label>
+        <input id="filter{{ loop.index }}" class="form-control mb-2" type="search" autocomplete="off" placeholder="Search {{ room.options|length }} other models">
+        <select class="form-control mb-2" size="8" style="height:240px" aria-label="Available models">
+          <option value="">Use workspace default</option>
+          {% for name in room.options %}<option value="{{ name | e }}"{% if room.current==name %} selected{% endif %}>{{ name | e }}</option>{% endfor %}
+        </select>
+        <p class="small text-muted">Some models may have different costs or lack tool support. Choose the workspace default to return to the recommended model.</p>
+        <button type="button" class="btn btn-primary">Save choice</button>
+        <span class="ml-2" role="status"></span>
+      {% else %}<p>There are no additional models available to your account.</p>{% endif %}
+    </section>
+  {% else %}<p>No model choices are available for this account. Check that you signed in with your work email.</p>{% endfor %}
+</main>
+{% endblock %}
+{% block script %}{{ super() }}
+<script>
+frappe.ready(() => {
+  for (const section of document.querySelectorAll('section[data-workspace]')) {
+    const filter=section.querySelector('input'), select=section.querySelector('select'), save=section.querySelector('button'), status=section.querySelector('[role=status]');
+    if(!filter) continue;
+    const options=Array.from(select.options);
+    filter.oninput=()=>{
+      const term=filter.value.trim().toLowerCase(), selected=select.value;
+      const shown=options.filter(o=>!term || o.text.toLowerCase().includes(term));
+      select.replaceChildren(...shown);
+      select.value=selected;
+      save.disabled=select.selectedIndex<0;
+      status.textContent=shown.length?'':'No matching models';
+    };
+    select.onchange=()=>{save.disabled=select.selectedIndex<0;status.textContent='';};
+    save.onclick=async()=>{
+      if(select.selectedIndex<0||save.disabled)return;
+      save.disabled=select.disabled=filter.disabled=true;
+      status.textContent='Saving…';
+      try {
+        const response=await frappe.call({method:'muster_enterprise.workspace_catalog.personal',type:'POST',
+          args:{workspace:section.dataset.workspace,model:select.value}});
+        if(response.exc||response.message!==select.value) throw new Error();
+        window.location.reload();
+      }catch{status.textContent='Could not save. Reload to check access.'; save.disabled=select.disabled=filter.disabled=false;}
+    };
+  }
+});
+</script>
+{% endblock %}

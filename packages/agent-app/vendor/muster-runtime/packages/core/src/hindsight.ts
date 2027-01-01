@@ -190,6 +190,14 @@ export interface HindsightRecallEntry {
   readonly text: string;
   readonly type?: string;
   readonly score?: number;
+  /** Provenance the engine stores with each memory. Without it a caller cannot tell which of its own records an engine copy came from. */
+  readonly occurredAt?: string;
+  readonly mentionedAt?: string;
+  readonly documentId?: string;
+  readonly context?: string;
+  readonly tags?: readonly string[];
+  /** `metadata.local_id`: the caller's own id for the record this memory was retained from. */
+  readonly localId?: string;
 }
 
 export interface HindsightRecallResult {
@@ -208,6 +216,35 @@ export interface HindsightReflectInput extends HindsightScopeAuthorization {
 export interface HindsightReflectResult {
   readonly bankId: string;
   readonly text: string;
+  readonly basedOn?: readonly HindsightRecallEntry[];
+}
+
+const optionalText = (value: unknown, max = 512): string | undefined => typeof value === "string" && value ? value.slice(0, max) : undefined;
+
+/** One recalled memory from the wire format, keeping the provenance callers need to suppress deleted or corrected records. */
+function recallEntry(entry: unknown): HindsightRecallEntry[] {
+  if (typeof entry !== "object" || entry === null) return [];
+  const record = entry as Record<string, unknown>;
+  if (typeof record.text !== "string") return [];
+  const metadata = typeof record.metadata === "object" && record.metadata !== null ? record.metadata as Record<string, unknown> : {};
+  const occurredAt = optionalText(record.occurred_at, 64) ?? optionalText(record.occurred_start, 64);
+  const mentionedAt = optionalText(record.mentioned_at, 64);
+  const documentId = optionalText(record.document_id, 256);
+  const context = optionalText(record.context);
+  const localId = optionalText(metadata.local_id, 256);
+  const tags = Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string").slice(0, 32) : [];
+  return [{
+    id: typeof record.id === "string" ? record.id : undefined,
+    text: record.text,
+    type: typeof record.type === "string" ? record.type : undefined,
+    score: typeof record.score === "number" ? record.score : undefined,
+    ...(occurredAt ? { occurredAt } : {}),
+    ...(mentionedAt ? { mentionedAt } : {}),
+    ...(documentId ? { documentId } : {}),
+    ...(context ? { context } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(localId ? { localId } : {}),
+  }];
 }
 
 function scrubSecrets(text: string, apiKey: string | undefined): string {
@@ -368,17 +405,7 @@ export class HindsightClient {
     const rawResults = Array.isArray(data.results) ? data.results : [];
     return {
       bankId,
-      results: rawResults.flatMap((entry): HindsightRecallEntry[] => {
-        if (typeof entry !== "object" || entry === null) return [];
-        const record = entry as Record<string, unknown>;
-        if (typeof record.text !== "string") return [];
-        return [{
-          id: typeof record.id === "string" ? record.id : undefined,
-          text: record.text,
-          type: typeof record.type === "string" ? record.type : undefined,
-          score: typeof record.score === "number" ? record.score : undefined,
-        }];
-      }),
+      results: rawResults.flatMap(recallEntry),
     };
   }
 
@@ -394,7 +421,10 @@ export class HindsightClient {
     if (typeof data.text !== "string") {
       throw new HindsightRequestError("Hindsight reflect response did not include a text answer.");
     }
-    return { bankId, text: data.text };
+    // `based_on` is a list of memories, or an object holding one under `memories` (engine versions differ).
+    const basedOn = Array.isArray(data.based_on) ? data.based_on
+      : typeof data.based_on === "object" && data.based_on !== null && Array.isArray((data.based_on as Record<string, unknown>).memories) ? (data.based_on as Record<string, unknown[]>).memories! : [];
+    return { bankId, text: data.text, ...(basedOn.length ? { basedOn: basedOn.flatMap(recallEntry) } : {}) };
   }
 }
 

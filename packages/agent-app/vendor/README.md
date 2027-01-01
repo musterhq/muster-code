@@ -17,6 +17,8 @@ MUSTER_SANDBOX_SOURCE_ROOT=/path/to/scoped-checkout \
 npm run vendor:sync
 ```
 
+Local patch (2027-01-01, #1279): `muster-runtime/packages/core/src/hindsight.ts` keeps each recalled memory's provenance (`document_id`, `occurred_at`/`occurred_start`, `mentioned_at`, `context`, `tags` and `metadata.local_id`) and reflect's `based_on`, instead of only `id`/`text`/`type`/`score`. Without it Muster cannot tell which local note an engine copy came from, so deleted and corrected notes kept being recalled. A re-sync must keep it; `tests/memory-privacy.test.ts` ("a deleted note's engine copy…") fails if it is lost.
+
 Local patch (2026-12-14, #920): `muster-core/packages/core/src/codex-app-server.ts` accepts `serviceTier` (a tier id, an explicit `null` for standard speed, or undefined for none) and forwards it in `turn/start`, and `queryCodexAppServer` accepts `env` so a read-only account query runs with the route's own Codex home (the account it names). A re-sync must keep both; `tests/fast-core-920.test.ts` fails if either is lost.
 
 Local patch (2026-10-27, #407): `muster-core/packages/core/src/codex-app-server.ts` uses the app's shared `spawnOwned`/`killOwned` and permission reply helpers, closes the whole app-server process group, handles stdin errors, and rejects stdout lines over 16 MiB. These two app-owned imports are relative to this snapshot's location. A re-sync must retain them or equivalent upstream behaviour; `tests/runtime-quality-407.test.ts` drives real app-server children and catches regressions.

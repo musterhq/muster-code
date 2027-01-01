@@ -8,9 +8,11 @@ import {loginShell,resolveTerminalShell,shellArgs} from './terminal-shell.ts';
 import {createRequire} from 'node:module';
 import {unpackedPath} from './unpacked-path.ts';
 import {sshEnvironment} from './remote/ssh.ts';
+import {worktreeEnvironment} from './worktree-setup.ts';
 import {homedir} from 'node:os';
 import type {ProcessEvent,TerminalCreate,TerminalInfo,TerminalReplay} from '../shared/process-protocol.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
+import {withCleanFds} from './clean-exec.ts';
 
 export const MAX_TERMINALS=12;
 const MAX_SAVED=24,SAVED_TAIL=64*1024,FLUSH_MS=16,PAUSE_AT=1<<20,MAX_INPUT=1<<20;
@@ -162,7 +164,9 @@ export class TerminalSessions {
       const pty=await loadPty();
       if(this.closing)throw new Error('Muster is stopping background work.');
       file=ssh.file;
-      try{child=pty.spawn(ssh.file,ssh.args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd:homedir(),env:{...sshEnvironment(),TERM:'xterm-256color',COLORTERM:'truecolor',TERM_PROGRAM:'Muster'}});}
+      // #1264: the PTY child starts with only the terminal as stdio, never Muster's other descriptors.
+      const env={...sshEnvironment(),TERM:'xterm-256color',COLORTERM:'truecolor',TERM_PROGRAM:'Muster'},clean=withCleanFds(ssh.file,ssh.args,{env,cwd:homedir()});
+      try{child=pty.spawn(clean.command,clean.args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd:homedir(),env});}
       catch(error){throw new Error(`The SSH terminal could not start (${error instanceof Error?error.message:'launch error'}).`);}
     }else{
       if(!(await fs.stat(cwd).then(stat=>stat.isDirectory(),()=>false)))throw new Error('The terminal folder no longer exists.');
@@ -172,7 +176,8 @@ export class TerminalSessions {
       try{preference=await this.options.shell?.();}catch{/* Unreadable settings: use the login shell. */}
       file=this.launch?.file??resolveTerminalShell(preference,loginShell).file;
       const args=this.launch?.args??shellArgs(file);
-      try{child=pty.spawn(file,args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd,env:terminalEnvironment(file)});}
+      const env={...terminalEnvironment(file),...worktreeEnvironment(cwd)},clean=withCleanFds(file,args,{env,cwd});
+      try{child=pty.spawn(clean.command,clean.args,{name:'xterm-256color',cols:input.cols,rows:input.rows,cwd,env});}
       catch(error){throw new Error(`The terminal could not start (${error instanceof Error?error.message:'launch error'}).`);}
     }
     if(this.closing){try{child.kill();}catch{}throw new Error('Muster is stopping background work.');}

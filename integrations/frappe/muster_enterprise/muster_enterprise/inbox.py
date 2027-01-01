@@ -149,6 +149,25 @@ def _queue_step(site, user, workspace, message, threads):
     return None
 
 
+def _chat_links(site, user, workspace, keys):
+    """Resolve private storage keys only within this recipient's visible chat list."""
+    if not keys:
+        return {}
+    scope = dict(site_id=site.site_id, owner=user, workspace=workspace)
+    chats = frappe.get_all("Muster Chat", filters={**scope, "chat_key": ["in", sorted(keys)]},
+                           fields=api.CHAT_FIELDS, limit_page_length=len(keys))
+    links = {}
+    for chat in chats:
+        key, public = chat.get("chat_key"), chat.get("conversation")
+        if key not in keys or any(chat.get(k) != value for k, value in scope.items()):
+            continue
+        if not isinstance(public, str) or not api.CHAT_ID.fullmatch(public):
+            continue
+        if api._thread(site, user, workspace, public) == key and api._chat_visible(user, workspace, chat):
+            links[key] = public
+    return links
+
+
 def _replies(site, user, row, resolve):
     if not api.agent_available(row):
         return
@@ -165,6 +184,7 @@ def _replies(site, user, row, resolve):
     orders = revisions = None
     threads = _queue_threads(site, user, row.name, messages)
     finals = set()
+    pending = []
     for message in messages:
         conversation=message.get("conversation")
         if conversation in work_orders:
@@ -222,7 +242,20 @@ def _replies(site, user, row, resolve):
         origin = ("Mattermost mention" if mention else "Task assignment summary" if wake_summary
                   else event_origin or ("Scheduled check" if scheduled else "Agent reply"))
         detail = _detail(message["body"], mention)
-        yield _item(site, user, row.name, "Agent", message, title, detail, kind, name, origin, message["author"])
+        item = _item(site, user, row.name, "Agent", message, title, detail, kind, name, origin, message["author"])
+        key = None
+        # Authored rows with a request key are generated receipts, never legacy chat replies.
+        if not kind and not name and not message.get("request_key") and origin == "Agent reply":
+            if conversation in ("", None):
+                item["conversation"] = "legacy"
+            elif isinstance(conversation, str) and re.fullmatch(r"[0-9a-f]{64}", conversation):
+                key = conversation
+        pending.append((item, key))
+    links = _chat_links(site, user, row.name, {key for _, key in pending if key})
+    for item, key in pending:
+        if key in links:
+            item["conversation"] = links[key]
+        yield item
 
 
 def list_items(workspace):

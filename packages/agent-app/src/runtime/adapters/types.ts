@@ -22,6 +22,9 @@ export interface AdapterRunInput {
   reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
   /** Declared input window for direct HTTP request budgeting (including tool rounds). */
   contextWindow?: number;
+  /** #1293: the run's shared count of failed provider calls (RunAttemptBudget). A route that retries a request itself counts
+   *  each failed call and stops retrying once `fail()` answers false. */
+  attempts?: {fail(): boolean};
   /** Mode and domain instructions, already joined. */
   instructions?: string;
   /** Muster's own tool servers for this run (in-app browser, terminal, mailbox…), from the domains' `mcp_servers.*`

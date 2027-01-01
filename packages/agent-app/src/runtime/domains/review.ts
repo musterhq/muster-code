@@ -88,6 +88,9 @@ export function createReviewDomain(context: DomainContext): DomainModule {
     pending.set(run.runId, { chatId: run.chat.id, promise: capture });
     capture.catch(() => undefined).finally(() => { if (pending.get(run.runId)?.promise === capture) pending.delete(run.runId); });
   });
+  // A local model can ask to write before the snapshot is done (it has no network round trip to lose): the service
+  // holds the run's tool requests until its baseline is recorded, so a file the turn creates is never in its own baseline.
+  const offChange = context.hooks.onBeforeChange?.(chatId => withChat(chatId));
   // #1224: a deleted chat releases the refs that pin its turn snapshots, so `git gc` can reclaim them. An archived
   // chat keeps them: it can be restored, and its reviews with it. Never rejects, so it cannot block the delete.
   const offRemoval = context.hooks.onChatRemoval?.(async ({ chat, kind }) => {
@@ -170,6 +173,6 @@ export function createReviewDomain(context: DomainContext): DomainModule {
       },
       'review.stageAll': async input => { const target = folder(input.folderId); await stageAll(target.path); changed(target); },
     },
-    dispose: () => { off(); offRemoval?.(); },
+    dispose: () => { off(); offChange?.(); offRemoval?.(); },
   };
 }
