@@ -15,7 +15,7 @@ import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
 import { chatHistory, createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
-import { ADD_CONTEXT_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
+import { ADD_CONTEXT_EVENT, OPEN_MODEL_PICKER_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
 import { setTerminalDock, setTerminalPaneView, terminalDock } from '../processSummary';
 import { ChipMirror, ContextStrip, TokenCard } from './ComposerTokens';
 import { useStoreSelector, useStoreSlice, useTimelineDigest } from '../useStore';
@@ -804,6 +804,15 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     window.addEventListener(ADD_CONTEXT_EVENT, listener);
     return () => window.removeEventListener(ADD_CONTEXT_EVENT, listener);
   }, []);
+  /** #1324: the error card's "Pick another model" opens this chat's model picker. */
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (event.defaultPrevented || !modelControls || (event as CustomEvent<{ chatId?: unknown }>).detail?.chatId !== chat.id) return;
+      event.preventDefault(); setMenu(null); setModelOpen(true);
+    };
+    window.addEventListener(OPEN_MODEL_PICKER_EVENT, listener);
+    return () => window.removeEventListener(OPEN_MODEL_PICKER_EVENT, listener);
+  }, [chat.id, modelControls]);
   /** "Show source": the quoted message, the terminal or command it came from, or the file. */
   const openContextSource = (chip: ContextChip) => {
     const { source } = chip;

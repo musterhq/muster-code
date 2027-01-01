@@ -25,7 +25,9 @@ export interface ChatResumable { cause: 'update' | 'quit' }
 export interface ChatAutoResume { resumeAt: string | null; resume: boolean; attempts: number; /** 'usage': a usage window or quota · 'rate': a rate limit or outage (429/503). */ reason: 'usage' | 'rate'; gaveUp?: boolean }
 /** `missing` is set when the folder path was not a directory at snapshot time (cached ~10s); the sidebar offers Relink. */
 export interface Folder { id: string; path: string; name: string; missing?: boolean }
-export interface ChatRecovery { kind: 'admission-rejected' | 'recovery-needed' | 'failed' | 'cancelled'; retryable: boolean; reason: string; /** The provider rejected the credentials (401/403); fixed in Accounts & providers. */ auth?: {providerId: string; status: 401 | 403} }
+export interface ChatRecovery { kind: 'admission-rejected' | 'recovery-needed' | 'failed' | 'cancelled'; retryable: boolean; reason: string; /** The provider rejected the credentials (401/403); fixed in Accounts & providers. */ auth?: {providerId: string; status: 401 | 403};
+  /** #1324: the key or account cannot use the chosen model (403 "model not allowed"); fixed by picking another model, not by signing in. */
+  modelAccess?: {providerId: string; model?: string} }
 /** A follow-up waiting for the current run to complete. Dispatched in order through chat.send with its own requestId. */
 /** #920: the composer's view of Fast for one chat. `enabled` is the chat's choice; `supported` is false when the model has none or the chat runs on another host. */
 export interface FastStatusReport extends Partial<FastReport> { enabled: boolean; supported: boolean; /** The Settings default a chat follows until a choice is made. */ defaultOn: boolean; /** The newest Fast request outcome for this chat, when a message asked for it. */ last?: {status: FastStatus; reason: string; at: string} }

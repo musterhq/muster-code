@@ -141,5 +141,18 @@ await check('Settings › Conversations has Use Fast when available, off by defa
   root.render(<div/>);await delay(40);root.render(<Screen/>);
   await until(()=>label()?.textContent==='Fast','a chat with no choice of its own follows the new default');
 });
+
+// #1324: the error card's "Pick another model" opens this chat's model picker, and only this chat's.
+// Spec: MUS-SPEC-03-1324E (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-1324e)
+await check('asking the composer to open its model picker opens it for that chat only',async()=>{
+  const {openComposerModelPicker}=await import('../src/renderer/composerContext');
+  await closePicker();
+  assert.equal(openComposerModelPicker('another-chat'),false,'no composer takes another chat’s request');
+  await delay(40);assert.equal($('[aria-label="Select model"]'),null);
+  assert.equal(openComposerModelPicker('one'),true,'this chat’s composer takes it');
+  await until(()=>$('[aria-label="Select model"]'),'the model picker opens');
+  assert.ok($('[aria-label="Select model"]')!.textContent?.includes('Plain model'),'it lists the models to pick from');
+  await closePicker();
+});
 assert.deepEqual(errors,[]);
 process.exit(0);
