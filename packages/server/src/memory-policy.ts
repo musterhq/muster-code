@@ -38,14 +38,19 @@ export function memoryTarget(view: AccessView, snapshot: Snapshot, name: string,
     if (direct && projectId && chat.projectId !== projectId) deny();
     projectId = chat.projectId;
   }
-  if (direct && typeof i.folderId === 'string' && i.folderId.startsWith('project:')) {
-    const id = i.folderId.slice(8);
-    if (!id || (projectId && projectId !== id)) deny();
-    projectId = id;
-  } else if (direct && typeof i.folderId === 'string') {
-    const matches = snapshot.projects.filter(p => p.folderIds.includes(i.folderId as string));
-    if (projectId ? !matches.some(p => p.id === projectId) : matches.length > 1) deny();
-    projectId ??= matches[0]?.id;
+  // A command over several scopes (memory.counts) checks each one like a single folderId.
+  if (direct && i.folderIds !== undefined && (!Array.isArray(i.folderIds) || i.folderIds.some(id => typeof id !== 'string'))) deny();
+  const folderIds = [i.folderId, ...(direct && Array.isArray(i.folderIds) ? i.folderIds : [])].filter((id): id is string => typeof id === 'string' && id !== '');
+  for (const folderId of direct ? folderIds : []) {
+    if (folderId.startsWith('project:')) {
+      const id = folderId.slice(8);
+      if (!id || (projectId && projectId !== id)) deny();
+      projectId = id;
+    } else {
+      const matches = snapshot.projects.filter(p => p.folderIds.includes(folderId));
+      if (projectId ? !matches.some(p => p.id === projectId) : matches.length > 1) deny();
+      projectId ??= matches[0]?.id;
+    }
   }
   if (direct && projectId && (!snapshot.projects.some(p => p.id === projectId) || (!view.all && !view.projects.has(projectId)))) deny();
   if (direct && name.startsWith('memory.config.') && !view.all) throw new PolicyError('Only administrators can configure memory.',403,'forbidden');

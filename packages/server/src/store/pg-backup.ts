@@ -94,6 +94,8 @@ export async function backupDatabase(url: string, dir: string, options: { keyFin
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try { chmodSync(dir, 0o700); } catch { /* best effort */ }
   const db = new Client({ connectionString: url });
+  // PostgreSQL going away mid-backup rejects the query in flight; without a listener pg's 'error' event would end the server process too.
+  db.on('error', () => undefined);
   try { await db.connect(); } catch { return fail('Cannot connect to PostgreSQL for the backup. Check the address, credentials and TLS settings.'); }
   const dump = join(dir, DUMP), tmp = `${dump}.partial`;
   try {

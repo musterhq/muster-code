@@ -27,7 +27,7 @@ const DESKTOP_EXACT = new Set([
   'paperclip.file.fetch', 'paperclip.file.remove', 'paperclip.file.save',
   'clipboard.write', 'link.open', 'settings.reveal', 'providers.reveal', 'setup.openTerminal', 'setup.openSystemSettings',
   'plugins.ui.open', 'computer.permissions', 'computer.openPermissionSettings', 'computer.captureSources', 'computer.captureSource',
-  'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.focusApp', 'providers.captureStatus',
+  'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.park', 'computer.focusApp', 'providers.captureStatus',
 ]);
 /** Whole families that run on the desktop host: embedded browser, PTY terminals and host processes, Docker scoped computers.
  *  `mobile.` (#326): phone pairing gives a phone the whole runtime, bypassing per-person project access, so it is desktop
@@ -95,7 +95,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'project.export', 'project.events', 'project.handoff.build', 'git.log', 'git.commitDetail', 'git.compare', 'git.refDiff', 'git.blame', 'git.branches',
   'git.headMessage', 'git.conflicts', 'git.conflictFile', 'git.diff', 'git.pullRequests', 'git.compareUrl', 'settings.export', 'settings.diagnostics',
   'settings.storage', 'settings.storage.preview', 'settings.terminalShells', 'providers.identity', 'providers.usage', 'providers.diagnose',
-  'providers.accounts.list', 'memory.browse', 'memory.observations', 'memory.jobs', 'memory.archives', 'memory.engine', 'memory.offers', 'memory.export',
+  'providers.accounts.list', 'memory.browse', 'memory.counts', 'memory.observations', 'memory.jobs', 'memory.archives', 'memory.engine', 'memory.offers', 'memory.export',
   'goals.budget', 'models.usage.chat',
 ]);
 

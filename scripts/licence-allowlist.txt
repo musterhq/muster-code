@@ -1,0 +1,14 @@
+# Copyleft licence exceptions for scripts/check-licences.mjs (decision F09b: Muster ships MIT-compatible code only).
+#
+# One package per line: `name[@version] reason`. The reason is required. Leave the version off only when every version is
+# acceptable for the same reason. Lines starting with # are comments.
+#
+# Add a package here only when its copyleft licence does not reach Muster's code, for example:
+#   - LGPL or GPL with a linking or runtime exception (such as the GCC Runtime Library Exception), used unmodified;
+#   - a tool that ships as a separate program Muster runs but does not link.
+# A dual-licensed package with a permissive option, such as "(MIT OR GPL-3.0)", passes on its own and needs no entry.
+# A package waiting for a decision gets "TODO: review" in its reason so it is easy to find.
+#
+# Examples (not active):
+#   some-lib@1.2.3 LGPL-2.1 with a static linking exception; used unmodified. Reviewed in #NNNN.
+#   other-tool TODO: review - GPL-3.0 CLI bundled as a separate executable.

@@ -440,7 +440,7 @@ function BudgetTab({ projectId, local, name }: { projectId: string; local: boole
     {use && <div className="pp-meter" role="meter" aria-label="Budget used" aria-valuemin={0} aria-valuemax={use.limit} aria-valuenow={use.used}><span style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }} data-tone={ratio >= 1 ? 'danger' : ratio >= 0.8 ? 'warn' : 'ok'}/></div>}
     {local ? <div className="pp-inline-form"><label className="dash-label" htmlFor="pp-budget-input">Monthly budget (USD)</label>
       <input id="pp-budget-input" className="ws-input" inputMode="decimal" placeholder="No budget" value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void setBudget(); }}/>
-      <button type="button" className="settings-button" onClick={() => void setBudget()}>Set budget</button></div>
+      <button type="button" className="settings-button secondary" onClick={() => void setBudget()}>Set budget</button></div>
       : null}
     {local ? <div className="pp-inline-form"><label className="dash-label" htmlFor="pp-token-budget-input">Monthly budget (tokens)</label>
       <input id="pp-token-budget-input" className="ws-input" inputMode="numeric" placeholder={spent === null && data.spend.unpricedTurns ? 'For unpriced models' : 'No token budget'} value={tokenDraft} onChange={e => setTokenDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void setTokenBudget(); }}/>
@@ -448,7 +448,7 @@ function BudgetTab({ projectId, local, name }: { projectId: string; local: boole
       : <><p className="project-edit-hint">Budgets for this project are set in {serverName()}.</p>
         {data.budgets && data.budgets.policies.length > 0 && <section className="pp-cost" aria-label={`${serverName()} budgets`}><h3 className="ws-group-title">{data.budgets.company} budgets{data.budgets.incidents ? ` · ${data.budgets.incidents} open ${data.budgets.incidents === 1 ? 'incident' : 'incidents'}` : ''}</h3>
           <ul className="ws-rows">{data.budgets.policies.map(p => <li key={p.id}><div className="ws-row is-static"><span className="ws-row-text"><span className="ws-row-title">{p.name}</span><span className="ws-row-meta">{p.scope} · {formatUsd(p.observedUsd)} of {formatUsd(p.limitUsd)} this month{p.hardStop ? ' · hard stop' : ''}</span></span><span className="ws-chip" data-tone={p.status === 'ok' ? 'ok' : p.status === 'warning' ? 'warn' : 'danger'}>{p.paused ? 'paused' : `${Math.round(p.percent)}%`}</span></div></li>)}</ul></section>}</>}
-    <section className="dash-card"><RunActivityChart days={data.runs}/></section>
+    <section className="dash-card"><RunActivityChart days={data.runs} empty="No runs in the last 14 days."/></section>
     {local && <section className="pp-cost"><h3 className="ws-group-title">All time</h3><div className="project-card project-cost-card"><ProjectCostSummary projectId={projectId}/></div></section>}
   </div>;
 }
