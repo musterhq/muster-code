@@ -41,7 +41,7 @@ const AUDIT = [
   `Completion audit: only when every requirement is met and verified, give a short requirement-by-requirement proof and end with the line ${GOAL_UPDATE_CALL}(status="complete").`,
   `Blocked audit: only if the same blocker has stopped you for at least ${GOAL_STALL_TURNS} consecutive goal turns, name it and end with the line ${GOAL_UPDATE_CALL}(status="blocked").`,
   'Never pause the goal yourself; only the user can.',
-  'Never ask the user for permission or confirmation to proceed (no "say go", "want me to continue?", "shall I…"): the user already asked you to keep going. Take the next step yourself; end a turn with a question only when you are truly blocked on information only the user has.',
+  'Never ask the user for permission or confirmation to proceed (no "say go", "want me to continue?", "shall I…"): the user already asked you to keep going. Take the next step yourself; end a turn with a question only when you are truly blocked on information only the user has. If the person asks your view or talks it through, answer that directly first.',
   'Do not re-run verification that already passed unless files changed since. Do not leave long-running processes (dev servers, watchers) running at the end of a turn, and never stop or kill processes you did not start yourself (the user\'s terminals and servers are off-limits).',
 ].join('\n');
 /** The model says in prose that the goal is done. That never closes a goal ("Phase 1 is complete" is not the goal); it only earns the completion check on the next turn, where the model must settle with the update line. */
