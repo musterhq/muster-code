@@ -95,7 +95,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'project.export', 'project.events', 'project.handoff.build', 'git.log', 'git.commitDetail', 'git.compare', 'git.refDiff', 'git.blame', 'git.branches',
   'git.headMessage', 'git.conflicts', 'git.conflictFile', 'git.diff', 'git.pullRequests', 'git.compareUrl', 'settings.export', 'settings.diagnostics',
   'settings.storage', 'settings.storage.preview', 'settings.terminalShells', 'providers.identity', 'providers.usage', 'providers.diagnose',
-  'providers.accounts.list', 'memory.browse', 'memory.observations', 'memory.jobs', 'memory.archives', 'memory.engine', 'memory.offers', 'memory.export',
+  'providers.accounts.list', 'memory.browse', 'memory.counts', 'memory.observations', 'memory.jobs', 'memory.archives', 'memory.engine', 'memory.offers', 'memory.export',
   'goals.budget', 'models.usage.chat',
 ]);
 

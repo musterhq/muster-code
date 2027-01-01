@@ -1137,7 +1137,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         /** HTTP routes: how many user turns Muster's trimmed history still holds after this turn. */
         let retainedTurns: number | undefined;
         const sentSources = contributed.blocks.filter(block => pendingBlocks.has(block)).map(block => block.label);
-        if (sentSources.length) { store.appendItem(chatId,'notice',`Context from ${sentSources.join(', ')}`,'completed',{kind:'context-sources',sources:sentSources}); scheduleTimeline(chatId); }
+        if (sentSources.length) {
+          // What joined the run (recalled note ids, short redacted texts, the scope) is recorded beside the source labels.
+          const sourceData = Object.assign({}, ...contributed.blocks.filter(block => pendingBlocks.has(block) && block.data).map(block => block.data)) as Record<string, unknown>;
+          store.appendItem(chatId,'notice',`Context from ${sentSources.join(', ')}`,'completed',{...sourceData,kind:'context-sources',sources:sentSources}); scheduleTimeline(chatId);
+        }
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.

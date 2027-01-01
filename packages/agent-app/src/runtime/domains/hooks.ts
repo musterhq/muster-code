@@ -96,14 +96,15 @@ export function createDomainHooks() {
     projectDelivery: (chat:Chat,runId:string) => chat.projectId ? delivery?.(chat,runId) : undefined,
     hasRunHooks: () => prompts.size + runOptions.size + started.size > 0,
     /** Each contributor gets 2s and 8KB; results are wrapped as <context source="label">. */
-    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string }[] }> {
+    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string; data?: Record<string, unknown> }[] }> {
       const results = await Promise.all([...prompts].map(fn => bounded(signal => fn({ ...input, signal }), PROMPT_CONTRIBUTOR_TIMEOUT_MS)));
-      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string }[] = [];
+      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string; data?: Record<string, unknown> }[] = [];
       for (const result of results) {
         if (!result || typeof result.label !== 'string' || typeof result.text !== 'string' || !result.text.trim()) continue;
         const label = result.label.replace(/[\x00-\x1f"<>&]/g, '').trim().slice(0, 64) || 'extension';
         const block = `<context source="${label}">\n${capBytes(result.text, PROMPT_CONTRIBUTION_MAX_BYTES).replace(/<\/context/gi, '<\\/context')}\n</context>`;
-        blocks.push(block); parts.push({ label, text: block });
+        const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : undefined;
+        blocks.push(block); parts.push({ label, text: block, ...(data ? { data } : {}) });
         sources.push(label);
       }
       return { text: blocks.join('\n\n'), sources, blocks: parts };

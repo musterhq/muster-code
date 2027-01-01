@@ -414,6 +414,7 @@
  "memory.config.test": "host",
  "memory.consolidate": "write",
  "memory.correct": "write",
+ "memory.counts": "read",
  "memory.delete": "write",
  "memory.deletes.list": "read",
  "memory.deletes.retry": "write",

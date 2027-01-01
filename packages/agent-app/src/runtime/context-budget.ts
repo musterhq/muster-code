@@ -94,7 +94,8 @@ export function connectorAppIds(names: Iterable<string>, catalog: readonly Conne
   return [...ids];
 }
 
-export interface ContextBlock { label: string; text: string }
+/** `data` rides along to the context-sources notice; it is not part of the block's identity. */
+export interface ContextBlock { label: string; text: string; data?: Record<string, unknown> }
 const blockKey = (block: ContextBlock) => createHash('sha256').update(`${block.label}\0${block.text}`).digest('hex').slice(0, 24);
 
 /** Adapter event (HTTP routes): Muster trimmed the provider-side history; `retainedUserTurns` user turns survive. */

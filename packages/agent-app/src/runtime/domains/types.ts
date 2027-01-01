@@ -6,7 +6,8 @@ import type { AgentStore } from '../store.ts';
 import type { NativeThreadBridge } from '../codex-native.ts';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
-export interface PromptContribution { label: string; text: string }
+/** `data`: small, already-redacted facts about what joined the run, copied onto the run's context-sources notice. */
+export interface PromptContribution { label: string; text: string; data?: Record<string, unknown> }
 export type PromptContributor = (input: { chat: Chat; folder?: Folder; project?: Project; prompt: string; signal: AbortSignal }) => Promise<PromptContribution | null>;
 export interface RunOptions { reasoningEffort?: ReasoningEffort; configOverrides?: Record<string, unknown>; developerInstructions?: string;
   /** Notes for this turn only (a goal's token budget). Sent with the message, so a per-turn change never alters the
