@@ -5,6 +5,7 @@ import {cleanAgentEnv, compareVersions, killTree, num, obj, parseVersion, probeC
 import {cliSpawn, jsonLines, loadImages, text} from './shared.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
 import {launcherSpec} from '../launcher-script.ts';
+import {liveTurnAccess} from '../access-narrowing.ts';
 import {BROWSER_MCP, BROWSER_TOOLS, NO_BROWSER_NOTE, browserNote} from '../../shared/computer-use.ts';
 import {SANDBOX_TOOLS} from '../../shared/sandbox-routes.ts';
 
@@ -63,6 +64,10 @@ export function grokPermissionChoice(mode: AdapterRunInput['permissionMode'], to
   return undefined;
 }
 
+/** H-5 / #1318: a permission request is answered with the chat's access now, so a change made mid-turn applies from the next
+ *  tool call. Started with --always-approve (Full access), Grok asks nothing, so narrowing it waits for the next turn. */
+export const grokRequestAccess = (input: Pick<AdapterRunInput, 'permissionMode' | 'liveAccess'>): AdapterRunInput['permissionMode'] => liveTurnAccess(input);
+
 export function grokToolItem(call: Record<string, unknown>, cwd: string): Record<string, unknown> {
   const id = text(call.toolCallId), kind = text(call.kind), title = text(call.title), raw = obj(call.rawInput), first = obj(Array.isArray(call.locations) ? call.locations[0] : undefined);
   const path = text(first.path) || text(raw.path) || text(raw.file_path) || text(raw.filePath);
@@ -118,7 +123,7 @@ export function grokAdapter(options: {binary: string; env?: NodeJS.ProcessEnv; s
           // A request from the agent. Permission asks follow the access level; files and terminals are not offered by Muster.
           if (method === 'session/request_permission') {
             const params = obj(message.params), options_ = (Array.isArray(params.options) ? params.options : []).map(entry => ({optionId: text(obj(entry).optionId), kind: text(obj(entry).kind)}));
-            const choice = grokPermissionChoice(input.permissionMode, text(obj(params.toolCall).kind), options_, input.sandboxed ? {title: text(obj(params.toolCall).title)} : undefined);
+            const choice = grokPermissionChoice(grokRequestAccess(input), text(obj(params.toolCall).kind), options_, input.sandboxed ? {title: text(obj(params.toolCall).title)} : undefined);
             send({id, result: {outcome: choice ? {outcome: 'selected', optionId: choice} : {outcome: 'cancelled'}}});
           } else send({id, error: {code: -32601, message: `${method} is not supported by Muster.`}});
         } else if (method === 'session/update') update(obj(obj(message.params).update));

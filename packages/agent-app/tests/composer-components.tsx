@@ -397,10 +397,11 @@ assert.ok(calls.some(call=>call.command==='chat.queue.remove'&&call.input.queueI
 chat={...chat,status:'running'};emit();await delay(35);
 assert.equal((byTest('composer-access') as HTMLButtonElement).disabled,false,'access can change mid-run');
 await click('[data-testid="composer-access"]');
-assert.equal(document.querySelector('.composer-access-note')?.textContent,'Applies to the next turn');
+// #1318: a route whose access is fixed at launch (no driver named here) keeps a change for the next turn, and the note names it.
+assert.match(document.querySelector('.composer-access-note')?.textContent??'',/^Applies to the next turn · .+ can’t change access mid-turn$/);
 (Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')).find(button=>button.textContent?.includes('Read only'))!).click();await delay(50);
 assert.ok(calls.some(call=>call.command==='chat.setPermissionMode'&&call.input.permissionMode==='read-only'));
-assert.match(document.querySelector('.composer-status')?.textContent??'',/Access applies to the next turn/);
+assert.match(document.querySelector('.composer-status')?.textContent??'',/Applies to the next turn/);
 // Also covers MUS-SPEC-01-975B — only unclaimed Escape interrupts.
 store.setComposerDraft('chat','');await delay(20);
 await key(byTest('composer-input')!,'Escape',{isComposing:true});

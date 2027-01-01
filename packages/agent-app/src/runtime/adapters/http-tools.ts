@@ -17,7 +17,7 @@ import {REQUEST_SECRET_SPEC, REQUEST_SECRET_TOOL} from '../secret-requests.ts';
 import {redactRequestedSecrets, registerRequestedSecret} from '../secret-registry.ts';
 import {writeWorkspaceFile} from '../workspace-write.ts';
 import {unifiedPatch} from '../../shared/file-patch.ts';
-import {narrowedAccess, narrowedToolMessage} from '../access-narrowing.ts';
+import {narrowedFrom, narrowedToolMessage, turnAccess} from '../access-narrowing.ts';
 
 /**
  * Tools for OpenAI-compatible HTTP routes (a local OmniRoute or Ollama server, an API key route, a saved connection).
@@ -36,7 +36,7 @@ export interface ToolImage { mediaType: string; data: string; name: string }
 export interface ToolResult { content: string; ok: boolean; image?: ToolImage }
 /** Resolves allow to proceed. The service answers with the Project tool policy, the user-process guard and approval cards. */
 export type Authorize = NonNullable<AdapterRunInput['authorize']>;
-export interface ToolContext { /** The chat whose browser tab the browser tools drive (#424). */ chatId?: string; /** Offer Muster's in-app browser tools. */ browser?: boolean; cwd: string; access: ToolAccess; /** H-5: the chat's access now; a narrower one applies from this call on (widening waits for the next turn). */ liveAccess?: () => ToolAccess; signal: AbortSignal; emit: AdapterRunInput['onEvent']; threadId: string; turnId: string; authorize?: Authorize; /** ask_user: posts the question card and resolves at once with the reply for the model. */ askUser?: (args: Record<string, unknown>) => Promise<string>; /** #842 request_secret: waits for the private card; `env` is merged into `env` for the next commands. */ requestSecret?: AdapterRunInput['requestSecret']; env?: Record<string, string>; deadline?: number; /** True when the model reports image input. read_file of an image returns the picture only then. */ vision?: boolean; /** Shared across one turn so the "this model cannot see images" explanation is given once. */ visionNote?: {told: boolean} }
+export interface ToolContext { /** The chat whose browser tab the browser tools drive (#424). */ chatId?: string; /** Offer Muster's in-app browser tools. */ browser?: boolean; cwd: string; access: ToolAccess; /** H-5 / #1318: the chat's access now; it applies from this call on, narrower or wider. */ liveAccess?: () => ToolAccess; signal: AbortSignal; emit: AdapterRunInput['onEvent']; threadId: string; turnId: string; authorize?: Authorize; /** ask_user: posts the question card and resolves at once with the reply for the model. */ askUser?: (args: Record<string, unknown>) => Promise<string>; /** #842 request_secret: waits for the private card; `env` is merged into `env` for the next commands. */ requestSecret?: AdapterRunInput['requestSecret']; env?: Record<string, string>; deadline?: number; /** True when the model reports image input. read_file of an image returns the picture only then. */ vision?: boolean; /** Shared across one turn so the "this model cannot see images" explanation is given once. */ visionNote?: {told: boolean} }
 
 export const MAX_TOOL_OUTPUT = 64 * 1024, MAX_FILE_READ = 256 * 1024, MAX_EDIT_FILE = 5 * 1024 * 1024, MAX_TIMELINE_OUTPUT = 8 * 1024;
 const DEFAULT_TIMEOUT_S = 120, MAX_TIMEOUT_S = 600;
@@ -330,9 +330,9 @@ async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: T
 
 /** Runs one tool call, reporting it to the timeline in the same item shapes Codex and Claude Code produce. */
 export async function executeTool(call: ToolCall, dispatched: ToolContext): Promise<ToolResult> {
-  // H-5: each call is admitted under the chat's live access when the user narrowed it mid-turn.
-  const live = dispatched.liveAccess ? narrowedAccess(dispatched.access, (() => { try { return dispatched.liveAccess!(); } catch { return 'read-only' as const; } })()) : dispatched.access;
-  const narrowed = live !== dispatched.access, ctx: ToolContext = narrowed ? {...dispatched, access: live} : dispatched;
+  // H-5 / #1318: each call is admitted under the chat's access now, when the user narrowed or widened it mid-turn.
+  const live = dispatched.liveAccess ? (() => { try { return turnAccess(dispatched.liveAccess!()); } catch { return 'read-only' as const; } })() : dispatched.access;
+  const narrowed = narrowedFrom(dispatched.access, live), ctx: ToolContext = live !== dispatched.access ? {...dispatched, access: live} : dispatched;
   const base = {threadId: ctx.threadId, turnId: ctx.turnId};
   /** The timeline stores the command text and the file diffs too: pattern-redact them like the output. */
   const emit: ToolContext['emit'] = (method, params) => ctx.emit(method, redactedItem(params));

@@ -6,7 +6,18 @@ import {useSyncExternalStore} from 'react';
 import {SETUP_STEPS,type SetupProgress,type SetupStatus,type SetupStep} from '../shared/domains/setup-protocol.ts';
 import type {ComputerPermissions} from '../shared/domains/computer-protocol.ts';
 import { device } from '../shared/device-noun.ts';
+import type {Chat} from '../shared/protocol.ts';
+import {chatWorking} from '../shared/domains/waits-protocol.ts';
 
+/** #1318: how long after a chat's provider answered the chat still counts as proof that the provider works. */
+export const PROVIDER_PROVEN_MS=5*60_000;
+/** "Enable a provider" / "Connect a model" for this chat. Never while the chat works (a run, a queue, background waits) or
+ *  right after its provider answered: a provider that is answering in this chat is connected, whatever a listing said. */
+export function noProviderPromptShown(noProvider: boolean, chat: Pick<Chat,'status'|'updatedAt'|'providerId'|'waits'>, now=Date.now()): boolean {
+  if(!noProvider||chatWorking(chat))return false;
+  const answered=Boolean(chat.providerId)&&chat.status==='completed'&&now-Date.parse(chat.updatedAt)<PROVIDER_PROVEN_MS;
+  return !answered;
+}
 /** Nothing can run a chat and no CLI sign-in or connection is even on file. Only then does the guide open by itself. */
 export function nothingSignedIn(status: Pick<SetupStatus,'readyProviders'|'clis'|'connections'>): boolean {
   return status.readyProviders.length===0&&!status.clis.some(cli=>cli.signedIn||cli.ready)&&!status.connections.some(row=>row.ready);

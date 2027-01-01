@@ -19,16 +19,19 @@ export interface ClaudeAuthOptions {
   env?: NodeJS.ProcessEnv; home?: string; platform?: string;
   /** Exit status of `security find-generic-password -s <service>` (0 = the item exists). */
   keychain?: (service: string) => Promise<boolean>;
-  /** `claude auth status` exit status (0 = signed in). Off under node:test unless a test injects it. */
-  authStatus?: () => Promise<boolean>;
+  /** `claude auth status` exit status (0 = signed in) for the given binary. Off under node:test unless a test injects it. */
+  authStatus?: (binary: string) => Promise<boolean>;
+  /** #1318: the `claude` the provider list found (login-shell PATH, ~/.claude/local, MUSTER_CLAUDE_COMMAND). Muster's own PATH
+   *  often lacks it when the app was opened from the Dock, so a bare `claude` failed and a working Claude Code read as signed out. */
+  binary?: string;
 }
 const defaultKeychain = (service: string) => new Promise<boolean>(resolve => {
   execFile('/usr/bin/security', ['find-generic-password', '-s', service], { timeout: 3_000, maxBuffer: 64 * 1024 }, error => resolve(!error));
 });
 
 // `claude auth status` is non-interactive and fast (~0.1s): it never starts a model session or prompts.
-const defaultAuthStatus = () => new Promise<boolean>(resolve => {
-  execFile('claude', ['auth', 'status'], { timeout: 5_000, maxBuffer: 64 * 1024 }, error => resolve(!error));
+const defaultAuthStatus = (binary: string) => new Promise<boolean>(resolve => {
+  execFile(binary, ['auth', 'status'], { timeout: 5_000, maxBuffer: 64 * 1024 }, error => resolve(!error));
 });
 
 /** Resolves to how Claude Code is signed in; rejects with a user-facing sentence when it is not. */
@@ -40,7 +43,7 @@ export async function claudeSignIn(options: ClaudeAuthOptions = {}): Promise<str
   if (local?.status === 'configured') return local.credentialPresent ? 'Credential file on '+device().lower : 'Account on '+device().lower;
   if (platform === 'darwin' && await (options.keychain ?? defaultKeychain)(CLAUDE_KEYCHAIN_SERVICE).catch(() => false)) return 'Signed in (Keychain)';
   const status = options.authStatus ?? (process.env.NODE_TEST_CONTEXT ? undefined : defaultAuthStatus);
-  if (status && await status().catch(() => false)) return 'Signed in (claude auth status)';
+  if (status && await status(options.binary || 'claude').catch(() => false)) return 'Signed in (claude auth status)';
   throw new Error('Claude Code is installed but not signed in. Run `claude auth login` in Terminal, then scan again.');
 }
 
