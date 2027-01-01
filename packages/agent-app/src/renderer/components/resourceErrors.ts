@@ -3,6 +3,7 @@
  * "git.changes: Error invoking remote method 'muster:invoke': Error: …";
  * nothing in the pane may show that wrapper to a person.
  */
+import {REVIEW_BASELINE_EXPIRED} from '../../shared/domains/review-protocol.ts';
 /** Namespaces of the runtime's IPC command names (`git.status`, `files.read`, `memory.import.apply`…).
  *  Only a prefix in one of these is a command label to peel; `package.json: Unexpected token` is a file
  *  name and part of the message. Keep in step with src/main/commands.ts (tests/resource-errors checks). */
@@ -32,6 +33,11 @@ export function cleanIpcError(error: unknown): string {
 export function isNotGitRepository(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error ?? '');
   return /not a git repository/i.test(text);
+}
+
+/** True when a review against an agent turn failed because Git no longer has that turn's snapshot (#1224). */
+export function isBaselineExpired(error: unknown): boolean {
+  return cleanIpcError(error).startsWith(REVIEW_BASELINE_EXPIRED);
 }
 
 /** A calm one-line message for a failed Git read, or undefined when the folder simply has no repository. */

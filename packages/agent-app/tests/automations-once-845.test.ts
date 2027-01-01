@@ -166,7 +166,8 @@ test('queued automatic occurrences wait for separate approvals even beyond eight
   clock=at('2026-09-18T10:00:00Z');
   const dataDir=await directory(t),fake=fakeProvider();
   const s=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>s.dispose());
-  const a=await s.invoke('automations.create',once('',{schedule:{kind:'interval',minutes:5},ext:approval,overlap:'queue'}));
+  // The clock runs 55 minutes past the gate: give it a 2-hour approval window so it stays open (#1294 expires it at 30 by default).
+  const a=await s.invoke('automations.create',once('',{schedule:{kind:'interval',minutes:5},ext:{...approval,limits:{approvalMinutes:120}},overlap:'queue'}));
   const gates=async()=>(await s.invoke('automations.gate.list',{})).items;
   const runs=()=>s.invoke('automations.runs',{id:a.id});
   clock+=300000;await until(async()=>!!(await gates()).length);

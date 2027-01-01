@@ -103,7 +103,9 @@ test('defaults are conservative, bad values fall back, and only non-default limi
   assert.deepEqual(limitsOf(undefined),DEFAULT_LIMITS);
   assert.deepEqual(limitsOf({turnsPerHour:-3,turnsPerDay:'x',usdPerDay:Number.NaN} as never),DEFAULT_LIMITS);
   assert.equal(limitsOf({turnsPerHour:3}).turnsPerHour,3);
-  assert.equal(storedLimits({turnsPerHour:6}),undefined,'a value equal to the default is not stored');
+  assert.equal(storedLimits({usdPerDay:5}),undefined,'a value equal to the default is not stored');
+  // #1294: the turn caps' default follows the schedule, so a turn cap the owner set is kept as set, even at the plain default.
+  assert.deepEqual(storedLimits({turnsPerHour:6}),{turnsPerHour:6});
   assert.deepEqual(storedLimits({turnsPerHour:3}),{turnsPerHour:3});
   const h=await setup(t);const r=await routine(h);
   const v=await view(h,r.id);

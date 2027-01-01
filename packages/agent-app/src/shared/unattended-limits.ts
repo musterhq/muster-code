@@ -18,22 +18,35 @@ const BOUNDS: Record<keyof UnattendedLimits, [number, number]> = {
 };
 export const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
 
-/** The stored (partial) limits with the defaults filled in. Anything out of range or not a number falls back to the default. */
-export function limitsOf(value: unknown): UnattendedLimits {
+/** #1294: the turn caps never fight the schedule. An automation that fires `perHour` times an hour on its own gets at least
+ *  one turn an hour more than that (and the matching day), so no scheduled firing is held by a default the owner never chose. */
+export function scheduleDefaults(perHour: number | undefined): UnattendedLimits {
+  const needed = perHour && Number.isFinite(perHour) && perHour > 0 ? Math.ceil(perHour) + 1 : 0;
+  if (needed <= DEFAULT_LIMITS.turnsPerHour) return { ...DEFAULT_LIMITS };
+  const turnsPerHour = Math.min(BOUNDS.turnsPerHour[1], needed);
+  return { ...DEFAULT_LIMITS, turnsPerHour, turnsPerDay: Math.min(BOUNDS.turnsPerDay[1], Math.max(DEFAULT_LIMITS.turnsPerDay, turnsPerHour * 24)) };
+}
+/** The stored (partial) limits with the defaults filled in. Anything out of range or not a number falls back to the default.
+ *  `perHour` is how often the automation's own schedule fires in an hour; the turn caps the owner did not set follow it. */
+export function limitsOf(value: unknown, perHour?: number): UnattendedLimits {
   const v = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  const out = { ...DEFAULT_LIMITS };
+  const out = scheduleDefaults(perHour);
   for (const key of Object.keys(BOUNDS) as Array<keyof UnattendedLimits>) {
     const n = v[key], [min, max] = BOUNDS[key];
     if (typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max) out[key] = key === 'usdPerDay' ? Math.round(n * 100) / 100 : Math.floor(n);
   }
   return out;
 }
+/** The turn caps whose default follows the schedule (#1294): a value the owner set is kept as set, even when it equals the plain default. */
+const SCHEDULED: ReadonlySet<keyof UnattendedLimits> = new Set(['turnsPerHour', 'turnsPerDay']);
 /** Only what the owner changed is stored, so a later change of the defaults reaches everyone who never set a value. */
 export function storedLimits(value: unknown): Partial<UnattendedLimits> | undefined {
   const v = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const out: Partial<UnattendedLimits> = {};
   for (const key of Object.keys(BOUNDS) as Array<keyof UnattendedLimits>) {
     if (typeof v[key] !== 'number') continue;
+    const [min, max] = BOUNDS[key], n = v[key] as number;
+    if (SCHEDULED.has(key)) { if (Number.isFinite(n) && n >= min && n <= max) out[key] = Math.floor(n); continue; }
     const effective = limitsOf({ [key]: v[key] })[key];
     if (effective !== DEFAULT_LIMITS[key]) out[key] = effective;
   }

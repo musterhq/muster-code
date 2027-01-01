@@ -747,7 +747,11 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const saved = await save({ ...(folderId ? { folderId } : {}), text: summary, kind: 'lesson', provenance: [`Run in "${chat.title.slice(0, 200)}"`, `run:${runId}`, `chat:${chat.id}`], chatId: chat.id, runId, operationId: `run:${runId}` }).catch(() => undefined);
     if (!saved || saved.duplicateOf) return;
     const before = revision(chat.id);
-    context.store.appendItem(chat.id, 'notice', saved.hindsight === 'failed' ? 'Saved a note about this run to local memory. Hindsight did not accept it.' : 'Saved a note about this run to memory.', 'saved', { kind: 'memory-saved', chatId: chat.id, runId, ...(saved.local ? { memoryId: saved.local.id } : {}) });
+    // #1233: a note that reached a repository bank on the memory server is shared with the team; the existing notice says so.
+    const team = (saved.hindsight === 'saved' || saved.hindsight === 'queued') && sharingOf(folderId) === 'team';
+    const text = saved.hindsight === 'failed' ? 'Saved a note about this run to local memory. Hindsight did not accept it.'
+      : team ? 'Saved a note about this run to team memory.' : 'Saved a note about this run to memory.';
+    context.store.appendItem(chat.id, 'notice', text, 'saved', { kind: 'memory-saved', chatId: chat.id, runId, ...(team ? { team: true } : {}), ...(saved.local ? { memoryId: saved.local.id } : {}) });
     publish(chat.id, before);
   });
 
