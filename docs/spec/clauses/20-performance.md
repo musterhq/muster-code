@@ -26,6 +26,10 @@ Boundaries:
 | [MUS-SPEC-20-553B](20-performance.md#mus-spec-20-553b) | After 20 streamed reply tokens, links in the transcript have re-rendered at most 2 times. | [`streaming 20 tokens does not re-render resource links`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-553C](20-performance.md#mus-spec-20-553c) | After 20 streamed reply tokens, the Changes view has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the changes view`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-813A](20-performance.md#mus-spec-20-813a) | A panel that opens while the window is inactive ends its fade-in at full opacity, and no animation keeps ticking while inactive; a focused window still fades in and spins. | [`a panel that opens while the window is inactive is visible, and nothing keeps animating`](../../../packages/agent-app/tests/idle-animations-813.test.ts) |
+| [MUS-SPEC-20-1240A](20-performance.md#mus-spec-20-1240a) | The idle preload after boot loads exactly the Settings and Projects screens; nothing loads before the window is idle. | [`after startup only Settings and Projects are loaded ahead of time, and the other screens load on first open`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240B](20-performance.md#mus-spec-20-1240b) | A 2 s poll fires no timer in 10 minutes unfocused or hidden, runs once at once on return, and leaves no timer when stopped. | [`a poll wakes no timer while the window is unfocused or hidden, and runs at once when it is back`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240C](20-performance.md#mus-spec-20-1240c) | A live feed polls 3 times in 15 s while visible but unfocused, fires no timer while hidden, and reads once when shown. | [`a live feed keeps polling while the window is visible but unfocused, and stops while it is hidden`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240D](20-performance.md#mus-spec-20-1240d) | No file under src/renderer or src/enterprise calls setInterval except the activity gate itself. | [`no window code polls with a raw setInterval`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
 | [MUS-SPEC-20-1237A](20-performance.md#mus-spec-20-1237a) | Streaming an 8,000-word reply in 400-character updates parses at most 3 times its length, and each paragraph renders at most 3 times. | [`streaming an 8,000-word reply parses at most three times its length`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
 | [MUS-SPEC-20-1237B](20-performance.md#mus-spec-20-1237b) | The streamed reply's HTML, code colours included, equals one ReactMarkdown render of the whole text, also at every character of a tricky document. | [`a streamed reply renders exactly like a one-shot parse, code colours included`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
@@ -96,6 +100,52 @@ Boundaries:
 - Test: `packages/agent-app/tests/idle-animations-813.test.ts::a panel that opens while the window is inactive is visible, and nothing keeps animating`
 - Environment: Headless Chrome over CDP with the real styles.css, app-shell.css and message-body.css; skipped when Chrome is not installed.
 - Known gaps: windowActivity.ts, which sets the attribute, is not driven here; the test sets it directly.
+- Evidence: UNVERIFIED
+
+### Idle window: lazy screens and paused polls (#1240)
+
+<a id="mus-spec-20-1240a"></a>
+#### MUS-SPEC-20-1240A: Only Settings and Projects load ahead of time
+
+- Precondition: The app has finished booting; its ten lazy screens and tabs have not been opened.
+- Action: The window goes idle, which runs the screen preload.
+- Expected result: Settings and Projects are loaded, and no other screen. Nothing loads before the window is idle. The other screens still load the first time they are opened.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::after startup only Settings and Projects are loaded ahead of time, and the other screens load on first open`
+- Environment: Node test runner; the real `preloadScreens` with the real list of screens, each loader replaced by a recorder; no renderer build.
+- Known gaps: Measure: which screens load. Memory saved is not measured here. That an unloaded screen opens on first use is React.lazy's job, covered by the existing navigation DOM suites.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240b"></a>
+#### MUS-SPEC-20-1240B: A poll keeps no timer while the window is not in use
+
+- Precondition: The window-activity gate is installed and a 2-second poll runs through `startActiveInterval`.
+- Action: The window loses focus for 10 minutes, then gets it back; later it is hidden for 10 minutes, then shown; then the poll is stopped.
+- Expected result: No timer fires while the window is unfocused or hidden (it was 300 wake-ups in 10 minutes before). The poll runs once, at once, when the window is back, then keeps its 2-second rhythm. A stopped poll leaves no timer.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::a poll wakes no timer while the window is unfocused or hidden, and runs at once when it is back`
+- Environment: Node test runner with mocked timers and clock; a fake document and window that send the same focus, blur and visibility events as Chromium. Every timer callback is counted, including ones that would skip their work.
+- Known gaps: Measure: timer wake-ups. Idle CPU of the real app is measured by hand in the PR, not here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240c"></a>
+#### MUS-SPEC-20-1240C: A live feed keeps updating beside another app and stops when hidden
+
+- Precondition: A 5-second feed poll runs through `startActiveInterval` with the `visible` gate, as the enterprise chat, inbox and discussion feeds do.
+- Action: The window loses focus but stays on screen for 15 seconds; then it is hidden for 10 minutes; then it is shown.
+- Expected result: The feed polls 3 times while visible but unfocused, fires no timer while hidden, and reads once at once when shown.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::a live feed keeps polling while the window is visible but unfocused, and stops while it is hidden`
+- Environment: Node test runner with mocked timers and clock; fake document and window.
+- Known gaps: Which feeds use the `visible` gate is a choice in each component; the test checks the gate, not each component.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240d"></a>
+#### MUS-SPEC-20-1240D: Window code never polls with a raw setInterval
+
+- Precondition: The source of the desktop window (`src/renderer`) and the enterprise window (`src/enterprise`).
+- Action: Scan every `.ts` and `.tsx` file for `setInterval(`.
+- Expected result: The only call is inside the activity gate (`renderer/windowActivity.ts`). Every other repeating timer goes through `startActiveInterval`.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::no window code polls with a raw setInterval`
+- Environment: Node test runner; reads source files only.
+- Known gaps: A text scan. It does not see a poll built from a self-rescheduling `setTimeout`; the ones found today (sub-agent transcripts, listening ports) were moved to the gate by hand. Main-process timers are out of scope: they run agent work that must go on while the window is hidden.
 - Evidence: UNVERIFIED
 
 ### Day dividers on a long chat (#770)

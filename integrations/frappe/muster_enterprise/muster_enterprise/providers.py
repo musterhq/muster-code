@@ -1,4 +1,4 @@
-"""Personal GitHub App and Autodesk Docs grants for fixed workspace resources."""
+"""Personal GitHub App, Autodesk Docs and Atlassian grants for fixed workspace resources."""
 
 import base64
 import hashlib
@@ -16,9 +16,13 @@ from muster_enterprise.google import DOCTYPE, FORWARDED, _delete, _key, _require
 APS = "https://developer.api.autodesk.com"
 GITHUB = "https://api.github.com"
 CALLBACK = "/api/method/muster_enterprise.providers.callback"
-AUTH = {"mattermost": None, "github": "https://github.com/login/oauth/authorize", "autodesk": APS + "/authentication/v2/authorize"}
-TOKEN = {"github": "https://github.com/login/oauth/access_token", "autodesk": APS + "/authentication/v2/token"}
-SCOPE = {"mattermost": "", "github": "offline_access", "autodesk": "data:read"}
+AUTH = {"mattermost": None, "github": "https://github.com/login/oauth/authorize", "autodesk": APS + "/authentication/v2/authorize",
+        "atlassian": "https://auth.atlassian.com/authorize"}
+TOKEN = {"github": "https://github.com/login/oauth/access_token", "autodesk": APS + "/authentication/v2/token",
+         "atlassian": "https://auth.atlassian.com/oauth/token"}
+SCOPE = {"mattermost": "", "github": "offline_access", "autodesk": "data:read",
+         "atlassian": "offline_access read:jira-work search:confluence"}
+OPTIONAL = ("mattermost", "atlassian")
 PROJECT = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 FOLDER = r"urn:adsk\.wipprod:fs\.folder:co\.[a-zA-Z0-9_-]{1,100}"
 ITEM = r"urn:adsk\.wipprod:dm\.lineage:[a-zA-Z0-9_-]{1,100}"
@@ -55,7 +59,8 @@ def configured(service):
     return bool(service in AUTH and frappe.conf.get("muster_providers_enabled") == 1
                 and (_local(service) or origin.scheme == "https" and origin.hostname and not origin.path
                 and not origin.query and not origin.fragment and not origin.username and not origin.password)
-                and _client(service) and (service != "github" or frappe.conf.get("muster_github_client_secret")))
+                and _client(service) and (service not in ("github", "atlassian")
+                                          or frappe.conf.get(f"muster_{service}_client_secret")))
 
 
 def _target(row, service):
@@ -72,6 +77,9 @@ def _target(row, service):
         project = (row.autodesk_project or "").lower().removeprefix("b.")
         if re.fullmatch(PROJECT, project) and re.fullmatch(FOLDER, row.autodesk_folder or ""):
             return project + "/" + row.autodesk_folder
+    elif service == "atlassian":
+        from muster_enterprise import atlassian
+        return atlassian.target(row)
     return ""
 
 
@@ -106,7 +114,7 @@ def _matches(record, row, service):
 def status(user, row):
     site = api.settings()
     return {service: allowed(row, service) and _matches(_lookup(site, user, row.name, service), row, service)
-            for service in AUTH if service != "mattermost" or getattr(row, "allow_mattermost", False)}
+            for service in AUTH if service not in OPTIONAL or getattr(row, "allow_" + service, False)}
 
 
 def _redirect():
@@ -132,6 +140,10 @@ def connect(workspace, service):
                   code_challenge=challenge, code_challenge_method="S256")
     if service == "autodesk":
         params.update(response_type="code", prompt="login")
+    elif service == "atlassian":
+        params.pop("code_challenge")
+        params.pop("code_challenge_method")
+        params.update(audience="api.atlassian.com", response_type="code", prompt="consent")
     endpoint = AUTH[service]
     if service == "mattermost":
         from muster_enterprise import mattermost
@@ -171,13 +183,23 @@ def _exchange(service, **fields):
         fields["client_secret"] = frappe.conf["muster_mattermost_client_secret"]
     elif service == "github":
         fields["client_secret"] = frappe.conf["muster_github_client_secret"]
+    elif service == "atlassian":
+        fields.pop("code_verifier", None)
+        fields.setdefault("grant_type", "authorization_code")
+        fields["client_secret"] = frappe.conf["muster_atlassian_client_secret"]
     elif "refresh_token" in fields:
         fields["scope"] = SCOPE[service]
     else:
         fields["grant_type"] = "authorization_code"
-    result = _call("POST", endpoint, headers={"Accept": "application/json"}, data=fields)
+    body = {"json": fields} if service == "atlassian" else {"data": fields}
+    result = _call("POST", endpoint, headers={"Accept": "application/json"}, **body)
     # GitHub App permissions come from registration. APS may omit the scope
     # when it matches the requested grant. Never accept broader returned scopes.
+    if service == "atlassian":
+        granted = result.get("scope") if isinstance(result, dict) else None
+        granted = set(granted.split()) if isinstance(granted, str) else set()
+        _require(granted <= set(SCOPE[service].split()) and {"read:jira-work", "search:confluence"} <= granted)
+        result = dict(result, scope="")
     _require(isinstance(result, dict) and result.get("access_token") and result.get("refresh_token")
              and isinstance(result.get("expires_in"), int) and 0 < result["expires_in"] <= (31536000 if service == "mattermost" else 86400)
              and result.get("scope", "") in (("", "user") if service == "mattermost" else ("", SCOPE[service])))
@@ -200,6 +222,7 @@ def _browser(doc):
              and doc.connection_key == _key(site, user, doc.workspace, doc.service))
     row = next((r for r in api.workspaces(user) if r.name == doc.workspace), None)
     _require(row and _resource(row, doc.service) == doc.resource_hash)
+    return row
 
 
 @frappe.whitelist(methods=["GET"])
@@ -228,8 +251,12 @@ def callback(state: str, code: str = "", error: str = ""):
     tokens = _exchange(doc.service, code=code, code_verifier=verifier, redirect_uri=_redirect())
     _require(frappe.db.get_value(DOCTYPE, name, "name", for_update=True))
     doc = frappe.get_doc(DOCTYPE, name)
-    _browser(doc)
+    row = _browser(doc)
     _require(_same_origin(doc.service) and not doc.connected and not doc.state_hash)
+    if doc.service == "atlassian":
+        from muster_enterprise import atlassian
+        atlassian.cloud(_target(row, "atlassian"), {"Authorization": "Bearer " + tokens["access_token"],
+                                                   "Accept": "application/json"})
     _store(name, tokens)
     frappe.local.flags.commit = True
     frappe.respond_as_web_page("Connected", "Return to Muster to search the assigned resource.", success=True)
@@ -241,8 +268,9 @@ def disconnect(workspace, service):
     record = _lookup(site, user, workspace, service, lock=True)
     revoked = True
     if record:
-        if service == "mattermost":
-            # Mattermost forbids OAuth sessions from deauthorizing apps.
+        if service in OPTIONAL:
+            # Mattermost forbids OAuth sessions from deauthorizing apps, and
+            # Atlassian 3LO has no token revocation endpoint.
             _delete(record.name)
             frappe.db.commit()
             return dict(site_id=site.site_id, rows=[], revoked=not record.connected)
@@ -379,8 +407,12 @@ def search(workspace, service, query):
     service = service.lower()
     _require(isinstance(query, str) and query.strip() and len(query) <= 200)
     site,target,headers,verify = _grant(workspace, service)
-    _require(service in ("github", "autodesk"))
-    reader = _github if service == "github" else _autodesk
+    _require(service in ("github", "autodesk", "atlassian"))
+    if service == "atlassian":
+        from muster_enterprise import atlassian
+        reader = atlassian.search
+    else:
+        reader = _github if service == "github" else _autodesk
     rows = reader(target, query.strip().casefold(), headers)
     verify()
     return dict(site_id=site.site_id, rows=rows)

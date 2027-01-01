@@ -17,6 +17,8 @@ Boundaries:
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
+| [MUS-SPEC-13-1234P](13-muster-server.md#mus-spec-13-1234p) | Every Frappe method the desktop calls exists in the pinned Frappe app | [`every Frappe method the desktop calls has a whitelisted def in the pinned api.py`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
+| [MUS-SPEC-13-1234Q](13-muster-server.md#mus-spec-13-1234q) | The vendored Frappe app is an exact copy of the recorded muster_enterprise commit | [`the vendored Frappe app matches the recorded muster_enterprise tree`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
 | [MUS-SPEC-13-1207D](13-muster-server.md#mus-spec-13-1207d) | Workspace chat and task assignment endpoints are not called. Reject a missing project. | [`Project messages stay on the selected project and never use Team or task assignment`](../../../packages/agent-app/tests/project-discussion-1207.test.ts) |
 | [MUS-SPEC-13-1207C](13-muster-server.md#mus-spec-13-1207c) | Only sending creates the project chat. The archived project stays read-only. | [`MUS-SPEC-13-1207C a project with no discussion starts one scoped to it; archived is read-only`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
 | [MUS-SPEC-13-1207B](13-muster-server.md#mus-spec-13-1207b) | The selected thread stays open and retains the unsent message. | [`MUS-SPEC-13-1207B opens the real transcript with a working input, keeps draft and chat on new replies`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
@@ -6553,3 +6555,25 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Environment: Isolated discussion renderer.
 - Known gaps: Live site verification is separate.
 - Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-13-1234p"></a>
+#### MUS-SPEC-13-1234P: Every Frappe method the desktop calls exists in the pinned Frappe app
+
+- Precondition: The desktop enterprise bridge `packages/agent-app/src/main/enterprise/entry.ts` and session `session.ts`, and the vendored Frappe app `integrations/frappe/muster_enterprise` at the commit recorded in `integrations/frappe/muster_enterprise.pin.json`.
+- Action: Collect every method name the bridge sends to the site (`session.call('name')`, ops forwarded with `session.call(op, args)`, and fixed `api + 'name'` calls in the session), then read the `def`s in the pinned `muster_enterprise/api.py`.
+- Expected result: Each method has a `def` directly under `@frappe.whitelist(...)`. Ops the desktop composes from other methods (`implementationTasks` uses `flow_catalog` and `flow_invoke`) are named, and their backing methods exist. A desktop that calls a method the pinned site lacks (on the 0.3.22 deploy branch: `chat_action`, `project_catalog`, `project_create`, `project_message`, `project_messages`, `skills`, `createResident`, `changeResident`, `residentTurns`, `residentSend`, `computer_step`, `fileReview`) fails the test with the missing names.
+- Test: `packages/agent-app/tests/enterprise-backend-pin.test.ts::every Frappe method the desktop calls has a whitelisted def in the pinned api.py`
+- Environment: Static source read in Node 24; no Frappe site, network or sign-in.
+- Known gaps: Checks names only, not argument shapes or permissions. A site installed from an older deploy branch is not checked; the deploy branch must move with each release (muster_enterprise RELEASING.md).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1234q"></a>
+#### MUS-SPEC-13-1234Q: The vendored Frappe app is an exact copy of the recorded muster_enterprise commit
+
+- Precondition: `integrations/frappe/muster_enterprise.pin.json` records the muster_enterprise commit and its git tree id.
+- Action: Hash the working copy of `integrations/frappe/muster_enterprise` as a git tree, using a temporary index.
+- Expected result: The tree id equals the recorded one, so a hand edit or a partial refresh fails, and the desktop tests that run the vendored Python suites run the recorded upstream code.
+- Test: `packages/agent-app/tests/enterprise-backend-pin.test.ts::the vendored Frappe app matches the recorded muster_enterprise tree`
+- Environment: Node 24 and git; no network. The tree id of a muster_enterprise commit is `git rev-parse <commit>^{tree}` in that repository.
+- Known gaps: Does not fetch muster_enterprise to confirm the commit still exists upstream; the refresh command is in the pin file.
+- Evidence: UNVERIFIED

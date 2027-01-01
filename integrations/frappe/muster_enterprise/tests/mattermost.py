@@ -53,6 +53,35 @@ class Mattermost(unittest.TestCase):
             self.fail(url)
         providers._http = Mock(side_effect=http)
 
+    # Spec: MUS-SPEC-03-1171E
+    def test_mcp_employee_and_thread(self):
+        self.connect()
+        frappe.conf["muster_mattermost_mcp_workspaces"]=["north"]
+        rest = providers._http.side_effect
+        calls=[]
+        def http(method,url,**kw):
+            if url!="https://chat.example/mcp":
+                return rest(method,url,**kw)
+            request=kw["json"]
+            self.assertEqual(method,"POST")
+            self.assertTrue(kw["headers"]["Authorization"].startswith("Bearer "))
+            calls.append(request["params"])
+            return dict(jsonrpc="2.0",id=request["id"],result=dict(isError=False,
+                structuredContent=dict(posts=[self.post,self.reply,dict(self.post,id=OTHER,channel_id=OTHER)])))
+        providers._http.side_effect=http
+        self.assertEqual([r["body"] for r in api.mattermost_read("north",CHANNEL,ROOT)["rows"]],["Hello","Reply"])
+        self.assertEqual(calls[0]["name"],"read_thread")
+        self.assertEqual(calls[0]["arguments"]["post_id"],ROOT)
+        api.mattermost_read("north",CHANNEL,before=OLDER)
+        self.assertEqual(calls[-1],dict(name="read_channel_posts",arguments=dict(channel_id=CHANNEL,per_page=30,before=OLDER)))
+        with self.assertRaises(PermissionError):
+            api.mattermost_read("north",OTHER)
+        self.assertEqual(len(calls),2)
+        providers._http.side_effect=lambda m,u,**kw: dict(id="wrong",result={}) if u.endswith("/mcp") else rest(m,u,**kw)
+        with self.assertRaises(PermissionError):
+            api.mattermost_read("north",CHANNEL)
+        self.assertFalse(self.sent)
+
     def connect(self):
         uri = urlsplit(api.connect("north", "mattermost")["url"])
         self.assertEqual(uri.netloc + uri.path, "chat.example/oauth/authorize")

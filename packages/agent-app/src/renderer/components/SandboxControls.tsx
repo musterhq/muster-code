@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {startActiveInterval} from '../windowActivity';
 import {Archive,Cpu,Layers,Play,Plus,RotateCw,Server,Square,Trash2} from 'lucide-react';
 import {SCOPED_COMPUTER_LIMIT_BOUNDS,type ScopedComputerEvent,type ScopedComputerExportManifest,type ScopedComputerLayer,type ScopedComputerLayerId,type ScopedComputerLayerSource,type ScopedComputerLimits,type ScopedComputerRef,type ScopedComputerRestartPolicy,type ScopedComputerService,type ScopedComputerServices,type ScopedComputerStatus,type ScopedComputerUsage} from '../../shared/scoped-computer-protocol';
 import {invoke,subscribe} from '../bridge';
@@ -89,8 +90,8 @@ function ServicesSection({scope,computer,disabled,act}:{scope:ScopedComputerRef;
   const load=useCallback(()=>{invoke('computer.services.list',{scope}).then(setData,()=>{});},[scope.kind,scope.id]);
   useEffect(()=>{load();},[load,computer?.state,computer?.bootGeneration]);
   useEffect(()=>subscribe(raw=>{const event=raw as unknown as ScopedComputerEvent;if(event.type==='computerServices'&&event.computerId===computer?.id)setData({computerId:event.computerId,bootGeneration:event.bootGeneration,services:event.services});}),[computer?.id]);
-  // Output tails are not pushed; refresh them while a row is expanded.
-  useEffect(()=>{if(!open)return;const timer=setInterval(load,2000);return()=>clearInterval(timer);},[open,load]);
+  // Output tails are not pushed; refresh them while a row is expanded and the window is on screen.
+  useEffect(()=>{if(!open)return;return startActiveInterval(load,2000,'visible');},[open,load]);
   const running=computer?.state==='running';
   const register=()=>void act('service',async()=>invoke('computer.services.register',{scope,service:{name:form.name,command:form.command,cwd:form.cwd,env:parseEnvLines(form.env),restart:form.restart},start:form.start}),()=>{setAdding(false);setForm(current=>({...current,name:'',command:'',env:''}));load();});
   return <div className="sbx-section" role="group" aria-label="Services">

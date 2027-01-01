@@ -177,6 +177,22 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "resident_limit",
+      "permlevel": 1,
+      "fieldtype": "Int",
+      "label": "24/7 agents per employee",
+      "default": "0",
+      "description": "Private scheduled agents in this workspace. Zero turns them off. The organisation cap still applies."
+    },
+    {
+      "fieldname": "allow_admin_schedules",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "label": "Allow Administrator to schedule agents",
+      "default": "0",
+      "description": "Shared Administrator account. Model replies only, without records or memory. Site and workspace limits apply."
+    },
+    {
       "fieldname": "agent_name",
       "label": "Agent name",
       "fieldtype": "Data",
@@ -202,6 +218,16 @@
       "fieldtype": "Data",
       "description": "Approved deployment profile from this site. Leave empty for the local workspace tools.",
       "depends_on": "eval:doc.allow_agent"
+    },
+    {
+      "fieldname": "model_catalog",
+      "label": "Approved model catalog",
+      "fieldtype": "Long Text",
+      "permlevel": 1,
+      "read_only": 1,
+      "hidden": 1,
+      "no_copy": 1,
+      "print_hide": 1
     },
     {
       "fieldname": "column_3",
@@ -280,7 +306,40 @@
       "fieldtype": "Check",
       "label": "Show Projects",
       "default": "0",
-      "description": "Requires an assigned ERPNext project and current Project and Task read permissions."
+      "description": "Select a Muster project below or use your existing external project."
+    },
+    {
+      "fieldname": "muster_project",
+      "fieldtype": "Link",
+      "label": "Muster project",
+      "options": "Muster Project",
+      "depends_on": "eval:doc.allow_projects",
+      "description": "All members with Projects access can see this board and its evidence."
+    },
+    {
+      "fieldname": "allow_project_creation",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Employees can create workspace projects",
+      "depends_on": "allow_projects"
+    },
+    {
+      "fieldname": "allow_project_discussion",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow project discussion"
+    },
+    {
+      "fieldname": "allow_project_orchestration",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow project orchestration"
+    },
+    {
+      "fieldname": "allow_document_assistance",
+      "fieldtype": "Check",
+      "default": "1",
+      "label": "Allow document assistance"
     },
     {
       "fieldname": "allow_learning",
@@ -322,6 +381,22 @@
       "fieldtype": "Check"
     },
     {
+      "fieldname": "allow_email",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Work email · linked Frappe inbox",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts.",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "allow_outlook",
+      "fieldtype": "Check",
+      "default": "0",
+      "label": "Outlook · Microsoft 365",
+      "description": "Only the employee’s own incoming Email Account and permitted messages. No shared accounts.",
+      "permlevel": 1
+    },
+    {
       "fieldname": "allow_drive",
       "label": "Offer Google Drive search",
       "fieldtype": "Check"
@@ -337,6 +412,38 @@
       "label": "Approved Mattermost channel IDs",
       "depends_on": "eval:doc.allow_mattermost",
       "description": "One channel ID per line. Select up to ten site-approved channels. Inbox must be enabled."
+    },
+    {
+      "fieldname": "allow_atlassian",
+      "label": "Allow Jira and Confluence",
+      "fieldtype": "Check",
+      "default": "0",
+      "description": "Employee sign-in. Only the assigned Jira project and Confluence space are searchable.",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_site",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Atlassian site",
+      "description": "For example, team.atlassian.net",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_project",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Jira project key",
+      "description": "For example, OPS",
+      "permlevel": 1
+    },
+    {
+      "fieldname": "atlassian_space",
+      "fieldtype": "Data",
+      "depends_on": "eval:doc.allow_atlassian",
+      "label": "Confluence space key",
+      "description": "Optional. Leave blank to disable page search.",
+      "permlevel": 1
     },
     {
       "fieldname": "allow_github",
@@ -533,6 +640,23 @@
       "description": "Needs exactly one active member without a manager."
     },
     {
+      "fieldname": "team_background",
+      "permlevel": 1,
+      "fieldtype": "Check",
+      "label": "Run team assignments in the background",
+      "default": "0",
+      "depends_on": "eval:doc.team_assignments && doc.team_configured",
+      "description": "Use the assigned model and project permissions. Team work stops when this is turned off."
+    },
+    {
+      "fieldname": "allow_admin_delegation",
+      "fieldtype": "Check",
+      "permlevel": 1,
+      "label": "Allow Administrator to delegate native project tasks",
+      "default": "0",
+      "description": "Shared Administrator account. Allows planning, specialist reports and review only. Requires team assignments and background work."
+    },
+    {
       "fieldname": "team_enabled_roles",
       "fieldtype": "Small Text",
       "label": "Enabled role titles",
@@ -600,7 +724,7 @@
       "write": 1
     }
   ],
-  "modified": "2026-12-27 19:00:00.000000",
+  "modified": "2026-12-28 20:16:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [
@@ -615,6 +739,12 @@
     "section_2",
     "team_messages",
     "private_notes",
+    "allow_projects",
+    "muster_project",
+    "allow_project_creation",
+    "allow_project_discussion",
+    "allow_project_orchestration",
+    "allow_document_assistance",
     "allow_orders",
     "column_2",
     "erp_company",
@@ -636,10 +766,13 @@
     "agent_tab",
     "agent_section",
     "allow_agent",
+    "resident_limit",
+    "allow_admin_schedules",
     "agent_name",
     "agent_avatar",
     "agent_description",
     "agent_profile",
+    "model_catalog",
     "column_3",
     "daily_budget",
     "chat_access",
@@ -654,7 +787,6 @@
     "knowledge_tab",
     "learning_section",
     "show_memory",
-    "allow_projects",
     "allow_learning",
     "recall_lessons",
     "column_4",
@@ -664,9 +796,15 @@
     "allow_whatsapp",
     "whatsapp_groups",
     "allow_gmail",
+    "allow_email",
+    "allow_outlook",
     "allow_drive",
     "allow_mattermost",
     "mattermost_channels",
+    "allow_atlassian",
+    "atlassian_site",
+    "atlassian_project",
+    "atlassian_space",
     "allow_github",
     "github_repository",
     "source_col",
@@ -688,6 +826,8 @@
     "team_section",
     "team_configured",
     "team_assignments",
+    "team_background",
+    "allow_admin_delegation",
     "team_enabled_roles",
     "team_max_roster",
     "team_max_concurrent",
