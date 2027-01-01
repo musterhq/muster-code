@@ -6,7 +6,9 @@ import {structuredPatch} from 'diff';
 import {fileChanges, MAX_CHANGE_DIFF} from '../src/runtime/tool-event-details.ts';
 import {collectFileChanges, changeTotals} from '../src/renderer/turnFileChanges.ts';
 import {createdFileModel, fileEditorModel} from '../src/renderer/diffEditorModel.ts';
-import {computeHunks} from '../src/shared/review-hunks.ts';
+import {computeHunks, MAX_REVIEW_CHANGED_LINES} from '../src/shared/review-hunks.ts';
+import {buildCumulativeFileDiff} from '../src/renderer/inlineFileDiffModel.ts';
+import {computeDiffModel} from '../src/renderer/diffModel.ts';
 import {findMatches, FIND_MATCH_LIMIT} from '../src/renderer/components/fileFind.ts';
 import {MAX_HIGHLIGHT_SOURCE} from '../src/renderer/components/highlightProtocol.ts';
 import type {TimelineItem} from '../src/shared/protocol.ts';
@@ -140,16 +142,27 @@ test('a new file of more than 4,000 lines opens complete (it was "changed too mu
 
 // Spec: MUS-SPEC-08-1278C (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1278c)
 // Protected: complete inline diff
-test('only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes', () => {
+test('only-added, only-removed, a block insert and a file rewritten line by line show inline; only past 40,000 changed lines does the editor fall back to Changes, which still shows every line', () => {
   const body = lines(256);
   const joined = (rows: string[]) => rows.join('\n') + '\n';
-  const added = computeHunks('', joined(body), 300)!;
+  const added = computeHunks('', joined(body))!;
   assert.deepEqual([added.length, added[0]!.newLines, added[0]!.oldLines], [1, body.length, 0], 'a new file is one added hunk');
-  const removed = computeHunks(joined(body), '', 300)!;
+  const removed = computeHunks(joined(body), '')!;
   assert.deepEqual([removed.length, removed[0]!.oldLines, removed[0]!.newLines], [1, body.length, 0], 'a deleted file is one removed hunk');
   const block = [...body, ...body.slice(0, 500)].map(row => `${row} // inserted`), middle = [...body.slice(0, 2000), ...block, ...body.slice(2000)];
-  const inserted = measure('insert5000', () => computeHunks(joined(body), joined(middle), 300))!;
+  const inserted = measure('insert5000', () => computeHunks(joined(body), joined(middle)))!;
   assert.deepEqual([inserted.length, inserted[0]!.newStart, inserted[0]!.newLines, inserted[0]!.oldLines], [1, 2001, block.length, 0], 'a block of more than 4,000 lines inserted mid-file is one hunk at the right place');
-  assert.equal(computeHunks(joined(body), joined(body.map(row => `${row} // changed`)), 300), null, 'a file with every line different is too different to review inline: the view says so and points to Changes');
+  const rewritten = measure('rewrite256', () => computeHunks(joined(body), joined(body.map(row => `${row} // changed`))));
+  assert.ok(rewritten, 'a 256 KB file with every line different is reviewed inline (it fell back to Changes before)');
+  assert.deepEqual([rewritten.length, rewritten[0]!.oldLines, rewritten[0]!.newLines], [1, body.length, body.length], 'every line removed and re-added, in one hunk');
+  // Past the cap: a file rewritten line by line with more than 40,000 changed lines (removed plus added).
+  const huge = Array.from({length: MAX_REVIEW_CHANGED_LINES / 2 + 1}, (_, n) => `export const value${n} = ${n};`), changed = huge.map(row => `${row} // changed`);
+  assert.equal(measure('rewritePastCap', () => computeHunks(joined(huge), joined(changed))), null, 'past 40,000 changed lines the editor review has no hunks');
+  const review = buildCumulativeFileDiff(joined(huge), joined(changed));
+  assert.equal(review.state, 'unavailable');
+  assert.match(review.reason ?? '', /Open Changes to review the complete diff/, 'the view says so and points to Changes');
+  const changes = measure('changesPastCap', () => computeDiffModel(joined(huge), joined(changed)));
+  assert.deepEqual([changes.limited, changes.stats.adds, changes.stats.dels], [false, huge.length, huge.length], 'the Changes view it points to shows every line');
   assert.ok(times.insert5000! < 1_000, `the insert diff is fast (${times.insert5000} ms)`);
+  assert.ok(times.rewrite256! < 1_000, `the rewrite diff is fast (${times.rewrite256} ms)`);
 });

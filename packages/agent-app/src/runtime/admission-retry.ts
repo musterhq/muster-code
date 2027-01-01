@@ -40,7 +40,7 @@ export function retryClock(at: string | number, now: number = Date.now()): strin
 }
 
 export function admissionRetryText(wait: Pick<AdmissionWait, 'attempt' | 'max' | 'delayMs' | 'reason' | 'detail'> & {retryAt?: string}): string {
-  if (wait.reason === 'transient') return `Provider attempt did not start. Retrying in ${Math.max(1, Math.round(wait.delayMs / 1000))}s (attempt ${wait.attempt}/${wait.max})`;
+  if (wait.reason === 'transient') return `${wait.detail ? asSentence(wait.detail) : 'Provider attempt did not start.'} Retrying in ${Math.max(1, Math.round(wait.delayMs / 1000))}s (attempt ${wait.attempt}/${wait.max})`;
   if (wait.detail && wait.retryAt) return `${asSentence(wait.detail)} Retrying at ${retryClock(wait.retryAt)} (attempt ${wait.attempt}/${wait.max})`;
   return `The provider is temporarily unavailable. Retrying in ${Math.max(1, Math.round(wait.delayMs / 1000))}s (attempt ${wait.attempt}/${wait.max})`;
 }
@@ -68,7 +68,9 @@ export async function withAdmissionRetry<R extends AdmissionOutcome>(attempt: ()
     if (isSafeTransientFailure(result) && transient < TRANSIENT_RETRY_MAX && !options.signal.aborted) {
       const delayMs = TRANSIENT_RETRY_SCHEDULE_MS[transient]!;
       transient++;
-      options.onWait({attempt: transient, max: TRANSIENT_RETRY_MAX, delayMs, retryAt: new Date((options.now ?? Date.now)() + delayMs).toISOString(), reason: 'transient'});
+      // #1264: a provider that answered with an HTTP error (a 500) did start: its own words replace "did not start".
+      const detail = result.failure?.statusCode ? result.errorMessage ?? result.recovery?.reason : undefined;
+      options.onWait({attempt: transient, max: TRANSIENT_RETRY_MAX, delayMs, retryAt: new Date((options.now ?? Date.now)() + delayMs).toISOString(), reason: 'transient', ...(detail ? {detail} : {})});
       if (!(await waitForRetry(delayMs, options.signal))) return {result, retries: retries + transient, cancelled: true};
       continue;
     }
