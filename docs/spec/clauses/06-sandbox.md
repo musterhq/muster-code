@@ -19,6 +19,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 | Case | What the assertions check | Test |
 |---|---|---|
 | [MUS-SPEC-06-1010A](06-sandbox.md#mus-spec-06-1010a) | Assistant ownership follows the trusted record. | [`named assistants retain an isolated computer across restarts while ordinary chats stay scratch`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
+| [MUS-SPEC-06-1298A](06-sandbox.md#mus-spec-06-1298a) | A Docker socket that refuses the user gives the docker-permission problem with docker-group advice and no download attempt; a stopped daemon, a network pull failure and an unknown error keep their own messages. | [`#1298 a Docker socket permission error is reported as a permission problem, not a failed download`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
 | [MUS-SPEC-06-742A](06-sandbox.md#mus-spec-06-742a) | A restored command with a recorded process group is cancelled precisely while its sandbox keeps running. | [`history keeps the last runs with output tails and shows interrupted work as ended after restart`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
 | [MUS-SPEC-06-665A](06-sandbox.md#mus-spec-06-665a) | The route check says which providers can be sandboxed: Codex, Claude Code, OpenCode and Grok yes; HTTP chat, Anthropic, Gemini CLI and Cursor CLI no; an unknown provider is not refused. | [`#652 route gating: only routes that load the sandbox tools can be sandboxed`](../../../packages/agent-app/tests/sandbox-honesty.test.ts) |
 | [MUS-SPEC-06-665B](06-sandbox.md#mus-spec-06-665b) | The sandbox domain rejects "sandbox" for a Gemini CLI chat with the unsupported-route message and changes nothing, then accepts it for a Claude Code chat. | [`#652 the runtime refuses to sandbox a chat whose model cannot load the sandbox tools`](../../../packages/agent-app/tests/sandbox-honesty.test.ts) |
@@ -187,4 +188,15 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/scoped-computers.test.ts::named assistants retain an isolated computer across restarts while ordinary chats stay scratch`
 - Environment: Scoped computer service and a controlled Docker backend.
 - Known gaps: Live Docker verified separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-06-1298a"></a>
+#### MUS-SPEC-06-1298A: No permission on the Docker socket is reported as a permission problem
+
+- Precondition: The Docker socket refuses Muster's user, so `docker` prints "permission denied while trying to connect to the Docker daemon socket" (or the older "Got permission denied ..." form).
+- Action: Start a scoped computer; separately, start one with a stopped daemon, one whose image pull fails on the network, and one with an unrecognised Docker error.
+- Expected result: The permission case reports the `docker-permission` problem with a reason that says the user is not allowed to use Docker and suggests the docker group or rootless Docker, never a download or internet failure, and no image pull is attempted. The stopped daemon stays `daemon-down`, the network pull failure stays `image`, and the unknown error gets neither the permission problem nor its advice.
+- Test: `packages/agent-app/tests/scoped-computers.test.ts::#1298 a Docker socket permission error is reported as a permission problem, not a failed download`
+- Environment: Node test runner with an in-memory Docker runner that replays real Docker stderr lines.
+- Known gaps: No real Docker socket with restricted permissions is used; the stderr text is replayed.
 - Evidence: UNVERIFIED
