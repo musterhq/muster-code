@@ -90,6 +90,7 @@ Boundaries:
 | [MUS-SPEC-15-147E](15-settings-and-themes.md#mus-spec-15-147e) | Trust asks ssh again before writing anything: a changed key is refused after a disconnect and after a restart, Muster’s known_hosts keeps the old key and nothing connects; a host behind a jump host is refused instead of scanned directly. | [`a changed host key is refused after a disconnect or a restart, and a jump host is never scanned directly`](../../../packages/agent-app/tests/ssh-workspaces-147.test.ts) |
 | [MUS-SPEC-15-147F](15-settings-and-themes.md#mus-spec-15-147f) | The choice defaults to the host’s own login and says Muster sends no key; choosing your key calls remote.hosts.agentCredentials and says it goes as a variable for that run only. | [`agents on a host sign in with the host’s own login unless you choose to pass your key`](../../../packages/agent-app/tests/ssh-workspaces-147-dom.tsx) |
 | [MUS-SPEC-15-975A](15-settings-and-themes.md#mus-spec-15-975a) | Mask streamed text and editable fields without replacing their contents. | [`screen sharing masks streamed text and fields without rewriting them`](../../../packages/agent-app/tests/settings-shell.tsx) |
+| [MUS-SPEC-15-1265A](15-settings-and-themes.md#mus-spec-15-1265a) | The theme applied before the welcome window is the saved one, or dark on a first run. | [`the welcome window paints in the saved theme, and in the dark default on a first run`](../../../packages/agent-app/tests/existing-ui-1265.test.ts) |
 
 ### Built-in themes
 
@@ -923,3 +924,14 @@ Boundaries:
 - Environment: Chromium using a synthetic signed-in workspace.
 - Known gaps: Live site verification is separate.
 - Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+<a id="mus-spec-15-1265a"></a>
+#### MUS-SPEC-15-1265A: The welcome window opens in the saved theme
+
+- Precondition: A user data folder with no settings (first run), then with each saved theme, then with a damaged settings file.
+- Action: Read the theme the welcome window is given before it opens.
+- Expected result: A first run and a damaged file give dark, the theme the main window opens in, never the OS light theme; a saved light, system or dark theme is used as saved.
+- Test: `packages/agent-app/tests/existing-ui-1265.test.ts::the welcome window paints in the saved theme, and in the dark default on a first run`
+- Environment: Node 24; the real settings file reader and theme switch; no Electron.
+- Known gaps: The window paint itself is shown in the before/after screenshots of the real app, not by this test.
+- Evidence: UNVERIFIED

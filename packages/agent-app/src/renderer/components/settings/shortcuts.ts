@@ -31,3 +31,11 @@ export function acceleratorKeys(accelerator: string, mac: boolean): string[] {
   const last = key === '1' && accelerator.startsWith('CmdOrCtrl+1') ? '1…9' : key;
   return [...mods, (mac ? MAC : OTHER)[last] ?? last];
 }
+
+const GLYPH_NAMES: Record<string, string> = {'⌘': 'Ctrl', '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift'};
+/** #1265: a shortcut written with macOS glyphs (⌘K, ⌘⇧P, ⌥Enter) as this platform names its keys, the way the list
+ *  above prints them: unchanged on macOS; Ctrl+K, Ctrl+Shift+P and Alt+Enter on Windows and Linux. */
+export function platformShortcut(label: string, mac: boolean): string {
+  if (mac) return label;
+  return label.replace(/[⌘⌃⌥⇧]+/g, run => [...new Set([...run].map(glyph => GLYPH_NAMES[glyph]))].join('+') + '+');
+}

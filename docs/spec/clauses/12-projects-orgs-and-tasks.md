@@ -172,6 +172,8 @@ Boundaries:
 | [MUS-SPEC-12-1267B](12-projects-orgs-and-tasks.md#mus-spec-12-1267b) | A failed direct project send retains its draft without delegating. | [`a failed direct project send retains its draft without delegating`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1267C](12-projects-orgs-and-tasks.md#mus-spec-12-1267c) | Without a lead group, outside a project, or for a slash command the first message is an ordinary send. | [`without a lead group, outside a project, or for a slash command the first message is an ordinary send`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
+| [MUS-SPEC-12-1265A](12-projects-orgs-and-tasks.md#mus-spec-12-1265a) | Discussion times equal the chat view clock in local time. | [`the project Discussion shows message times in the same local clock as the chat view`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
+| [MUS-SPEC-12-1265B](12-projects-orgs-and-tasks.md#mus-spec-12-1265b) | The reply is rendered Markdown with no raw marks; the user message stays plain. | [`the project Discussion renders an agent reply as Markdown, like the chat view`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 | [MUS-SPEC-12-1226A](12-projects-orgs-and-tasks.md#mus-spec-12-1226a) | A run that reports spend past the project's budget is stopped mid-run; the task is Blocked with the budget reason, the run's chat shows a notice, and nothing continues it. | [`a running project task stops mid-run once its reported spend reaches the project budget`](../../../packages/agent-app/tests/project-budget-turn-stop.test.ts) |
 
 ### Hand-back of a plain folder
@@ -1905,6 +1907,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::edit text checks and inspect a hosted request before the first reply`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1265a"></a>
+#### MUS-SPEC-12-1265A: The project Discussion shows times in the chat view's local clock
+
+- Precondition: A project Discussion with a message sent at 20:43 UTC and a reply at 20:45 UTC, viewed in India (UTC+5:30).
+- Action: Open the Discussion.
+- Expected result: The messages read 02:13 and 02:15, the same text and hover date the chat view shows for the same time, not 20:43 and 20:45.
+- Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::the project Discussion shows message times in the same local clock as the chat view`
+- Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
+- Known gaps: Server stamps without a time zone (Enterprise threads) keep their own clock and are not covered.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1265b"></a>
+#### MUS-SPEC-12-1265B: The project Discussion renders replies as Markdown
+
+- Precondition: A project Discussion with an agent reply holding a heading, bold text, a list and inline code.
+- Action: Open the Discussion.
+- Expected result: The reply renders with the chat view's Markdown renderer (heading, bold, two list items, code) and shows no raw marks; your own message stays plain text, as in the chat view.
+- Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::the project Discussion renders an agent reply as Markdown, like the chat view`
+- Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
+- Known gaps: Layout inside the bubble is checked in the app screenshots, not by this test.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1241a"></a>

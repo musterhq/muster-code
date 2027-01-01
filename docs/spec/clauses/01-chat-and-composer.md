@@ -64,6 +64,9 @@ Boundaries:
 | [MUS-SPEC-01-975C](01-chat-and-composer.md#mus-spec-01-975c) | Review keys without inserting them and choose scoped commands. | [`review synthetic keys and choose route suggestions`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
 | [MUS-SPEC-01-975D](01-chat-and-composer.md#mus-spec-01-975d) | An audio-capable model can stage an unsent voice attachment. | [`voice note is an unsent attachment, not a transcript`](../../../packages/agent-app/tests/composer-dictation-840-dom.tsx) |
 | [MUS-SPEC-01-975E](01-chat-and-composer.md#mus-spec-01-975e) | A provider question never borrows or overwrites the message draft. | [`answer privately without using the chat draft`](../../../packages/agent-app/tests/composer-s3a-components.tsx) |
+| [MUS-SPEC-01-1265A](01-chat-and-composer.md#mus-spec-01-1265a) | Mid-sentence /long offers no /goal and Enter sends the text; a name prefix and a leading / still find /goal. | [`a /word typed mid-sentence that is not a command name stays text and Enter sends it`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
+| [MUS-SPEC-01-1265B](01-chat-and-composer.md#mus-spec-01-1265b) | The goal field, note and buttons compute the same styles as the chat goal editor. | [`the new-chat goal box uses the goal editor field, note and buttons of a chat`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
+| [MUS-SPEC-01-1265C](01-chat-and-composer.md#mus-spec-01-1265c) | The running send button reads Queue Ctrl+Enter on Linux. | [`on Linux the send button names Ctrl+Enter, never the Mac key`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 
 ### Imported chats keep their own model
 
@@ -630,4 +633,37 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::answer privately without using the chat draft`
 - Environment: Renderer with an in-memory question handler and fake storage.
 - Known gaps: No live provider or OS input method.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1265a"></a>
+#### MUS-SPEC-01-1265A: A /word typed mid-sentence that is not a command name stays text and Enter sends it
+
+- Precondition: A chat composer and a new-chat composer, each with the draft "Write the migration plan /long".
+- Action: Look at the / menu, then press Enter. Also type "Finish the docs /go" and "/long" on its own.
+- Expected result: Mid-sentence, /goal is not offered (it matched "long" only through its keywords) and Enter sends "Write the migration plan /long" as typed; the goal box stays closed. "Finish the docs /go" still offers /goal first, and "/long" at the start of the input still finds /goal by keyword.
+- Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::a /word typed mid-sentence that is not a command name stays text and Enter sends it`
+- Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
+- Known gaps: Mid-sentence matches use the start of a command or skill name only; a skill whose description holds the word is not offered there either. No real keyboard.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1265b"></a>
+#### MUS-SPEC-01-1265B: The new-chat goal box looks like the goal editor of a chat
+
+- Precondition: A new chat with "/goal" typed, and a chat goal editor on the same page.
+- Action: Press Enter to open the new-chat goal box.
+- Expected result: The goal field has the same font, size, line height, colours, border, resize and padding as the chat goal editor, is not the browser default monospace box, and fills the popover. Its note and Clear/Done buttons match the editor's note and Cancel/Set goal buttons.
+- Test: `packages/agent-app/tests/existing-ui-1265.browser.tsx::the new-chat goal box uses the goal editor field, note and buttons of a chat`
+- Environment: Headless Chromium, dark and light theme, real stylesheets and components; no Electron.
+- Known gaps: Compares computed styles with the existing editor; the look of that editor itself is not judged.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1265c"></a>
+#### MUS-SPEC-01-1265C: On Windows and Linux the send button names Ctrl+Enter
+
+- Precondition: A running chat with a follow-up draft, on Linux.
+- Action: Read the send button label.
+- Expected result: It reads "Steer (Enter) · Queue Ctrl+Enter" with no ⌘ or ⌥.
+- Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::on Linux the send button names Ctrl+Enter, never the Mac key`
+- Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
+- Known gaps: The other composer labels (Alt+Enter for a background chat) use the same formatter but are not read by this test.
 - Evidence: UNVERIFIED

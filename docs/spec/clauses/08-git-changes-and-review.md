@@ -104,6 +104,7 @@ Boundaries:
 | [MUS-SPEC-08-1230A](08-git-changes-and-review.md#mus-spec-08-1230a) | The Changes view shows the whole file with every added and removed line once, in order, and the editor review decorates it with one Keep/Undo hunk per change; nothing falls back. | [`a file with 5,000 scattered changed lines shows every change in the Changes view and the editor review, with no fallback`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1230B](08-git-changes-and-review.md#mus-spec-08-1230b) | The page's diff runs in many slices, none holding the thread for 50 ms of CPU, and gives exactly the hunks and model the worker and the host compute. | [`the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1230C](08-git-changes-and-review.md#mus-spec-08-1230c) | The pill and the canvas history count every change in well under a second; on the page a big count goes to the background and the pill keeps the patch counts until it lands. | [`the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
+| [MUS-SPEC-08-1265A](08-git-changes-and-review.md#mus-spec-08-1265a) | No code text rectangle meets the pill, which ends above the first changed line at its right edge. | [`the Keep/Undo pill floats above the change block and covers no line of code`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 | [MUS-SPEC-08-1263A](08-git-changes-and-review.md#mus-spec-08-1263a) | The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. | [`an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
 | [MUS-SPEC-08-1263B](08-git-changes-and-review.md#mus-spec-08-1263b) | Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex. | [`when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
 | [MUS-SPEC-08-1263C](08-git-changes-and-review.md#mus-spec-08-1263c) | The created 4-line file with a final newline counts +4 (not +5), equal to git numstat; the turn and Summary totals are +4 and +60 −60. | [`a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
@@ -990,6 +991,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/inline-diff-scattered-1230.test.ts::the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`
 - Environment: Node 24, the real engine; the background counter is a stub standing in for the diff worker.
 - Known gaps: The worker round trip itself is not run in Node. The canvas history diff stays on the page; it is now bounded (about 40 ms for 20,000 lines on a quiet machine, 24 s before).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1265a"></a>
+#### MUS-SPEC-08-1265A: The Keep/Undo pill never covers a line of code
+
+- Precondition: An inline diff 520 px wide whose first changed line is long enough to run under the pill, with a review baseline.
+- Action: Render the change block.
+- Expected result: The pill sits in a gap above the first changed line, at its top-right corner, and no line of code is under it.
+- Test: `packages/agent-app/tests/existing-ui-1265.browser.tsx::the Keep/Undo pill floats above the change block and covers no line of code`
+- Environment: Headless Chromium, dark and light theme, real stylesheets and components; no Electron.
+- Known gaps: One change block at one width; the gap above each change block adds 28 px per block.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-08-1263a"></a>
