@@ -450,6 +450,7 @@
  "memory.share": "write",
  "memory.unshare": "write",
  "memory.status": "read",
+ "memory.scope.set": "host",
  "mobile.devices.revoke": "desktop",
  "mobile.devices.setAccess": "desktop",
  "mobile.lan.set": "desktop",

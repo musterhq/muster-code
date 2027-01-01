@@ -9,6 +9,7 @@ import {isRemoteFolderPath} from '../shared/domains/remote-protocol.ts';
 import { APPROVAL_SHOWN_EVENT } from './turn-ledger.ts';
 import { addMemory, listMemory, searchMemory, inspectMemoryStore, isVisibleInScopes, projectMemoryScope } from './memory-adapter.ts';
 import { createMemoryIdentity } from './memory-identity.ts';
+import { MemoryBankScopes } from './memory-bank-scope.ts';
 import { createSnapshotCoalescer } from './snapshot-coalescer.ts';
 import { HindsightService } from './hindsight-service.ts';
 import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
@@ -238,16 +239,18 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   }
   let hindsight: HindsightService | undefined;
   const memoryIdentity = createMemoryIdentity();
+  const memoryBankScopes = new MemoryBankScopes(store.database());
   // Fill the identity caches off the event loop so the sync lookups below rarely spawn git themselves.
   void memoryIdentity.warm(store.snapshot().folders);
   // Legacy hindsight.* commands honour the in-app Memory settings too, not only environment variables.
   let secretBox: ReturnType<typeof electronSecretBox> | null = null;
   const memoryConfig = new MemoryConfigStore(options.dataDir, () => secretBox === null ? secretBox = electronSecretBox() : secretBox);
   const hindsightClient = () => hindsight ??= new HindsightService({readConfig: () => memoryConfig.hindsight(), resolveFolderScope(folderId) {
-    // Same banks as the memory domain (memory-identity.ts): per person, per repository, private otherwise.
+    // Same banks as the memory domain (memory-identity.ts): per person; per repository on the folder's Personal or Team
+    // choice (memory-bank-scope.ts, #1235); private otherwise.
     if (options.memoryAccess) return hostedBank(options.memoryAccess().account, folderId);
     if (folderId === 'personal') return memoryIdentity.personal();
-    return memoryIdentity.folder(folderFor(folderId));
+    return memoryIdentity.folder(folderFor(folderId), memoryBankScopes.get(folderId));
   }});
   const runs = new Map<string, ActiveRun>();
   const reconciliations = new Set<string>();

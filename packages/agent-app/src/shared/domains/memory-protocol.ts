@@ -18,10 +18,14 @@ export interface MemoryConfigView {
 /** apiKey: omitted keeps the stored key, '' removes it. */
 export interface MemoryConfigInput { endpoint: string; apiKey?: string; autoRecall: boolean; autoRetain: MemoryAutoRetain }
 
-/** Who shares this scope's memories on the Hindsight server: only you (Personal, or a folder without a git remote),
- *  or everyone working on the same repository (memory-identity.ts). */
+/** Who shares this scope's memories on the Hindsight server: only you (Personal, a folder without a git remote, or a
+ *  repository on its Personal bank), or everyone working on the same repository who chose Team (memory-identity.ts). */
 export type MemorySharing = 'personal' | 'team' | 'private';
-export interface MemoryStatusView { connection: MemoryConnection; endpoint?: string; bankId?: string; checkedAt?: string; error?: string; sharing?: MemorySharing }
+/** #1235: which bank a repository folder or Project uses on a shared memory server. Personal is salted with the person;
+ *  Team is the bank everyone on the server who works on the repository shares. */
+export type MemoryBankScope = 'personal' | 'team';
+/** `bankScope` is present only where the choice applies: a git folder or Project with a memory server, not hosted. */
+export interface MemoryStatusView { connection: MemoryConnection; endpoint?: string; bankId?: string; checkedAt?: string; error?: string; sharing?: MemorySharing; bankScope?: MemoryBankScope }
 
 export interface MemoryTestResult { ok: boolean; stage: 'config' | 'network' | 'auth' | 'service' | 'ok'; message: string; latencyMs?: number }
 
@@ -127,6 +131,8 @@ export interface MemoryCommands {
   'memory.config.set': { input: MemoryConfigInput; output: MemoryConfigView };
   'memory.config.test': { input: { folderId?: string }; output: MemoryTestResult };
   'memory.status': { input: { folderId?: string }; output: MemoryStatusView };
+  /** #1235: Personal or Team bank for a repository folder or Project (`project:<id>`) on the memory server. Notes never move. */
+  'memory.scope.set': { input: { folderId: string; scope: MemoryBankScope }; output: MemoryStatusView };
   /** Local entries (a query filters them), plus Hindsight recall results when a query is given. */
   'memory.browse': { input: { folderId?: string; query?: string } & MemoryRecallFilters; output: { records: MemoryRecord[]; status: MemoryStatusView; excluded?: MemoryRecallExcluded } };
   /** Tags filter results only; they never widen or authorize a scope. Entity/time filters apply to the engine's results in Muster. */
@@ -189,7 +195,7 @@ export interface MemoryRecallChipItem { id: string; text: string; source: Memory
 export interface MemoryRecallPreview { enabled: boolean; engine: boolean; records: MemoryRecallChipItem[]; excluded: MemoryRecallChipItem[] }
 export type MemoryEvent = never;
 export const MEMORY_COMMANDS = {
-  'memory.config.get': true, 'memory.config.set': true, 'memory.config.test': true, 'memory.status': true, 'memory.browse': true, 'memory.counts': true,
+  'memory.config.get': true, 'memory.config.set': true, 'memory.config.test': true, 'memory.status': true, 'memory.scope.set': true, 'memory.browse': true, 'memory.counts': true,
   'memory.recall': true, 'memory.reflect': true, 'memory.reflect.cancel': true, 'memory.delete': true, 'memory.rememberText': true, 'memory.retainFromRun': true,
   'memory.offers': true, 'memory.offer.dismiss': true, 'memory.recall.preview': true, 'memory.recall.exclude': true,
   'memory.engine': true, 'memory.observations': true, 'memory.consolidate': true, 'memory.jobs': true,
