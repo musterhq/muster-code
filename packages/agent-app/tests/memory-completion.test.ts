@@ -9,7 +9,7 @@ import { createMemoryDomainWith, type MemoryDomainOptions } from '../src/runtime
 import { createMemoryIdentity } from '../src/runtime/memory-identity.ts';
 /** Deterministic bank identity: no git, a fixed person. */
 const identity = createMemoryIdentity({ env: {}, git: () => undefined, user: () => 'tester@host' });
-import { compileRunContext, freshnessOf } from '../src/runtime/memory-context.ts';
+import { compileRunContext, freshnessOf, noteConflict, noteOverlap, rankLocal, stem } from '../src/runtime/memory-context.ts';
 import type { DomainContext } from '../src/runtime/domains/types.ts';
 import type { MemoryEntry } from '../src/shared/protocol.ts';
 import type { MemoryRecord } from '../src/shared/domains/memory-protocol.ts';
@@ -82,7 +82,7 @@ test('MEM-07: run context labels age, ranks stale notes last, drops superseded n
   const decisions = [{ id: 'd1', title: 'Use SQLite for the task store', status: 'active' as const }, { id: 'd0', title: 'Use JSON files for the task store', status: 'superseded' as const }];
   const compiled = compileRunContext({ lists, decisions, repo: { head: 'a'.repeat(40), branch: 'main' }, now })!;
   assert.deepEqual(compiled.selected.map(r => r.id), ['fresh', 'old'], 'stale ranks after fresh; the corrected note, the duplicate and the decision restatement are dropped');
-  assert.deepEqual(compiled.dropped, { duplicates: 1, superseded: 1, restatedDecisions: 1 });
+  assert.deepEqual(compiled.dropped, { duplicates: 1, superseded: 1, restatedDecisions: 1, contradictions: 0 });
   assert.match(compiled.text, /stale \(1 year old\)/);
   assert.match(compiled.text, /Repository evidence \(from git, authoritative\): HEAD aaaaaaaaaaaa on main/);
   assert.match(compiled.text, /1 active .*1 superseded decision omitted/);
@@ -90,6 +90,36 @@ test('MEM-07: run context labels age, ranks stale notes last, drops superseded n
   assert.match(compiled.text, /Live state .* is authoritative over any note/);
   assert.match(compiled.text, /Selection: 2 of \d+ candidate notes/);
   assert.equal(compileRunContext({ lists: [[]] }), undefined, 'nothing to say: no block');
+});
+
+// Spec: MUS-SPEC-11-1301B (docs/spec/clauses/11-memory.md#mus-spec-11-1301b)
+test('run context keeps the newest of near-duplicate or contradicting notes; lexical recall stems words and weighs the current message', () => {
+  const now = Date.UTC(2026, 8, 23);
+  // Near-duplicates (overlap ≥ 0.6, nothing contradicts): only the newest rides, with no marker.
+  const dupes = compileRunContext({ lists: [[record('a', 'Database migrations live in db/migrations and run with make migrate.', 9)], [record('b', 'Database migrations live in db/migrations and are run with `make migrate`.', 2)]], now })!;
+  assert.deepEqual(dupes.selected.map(r => r.id), ['b']);
+  assert.equal(dupes.dropped.duplicates, 1);
+  assert.doesNotMatch(dupes.text, /replaces an older note/);
+  // A negation is a contradiction: the newest is kept and says it replaces an older note.
+  const negated = compileRunContext({ lists: [[record('yes', 'Staging deploys need approval from the ops team.', 1), record('no', 'Staging deploys do not need approval from the ops team.', 20)]], now })!;
+  assert.deepEqual(negated.selected.map(r => r.id), ['yes']);
+  assert.match(negated.text, /id yes\] Staging deploys need approval from the ops team\. \(replaces an older note\)/);
+  assert.equal(negated.dropped.contradictions, 1);
+  // A number is a contradiction even when the newer note was ranked second.
+  const ports = compileRunContext({ lists: [[record('p8080', 'The API server runs on port 8080 in development.', 60)], [record('p3000', 'The API server runs on port 3000 in development.', 1)]], now })!;
+  assert.deepEqual(ports.selected.map(r => r.id), ['p3000']);
+  // Different subjects share too little: both ride.
+  const apart = compileRunContext({ lists: [[record('x', 'The API server runs on port 3000 in development.', 1), record('y', 'Feature flags are read from config/flags.yaml at startup.', 2)]], now })!;
+  assert.deepEqual(apart.selected.map(r => r.id), ['x', 'y']);
+  assert.equal(noteOverlap('Saving the same text', 'Saving the same text'), 1);
+  assert.equal(noteConflict('The build uses webpack for bundling', 'The cache lives in .cache'), undefined);
+  // Stemming and weighting.
+  assert.deepEqual(['tests', 'running', 'stopped', 'queries', 'boxes', 'status', 'v8080s'].map(stem), ['test', 'run', 'stop', 'query', 'box', 'status', 'v8080s']);
+  const entry = (id: string, summary: string): MemoryEntry => ({ id, summary, kind: 'fact', confidence: 1, redactionState: 'none', provenance: [], scopes: [{ kind: 'user', id: 'local' }], observedAt: '2026-09-20T00:00:00.000Z' });
+  const notes = [entry('srv', 'The API server logs go to logs/api.log in development.'), entry('tst', 'The test suite runs with pnpm test.')];
+  const query = 'Which port does the API server use in development?\nHow do I run the tests?';
+  assert.deepEqual(rankLocal(notes, query).map(e => e.id), ['srv', 'tst'], 'every word counting the same, the earlier question wins');
+  assert.deepEqual(rankLocal(notes, query, 6, 'How do I run the tests?').map(e => e.id), ['tst', 'srv'], 'the current message counts twice');
 });
 
 test('MEM-07: the memory contributor compiles notes with Project decisions and stays within the per-turn budget', async t => {
