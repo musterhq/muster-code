@@ -21,7 +21,7 @@ export function cleanIpcError(error: unknown): string {
     const next = text
       .replace(COMMAND_PREFIX, (prefix, namespace: string) => COMMAND_NAMESPACES.has(namespace) ? '' : prefix)
       .replace(/^Error invoking remote method '[^']*':\s*/i, '')
-      .replace(/^(?:Bridge|Type|Range)?Error:\s*/i, '')
+      .replace(/^(?:Bridge|Type|Range|GitHub)?Error:\s*/i, '')
       .trim();
     if (next === text) break;
     text = next;

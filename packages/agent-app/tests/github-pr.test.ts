@@ -218,7 +218,7 @@ test('merge: repository settings gate the method, the expected SHA is sent, and 
   assert.deepEqual(result, {merged: true, sha: 'def456', message: 'Pull Request successfully merged'});
   assert.deepEqual(calls.find(call => call.method === 'PUT')!.body, {merge_method: 'squash', sha: 'abc123'});
   conflict = true;
-  await assert.rejects(mergePullRequest(dir, 7, 'squash', 'abc123'), (error: unknown) => error instanceof GitHubError && error.code === 'conflict' && /Head branch was modified/.test(error.message));
+  await assert.rejects(mergePullRequest(dir, 7, 'squash', 'abc123'), (error: unknown) => error instanceof GitHubError && error.code === 'conflict' && /New commits were pushed/.test(error.message));
   await assert.rejects(mergePullRequest(dir, 7, 'fast-forward', 'abc123'), /merge method/);
 });
 

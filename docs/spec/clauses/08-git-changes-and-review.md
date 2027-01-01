@@ -23,6 +23,12 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-1317A](08-git-changes-and-review.md#mus-spec-08-1317a) | The pane keeps head `aaa` with its counts, reports `bbb`, and the 409 merge on `aaa` reads "New commits were pushed…"; the merge on `bbb` succeeds. | [`#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
+| [MUS-SPEC-08-1317B](08-git-changes-and-review.md#mus-spec-08-1317b) | Each ordering picks the expected summary and the five titles match. | [`#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
+| [MUS-SPEC-08-1317C](08-git-changes-and-review.md#mus-spec-08-1317c) | Only Comment is offered to the author, the login is read only when asked, and each refusal reads as the plain sentence. | [`#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
+| [MUS-SPEC-08-1317D](08-git-changes-and-review.md#mus-spec-08-1317d) | The notice shows, Merge is disabled until Load new commits, and the stale merge shows the plain refusal. | [`#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
+| [MUS-SPEC-08-1317E](08-git-changes-and-review.md#mus-spec-08-1317e) | The title, tone and dot move from failure to success while the body says Fixed. | [`#1317 after a repair fixes CI the banner title, colour and the segment dot say passing, not the old failure`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
+| [MUS-SPEC-08-1317F](08-git-changes-and-review.md#mus-spec-08-1317f) | Only Comment is offered on your own PR and the error is plain. | [`#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
 | [MUS-SPEC-08-1227A](08-git-changes-and-review.md#mus-spec-08-1227a) | Two prepared worktrees have `.env` and `.env.local` but no `node_modules`; their commands see `PORT` 3010 and 3020 with matching offsets; the main checkout's sees none; the list reports port and copied files. | [`with the setup on, a new worktree gets the ignored .env files and its own PORT; the main checkout keeps none`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227B](08-git-changes-and-review.md#mus-spec-08-1227b) | With the setup off the worktree has no `.env`, no setup in the result or list, and no `PORT`. | [`without the setup a new worktree is exactly what git made and gets no PORT`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227C](08-git-changes-and-review.md#mus-spec-08-1227c) | `../secret`, `/etc/passwd` and port 80 are refused and not saved; a removed worktree's block 3010 is given to the next one. | [`the copy list cannot reach outside the repository and a removed worktree frees its port block`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
@@ -1139,3 +1145,71 @@ Boundaries:
 - Environment: Production ChangesView with a bridge that returns the runtime's error as IPC wraps it, linkedom.
 - Known gaps: The look is checked with screenshots of the app, not in this suite.
 - Evidence: local; cd packages/agent-app && esbuild tests/review-baseline-expired-1224-dom.tsx (bundle, node, esm, packages external) to dist/tests/review-baseline-expired-1224-dom.mjs, then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/review-baseline-expired-1224-dom.mjs; exit 0; 1 passed, 0 failed, 0 skipped; commit 61f15b73327358cffe264909ba34f4c6bd9352be
+
+### PR pane: pushed heads, the CI banner and your own PR (#1317)
+
+<a id="mus-spec-08-1317a"></a>
+#### MUS-SPEC-08-1317A: A push to a PR you are viewing does not swap the reviewed head, and a merge on the old head is refused in plain words
+
+- Precondition: A open PR loaded at head `aaa`; GitHub (a mocked transport) now reports head `bbb` with more commits and files.
+- Action: Pin the latest PR read against the reviewed one; read the files for `aaa` before and after the push; merge with `expectedHeadSha` `aaa` while GitHub answers 409, then with `bbb`.
+- Expected result: The pane keeps head `aaa` and its commit, addition, deletion and file counts while the title and state are current, and reports `bbb` as new; a merged PR is shown as it is now. After the push, a files read for `aaa` still returns `aaa`'s files, and Refresh returns `bbb`'s. The merge on `aaa` sends `sha: aaa` and fails with "New commits were pushed to this pull request since you loaded it. Load the new commits and review them before you merge."; the merge on `bbb` goes through.
+- Test: `packages/agent-app/tests/pr-pane-1317.test.ts::#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`
+- Environment: Node test runner; production runtime/github.ts with a mocked GitHub transport and a temporary Git repository; no network.
+- Known gaps: Bitbucket and GitLab merges keep their own stale-head messages.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1317b"></a>
+#### MUS-SPEC-08-1317B: The CI banner title and tone come from the newest check results
+
+- Precondition: Polled checks with 2 failing and a CI repair reading with 4 passed, arriving in either order, and a poll still about a head the repair pushed over.
+- Action: Pick the newest results and build the banner title for failing, running, passing and skipped-only results.
+- Expected result: A repair reading newer than the poll wins, a newer poll wins, a poll of the head the repair replaced loses even when later, a poll of a head pushed after the repair wins, and a repair with no reading changes nothing. Titles read "2 checks failing on #7", "1 check failing on #7", "3 checks running on #7", "All checks passing on #7" and "No checks failing on !7".
+- Test: `packages/agent-app/tests/pr-pane-1317.test.ts::#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`
+- Environment: Node test runner; the pure renderer helpers in src/renderer/pullRequestReview.ts.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1317c"></a>
+#### MUS-SPEC-08-1317C: On your own PR only Comment is offered, and GitHub review refusals read as plain words
+
+- Precondition: A repository whose signed-in login is `octo` (GraphQL `viewer`) and PR #7 opened by `Octo`; GitHub answers review submissions with 422.
+- Action: Read the repository with and without the viewer; submit Approve, Request changes and Comment while GitHub refuses with its own-PR, pending-review and other messages.
+- Expected result: A plain repository read stays GET-only and has no login; asked for, it names `octo`. Logins compare without case and only Comment is offered to the author. The refusals read "You can’t approve your own pull request. Leave a comment instead.", "You can’t request changes on your own pull request. Leave a comment instead.", "You already have a pending review on this pull request. Submit or discard it on GitHub, then try again." and "GitHub didn’t accept this review. Refresh the pull request and try again."; no message starts with "GitHubError:".
+- Test: `packages/agent-app/tests/pr-pane-1317.test.ts::#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`
+- Environment: Node test runner; production runtime/github.ts with a mocked GitHub transport; the renderer error cleaner.
+- Known gaps: GitLab and Bitbucket have no review box in Muster, so they are not covered.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1317d"></a>
+#### MUS-SPEC-08-1317D: The PR pane shows "New commits were pushed" and Merge waits for Load new commits
+
+- Precondition: The Git tab's PR pane on open PR #7 at head `aaa1111` with one commit, against a fake GitHub bridge.
+- Action: Change the fake head to `bbb2222` and press Refresh; press Load new commits; change the head to `ccc3333` and confirm a merge.
+- Expected result: After Refresh the notice "New commits were pushed" shows, the pane still says 1 commit and Merge is disabled with the title "Load the new commits first". Load new commits clears the notice, shows 2 commits and enables Merge. The merge sends `bbb2222` and the pane shows the plain refusal.
+- Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits`
+- Environment: Renderer suite (linkedom) with the production PullRequestTab and a fake window.muster bridge; no network.
+- Known gaps: The Checks section lists the latest head's checks while the older head is pinned.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1317e"></a>
+#### MUS-SPEC-08-1317E: After a CI repair fixes the build the banner and the segment dot say passing
+
+- Precondition: The Git tab for PR #7 with 2 of 4 checks failing; the fake checks read keeps returning the old failure.
+- Action: Stream a `ciRepair` event in the fixing phase, then one that succeeded on a new head with 4 passed.
+- Expected result: The banner first reads "2 checks failing on #7" with failure tone and a red segment dot. After the success it reads "All checks passing on #7" with success tone, the body says Fixed, the dot is success, the checks are re-read, and the banner stays once the re-read agrees.
+- Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 after a repair fixes CI the banner title, colour and the segment dot say passing, not the old failure`
+- Environment: Renderer suite (linkedom) with the production GitTab, CiRepairControls and a fake window.muster bridge.
+- Known gaps: A repair that finished before the Git tab opened shows no banner once checks pass.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1317f"></a>
+#### MUS-SPEC-08-1317F: On your own PR the review box offers only Comment and shows a refusal in plain words
+
+- Precondition: PR #7 opened by `rev` while the signed-in login is `Rev`, against a fake GitHub bridge whose review call fails.
+- Action: Open Review, type a summary and submit; then open someone else's PR.
+- Expected result: Only Comment is offered and selected, with the note "You opened this pull request, so GitHub only takes a comment from you."; the submission sends COMMENT and the error reads without a "GitHubError:" prefix. Someone else's PR offers all three outcomes.
+- Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`
+- Environment: Renderer suite (linkedom) with the production PullRequestTab and a fake window.muster bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED

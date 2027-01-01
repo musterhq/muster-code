@@ -29,7 +29,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
         author:'',headSha:'',baseRef:'',updatedAt:'',
       }))};
     },
-    'github.repo': async input => { const {path, forge} = await at(input); return forge.repo(path, refresh(input)); },
+    'github.repo': async input => { const {path, forge} = await at(input); return forge.repo(path, refresh(input), input.viewer === true); },
     'github.pr.draft': async input => { const {path, forge} = await at(input); return forge.draft(path, input.base); },
     'github.pr.create': async input => {
       const {target, path, forge} = await at(input);
@@ -38,7 +38,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     },
     'github.pr.get': async input => { const {path, forge} = await at(input); return forge.get(path, number(input.number), refresh(input)); },
     'github.pr.checks': async input => { const {path, forge} = await at(input); return forge.checks(path, number(input.number), refresh(input)); },
-    'github.pr.files': async input => { const {path, forge} = await at(input); return forge.files(path, number(input.number), refresh(input)); },
+    'github.pr.files': async input => { const {path, forge} = await at(input); return forge.files(path, number(input.number), refresh(input), input.headSha); },
     'github.pr.threads': async input => { const {path, forge} = await at(input); return forge.threads(path, number(input.number), refresh(input)); },
     'github.pr.conversation': async input => { const {path, forge} = await at(input); return forge.conversation(path, number(input.number), refresh(input)); },
     'github.pr.comment': async input => { const {path, forge} = await at(input); return forge.comment(path, number(input.number), input.body); },

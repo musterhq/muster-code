@@ -21,7 +21,7 @@ export type {Forge} from './types.ts';
 
 export const githubForge: Forge = {
   kind: 'github',
-  repo: async (root, refresh) => ({...await repoInfo(root, refresh), forge: 'github'}),
+  repo: async (root, refresh, viewer) => ({...await repoInfo(root, refresh, viewer), forge: 'github'}),
   list: root => listPullRequests(root),
   compareUrl: root => compareUrl(root),
   draft: createDraft,
