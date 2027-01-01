@@ -77,6 +77,18 @@ export function scoreItem(name:string,description:string|undefined,query:string)
   const secondary=description?scoreQueryMatch(description,query):null;
   return primary!==null?primary:secondary!==null&&secondary<100?secondary+20:null;
 }
+/** True when a `/` at `start` begins the input (only whitespace before it). */
+export function slashStartsInput(text:string,start:number):boolean{
+  return !text.slice(0,start).trim();
+}
+/** #1265: a `/word` typed mid-sentence is usually prose (`… plan /long`), so there it names a command or skill only
+ *  when the word starts that name (`/goal`, `/pl`). Descriptions and keywords are searched only when the `/` begins
+ *  the input, where the user is clearly looking for a command. */
+export function slashScore(name:string,description:string|undefined,query:string,atStart:boolean):number|null{
+  if(atStart)return scoreItem(name,description,query);
+  const score=scoreQueryMatch(name,query);
+  return score!==null&&score<=4?score:null;
+}
 export function filterComposerCommands(query:string):ComposerCommand[]{
   return COMPOSER_COMMANDS.flatMap(item=>{const score=scoreItem(item.command,`${item.description} ${item.keywords}`,query.replace(/^\//,''));return score===null?[]:[{item,score}];})
     .sort((a,b)=>a.score-b.score).map(entry=>entry.item);

@@ -329,7 +329,7 @@ assert.equal(textarea.getAttribute('placeholder'),'Working…');
 // Spec: MUS-SPEC-02-478F (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478f)
 await check('while a run goes, Enter steers by default and a refused steer keeps the editable draft',async()=>{
   assert.equal(store.getState().followUpMode,'steer','Steer is the default with nothing stored');
-  assert.equal(byTest('composer-primary')!.getAttribute('aria-label'),'Steer (Enter) · Queue ⌘Enter');assert.ok(document.querySelector('.composer-stop.is-ghost'));
+  assert.equal(byTest('composer-primary')!.getAttribute('aria-label'),`Steer (Enter) · Queue ${/Mac/.test(navigator.platform||navigator.userAgent||'')?'⌘Enter':'Ctrl+Enter'}`);assert.ok(document.querySelector('.composer-stop.is-ghost'));
   await key(textarea,'Enter');await delay(30);
   assert.ok(calls.some(call=>call.command==='chat.steer'&&call.input.text==='follow up'),'Enter while running steers by default');
   assert.equal(calls.filter(call=>call.command==='chat.queue.add').length,0,'a refused steer must never make a deferred send');

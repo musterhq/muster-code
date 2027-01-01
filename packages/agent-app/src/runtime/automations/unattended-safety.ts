@@ -11,8 +11,8 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-import { DAY_MS, DEFAULT_LIMITS, HOUR_MS, limitsOf, storedLimits, type HoldKind, type SafetyHold, type UnattendedLimits } from '../../shared/unattended-limits.ts';
-export { DAY_MS, DEFAULT_LIMITS, HOUR_MS, limitsOf, storedLimits };
+import { DAY_MS, DEFAULT_LIMITS, HOUR_MS, limitsOf, scheduleDefaults, storedLimits, type HoldKind, type SafetyHold, type UnattendedLimits } from '../../shared/unattended-limits.ts';
+export { DAY_MS, DEFAULT_LIMITS, HOUR_MS, limitsOf, scheduleDefaults, storedLimits };
 export type { HoldKind, SafetyHold, UnattendedLimits };
 
 export function ensureSafetyTables(db: DatabaseSync): void {
@@ -20,11 +20,14 @@ export function ensureSafetyTables(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS automation_safety_turns_by_time ON automation_safety_turns(automation_id, at);
     CREATE TABLE IF NOT EXISTS automation_safety (automation_id TEXT PRIMARY KEY, breaker_at TEXT, breaker_reason TEXT, cleared_at INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS automation_safety_notice (automation_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(automation_id, key));`);
+  // #1294: a catch-up run stands in for firings missed while Muster was closed, so it is counted for the day but not the hour.
+  const columns = db.prepare('PRAGMA table_info(automation_safety_turns)').all() as unknown as { name: string }[];
+  if (!columns.some(c => c.name === 'catch_up')) db.exec('ALTER TABLE automation_safety_turns ADD COLUMN catch_up INTEGER NOT NULL DEFAULT 0');
 }
 
-/** One counted model turn. Keyed by run id: recording the same run again changes nothing. */
-export function recordTurn(db: DatabaseSync, automationId: string, runId: string, now: number): void {
-  db.prepare('INSERT OR IGNORE INTO automation_safety_turns (automation_id, run_id, at) VALUES (?, ?, ?)').run(automationId, runId, now);
+/** One counted model turn. Keyed by run id: recording the same run again changes nothing. A catch-up turn is left out of the hourly window. */
+export function recordTurn(db: DatabaseSync, automationId: string, runId: string, now: number, catchUp = false): void {
+  db.prepare('INSERT OR IGNORE INTO automation_safety_turns (automation_id, run_id, at, catch_up) VALUES (?, ?, ?, ?)').run(automationId, runId, now, catchUp ? 1 : 0);
   db.prepare('DELETE FROM automation_safety_turns WHERE automation_id = ? AND at <= ?').run(automationId, now - 2 * DAY_MS);
 }
 
@@ -48,17 +51,22 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 const FIX = 'Raise the limit in this automation’s unattended-run limits (owner only), or wait for the window to reset.';
 
 export interface CapUsage { turnsHour: number; turnsDay: number; usdDay: number }
+type TurnRow = { run_id: string; at: number; catch_up: number };
+const turnRows = (db: DatabaseSync, automationId: string, now: number) => db.prepare('SELECT run_id, at, catch_up FROM automation_safety_turns WHERE automation_id = ? AND at > ? ORDER BY at').all(automationId, now - DAY_MS) as unknown as TurnRow[];
+/** The turns that count toward the hourly cap: catch-up runs stand in for missed firings and never use up the hour. */
+const hourOf = (rows: TurnRow[], now: number) => rows.filter(r => r.at > now - HOUR_MS && !r.catch_up);
 export function capUsage(db: DatabaseSync, automationId: string, now: number): CapUsage {
-  const rows = db.prepare('SELECT run_id, at FROM automation_safety_turns WHERE automation_id = ? AND at > ? ORDER BY at').all(automationId, now - DAY_MS) as unknown as { run_id: string; at: number }[];
+  const rows = turnRows(db, automationId, now);
   const costs = ledgerCost(db, rows.map(r => r.run_id));
-  return { turnsHour: rows.filter(r => r.at > now - HOUR_MS).length, turnsDay: rows.length, usdDay: [...costs.values()].reduce((a, b) => a + b, 0) };
+  return { turnsHour: hourOf(rows, now).length, turnsDay: rows.length, usdDay: [...costs.values()].reduce((a, b) => a + b, 0) };
 }
 
-/** The first cap this automation has reached, or undefined while it is inside all of them. */
-export function evaluateCaps(db: DatabaseSync, automationId: string, limits: UnattendedLimits, now: number): SafetyHold | undefined {
-  const rows = db.prepare('SELECT run_id, at FROM automation_safety_turns WHERE automation_id = ? AND at > ? ORDER BY at').all(automationId, now - DAY_MS) as unknown as { run_id: string; at: number }[];
-  const hour = rows.filter(r => r.at > now - HOUR_MS);
-  if (hour.length >= limits.turnsPerHour) {
+/** The first cap this automation has reached, or undefined while it is inside all of them. `catchUp`: the firing is a catch-up
+ *  run, which the hourly cap does not count (#1294); the daily and spend caps still apply to it. */
+export function evaluateCaps(db: DatabaseSync, automationId: string, limits: UnattendedLimits, now: number, catchUp = false): SafetyHold | undefined {
+  const rows = turnRows(db, automationId, now);
+  const hour = hourOf(rows, now);
+  if (!catchUp && hour.length >= limits.turnsPerHour) {
     const resets = hour[hour.length - limits.turnsPerHour]!.at + HOUR_MS;
     return { kind: 'turns-hour', resetsAt: when(resets), reason: `This agent used its hourly limit of ${limits.turnsPerHour} unattended ${limits.turnsPerHour === 1 ? 'turn' : 'turns'} (${hour.length} in the last hour), so it is paused until ${clock(resets)}. No model call was made.`, fix: FIX };
   }

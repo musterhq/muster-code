@@ -10,7 +10,7 @@ import {mcpAppNetwork} from '../shared/mcp-apps.ts';
 import {HTML_RENDER_FALLBACK} from '../shared/html-render.ts';
 import {HtmlRenderStore} from './agent-tools/html-render-store.ts';
 import {exportFileName} from '../shared/rich-block.ts';
-import {applyThemeSource,themeFromSettingsResult,windowBackground} from './theme';
+import {applyThemeSource,savedThemePreference,themeFromSettingsResult,windowBackground} from './theme';
 import path from 'node:path';
 import { writeProjectExportFile, projectExportFilename } from './project-export-file.ts';
 import {createRequire} from 'node:module';
@@ -163,9 +163,9 @@ async function main(): Promise<void> {
   const handoff = () => {};
   app.on('window-all-closed', handoff);
   const {openEntry,finishPersonalHandoff,newOrganisationChat}=await import('./enterprise/entry.ts');
-  nativeTheme.themeSource = 'system';
+  // #1265: the welcome window paints in the saved theme (the app's dark default on a first run), like the main window after it.
+  nativeTheme.themeSource = savedThemePreference(userData) ?? 'dark';
   if(!await openEntry(userData)){app.quit();return;}
-  nativeTheme.themeSource = 'dark';
   void reportFirstLaunch({
     userData, endpoint: process.env.MUSTER_INSTALL_COUNT_URL ?? '',
     disabled: !app.isPackaged || app.commandLine.hasSwitch('user-data-dir') || process.env.DO_NOT_TRACK === '1' || !!process.env.CI,
@@ -397,7 +397,7 @@ async function main(): Promise<void> {
     trafficLightPosition: isMac ? { x: 18, y: 18 } : undefined,
     ...(wantsVibrancy
       ? { vibrancy: 'sidebar' as const, visualEffectState: 'active' as const, transparent: false }
-      : { backgroundColor: '#111111' }),
+      : { backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors) }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,

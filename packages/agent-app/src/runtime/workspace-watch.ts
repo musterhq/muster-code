@@ -46,7 +46,7 @@ const BUILD_OUTPUT_SEGMENTS: Record<string, true> = {
 };
 /** Per-root cache bound for git check-ignore answers (one entry per build-output folder seen). */
 const MAX_IGNORE_ENTRIES = 256;
-/** Direct `.git/` children whose changes matter to review; plus `.git/refs/**`. */
+/** Direct `.git/` children whose changes matter to review; plus `.git/refs/**` except Muster's own `.git/refs/muster/**`. */
 const GIT_REVIEW_FILES: Record<string, true> = {
   index: true,
   HEAD: true,
@@ -73,7 +73,8 @@ function isRelevant(filename: string | Buffer | null): boolean {
   if (segments[0] === '.git') {
     return (
       (segments.length === 2 && GIT_REVIEW_FILES[segments[1]] === true) ||
-      (segments.length > 2 && segments[1] === 'refs')
+      // refs/muster/ holds Muster's own review-baseline pins (#1224): writing one is not a change to review.
+      (segments.length > 2 && segments[1] === 'refs' && segments[2] !== 'muster')
     );
   }
   return !segments.some((segment) => IGNORED_SEGMENTS[segment] === true);

@@ -4,7 +4,16 @@
 // index, stash and refs are never touched. The tree id is recorded per run;
 // review.ts diffs it against a fresh snapshot of the working tree. Non-Git
 // folders record a row with no tree and the reason, so the UI can say so.
-import { randomUUID } from "node:crypto";
+//
+// Nothing else points at that tree, so `git gc` would delete it (and the blobs
+// of uncommitted and untracked files in it) after `gc.pruneExpire`, two weeks
+// by default (#1224). Each tree is therefore pinned by a ref straight to it,
+// refs/muster/baselines/<chat>/<run>: no commit, no reflog, nothing in
+// `git log --all`. A pin is released with its turn: when the turn falls out of
+// the 50 kept per chat, when the chat is deleted, and by a sweep for pins whose
+// row is gone (a crash between the two writes). The row is written before the
+// ref and deleted before it, so a ref without a row is always an orphan.
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -17,6 +26,8 @@ export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /** Run hooks are bounded at 5 s; stay inside that so a slow snapshot is recorded as missing, never taken after the agent starts writing. */
 export const SNAPSHOT_TIMEOUT_MS = 4000;
 const KEEP_PER_CHAT = 50;
+/** Where the turn snapshots are pinned. */
+export const BASELINE_REF_PREFIX = "refs/muster/baselines/";
 
 export async function isGitWorkTree(root: string, timeoutMs?: number): Promise<boolean> {
   const inside = await git(root, ["rev-parse", "--is-inside-work-tree"], timeoutMs ? { timeoutMs } : {});
@@ -112,6 +123,7 @@ export async function indexTree(root: string): Promise<string> {
 }
 
 interface BaselineRow { run_id: string; chat_id: string; folder_id: string | null; tree_sha: string | null; created_at: string; reason: string | null }
+interface PinRow { run_id: string; chat_id: string; git_dir: string; ref: string }
 interface MarkRow { run_id: string; path: string; hunk_id: string; state: string; updated_at: string }
 
 /** Baselines and Keep/Undo marks in the app database. */
@@ -119,8 +131,13 @@ export class ReviewBaselineStore {
   constructor(private readonly db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS review_baselines (run_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, folder_id TEXT, tree_sha TEXT, created_at TEXT NOT NULL, reason TEXT);
       CREATE INDEX IF NOT EXISTS review_baselines_chat ON review_baselines(chat_id, created_at);
-      CREATE TABLE IF NOT EXISTS review_marks (run_id TEXT NOT NULL, path TEXT NOT NULL, hunk_id TEXT NOT NULL, state TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (run_id, path, hunk_id))`);
+      CREATE TABLE IF NOT EXISTS review_marks (run_id TEXT NOT NULL, path TEXT NOT NULL, hunk_id TEXT NOT NULL, state TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (run_id, path, hunk_id));
+      CREATE TABLE IF NOT EXISTS review_baseline_pins (run_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, git_dir TEXT NOT NULL, ref TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS review_baseline_pins_chat ON review_baseline_pins(chat_id)`);
   }
+
+  /** Pins whose turn row was trimmed, waiting for their refs to be deleted (see releasePins). */
+  private released: PinRow[] = [];
 
   record(info: Omit<ReviewBaselineInfo, "at"> & { at?: string }): ReviewBaselineInfo {
     const at = info.at ?? new Date().toISOString();
@@ -130,8 +147,41 @@ export class ReviewBaselineStore {
     for (const row of stale) {
       this.db.prepare("DELETE FROM review_baselines WHERE run_id = ?").run(row.run_id);
       this.db.prepare("DELETE FROM review_marks WHERE run_id = ?").run(row.run_id);
+      this.released.push(...this.db.prepare("DELETE FROM review_baseline_pins WHERE run_id = ? RETURNING *").all(row.run_id) as unknown as PinRow[]);
     }
     return { runId: info.runId, chatId: info.chatId, folderId: info.folderId, treeSha: info.treeSha, at, ...(info.reason ? { reason: info.reason } : {}) };
+  }
+
+  /** Remember the ref that pins a turn's tree. */
+  pin(row: PinRow): void {
+    this.db.prepare("INSERT OR REPLACE INTO review_baseline_pins (run_id, chat_id, git_dir, ref) VALUES (?, ?, ?, ?)").run(row.run_id, row.chat_id, row.git_dir, row.ref);
+  }
+
+  unpin(runId: string): void {
+    this.db.prepare("DELETE FROM review_baseline_pins WHERE run_id = ?").run(runId);
+  }
+
+  /** The pins of trimmed turns, handed over once so their refs can be deleted. */
+  takeReleased(): PinRow[] {
+    const out = this.released;
+    this.released = [];
+    return out;
+  }
+
+  /** Forget every pin of a chat and return them, so their refs can be deleted. */
+  releaseChat(chatId: string): PinRow[] {
+    return this.db.prepare("DELETE FROM review_baseline_pins WHERE chat_id = ? RETURNING *").all(chatId) as unknown as PinRow[];
+  }
+
+  /** Every pin this database knows, for the orphan sweep. */
+  pins(): PinRow[] {
+    return this.db.prepare("SELECT * FROM review_baseline_pins").all() as unknown as PinRow[];
+  }
+
+  /** Chats this database has taken baselines for: only their refs are ever swept, so another profile's pins in the same repository stay. */
+  chats(): Set<string> {
+    const rows = this.db.prepare("SELECT chat_id FROM review_baselines UNION SELECT chat_id FROM review_baseline_pins").all() as { chat_id: string }[];
+    return new Set(rows.map(row => row.chat_id));
   }
 
   /** Oldest first, so the last entry is the latest turn. */
@@ -161,16 +211,73 @@ function toInfo(row: BaselineRow): ReviewBaselineInfo {
 }
 
 /** Take a run's baseline: a tree for Git folders, otherwise a row that says why there is none. Never throws. */
-export async function captureBaseline(store: ReviewBaselineStore, run: { runId: string; chatId: string; folderId: string | null; cwd: string; startedAt?: number }): Promise<ReviewBaselineInfo> {
-  const base = { runId: run.runId, chatId: run.chatId, folderId: run.folderId };
+export async function captureBaseline(store: ReviewBaselineStore, run: { runId: string; chatId: string; folderId: string | null; cwd: string; startedAt?: number; at?: string }): Promise<ReviewBaselineInfo> {
+  const base = { runId: run.runId, chatId: run.chatId, folderId: run.folderId, ...(run.at ? { at: run.at } : {}) };
   // One budget for the whole capture, so a slow repository check cannot push the snapshot past the point the agent starts writing.
   const deadline = (run.startedAt ?? Date.now()) + SNAPSHOT_TIMEOUT_MS;
+  let info: ReviewBaselineInfo;
   try {
-    if (!(await isGitWorkTree(run.cwd, Math.max(1, deadline - Date.now())))) return store.record({ ...base, treeSha: null, reason: Date.now() >= deadline ? "The working tree snapshot timed out." : "This folder is not a Git repository, so agent turns have no review baseline." });
-    const left = deadline - Date.now();
-    if (left <= 0) throw new Error("The working tree snapshot timed out.");
-    return store.record({ ...base, treeSha: await snapshotTree(run.cwd, left) });
+    if (!(await isGitWorkTree(run.cwd, Math.max(1, deadline - Date.now())))) info = store.record({ ...base, treeSha: null, reason: Date.now() >= deadline ? "The working tree snapshot timed out." : "This folder is not a Git repository, so agent turns have no review baseline." });
+    else {
+      const left = deadline - Date.now();
+      if (left <= 0) throw new Error("The working tree snapshot timed out.");
+      info = store.record({ ...base, treeSha: await snapshotTree(run.cwd, left) });
+    }
   } catch (error) {
-    return store.record({ ...base, treeSha: null, reason: error instanceof Error ? error.message : String(error) });
+    info = store.record({ ...base, treeSha: null, reason: error instanceof Error ? error.message : String(error) });
   }
+  // After the row: the agent may already be writing, and the tree is taken. A failed pin only means the old behaviour.
+  if (info.treeSha) await pinBaseline(store, info, run.cwd).catch(() => undefined);
+  await releasePins(store.takeReleased()).catch(() => undefined);
+  return info;
+}
+
+/** A ref name segment for an id: the id itself when Git accepts it, otherwise a stable hash of it. */
+function refSegment(id: string): string {
+  return /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(id) && !id.includes("..") && !id.endsWith(".lock") && !id.endsWith(".") ? id : `h-${createHash("sha256").update(id).digest("hex").slice(0, 32)}`;
+}
+
+async function pinBaseline(store: ReviewBaselineStore, info: ReviewBaselineInfo, cwd: string): Promise<void> {
+  const dir = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  if (!dir.ok) return;
+  const gitDir = dir.stdout.toString("utf8").trim();
+  const ref = `${BASELINE_REF_PREFIX}${refSegment(info.chatId)}/${refSegment(info.runId)}`;
+  // The row goes first: a ref with no row is an orphan to the sweep, and a turn being pinned right now must not look like one.
+  store.pin({ run_id: info.runId, chat_id: info.chatId, git_dir: gitDir, ref });
+  if (!(await git(cwd, ["update-ref", "--no-deref", ref, info.treeSha!])).ok) store.unpin(info.runId);
+}
+
+/** Delete pin refs, one `update-ref --stdin` per repository. A repository that is gone has nothing left to pin. */
+async function releasePins(rows: readonly PinRow[]): Promise<void> {
+  const byDir = new Map<string, string[]>();
+  for (const row of rows) if (row.ref.startsWith(BASELINE_REF_PREFIX)) byDir.set(row.git_dir, [...(byDir.get(row.git_dir) ?? []), row.ref]);
+  await Promise.all([...byDir].map(([gitDir, refs]) => deleteRefs(gitDir, refs)));
+}
+
+async function deleteRefs(gitDir: string, refs: readonly string[]): Promise<void> {
+  if (!refs.length) return;
+  await git(gitDir, ["update-ref", "--no-deref", "--stdin"], { env: { GIT_DIR: gitDir }, input: refs.map(ref => `delete ${ref}\n`).join("") });
+}
+
+/** Release every pin of a deleted chat. Never throws. */
+export async function releaseChatBaselines(store: ReviewBaselineStore, chatId: string): Promise<void> {
+  try { await releasePins(store.releaseChat(chatId)); } catch { /* a leftover pin is swept later */ }
+}
+
+/**
+ * Delete pins with no row behind them, in the repositories this database has pinned in. Only refs under a chat this
+ * database knows are touched, so another Muster profile using the same repository keeps its pins. Never throws.
+ */
+export async function sweepBaselineRefs(store: ReviewBaselineStore): Promise<void> {
+  try {
+    const pins = store.pins();
+    const kept = new Set(pins.map(row => `${row.git_dir}\0${row.ref}`));
+    const owned = new Set([...store.chats()].map(refSegment));
+    for (const gitDir of new Set(pins.map(row => row.git_dir))) {
+      const listed = await git(gitDir, ["for-each-ref", "--format=%(refname)", BASELINE_REF_PREFIX], { env: { GIT_DIR: gitDir } });
+      if (!listed.ok) continue;
+      const orphans = listed.stdout.toString("utf8").split("\n").filter(ref => ref && !kept.has(`${gitDir}\0${ref}`) && owned.has(ref.slice(BASELINE_REF_PREFIX.length).split("/")[0]));
+      await deleteRefs(gitDir, orphans);
+    }
+  } catch { /* the sweep is housekeeping */ }
 }

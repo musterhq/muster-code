@@ -121,7 +121,7 @@ const forward=[...document.querySelectorAll('.spotlight-row')].find(row=>row.que
 assert.ok(forward,'Forward is listed even though it cannot run');
 assert.equal(forward.getAttribute('aria-disabled'),'true');
 assert.equal(forward.querySelector('.spotlight-row-snippet')?.textContent,'Nothing to go forward to');
-assert.equal(forward.querySelector('.spotlight-shortcut')?.textContent,'⌘]');
+assert.equal(forward.querySelector('.spotlight-shortcut')?.textContent,/mac/i.test(navigator.platform||navigator.userAgent||'')?'⌘]':'Ctrl+]','the platform\'s own modifier (#1265)');
 (forward as HTMLButtonElement).click();await delay(20);
 assert.ok(spotlight.isSpotlightSearchOpen(),'a disabled command keeps the palette open');
 assert.match(document.querySelector('.spotlight-status')?.textContent??'',/Forward is unavailable: Nothing to go forward to/);

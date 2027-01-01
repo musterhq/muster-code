@@ -57,10 +57,14 @@ export type ToolPolicyResolver = (chat: Chat, method: string, params: Record<str
 /** Handoff 1222: the run now working in a chat was started without a person present (a schedule, a watcher, a webhook or a
  *  connector event). `outsideText` is true when text from outside started it, so risky tool calls always need a person.
  *  `approvalMs` is how long an approval or question it raises may wait before the run is cancelled. */
-export interface UnattendedRun { automationId: string; automationRunId: string; outsideText: boolean; approvalMs: number }
+/** `resumedFrom`: this run re-runs the event of that earlier run, whose approval (restored after a restart) the owner granted (#1294). */
+export interface UnattendedRun { automationId: string; automationRunId: string; outsideText: boolean; approvalMs: number; resumedFrom?: string }
 export type UnattendedResolver = (chatId: string) => UnattendedRun | null;
 /** An approval or question of an unattended run timed out. Observers record why the run was cancelled; they must not throw. */
 export interface UnattendedExpired { chatId: string; itemId: string; minutes: number }
+/** #1294: the owner approved a card an unattended run raised before Muster restarted. The run itself ended with the old process, so
+ *  the automation runs its event again, once. Observers must not throw. */
+export interface UnattendedApproved { chatId: string; itemId: string; automationRunId: string }
 
 /** #906: a run that stopped because the person took control of its computer or browser. It waits, like an approval, until
  *  they hand control back (the run carries on in its chat) or the same attention window runs out (the run ends). */
@@ -142,6 +146,8 @@ export interface DomainHooks {
   setRestartHoldResolver?(fn: ((chatId: string) => boolean) | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
   onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
+  /** #1294: a restored unattended approval was granted; the automation re-runs the event that was waiting on it. */
+  onUnattendedApproved?(fn: (event: UnattendedApproved) => void): () => void;
   /** #906: the service's takeover pauses; undefined in bare test contexts and before the service set it. */
   takeover?(): TakeoverControl | undefined;
   setTakeover?(control: TakeoverControl | undefined): void;

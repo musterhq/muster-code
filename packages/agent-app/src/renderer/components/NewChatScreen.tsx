@@ -15,13 +15,13 @@ import {useStore} from '../useStore';
 import {AttachmentStrip,type ComposerAttachment} from './AttachmentStrip';
 import {baseFileName,buildAddRows,buildMentionRows,buildSlashRows,ComposerMenuList,connectorEntries,firstRow,nextRow,pluginLabel,skillLabel,skillUsable,type MenuRow} from './ComposerMenu';
 import {ChipMirror} from './ComposerTokens';
-import {mentionProjectFor,projectAgentRows,seedChatEffort,taggedRecipients,useMentionEntries,useProjectAgents} from './Composer';
+import {ALT_ENTER,MOD_ENTER,mentionProjectFor,projectAgentRows,seedChatEffort,taggedRecipients,useMentionEntries,useProjectAgents} from './Composer';
 import type {ProjectMember} from '../../shared/domains/project-team-protocol';
 import {CaptureSourcePicker,type CaptureResult} from './CaptureSourcePicker';
 import {accessibilityAttachment} from '../captureRegion';
 import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
 import {autoApprovalSupported} from '../../shared/provider-lanes';
-import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,scoreItem,setFullAccessSkip,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
+import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,setFullAccessSkip,slashScore,slashStartsInput,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
 import {ModelPicker} from './ModelPicker';
 import {isWebHost} from '../webHost';
 import {useModelControlsVisible} from '../teamPolicy';
@@ -32,12 +32,14 @@ import {SKETCH_FILE_NAME,SketchPad,type SketchStroke} from './SketchPad';
 import './composer.css';
 import './sidebar-disclosure.css';
 import './new-chat.css';
+import './goal-strip.css';
 import {sendWithCheckoutGuard} from './ParallelRunGuard';
 import {ConnectModelPrompt,useNoProvider} from './SetupGuide';
 import {WelcomeChecklist} from './WelcomeChecklist';
 import {Tip} from './Tooltip';
 import {MenuPopup} from './AppMenu';
 import {firstReadyModel} from '../../shared/domains/settings-protocol';
+import {GOAL_MAX_TEXT} from '../../shared/domains/goals-protocol';
 import {DICTATION_SHORTCUT_LABEL,useDictation} from '../dictation';
 
 const KIND_ICON={none:MessageCircle,folder:FolderOpen,project:Layers} as const;
@@ -279,8 +281,9 @@ export function NewChatScreen():React.ReactElement {
   /* / and @ and + rows all come from ComposerMenu.tsx's shared builders — the exact same ones an
    * in-chat Composer uses — so the draft can never drift back out of parity with it (CHAT-05/23). */
   const DRAFT_COMMANDS=new Set<ComposerCommandId>(['plan','goal','project','sketch','model','reasoning','access']);
+  const slashAtStart=slash?slashStartsInput(text,slash.start):false;
   const commandRows:MenuRow[]=!slash?[]:COMPOSER_COMMANDS.filter(command=>DRAFT_COMMANDS.has(command.id)).flatMap(command=>{
-    const score=scoreItem(command.command,`${command.description} ${command.keywords}`,slash.query);if(score===null)return [];
+    const score=slashScore(command.command,`${command.description} ${command.keywords}`,slash.query,slashAtStart);if(score===null)return [];
     const Icon=COMMAND_ICONS[command.id]!;
     return [{key:`command:${command.id}`,section:'Commands',label:`/${command.command}`,mono:true,description:command.id==='plan'?(planMode?'Turn plan mode off':'Turn plan mode on'):command.description,
       icon:<span className={`composer-command-tile is-${command.id}`}><Icon size={12}/></span>,score,
@@ -295,7 +298,7 @@ export function NewChatScreen():React.ReactElement {
       }}];
   });
   const slashRows:MenuRow[]=!slash?[]:buildSlashRows(slash.query,skills,skill=>insertChip(skillChip(skill),{start:slash.start,end:caret}),commandRows,
-    slash.start===0 ? {commands:providers.find(p=>p.id===createdModel.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
+    slash.start===0 ? {commands:providers.find(p=>p.id===createdModel.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined,slashAtStart);
   const mentionRange=mention?{start:mention.start,end:caret}:undefined;
   const mentionRows:MenuRow[]=!mention?[]:[...projectAgentRows(roster,mentionProject,mention.query,member=>{
     setTags(prev=>[...prev.filter(t=>t.member.id!==member.id),{member}]);
@@ -364,7 +367,7 @@ export function NewChatScreen():React.ReactElement {
     // "Save as skill" drafts a skill from THIS conversation's approach; the draft has no conversation yet
     // (nothing sent), so it is left out here and appears once this becomes a real, running chat.
     onSketch:()=>openSketch(),
-    backgroundDescription:text.trim()?'Start this as a new chat and stay here · ⌥Enter':'Write a message first · ⌥Enter',backgroundDisabled:!text.trim()||busy,
+    backgroundDescription:text.trim()?`Start this as a new chat and stay here · ${ALT_ENTER}`:`Write a message first · ${ALT_ENTER}`,backgroundDisabled:!text.trim()||busy,
     onBackground:()=>{setToolMenu(null);void handleSubmit(true);},
     onMention:()=>{setToolMenu(null);const at=input.current?.selectionStart??text.length;const lead=at>0&&!/\s/.test(text[at-1])?' ':'';replaceRange(at,at,`${lead}@`);},
     plugins,onPlugin:plugin=>insertChip(pluginChip(plugin),{start:text.length,end:text.length}),onBrowsePlugins:()=>{setToolMenu(null);openPluginsScreen('plugins');},
@@ -544,12 +547,21 @@ export function NewChatScreen():React.ReactElement {
           onManageHidden={()=>{setToolMenu(null);openAppSettings('models');}}
           efforts={modelEfforts} effort={effort??defaultEffort} onEffort={setEffort}/>
       </div>}
-      {goalOpen&&<div className="composer-popover new-chat-goal-popover" role="dialog" aria-label="Goal">
-        <p className="composer-menu-note">Muster keeps working when the chat is idle until the goal is achieved.</p>
-        <textarea data-testid="new-chat-goal" autoFocus placeholder="Describe your goal, define measurable outcomes for best results" value={goalText}
-          onChange={event=>setGoalText(event.target.value)}
-          onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();setGoalOpen(false);focusComposer();}else if(event.key==='Escape'){event.preventDefault();setGoalOpen(false);}}}/>
-        <div className="composer-plus-filter"><button type="button" onClick={()=>{setGoalText('');setGoalOpen(false);}}>Clear</button><button type="button" className="is-primary" onClick={()=>{setGoalOpen(false);focusComposer();}}>Done</button></div>
+      {/* #1265: the same field, note and buttons as the chat's goal editor (GoalStrip.tsx), inside the composer popover. */}
+      {goalOpen&&<div className="composer-popover composer-plus-popover new-chat-goal-popover" role="dialog" aria-label="Goal">
+        <div className="goal-editor">
+          <div className="goal-strip-row">
+            <GoalGlyph size={13} aria-hidden="true" className="goal-strip-icon"/>
+            <textarea data-testid="new-chat-goal" autoFocus rows={2} maxLength={GOAL_MAX_TEXT} placeholder="Describe your goal, define measurable outcomes for best results" value={goalText}
+              onChange={event=>setGoalText(event.target.value)}
+              onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();setGoalOpen(false);focusComposer();}else if(event.key==='Escape'){event.preventDefault();setGoalOpen(false);}}}/>
+          </div>
+          <div className="goal-editor-footer">
+            <span>Muster keeps working when the chat is idle until the goal is achieved</span>
+            <button type="button" onClick={()=>{setGoalText('');setGoalOpen(false);}}>Clear</button>
+            <button type="button" className="is-primary" onClick={()=>{setGoalOpen(false);focusComposer();}}>Done</button>
+          </div>
+        </div>
       </div>}
       <div className="composer-options" role="toolbar" aria-label="Message options">
         <div className="composer-toolbar-left">
@@ -574,7 +586,7 @@ export function NewChatScreen():React.ReactElement {
             </button>
           </div>}
           {dictation.supported&&<Tip label={listening?'Stop and transcribe (Esc cancels)':transcribing?'Transcribing…':`Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening?' is-listening':''}${transcribing?' is-transcribing':''}`} aria-label={listening?'Stop dictation':transcribing?'Transcribing':'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={busy||transcribing} onClick={dictation.toggle}>{transcribing?<LoaderCircle size={15} className="composer-spin"/>:<Mic size={15}/>}</button></Tip>}
-          <Tip label={busy?'Starting chat…':modEnter?'Start chat (⌘Enter) · Start in background and stay here (⌥Enter)':'Start chat (Enter) · Start in background and stay here (⌥Enter)'}><button type="button" className="composer-send" aria-label={busy?'Starting chat':modEnter?'Send (⌘Enter)':'Send (Enter)'} disabled={!canSend} onClick={()=>void handleSubmit()}>
+          <Tip label={busy?'Starting chat…':modEnter?`Start chat (${MOD_ENTER}) · Start in background and stay here (${ALT_ENTER})`:`Start chat (Enter) · Start in background and stay here (${ALT_ENTER})`}><button type="button" className="composer-send" aria-label={busy?'Starting chat':modEnter?'Send (⌘Enter)':'Send (Enter)'} disabled={!canSend} onClick={()=>void handleSubmit()}>
             {busy?<LoaderCircle size={15} className="composer-spin"/>:<ArrowUp size={15} strokeWidth={2.25}/>}
           </button></Tip>
         </div>

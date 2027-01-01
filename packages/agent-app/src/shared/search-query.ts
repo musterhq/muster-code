@@ -49,9 +49,28 @@ export function termRanges(text: string, terms: readonly string[]): [number, num
   return merged;
 }
 
+/** #1265: the words of a Markdown message without its markup, for one-line search snippets: no heading, quote or list
+ *  markers, fences or table rules; links and images keep their text; emphasis and code marks are dropped. Underscores
+ *  and asterisks inside words (snake_case, 2*3*4) are left alone. */
+export function markdownPlainText(text: string): string {
+  return text
+    .replace(/^ {0,3}(?:`{3,}|~{3,}).*$/gm, '')
+    .replace(/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, '')
+    .replace(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm, '')
+    .replace(/^ {0,3}(?:>[ \t]?)+/gm, '')
+    .replace(/^ {0,3}#{1,6}(?=[ \t]|$)[ \t]*/gm, '')
+    .replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(?<![\w*])(\*{1,3})(?=\S)([^*\n]*?\S)\1(?![\w*])/g, '$2')
+    .replace(/(?<![\w_])(_{1,3})(?=\S)([^_\n]*?\S)\1(?![\w_])/g, '$2')
+    .replace(/~~(?=\S)([^~\n]*?\S)~~/g, '$1')
+    .replace(/`+([^`\n]+?)`+/g, '$1');
+}
+
 /** A window of `text` around the first match, whitespace flattened, with the spans re-based into it. */
 export function snippetAround(text: string, terms: readonly string[], context = 56): { snippet: string; ranges: [number, number][] } {
-  const flat = text.replace(/\s+/g, ' ').trim();
+  const flat = markdownPlainText(text).replace(/\s+/g, ' ').trim();
   const spans = termRanges(flat, terms);
   const first = spans[0]?.[0] ?? 0, from = Math.max(0, first - context), to = Math.min(flat.length, first + context * 2);
   const lead = from > 0 ? '…' : '', tail = to < flat.length ? '…' : '';

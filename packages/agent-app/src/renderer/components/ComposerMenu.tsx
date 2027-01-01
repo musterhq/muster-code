@@ -4,7 +4,7 @@ import React from 'react';
 import type {FileEntry,ItemIcon,PluginEntry,SkillEntry} from '../../shared/protocol';
 import {mcpMark} from '../mcpIcons';
 import {MAX_ATTACHED_SKILL_BYTES} from '../../shared/protocol';
-import {COMPOSER_COMMANDS,previewLimit,rankSections,scoreItem,scoreQueryMatch} from './composerMenus';
+import {COMPOSER_COMMANDS,previewLimit,rankSections,scoreItem,scoreQueryMatch,slashScore} from './composerMenus';
 import {fileVisual} from './fileVisual';
 import {PluginIcon} from './PluginIcon';
 import { plural } from '../../shared/wording.ts';
@@ -21,8 +21,9 @@ const PLUGIN_PREVIEW_LIMIT = 6;
 export const skillUsable = (skill: SkillEntry): boolean => !skill.readError && Boolean(skill.readme?.trim()) && new TextEncoder().encode(skill.readme ?? '').byteLength <= MAX_ATTACHED_SKILL_BYTES;
 export const pluginLabel = (plugin: PluginEntry): string => plugin.displayName ?? plugin.name;
 export const baseFileName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() || path;
-export const skillScore = (skill: SkillEntry, query: string): number | null => {
-  const a = scoreItem(skill.displayName ?? skill.name, skill.shortDescription, query), b = scoreQueryMatch(skill.name, query);
+/** `atStart` false (a `/` mid-sentence, #1265): only the start of the skill's name counts, never its description. */
+export const skillScore = (skill: SkillEntry, query: string, atStart = true): number | null => {
+  const a = slashScore(skill.displayName ?? skill.name, skill.shortDescription, query, atStart), b = slashScore(skill.name, undefined, query, atStart);
   return a === null ? b : b === null ? a : Math.min(a, b);
 };
 export const skillBadge = (skill: SkillEntry): string => skill.claude ? 'Claude Code' : skill.pluginId ? 'Plugin' : skill.provenance.startsWith('.agents') ? 'Repo' : skill.name.startsWith('.') ? 'System' : 'Personal';
@@ -40,7 +41,7 @@ export function pluginRow(plugin: PluginEntry, score: number, run: () => void): 
 
 /** `/`: usable skills, ranked in with the caller's own Commands rows (never plugins — those belong to @ and +). */
 export function buildSlashRows(query: string, skills: readonly SkillEntry[], onSkill: (skill: SkillEntry) => void, commandRows: MenuRow[],
-  native?: {commands?: readonly {name:string;description?:string}[]; insert(token:string):void}): MenuRow[] {
+  native?: {commands?: readonly {name:string;description?:string}[]; insert(token:string):void}, atStart = true): MenuRow[] {
   // The explicit /skill: namespace never resolves to a built-in or provider command.
   const scoped=query.toLowerCase().startsWith('skill:');
   if(scoped) {query=query.slice(6);commandRows=[];}
@@ -53,7 +54,7 @@ export function buildSlashRows(query: string, skills: readonly SkillEntry[], onS
     const score=scoreItem(name,command.description,query);
     if(score!==null) nativeRows.push({key:`native:${name}`,section:'Provider',label:`/${name}`,description:command.description,icon:<Server size={14}/>,score,run:()=>native.insert(`/${name} `)});
   }
-  const picked = skills.filter(skill=>skillUsable(skill)&&(!scoped||skill.claude!=='command')).flatMap(skill => { const score = skillScore(skill, query); return score === null ? [] : [{ skill, row: skillRow(skill, score, () => onSkill(skill)) }]; }).slice(0, 30);
+  const picked = skills.filter(skill=>skillUsable(skill)&&(!scoped||skill.claude!=='command')).flatMap(skill => { const score = skillScore(skill, query, atStart); return score === null ? [] : [{ skill, row: skillRow(skill, score, () => onSkill(skill)) }]; }).slice(0, 30);
   // #729: a Claude Code command is a command, so it lists with the built-in ones (after them) rather than under Skills.
   const rows = picked.filter(entry => entry.skill.claude !== 'command').map(entry => entry.row), claude = picked.filter(entry => entry.skill.claude === 'command').map(entry => entry.row);
   return rankSections([{ title: 'Skills', rows }, { title: 'Commands', rows: [...commandRows, ...claude] }, {title:'Provider', rows:nativeRows}]).flatMap(section => section.rows.map(row => ({ ...row, section: section.title })));
