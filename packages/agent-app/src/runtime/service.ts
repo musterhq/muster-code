@@ -21,6 +21,7 @@ import type { AgentEvent, ApprovalData, ApprovalDecision, Chat, ChatRecovery, Co
 import { CONTEXT_OVERFLOW, REQUEST_TOO_LARGE, effectiveContextWindow, musterCompactAt, reportedWindowFor, withUserWindow } from '../shared/context-window.ts';
 import { modelKey } from '../shared/model-catalog.ts';
 import type { PendingAttentionSummary, AttentionRequest } from '../shared/attention-protocol.ts';
+import type { TerminalAttention } from './terminal-sessions.ts';
 import { discoverLocalProviders } from './provider-discovery.ts';
 import { homedir } from 'node:os';
 import { absentCliAgentRows } from './adapters/cli-agents.ts';
@@ -180,7 +181,8 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
     ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${where(group)}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
-export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>;
+  /** #1243: terminals whose CLI agent said it waits for the user; they join the Needs-you summary. Call `attentionChanged()` when this changes. */ terminalAttention?: () => readonly TerminalAttention[]; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
   /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
   /** Hosted server only: what a project's lead is told when that project's tickets are on the server (null: they are this runtime's own). */ coordinatorBrief?: import('./domains/types.ts').CoordinatorBriefResolver;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
@@ -377,6 +379,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     for (const [itemId, pending] of approvals) add(pending.chatId, {itemId, kind:'approval', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider approval'});
     for (const [itemId, pending] of questions) add(pending.chatId, {itemId, kind:'question', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider question'});
     for (const request of secretRequests.pendingRequests()) add(request.chatId, {itemId:request.itemId, kind:'question', createdAt:request.createdAt, expiresAt:request.expiresAt, sourceLabel:'Secret request'});
+    let waitingTerminals: readonly TerminalAttention[] = [];
+    try { waitingTerminals = options.terminalAttention?.() ?? []; } catch { /* terminal registry unavailable */ }
+    for (const wait of waitingTerminals) add(wait.chatId, {itemId:wait.itemId, kind:'question', createdAt:wait.since, sourceLabel:'Terminal', terminalId:wait.terminalId, terminalTitle:wait.title.slice(0, 80)});
     const attention: PendingAttentionSummary = {totalRequests:0, chats:[]};
     for (const chat of current.chats) {
       const items = requests.get(chat.id); if (!items?.length) continue;
@@ -3096,6 +3101,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     return power.handle(input.state);
   }
   return {invoke, power: powerEvent,
+    /** #1243: a terminal started or stopped waiting; publish a fresh snapshot so badges and toasts follow. */
+    attentionChanged(): void { if (!disposed && !closing) state(); },
     // Server-only capability, never a caller-controlled ID on project.create.
     async createReservedProject(reservedId: string, input: Record<string, unknown>) {
       if (!options.memoryAccess || disposed || closing) throw new Error('Hosted project creation unavailable.');
