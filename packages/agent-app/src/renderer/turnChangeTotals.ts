@@ -1,4 +1,4 @@
-import {diffLines} from 'diff';
+import {lineCountSteps, runToEnd, smallEnough} from '../shared/line-diff.ts';
 import {parseInlineDiff} from './inlineDiffModel.ts';
 
 /**
@@ -16,16 +16,34 @@ export function countPatchLines(diff: string): ChangeCounts {
   return {adds, dels};
 }
 
+/** Recent full-text counts by exact contents (null: past the line limit, use the patches). The pill recounts the turn on every streamed event; the texts rarely change. */
+const countCache = new Map<string, Map<string, ChangeCounts | null>>();
+const COUNT_CACHE_SIZE = 32;
+let countInBackground: ((before: string, after: string) => void) | undefined;
+
+/**
+ * The page registers a background counter (turnCountsBackground.ts): a big pair of texts is then counted in the diff worker
+ * and, until it lands, the pill shows the patches' own counts. Without one (the host, tests) the count runs in place.
+ */
+export function countLargeDiffsWith(schedule: ((before: string, after: string) => void) | undefined): void {
+  countInBackground = schedule;
+}
+
+export function rememberLineDiffCounts(before: string, after: string, counts: ChangeCounts | null): void {
+  if (!countCache.has(before) && countCache.size >= COUNT_CACHE_SIZE) countCache.delete(countCache.keys().next().value!);
+  const byAfter = countCache.get(before) ?? new Map<string, ChangeCounts | null>();
+  byAfter.set(after, counts);
+  countCache.set(before, byAfter);
+}
+
+/** Net lines of the real diff of two texts (the shared engine, no edit-length cap), or null to use the patches instead. */
 function countLineDiff(before: string, after: string): ChangeCounts | null {
-  const changes = diffLines(before, after, {timeout: 1000, maxEditLength: 4000});
-  if (!changes) return null;
-  let adds = 0, dels = 0;
-  for (const change of changes) {
-    if (!change.added && !change.removed) continue;
-    const lines = change.value === '' ? 0 : change.value.split('\n').length - (change.value.endsWith('\n') ? 1 : 0);
-    if (change.added) adds += lines; else dels += lines;
-  }
-  return {adds, dels};
+  const cached = countCache.get(before)?.get(after);
+  if (cached !== undefined) return cached;
+  if (countInBackground && !smallEnough(before, after)) { countInBackground(before, after); return null; }
+  const counts = runToEnd(lineCountSteps(before, after));
+  rememberLineDiffCounts(before, after, counts);
+  return counts;
 }
 
 /**

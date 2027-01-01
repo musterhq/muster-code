@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, Download, Eye, FileArchive, Folder, FolderPlus, RefreshCw, Search, X } from 'lucide-react';
 import { IMPORT_SOURCES, IMPORT_SOURCE_LABELS, type ImportListPage, type ImportPreview, type ImportRunResult, type ImportSessionSummary, type ImportSource, type ImportSourceState } from '../../shared/domains/import-protocol';
+import type { TimelineItem } from '../../shared/protocol';
 import { invoke, subscribe } from '../bridge';
 import { notifyError, selectChat } from '../store';
 import { useStore } from '../useStore';
@@ -209,6 +210,11 @@ export function ImportPreviewPanel({ preview, selected, selectable, busy, onTogg
 }
 
 /** Chat-header badge for an imported chat (from the leading `imported` notice's data). Styled like the fork origin note. */
+/** The notice an imported chat starts with ("Imported from …"). */
+export function importedNotice(items: readonly TimelineItem[]): TimelineItem | undefined {
+  return items.find(item => item.kind === 'notice' && item.data?.kind === 'imported');
+}
+
 export function ImportOrigin({ data }: { data: Record<string, unknown> }): React.ReactElement {
   const source = data.source as ImportSource | undefined;
   const label = source ? IMPORT_SOURCE_LABELS[source] ?? String(source) : 'another app';

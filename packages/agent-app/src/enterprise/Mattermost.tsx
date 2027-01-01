@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import type { Result } from '../main/enterprise/session';
 import { channelLabel, draftKey, feedKey, olderBefore, postTime, scopedSend } from './mattermost-view';
 
@@ -76,11 +77,11 @@ export function Mattermost({ workspace }: { workspace: string }) {
       }
     }
     void read();
-    const timer = setInterval(read, 30000);
+    const stopTimer = startActiveInterval(read, 30000, 'visible');
     window.addEventListener('focus', read);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
       window.removeEventListener('focus', read);
     };
   }, [workspace, channel, root, open, refresh]);

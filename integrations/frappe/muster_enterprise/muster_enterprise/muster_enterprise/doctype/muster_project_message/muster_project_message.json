@@ -1,0 +1,20 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Project Message",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "autoname": "hash",
+  "title_field": "project",
+  "fields": [
+    {"fieldname": "workspace", "label": "Workspace", "fieldtype": "Link", "options": "Muster Workspace", "reqd": 1, "search_index": 1, "set_only_once": 1},
+    {"fieldname": "project", "label": "Project", "fieldtype": "Link", "options": "Muster Project", "reqd": 1, "search_index": 1, "set_only_once": 1},
+    {"fieldname": "body", "label": "Body", "fieldtype": "Long Text", "reqd": 1},
+    {"fieldname": "author", "label": "Author", "fieldtype": "Data", "set_only_once": 1},
+    {"fieldname": "request_key", "label": "Request Key", "fieldtype": "Data", "unique": 1},
+    {"fieldname": "units", "label": "Units", "fieldtype": "Int"},
+    {"fieldname": "sent_day", "label": "Sent Day", "fieldtype": "Date"}
+  ],
+  "permissions": [],
+  "modified": "2026-12-30 10:00:00.000000",
+  "field_order": ["workspace", "project", "body", "author", "request_key", "units", "sent_day"]
+}

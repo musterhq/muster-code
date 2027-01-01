@@ -101,8 +101,8 @@ test('prepareReportHtml makes a standards-mode UTF-8 document and puts the heigh
   assert.ok(declared.startsWith('<!DOCTYPE html><meta charset="utf-8">'), 'a declared doctype stays first');
   assert.equal(prepareReportHtml('<meta charset="utf-8"><p>x</p>', false).match(/charset/g)?.length, 1, 'no second charset when one is declared');
   assert.ok(!prepareReportHtml('<p>x</p>', false).includes('<script'), 'no script injected when scripts are off');
-  assert.match(REPORT_HEIGHT_SCRIPT, /parent\.postMessage\(\{muster:'report-height',height:h\},'\*'\)/);
-  assert.doesNotMatch(REPORT_HEIGHT_SCRIPT, /fetch|XMLHttpRequest|localStorage|document\.cookie|eval|import\(/, 'it reads layout and sends one number');
+  assert.match(REPORT_HEIGHT_SCRIPT, /parent\.postMessage\(\{muster:'report-height',height:h,width:w\},'\*'\)/);
+  assert.doesNotMatch(REPORT_HEIGHT_SCRIPT, /fetch|XMLHttpRequest|localStorage|document\.cookie|eval|import\(/, 'it reads layout and sends its size');
 });
 
 function fakeWindow(overrides: Partial<PrintWindow> = {}): {window: PrintWindow; log: string[]} {

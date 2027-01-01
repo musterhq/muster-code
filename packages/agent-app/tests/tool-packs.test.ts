@@ -29,8 +29,8 @@ test('#1247 an on-demand browser or computer-use tool runs in the same turn thro
   const navigate = await browser({method: 'tools/call', params: {name: 'browser_tool', arguments: {tool: 'browser_navigate', arguments: {url: 'https://example.com'}}}});
   assert.equal(textOf(navigate), 'ran browser_navigate');
   assert.deepEqual(ran, [{tool: 'browser_navigate', args: {url: 'https://example.com'}}], 'the real tool ran with the real arguments');
-  await browser({method: 'tools/call', params: {name: 'browser_tool', arguments: {tool: 'render_html', arguments: '{"html":"<p>hi</p>","title":"Hi"}'}}});
-  assert.deepEqual(ran.at(-1), {tool: 'render_html', args: {html: '<p>hi</p>', title: 'Hi'}}, 'arguments sent as a JSON string mean the same call');
+  await browser({method: 'tools/call', params: {name: 'browser_tool', arguments: {tool: 'render_html', arguments: '{"html":"<p>hi</p>","title":"Hi","height":120}'}}});
+  assert.deepEqual(ran.at(-1), {tool: 'render_html', args: {html: '<p>hi</p>', title: 'Hi', height: 120}}, 'arguments sent as a JSON string mean the same call');
   const missing = await browser({method: 'tools/call', params: {name: 'browser_tool', arguments: {tool: 'browser_type'}}});
   assert.equal(missing.result.isError, true); assert.match(textOf(missing), /browser_type needs text; nothing ran/); assert.match(textOf(missing), /"secret"/, 'with the tool\'s parameters');
   const unknown = await browser({method: 'tools/call', params: {name: 'browser_tool', arguments: {tool: 'browser_teleport'}}});

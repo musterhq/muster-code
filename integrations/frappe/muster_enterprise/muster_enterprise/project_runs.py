@@ -58,10 +58,17 @@ def _steps(site, user, workspace, doc):
     return steps[-STEP_LIMIT:]
 
 
-def run(workspace, task):
+def run(workspace, task, project=""):
     site, user, row = api.access(workspace, "Agent")
-    _task(row, task)
+    if project:
+        row = projects.select(row, user, project)
     empty = dict(site_id=site.site_id, rows=[])
+    if getattr(row, "muster_project", None):
+        if not projects.assigned(row) or not isinstance(task, str):
+            api.deny()
+        projects.native_task(row, task)
+        return empty
+    _task(row, task)
     doc = frappe.db.get_value(inbox_work.DOCTYPE, {"employee": user, "workspace": workspace, "task": task},
                               inbox_work.FIELDS, as_dict=True)
     if not doc and frappe.db.table_exists("Muster Work Order") is True:
@@ -96,13 +103,14 @@ def review_steps(steps, delegated, roles):
     return sorted(result, key=lambda step: step["at"])[-STEP_LIMIT:]
 
 
-def dashboard(workspace, task):
+def dashboard(workspace, task, project=""):
+    routed = (project,) if project else ()
     from muster_enterprise import project_delegation, project_room
-    data = run(workspace, task)
+    data = run(workspace, task, *routed)
     if data["rows"] and project_delegation.enabled():
         team = project_room.roster(workspace)
         roles = {m["id"]: m["role"] for m in team if m["state"] == "enabled"}
-        events = project_delegation.feed(workspace, frappe.session.user, [task], team)
+        events = project_delegation.feed(workspace, frappe.session.user, [task], team, *routed)
         row = data["rows"][0]
         row["steps"] = json.dumps(review_steps(json.loads(row["steps"]), events, roles), ensure_ascii=False)
     return data

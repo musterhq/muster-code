@@ -55,7 +55,7 @@ export function WorkControls(){
  // PendingAttention or another control joined the row).
  const root=useRef<HTMLDivElement>(null);
  useEffect(()=>{
-  const element=root.current,center=element?.parentElement;
+  const element=root.current,center=element?.closest<HTMLElement>('.center');
   if(!element||!center)return;
   const apply=()=>{
    center.toggleAttribute('data-compact-header', center.clientWidth < 600);

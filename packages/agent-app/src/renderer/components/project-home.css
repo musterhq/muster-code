@@ -1,7 +1,9 @@
 .pp { container:project / inline-size; }
 .pp .pp-title .project-inline.pp-name, .pp .pp-name { font-size:var(--fs-22); letter-spacing:-.03em; line-height:1.25; }
 .pp .pp-icon { width:36px; height:36px; border-radius:var(--radius-10); }
-.pp .pp-tabs { gap:12px; overflow-x:auto; scrollbar-width:thin; }
+/* overflow-y:hidden: the selected tab's underline sits 1px below the strip; with overflow-x:auto that 1px made the strip a
+   vertical scroller too, and Linux drew a stray mini scrollbar at its right end (#1265 D22). */
+.pp .pp-tabs { gap:12px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
 .pp .pp-tab { display:flex; align-items:center; gap:7px; flex:none; height:40px; padding:0 6px; }
 .pp .pp-tab svg { stroke-width:1.65; }
 .pp .pp-tab[aria-selected=true]::after { left:4px; right:4px; }

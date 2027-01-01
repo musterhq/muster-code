@@ -45,6 +45,10 @@ Boundaries:
 | [MUS-SPEC-11-1292B](11-memory.md#mus-spec-11-1292b) | Reflect answers each person from their own bank only, the engine prompt and model never contain another person's note, and a removed member is refused (simulated Hindsight). | [`SIMULATED Hindsight: reflect answers each person from their own bank only; the prompt the engine builds and the model it asks never contain another person's note, and a member removed from the workspace is refused`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1292C](11-memory.md#mus-spec-11-1292c) | The organisation default and the workspace override decide before any request leaves; local-only and locked-off settings reach neither retain, recall nor reflect, and a person cannot widen them (simulated Hindsight). | [`SIMULATED Hindsight: the organisation default and the workspace override decide before any request leaves; a local-only workspace and a locked-off organisation reach neither retain, recall nor reflect, and a person cannot widen what the workspace narrowed`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
 | [MUS-SPEC-11-1292D](11-memory.md#mus-spec-11-1292d) | Secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an outage never turns a refusal into an answer (simulated Hindsight). | [`SIMULATED Hindsight: secrets are scrubbed before retain, an engine without a language model reports reflect as unavailable without leaking, and an engine outage never turns a refusal into an answer`](../../../packages/server/tests/hindsight-fake-1292.test.ts) |
+| [MUS-SPEC-11-1279A](11-memory.md#mus-spec-11-1279a) | After a note is deleted, its engine copy (stored under its own engine id, linked by document id) is absent from the run context, browse and recall; the engine delete is queued; a corrected note's engine copy is not recalled either. | [`a deleted note's engine copy (same document_id) never reaches the run context`](../../../packages/agent-app/tests/memory-privacy.test.ts) |
+| [MUS-SPEC-11-1279B](11-memory.md#mus-spec-11-1279b) | Over 18 labelled requests, at least 40% of the recalled notes are relevant and at least 60% of the wanted notes are found; an unrelated preference never takes a note slot; at most two ride along as standing preferences; "continue" and a README typo fix get at most two notes. | [`saved preferences no longer crowd out the notes a request needs`](../../../packages/agent-app/tests/memory-recall-quality.test.ts) |
+| [MUS-SPEC-11-1279C](11-memory.md#mus-spec-11-1279c) | After one recall that never answers, the next turn takes under 50 ms and does not ask the engine, status reads local-only with a reason, and the engine is asked again after a minute; an engine whose last request failed is also skipped, and so is one that outlasts the run's 2-second prompt budget. | [`a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so`](../../../packages/agent-app/tests/hindsight-service.test.ts) |
+| [MUS-SPEC-11-1279D](11-memory.md#mus-spec-11-1279d) | A run suggestion does not start with the request and holds no "Done.", "Review the changes…" or "Let me know…"; it keeps the sentence naming the changed files; the request is stored beside it; a boilerplate-only answer becomes "Changed <files>."; the auto-saved lesson holds only the outcome. | [`a run suggestion is the lesson from the outcome, not the request plus a status line`](../../../packages/agent-app/tests/memory-completion.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -381,3 +385,49 @@ Boundaries:
 - Environment: Real Muster memory service against a loopback fake engine.
 - Known gaps: Real engine error wording and retry behaviour were not observed.
 - Evidence: local; cd packages/server && node --experimental-transform-types --test --test-concurrency=1 tests/hindsight-fake-1292.test.ts (macOS 27.2, PostgreSQL 14); exit 0; 4 passed, 0 failed, 0 skipped; commit 4f0730345c57ef6710c83c1fdf28488942620a62
+
+### Memory engine fixes (#1279)
+
+<a id="mus-spec-11-1279a"></a>
+#### MUS-SPEC-11-1279A: A deleted note's engine copy never reaches an agent
+
+- Precondition: A memory engine is set up (a local HTTP engine that stores each saved note under its own new id, with the note's document id and local id). A folder note "The API server runs on port 8080 in development." is saved, so it exists locally and in the engine.
+- Action: Delete the note in Memory, then build the memory context for "Which port does the API server use in development?", browse and recall. Then save "port 4000", correct it to "port 3000" and build the context again.
+- Expected result: The engine still answers with its copy, but no run context, browse or recall result contains "8080", and the engine document delete is queued for the note's id. After the correction, the context has "port 3000" and not "4000".
+- Test: `packages/agent-app/tests/memory-privacy.test.ts::a deleted note's engine copy (same document_id) never reaches the run context`
+- Environment: Node test runner; the memory domain on a temp database with the vendored engine client (bundled with esbuild) talking HTTP to a loopback engine; no real engine.
+- Known gaps: A real engine's recall format was not observed; the loopback engine sends `document_id`, `mentioned_at`, `tags` and `metadata.local_id`. The engine here does not support document deletion, so the delete stays queued; the actual engine-side delete is covered by the MEM-14 tests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1279b"></a>
+#### MUS-SPEC-11-1279B: Saved preferences do not crowd out the notes a request needs
+
+- Precondition: No memory engine. Local memory holds 8 Personal notes (5 of them preferences such as "Answer in British English spelling.") and 16 notes for one repository, including an old and a new port note and two near-duplicate migration notes.
+- Action: Build the memory context in a folder chat for 18 requests, each labelled with the notes a careful person would want included, among them "continue" and "Fix the typo in the README".
+- Expected result: At least 40% of the recalled notes are relevant, and at least 60% of the wanted notes reach the run. A preference that shares no word with the request never takes a note slot; at most two such preferences ride along, on their own "Standing preferences" line. "continue" and the README request get at most two notes in total. A preference that matches the request ("Write the commit message…") is recalled as a note.
+- Test: `packages/agent-app/tests/memory-recall-quality.test.ts::saved preferences no longer crowd out the notes a request needs`
+- Environment: Node test runner; the memory domain's run contributor on a temp database with synthetic local notes; no engine, no network.
+- Known gaps: Synthetic notes and hand-made labels. Word matching has no stemming ("tests" does not match "test"), near-duplicates and contradictions are still both recalled, and "Which database are we using?" still misses the Postgres note. Engine recall quality is not measured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1279c"></a>
+#### MUS-SPEC-11-1279C: A hung or failing memory engine does not slow every turn
+
+- Precondition: A memory engine is set up for a folder chat. In the first part it accepts recall requests and never answers; in the second part every recall fails.
+- Action: Build the memory context for a turn, then for a second turn, and read the memory status. Move the clock forward 61 seconds and build it again. Repeat the first two turns with the failing engine, and with a hung engine under the default 4-second recall wait (so the run's 2-second prompt budget runs out first).
+- Expected result: The first turn waits up to the recall timeout. The second turn takes under 50 ms and does not ask the engine. Status reads "local-only" with a reason that the engine did not answer, not "connected". After a minute the engine is asked again. With the failing engine, and with the hung engine under the default wait, the second turn does not ask it either and status reads "local-only".
+- Test: `packages/agent-app/tests/hindsight-service.test.ts::a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so`
+- Environment: Node test runner; the memory domain on a temp database with a stub engine client and a 300 ms recall timeout (the default 4 s in the last part); the date is mocked, timers are real; no network.
+- Known gaps: Calls the run contributor, not a whole turn through the agent service, so the measured time is the memory step only. The Memory screen's wording for the paused state is not checked. Explicit recall from the Memory screen still asks the engine during the pause.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1279d"></a>
+#### MUS-SPEC-11-1279D: A run suggestion is a lesson, not the request and a status line
+
+- Precondition: A folder chat with Memory set to ask before saving. A run answered "zzedit: add a notes module that lists saved notes" by editing `src/notes.ts` and `src/index.ts` and closing with "Done. I created `src/notes.ts` with `listNotes()`, … Review the changes in the Changes panel. Let me know if you want tests."
+- Action: The run finishes. Then a second run edits two files and answers only "Done. Review the changes in the Changes panel." Then Memory is set to save after completed runs and a third run finishes.
+- Expected result: The suggestion in the Memory inbox does not start with the request and has no "Done.", "Review the changes" or "Let me know"; it keeps the sentence that names `src/notes.ts`. The request is stored beside the suggestion, not inside it. The second suggestion reads "Changed src/a.ts and src/b.ts.". The saved lesson from the third run holds no request text and no boilerplate.
+- Test: `packages/agent-app/tests/memory-completion.test.ts::a run suggestion is the lesson from the outcome, not the request plus a status line`
+- Environment: Node test runner; the memory domain on a temp database with a stub engine client; runs are settled through the domain hook with timeline rows written to the store; no provider, no network.
+- Known gaps: The lesson is picked from the agent's closing message by rules (boilerplate patterns, sentences naming files, commands or decisions); it is not summarised by a model, and English closing phrases are the only boilerplate recognised. The Memory screen card is not rendered here.
+- Evidence: UNVERIFIED

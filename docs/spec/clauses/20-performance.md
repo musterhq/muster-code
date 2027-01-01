@@ -26,14 +26,33 @@ Boundaries:
 | [MUS-SPEC-20-553B](20-performance.md#mus-spec-20-553b) | After 20 streamed reply tokens, links in the transcript have re-rendered at most 2 times. | [`streaming 20 tokens does not re-render resource links`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-553C](20-performance.md#mus-spec-20-553c) | After 20 streamed reply tokens, the Changes view has re-rendered at most 2 times. | [`streaming 20 tokens does not re-render the changes view`](../../../packages/agent-app/tests/chat-render-bounds-dom.tsx) |
 | [MUS-SPEC-20-813A](20-performance.md#mus-spec-20-813a) | A panel that opens while the window is inactive ends its fade-in at full opacity, and no animation keeps ticking while inactive; a focused window still fades in and spins. | [`a panel that opens while the window is inactive is visible, and nothing keeps animating`](../../../packages/agent-app/tests/idle-animations-813.test.ts) |
+| [MUS-SPEC-20-1240A](20-performance.md#mus-spec-20-1240a) | The idle preload after boot loads exactly the Settings and Projects screens; nothing loads before the window is idle. | [`after startup only Settings and Projects are loaded ahead of time, and the other screens load on first open`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240B](20-performance.md#mus-spec-20-1240b) | A 2 s poll fires no timer in 10 minutes unfocused or hidden, runs once at once on return, and leaves no timer when stopped. | [`a poll wakes no timer while the window is unfocused or hidden, and runs at once when it is back`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240C](20-performance.md#mus-spec-20-1240c) | A live feed polls 3 times in 15 s while visible but unfocused, fires no timer while hidden, and reads once when shown. | [`a live feed keeps polling while the window is visible but unfocused, and stops while it is hidden`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
+| [MUS-SPEC-20-1240D](20-performance.md#mus-spec-20-1240d) | No file under src/renderer or src/enterprise calls setInterval except the activity gate itself. | [`no window code polls with a raw setInterval`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
-| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. Known failure until #1245. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1245A](20-performance.md#mus-spec-20-1245a) | Opening a 100,000-row chat reads at most 300 rows and shows the latest 300; paging up to the top shows all 100,000 in order, once each, with no page over 300 rows. | [`opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245B](20-performance.md#mus-spec-20-1245b) | A changed row older than the loaded page is not appended at the end; its newer copy shows when its page loads. A new row joins the end. | [`a changed row older than the loaded page waits for its page, and a new row joins the end`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245C](20-performance.md#mus-spec-20-1245c) | Scrolling up asks for one page with no new indicator, and the message the reader was on stays on screen after the page arrives. | [`scrolling to the top of a long chat loads the next page silently and keeps the reading position`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1245D](20-performance.md#mus-spec-20-1245d) | Find in a long chat asks for every older row, and its match count covers the whole history. | [`Find in a long chat loads the rest of its history`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1245E](20-performance.md#mus-spec-20-1245e) | A 100,000-row chat opened on its latest page shows the same Summary card, up-arrow message history, turn list and import banner as the whole chat, from one read of your messages and the rows the Summary sums up. | [`a 100k-item chat opened on its latest page shows the same summary, message history, turns and import banner as the whole chat`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245F](20-performance.md#mus-spec-20-1245f) | The turn list of a long chat shows the same first and last turns as the whole chat; opening a turn above the loaded page asks for the rest and shows it. | [`the turn list of a long chat lists every turn, and a turn above the loaded page opens there`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1237A](20-performance.md#mus-spec-20-1237a) | Streaming an 8,000-word reply in 400-character updates parses at most 3 times its length, and each paragraph renders at most 3 times. | [`streaming an 8,000-word reply parses at most three times its length`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237B](20-performance.md#mus-spec-20-1237b) | The streamed reply's HTML, code colours included, equals one ReactMarkdown render of the whole text, also at every character of a tricky document. | [`a streamed reply renders exactly like a one-shot parse, code colours included`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237C](20-performance.md#mus-spec-20-1237c) | A coloured code block keeps its DOM element and its colours through 40 later updates. | [`code blocks keep their element and colours while the rest of the reply streams`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
+| [MUS-SPEC-20-1237D](20-performance.md#mus-spec-20-1237d) | At every streamed prefix the segments hold the same nodes and positions as a one-shot parse. | [`random documents streamed in random steps always split like a one-shot parse`](../../../packages/agent-app/tests/markdown-blocks-1237.test.ts) |
 | [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
-| [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. Known failure until #1237. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
+| [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1229A](20-performance.md#mus-spec-20-1229a) | A 20,000-word streamed reply sends at most twice its size to the window in total; the window's rows deeply equal durable history. | [`streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
 | [MUS-SPEC-20-1229B](20-performance.md#mus-spec-20-1229b) | A missed append asks for that one message, never guesses text, and the resync plus a later overlapping append give the exact text. | [`a missing or mismatched append asks for that message again, and the resync restores the exact text`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
 | [MUS-SPEC-20-1229C](20-performance.md#mus-spec-20-1229c) | New rows, rewrites, a reloaded window, tool rows and settled rows go whole; the event other listeners see keeps its whole text. | [`text that is not a pure append, a reloaded window and a finished row are sent whole`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
 | [MUS-SPEC-20-1229D](20-performance.md#mus-spec-20-1229d) | In the app store, an append that does not fit makes exactly one `chat.timelineItem` read and no other timeline read. | [`an append that does not fit reads that one message again, not the whole chat`](../../../packages/agent-app/tests/store-selectors.tsx) |
+| [MUS-SPEC-20-1262A](20-performance.md#mus-spec-20-1262a) | Typing in a chat with five long replies costs at most 2.5 times the time per key of typing in an empty chat, from the key to the end of its frame. | [`typing in a long chat costs about what it costs in an empty chat`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
+| [MUS-SPEC-20-1262B](20-performance.md#mus-spec-20-1262b) | A key typed in the composer of a long chat reads no element sizes or computed styles from script. | [`a key typed in the composer reads no sizes from the page`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
+| [MUS-SPEC-20-1262C](20-performance.md#mus-spec-20-1262c) | A streamed chunk in a chat with five long replies costs at most 2.5 times the time of a chunk in an empty chat, from the chunk to the end of its frame. | [`a streamed chunk in a long chat costs about what it costs in an empty chat`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
+| [MUS-SPEC-20-1262D](20-performance.md#mus-spec-20-1262d) | The reply stays at the bottom while it streams, and keeping it there reads the transcript height at most twice per chunk on average. | [`keeping a streaming reply in view reads the transcript height at most twice per chunk`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
+| [MUS-SPEC-20-1262E](20-performance.md#mus-spec-20-1262e) | Each streamed chunk renders at most one transcript row: the reply that grew. | [`a streamed chunk re-renders only the row that grew`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
 
 ### Startup size
 
@@ -94,6 +113,52 @@ Boundaries:
 - Known gaps: windowActivity.ts, which sets the attribute, is not driven here; the test sets it directly.
 - Evidence: UNVERIFIED
 
+### Idle window: lazy screens and paused polls (#1240)
+
+<a id="mus-spec-20-1240a"></a>
+#### MUS-SPEC-20-1240A: Only Settings and Projects load ahead of time
+
+- Precondition: The app has finished booting; its ten lazy screens and tabs have not been opened.
+- Action: The window goes idle, which runs the screen preload.
+- Expected result: Settings and Projects are loaded, and no other screen. Nothing loads before the window is idle. The other screens still load the first time they are opened.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::after startup only Settings and Projects are loaded ahead of time, and the other screens load on first open`
+- Environment: Node test runner; the real `preloadScreens` with the real list of screens, each loader replaced by a recorder; no renderer build.
+- Known gaps: Measure: which screens load. Memory saved is not measured here. That an unloaded screen opens on first use is React.lazy's job, covered by the existing navigation DOM suites.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240b"></a>
+#### MUS-SPEC-20-1240B: A poll keeps no timer while the window is not in use
+
+- Precondition: The window-activity gate is installed and a 2-second poll runs through `startActiveInterval`.
+- Action: The window loses focus for 10 minutes, then gets it back; later it is hidden for 10 minutes, then shown; then the poll is stopped.
+- Expected result: No timer fires while the window is unfocused or hidden (it was 300 wake-ups in 10 minutes before). The poll runs once, at once, when the window is back, then keeps its 2-second rhythm. A stopped poll leaves no timer.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::a poll wakes no timer while the window is unfocused or hidden, and runs at once when it is back`
+- Environment: Node test runner with mocked timers and clock; a fake document and window that send the same focus, blur and visibility events as Chromium. Every timer callback is counted, including ones that would skip their work.
+- Known gaps: Measure: timer wake-ups. Idle CPU of the real app is measured by hand in the PR, not here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240c"></a>
+#### MUS-SPEC-20-1240C: A live feed keeps updating beside another app and stops when hidden
+
+- Precondition: A 5-second feed poll runs through `startActiveInterval` with the `visible` gate, as the enterprise chat, inbox and discussion feeds do.
+- Action: The window loses focus but stays on screen for 15 seconds; then it is hidden for 10 minutes; then it is shown.
+- Expected result: The feed polls 3 times while visible but unfocused, fires no timer while hidden, and reads once at once when shown.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::a live feed keeps polling while the window is visible but unfocused, and stops while it is hidden`
+- Environment: Node test runner with mocked timers and clock; fake document and window.
+- Known gaps: Which feeds use the `visible` gate is a choice in each component; the test checks the gate, not each component.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1240d"></a>
+#### MUS-SPEC-20-1240D: Window code never polls with a raw setInterval
+
+- Precondition: The source of the desktop window (`src/renderer`) and the enterprise window (`src/enterprise`).
+- Action: Scan every `.ts` and `.tsx` file for `setInterval(`.
+- Expected result: The only call is inside the activity gate (`renderer/windowActivity.ts`). Every other repeating timer goes through `startActiveInterval`.
+- Test: `packages/agent-app/tests/idle-timers-1240.test.ts::no window code polls with a raw setInterval`
+- Environment: Node test runner; reads source files only.
+- Known gaps: A text scan. It does not see a poll built from a self-rescheduling `setTimeout`; the ones found today (sub-agent transcripts, listening ports) were moved to the gate by hand. Main-process timers are out of scope: they run agent work that must go on while the window is hidden.
+- Evidence: UNVERIFIED
+
 ### Day dividers on a long chat (#770)
 
 <a id="mus-spec-20-770a"></a>
@@ -105,6 +170,52 @@ Boundaries:
 - Test: `packages/agent-app/tests/day-dividers.test.ts::cheap enough to run on every streamed update of a long chat`
 - Environment: Node test runner; the real `dividerRows` with `Date.parse` counted for the duration of the test. The main check counts work, so a busy CI runner does not change it; the time ceiling is ten times the cost seen on a loaded runner.
 - Known gaps: Only timestamp parsing is counted. Other per-row work (the day boundary of each user message) is bounded only by the time ceiling.
+- Evidence: UNVERIFIED
+
+### Long replies parse only what is still being written (#1237)
+
+<a id="mus-spec-20-1237a"></a>
+#### MUS-SPEC-20-1237A: Streaming an 8,000-word reply parses at most three times its length
+
+- Precondition: An 8,000-word reply (about 40,000 characters): 60-word paragraphs, a heading and a short list every fourth paragraph, and two code blocks near the start.
+- Action: The reply streams into the real `MessageBodyCore` in 101 updates of 400 characters each. A remark plugin counts every character the Markdown parser reads.
+- Expected result: The parser reads at most 3 times the reply's length in total, and paragraphs render at most 3 times each in total. Measured locally: 1,914,701 characters (47.6 times) and 6,579 paragraph renders before; 55,877 characters (1.39 times) and 225 renders for 128 paragraphs after.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::streaming an 8,000-word reply parses at most three times its length`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker. The limits count characters and renders, so they do not depend on the machine.
+- Known gaps: Counts parsing and paragraph renders, not frame time in the app. One block still being written is parsed again in full on each update, so a single very long list or code block costs as much as before.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237b"></a>
+#### MUS-SPEC-20-1237B: A streamed reply renders exactly like a one-shot parse
+
+- Precondition: The same 8,000-word reply has streamed in, and a short document with lists that continue after a blank line, an ordered list, a table, a quote, a fence with blank lines, a repeated heading, a late link definition and a carriage return.
+- Action: Compare the streamed HTML with one ReactMarkdown render of the whole text with the reply's plugins, after the code colours arrive. Then stream the short document one character at a time and compare at every step.
+- Expected result: The HTML is identical, code colours included, at the end of the long reply and at every step of the short one.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::a streamed reply renders exactly like a one-shot parse, code colours included`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker that colours every line.
+- Known gaps: This also passes before the change: it guards that the faster path changes nothing on screen. It uses `MessageBodyCore` with a plain code renderer, not every renderer of the chat reply.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237c"></a>
+#### MUS-SPEC-20-1237C: Code blocks do not flicker while the rest of the reply streams
+
+- Precondition: A chat reply (`MessageBody`) shows a closed TypeScript code block that has been coloured.
+- Action: 40 more updates add words and headings after it.
+- Expected result: After every update the code block is the same DOM element and still coloured. It never drops back to plain text.
+- Test: `packages/agent-app/tests/markdown-blocks-1237-dom.tsx::code blocks keep their element and colours while the rest of the reply streams`
+- Environment: Real components in a DOM suite (linkedom); a stand-in highlight worker.
+- Known gaps: This also passes before the change: it guards syntax highlighting (a protected feature) against remounts that the new segments could cause. A reply that gains a link definition, or its first `$`, while streaming is rendered again once, so its code blocks are coloured again once.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1237d"></a>
+#### MUS-SPEC-20-1237D: Splitting a streamed reply gives the same nodes as a one-shot parse
+
+- Precondition: Five hand-written documents and 40 random documents built from tricky lines (lists, ordered lists, fences, maths, tables, quotes, setext headings, indented code, HTML).
+- Action: Stream each through the splitter one character or a few characters at a time, with the reply's maths and GFM syntax.
+- Expected result: At every prefix the finished and open segments together hold exactly the nodes, with the same source positions, as a one-shot parse of that prefix. Finished segments keep their identity, and a document with a definition or a carriage return is rendered whole.
+- Test: `packages/agent-app/tests/markdown-blocks-1237.test.ts::random documents streamed in random steps always split like a one-shot parse`
+- Environment: Node test runner; the real `remark-parse`, `remark-gfm` and `remark-math` with the app's options.
+- Known gaps: A unit test of the splitter, in addition to the DOM suite. The random documents cover the listed lines only; 4,500 more random documents passed locally before the change was sent.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-20-1075a"></a>
@@ -184,6 +295,74 @@ Boundaries:
 - Known gaps: Selection only. No model sessions.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf
 
+### Opening a long chat (#1245)
+
+<a id="mus-spec-20-1245a"></a>
+#### MUS-SPEC-20-1245A: A long chat opens on its latest 300 rows and pages up to the first one
+
+- Precondition: A chat with 100,000 timeline rows in the app's real database. The renderer store is wired to the real agent service.
+- Action: Open the chat the way a click does (`selectChat`). Then ask for older pages, as scrolling to the top does, until none are left.
+- Expected result: Opening reads at most 300 rows from the `timeline` table and never the whole history; the chat shows the latest 300 rows in order and knows older ones exist. Each page reads at most 300 rows. At the top, all 100,000 rows are shown in their stored order, none twice. Before the change the open read and sent all 100,000 rows (about 210 ms on the main process and 47 MB to the window on the reporter's machine).
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`
+- Environment: Node test runner, temporary data folder, real `AgentStore` and agent service, the renderer store bundled with esbuild. Counts rows that SQLite returns, not time, so a busy runner gives the same answer.
+- Known gaps: Calls the store's page loader directly; the scroll that triggers it is MUS-SPEC-20-1245C. Chats of 300 rows or fewer load whole, as before. Views that summarize the whole chat are MUS-SPEC-20-1245E; the Subagents tab and the agent-edit diff load the rest on demand.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245b"></a>
+#### MUS-SPEC-20-1245B: A change to a row above the loaded page waits for that page
+
+- Precondition: The renderer holds the latest rows of a chat (from store position 30) and older rows exist.
+- Action: One update brings a changed row from position 10 and a new row at position 50. Then the older page arrives, read before that change. Then a paged-in row changes.
+- Expected result: The changed old row is not appended at the end; the new row is. When the page arrives the old row shows its newer copy in its own place, and a later change to a paged-in row updates it in place.
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::a changed row older than the loaded page waits for its page, and a new row joins the end`
+- Environment: Node test runner; the renderer's `TimelineReplica` on its own.
+- Known gaps: A unit test of the replica: the runtime rarely changes old rows (a late status), so no workflow test drives one. At most 512 such rows are kept aside per chat.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245c"></a>
+#### MUS-SPEC-20-1245C: Scrolling up loads the next page and keeps the reading position
+
+- Precondition: The transcript shows the latest 300 rows of a longer chat; the reader is at the bottom.
+- Action: Scroll near the top. A page of 300 older rows arrives.
+- Expected result: Nothing older is asked for while the reader is at the bottom. Near the top, one page is asked for, silently: no indicator or button is added. After the page arrives, the message the reader was on is still on screen, the new rows are above the view, the Jump to latest button does not say "New activity" for them, and no second page is asked for until the reader scrolls up again. A failed page shows the app's usual error notice; the next scroll retries.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::scrolling to the top of a long chat loads the next page silently and keeps the reading position`
+- Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows, a 350 px view); the page loader is a stub.
+- Known gaps: linkedom has no layout, so row heights are fixed; real heights are measured by the virtualizer as in every transcript. The failed-page notice is not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245d"></a>
+#### MUS-SPEC-20-1245D: Find in a long chat covers the whole history
+
+- Precondition: The transcript of a long chat holds its latest rows only.
+- Action: Open Find in conversation and type a word that also appears in older rows.
+- Expected result: Find asks for every older row at once; when they arrive the match count covers the whole history.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::Find in a long chat loads the rest of its history`
+- Environment: Real `Timeline` component in a DOM suite; the page loader is a stub.
+- Known gaps: A jump to a waiting approval above the loaded rows uses the same path but has no check of its own. Export already reads from the store.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245e"></a>
+#### MUS-SPEC-20-1245E: Whole-chat views of a long chat match the whole chat
+
+- Precondition: A chat with 100,000 timeline rows in the app's real database: an import notice first, then questions and answers with 100 file edits, 100 file reads, 20 subagent reports, a started chat and some blank replies spread through the history. The renderer store is wired to the real agent service.
+- Action: Open the chat (`selectChat`). Load what whole-chat views read (`loadTimelineDigest`, which the Summary card, the composer, the transcript and the import banner ask for). Then load one older page.
+- Expected result: The chat still opens on its latest 300 rows. The views read once, never the whole history: your messages and the rows the Summary sums up (each turn's first reply is folded into its message, not read as a row). The Summary card's change totals, subagents, started chats, sources and latest action, the up-arrow history, the turn list (prompts and reply previews) and the import banner all equal what each view computes over all 100,000 rows. They still match after a page loads.
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::a 100k-item chat opened on its latest page shows the same summary, message history, turns and import banner as the whole chat`
+- Environment: Node test runner, temporary data folder, real `AgentStore` and agent service; the renderer store and each view's projection bundled with esbuild. Counts rows that SQLite returns, not time.
+- Known gaps: Compares the projections the views render, not their DOM (the turn list's DOM is MUS-SPEC-20-1245F). A turn's reply preview treats ASCII whitespace and no-break spaces as blank; a reply made only of other Unicode spaces can name a turn where the whole chat skips it.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
+
+<a id="mus-spec-20-1245f"></a>
+#### MUS-SPEC-20-1245F: The turn list of a long chat lists every turn
+
+- Precondition: The transcript holds the latest 300 rows of a 1,000-row chat; the turns of the older rows come from the digest.
+- Action: In the turn list press Home, then End. Then open the first turn, which is above the loaded rows, and let the rest of the history arrive.
+- Expected result: Home and End show the same turns, labelled and numbered the same, as the transcript of the whole chat. Opening the first turn asks for every older row once, and the transcript shows that turn when the rows arrive.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::the turn list of a long chat lists every turn, and a turn above the loaded page opens there`
+- Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows); the page loader is a stub.
+- Known gaps: Hover previews are compared by MUS-SPEC-20-1245E, not in the DOM.
+- Evidence: local; node packages/agent-app/dist/tests/chat-open-tail-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
+
 ### Performance budgets in CI (#1238)
 
 These budgets count work on synthetic data, never time, so a busy CI runner gives the same answer. A budget the app does not meet yet is a known failure: the test passes while the measure is over the limit and fails once it is under, so the fix PR must delete its `KNOWN_OVER` entry in the test and the budget guards the fix from then on. `MUSTER_PERF_STRICT=1` ignores the marks.
@@ -193,11 +372,11 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 
 - Precondition: A saved chat holds 100,000 timeline items (short questions and answers).
 - Action: Open the chat the way the window does when you click it (`chat.timeline` with `select` and `compact`).
-- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Today it reads all 100,000 rows (about 21 MB of reply), so the case is a known failure until #1245.
+- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Before #1245 it read all 100,000 rows (about 21 MB of reply); the window now asks for the latest 300 (`limit: 300`) and the budget is enforced.
 - Test: `packages/agent-app/tests/perf-budgets.test.ts::opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`
 - Environment: Node test runner; the real agent service and store on a temporary SQLite profile; an idle fake provider; no network. Rows are counted on node:sqlite statements, bytes with `v8.serialize` as a stand-in for Electron's structured clone.
-- Known gaps: Measure: rows and bytes, not time or memory. The fix that pages the chat may change the request the window sends; it updates the request here when it turns the budget on. Scrolling up to load older rows is not covered here.
-- Evidence: UNVERIFIED
+- Known gaps: Measure: rows and bytes, not time or memory. The request matches the window's open (`limit: 300`). Scrolling up to load older rows is not covered here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
 
 <a id="mus-spec-20-1238b"></a>
 #### MUS-SPEC-20-1238B: A streaming reply sends only what is new
@@ -214,10 +393,10 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 #### MUS-SPEC-20-1238C: Streaming prose does not re-parse the finished part
 
 - Precondition: A 4,000-word reply of headings, paragraphs and lists, with no code.
-- Action: Feed it to the window's incremental markdown parser in 50 growing updates, as a stream does.
-- Expected result: The final tree equals a full parse of the finished reply, and the parser reads at most 3 characters in total per character of the reply. Today it re-parses the whole reply on each update (about 25 characters per character), so the case is a known failure until #1237.
+- Action: Feed it to the window's markdown block splitter in 50 growing updates, as a stream does.
+- Expected result: The final tree equals a full parse of the finished reply, and the parser reads at most 3 characters in total per character of the reply. Before #1237 it re-parsed the whole reply on each update (about 25 characters per character).
 - Test: `packages/agent-app/tests/perf-budgets.test.ts::streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`
-- Environment: Node test runner; the real `createIncrementalMarkdownParser` over remark-parse with GFM; no network.
+- Environment: Node test runner; the real `createMarkdownSplitter` over remark-parse with GFM; no network.
 - Known gaps: Measure: characters handed to the parser. Rendering and React work after the parse are not counted.
 - Evidence: UNVERIFIED
 
@@ -266,3 +445,62 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 - Environment: DOM suite (linkedom) with the real store and a fake bridge; no network.
 - Known gaps: Does not run against the real runtime.
 - Evidence: UNVERIFIED: Recheck against the committed revision in CI.
+
+### Typing and streaming in a long chat (#1262)
+
+The long chat has five replies of about 30 KB each (headings, paragraphs, lists, tables and code), about 7,900 elements on screen. Times are budgets on a ratio to the same work in an empty chat, so a slower machine slows both sides. Each side is the lower quartile of its keys or chunks: a busy machine lengthens some of them, never all. Frame times come in 16.7 ms steps, so the budget of 2.5 leaves room for one extra frame. The other cases count work, which does not depend on the machine: size reads made from script (each one forces a style and layout pass when the page changed), and transcript rows that React renders, read from React's commits the way React DevTools reads them.
+
+<a id="mus-spec-20-1262a"></a>
+#### MUS-SPEC-20-1262A: Typing in a long chat costs about what it costs in an empty chat
+
+- Precondition: The app shows the empty chat, then the long chat. The composer has focus.
+- Action: Type 20 characters one at a time in each chat, after 3 warm-up keys, waiting for the frame after each key. Each chat is first left until its frames are quiet.
+- Expected result: The long chat has more than 6,000 elements. The lower-quartile time from a key to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 73 to 93 ms against 16 to 17 ms (ratio 4.3 to 5.7). After: 16 to 20 ms against 17 ms, and at most ratio 1.9 with four CPU cores kept busy.
+- Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::typing in a long chat costs about what it costs in an empty chat`
+- Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
+- Known gaps: Measure: wall time, as a ratio. Keys are typed by setting the field's value and sending an input event, not with the operating system's keyboard or an input method. Headless Chrome stands in for the packaged Electron window.
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
+
+<a id="mus-spec-20-1262b"></a>
+#### MUS-SPEC-20-1262B: A key in the composer reads no sizes from the page
+
+- Precondition: The long chat is open and the composer has focus.
+- Action: Type 10 characters one at a time, counting calls to `scrollHeight` and `getComputedStyle` from the key to the end of its frame.
+- Expected result: No key reads a size. The composer grows with its text in CSS (`field-sizing: content`) between its minimum and maximum height. Before the fix each key read 2 (the composer measured itself: computed style, then height 0 and `scrollHeight`).
+- Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a key typed in the composer reads no sizes from the page`
+- Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
+- Known gaps: Only `scrollHeight` and `getComputedStyle` are counted; other layout reads such as `getBoundingClientRect` are not. Where CSS cannot size the field, the composer still measures itself.
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
+
+<a id="mus-spec-20-1262c"></a>
+#### MUS-SPEC-20-1262C: A streamed chunk in a long chat costs about what it costs in an empty chat
+
+- Precondition: A chat with no rows and a chat with the five long replies. Each is marked running.
+- Action: Stream a reply of 20 growing chunks into each chat, as the runtime patches a running turn, waiting for the frame after each chunk. Each chat is first left until its frames are quiet.
+- Expected result: The lower-quartile time from a chunk to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 79 to 85 ms against 21 to 24 ms (ratio 3.4 to 3.7). After: 17 to 22 ms against 18 to 21 ms.
+- Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a streamed chunk in a long chat costs about what it costs in an empty chat`
+- Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
+- Known gaps: Measure: wall time, as a ratio. It does not cover the cost of parsing the growing reply or of sending it to the window, which grow with the reply, not with the chat.
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
+
+<a id="mus-spec-20-1262d"></a>
+#### MUS-SPEC-20-1262D: Keeping a streaming reply in view reads the transcript height at most twice per chunk
+
+- Precondition: The long chat is open at the bottom and marked running.
+- Action: Stream 20 chunks. For each chunk after the first two, count reads of the transcript's `scrollHeight` made outside scroll events, up to the next chunk.
+- Expected result: The transcript is still at the bottom after the last chunk. The reads total at most two per chunk. Before the fix the scroll-to-row loop re-read it from its frame loop until the row held still: 59 reads for 18 chunks, up to 4 per chunk. After: 29 reads, both reads of a chunk in the same commit.
+- Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::keeping a streaming reply in view reads the transcript height at most twice per chunk`
+- Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
+- Known gaps: Reads made inside scroll events (the list library's own scroll handler and the reading-position check) are not counted.
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
+
+<a id="mus-spec-20-1262e"></a>
+#### MUS-SPEC-20-1262E: A streamed chunk renders only the row that grew
+
+- Precondition: The long chat is open with at least 8 rows mounted and marked running.
+- Action: Stream 12 chunks and count, for each chunk after the first two, the transcript rows (each row's error boundary) that React rendered.
+- Expected result: No chunk renders more than one row. Before the fix every mounted row's boundary rendered on every commit: 44 to 55 row renders per chunk with 11 rows mounted.
+- Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a streamed chunk re-renders only the row that grew`
+- Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
+- Known gaps: Counts rows only; other parts of the chat screen that render on each chunk are not limited here.
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
