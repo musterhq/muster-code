@@ -627,6 +627,8 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     return directive(current.version,current.text,current.checks);
   });
   ctx.hooks.setToolPolicy?.((chat, method, params) => gov.decideTool(chat, method, params));
+  // #1299: automation runs in a Project pass the same budget stop as every other run of it.
+  ctx.hooks.setProjectBudgetStop?.(projectId => gov.budgetStop(projectId));
   ctx.hooks.setCommitIdentity?.(folderId => gov.identityForFolder(folderId));
   ctx.hooks.setTaskWorktreeRecorder?.((projectId, taskId, folderId) => gov.noteWorktree(projectId, taskId, folderId));
   ctx.hooks.addPromptContributor(contributor);
@@ -1170,6 +1172,6 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       void background();
       timer = setInterval(() => void background(), TICK_MS); timer.unref?.();
     },
-    dispose() { ctx.hooks.setProjectSteerGuard?.(undefined); ctx.hooks.setProjectDelivery?.(undefined); ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
+    dispose() { ctx.hooks.setProjectSteerGuard?.(undefined); ctx.hooks.setProjectDelivery?.(undefined); ctx.hooks.setToolPolicy?.(undefined); ctx.hooks.setProjectBudgetStop?.(undefined); ctx.hooks.setProposalSettler?.(undefined); ctx.hooks.setCommitIdentity?.(undefined); ctx.hooks.setTaskWorktreeRecorder?.(undefined); gov.dispose(); team.dispose(); codexSync.dispose(); disposed = true; ticker?.dispose(); if (timer) clearInterval(timer); timer = undefined; scheduler?.dispose(); tasks?.close(); tasks = undefined; scheduler = undefined; db = undefined; },
   };
 }

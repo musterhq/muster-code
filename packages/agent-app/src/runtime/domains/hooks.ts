@@ -37,6 +37,7 @@ export function createDomainHooks() {
   const unattendedApprovals = new Set<(event: UnattendedApproved) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
   let restartHoldResolver: ((chatId: string) => boolean) | undefined;
+  let budgetStop: ((projectId: string) => Promise<string | null>) | undefined;
   let takeover: TakeoverControl | undefined;
   const takeoverObservers = new Set<(event: TakeoverChange) => void>();
   const agentEvents = new Set<(event: AgentEvent) => void>();
@@ -84,6 +85,8 @@ export function createDomainHooks() {
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
     setRestartHoldResolver(fn) { restartHoldResolver = fn; },
+    setProjectBudgetStop(fn) { budgetStop = fn; },
+    async projectBudgetStop(projectId) { try { return budgetStop ? await budgetStop(projectId) ?? null : null; } catch { return null; } },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
     onUnattendedApproved: fn => add(unattendedApprovals, fn),
     takeover: () => takeover,
