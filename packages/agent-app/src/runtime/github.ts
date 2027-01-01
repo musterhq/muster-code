@@ -216,9 +216,9 @@ const str = (value:unknown, fallback = '') => typeof value === 'string' ? value 
 const num = (value:unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const login = (value:unknown) => str((value as {login?:unknown} | null)?.login, 'ghost');
 
-export async function repoInfo(root:string, refresh = false):Promise<GitHubRepo> {
+export async function repoInfo(root:string, refresh = false, viewer = false):Promise<GitHubRepo> {
   const real = await fs.realpath(root);
-  return cached(real, 'repo', 5 * 60_000, refresh, async () => {
+  const info = await cached<GitHubRepo>(real, 'repo', 5 * 60_000, refresh, async () => {
     const s = await slug(real);
     const raw = await request<Record<string, unknown>>(real, {method: 'GET', path: repoPath(s)});
     const methods:GitHubMergeMethod[] = [];
@@ -229,6 +229,11 @@ export async function repoInfo(root:string, refresh = false):Promise<GitHubRepo>
     return {nameWithOwner: str(raw.full_name, `${s.owner}/${s.name}`), url: str(raw.html_url, s.url), defaultBranch: str(raw.default_branch, 'main'),
       mergeMethods: methods.length ? methods : ['merge'], viewerCanPush: permissions?.push !== false};
   });
+  if (!viewer) return info;
+  // #1317: the signed-in login (through this repository's account routing), so the PR pane can tell your own PR.
+  // Read only when asked: it is a GraphQL POST, and background polling stays GET-only.
+  const login = await cached(real, 'viewer', 30 * 60_000, refresh, () => graphql<{viewer?:{login?:unknown}}>(real, 'query{viewer{login}}', {}).then(data => str(data?.viewer?.login), () => ''));
+  return login ? {...info, viewerLogin: login} : info;
 }
 
 // ---------------------------------------------------------------------------
@@ -390,8 +395,11 @@ export async function listChecks(root:string, number:number, refresh = false):Pr
 
 const FILE_PAGES = 3;
 const FILE_STATUSES = new Set(['added', 'removed', 'modified', 'renamed', 'copied', 'changed', 'unchanged']);
-export async function listFiles(root:string, number:number, refresh = false):Promise<GitHubPullFiles> {
+export async function listFiles(root:string, number:number, refresh = false, headSha?:unknown):Promise<GitHubPullFiles> {
   const real = await fs.realpath(root); const n = prNumber(number);
+  // #1317: the pane keeps the head the user reviewed after a push; a head's files never change, so a kept read serves it.
+  const kept = typeof headSha === 'string' && headSha ? cache.get(real)?.get(`pr:${n}:files:${headSha}`) : undefined;
+  if (kept && !refresh) return kept.value as GitHubPullFiles;
   const pr = await getPullRequest(real, n, refresh);
   return cached(real, `pr:${n}:files:${pr.headSha}`, 5 * 60_000, refresh, async () => {
     const s = await slug(real);
@@ -568,9 +576,21 @@ export async function submitReview(root:string, number:number, event:unknown, bo
   if (event !== 'APPROVE' && event !== 'REQUEST_CHANGES' && event !== 'COMMENT') throw new GitHubError('validation', 'Choose Approve, Request changes or Comment.');
   const summary = text(body, 'a review summary', 65_000, event !== 'APPROVE');
   const pr = await getPullRequest(real, n, true); const s = await slug(real);
-  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: pr.headSha, ...(summary ? {body: summary} : {})}});
+  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: pr.headSha, ...(summary ? {body: summary} : {})}})
+    .catch((error:unknown) => { throw reviewError(error); });
   invalidate(real, `pr:${n}:`);
   return {ok: true};
+}
+
+/** #1317: GitHub's 422 review refusals ("Unprocessable Entity: Can not approve your own pull request") in plain words. */
+function reviewError(error:unknown):unknown {
+  if (!(error instanceof GitHubError) || error.code !== 'validation') return error;
+  const text = error.message;
+  const plain = /approve your own/i.test(text) ? 'You can’t approve your own pull request. Leave a comment instead.'
+    : /request changes on your own/i.test(text) ? 'You can’t request changes on your own pull request. Leave a comment instead.'
+    : /pending review/i.test(text) ? 'You already have a pending review on this pull request. Submit or discard it on GitHub, then try again.'
+    : 'GitHub didn’t accept this review. Refresh the pull request and try again.';
+  return new GitHubError('validation', plain, error.status);
 }
 
 /** Merge with the head SHA the user saw: GitHub refuses (409) if someone pushed since, so nothing unseen lands. */
@@ -581,7 +601,12 @@ export async function mergePullRequest(root:string, number:number, method:unknow
   const repo = await repoInfo(real);
   if (!repo.mergeMethods.includes(method)) throw new GitHubError('validation', `This repository doesn’t allow ${method} merges.`);
   const s = await slug(real);
-  const result = await request<Record<string, unknown>>(real, {method: 'PUT', path: `${repoPath(s)}/pulls/${n}/merge`, body: {merge_method: method, sha}});
+  const result = await request<Record<string, unknown>>(real, {method: 'PUT', path: `${repoPath(s)}/pulls/${n}/merge`, body: {merge_method: method, sha}})
+    .catch((error:unknown) => {
+      // #1317: 409 means the head moved past the one the user reviewed.
+      if (error instanceof GitHubError && error.code === 'conflict') throw new GitHubError('conflict', 'New commits were pushed to this pull request since you loaded it. Load the new commits and review them before you merge.', error.status);
+      throw error;
+    });
   invalidate(real);
   return {merged: result?.merged === true, sha: str(result?.sha), message: str(result?.message, 'Merged.')};
 }

@@ -23,7 +23,6 @@
 .git-banners { display: grid; gap: 8px; padding: 8px 10px 0; }
 .git-banners .git-conflict-banner { margin: 0; }
 .git-banner { border: 1px solid color-mix(in srgb, var(--state-tone, var(--hairline)) 35%, transparent); border-radius: var(--radius-8); background: color-mix(in srgb, var(--state-tone, transparent) 7%, var(--bg)); padding: 8px 10px; font-size: var(--fs-12); }
-.git-banner.is-ci-failure { --state-tone: var(--ci-failure); }
 .git-banner > header { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .git-banner-title { font-weight: 550; color: var(--text); white-space: nowrap; }
 .git-banner-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); }

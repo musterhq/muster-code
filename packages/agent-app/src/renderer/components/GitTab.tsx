@@ -1,7 +1,8 @@
-import React, {useCallback, useEffect, useState} from 'react';
-import {GitCommitHorizontal, GitCompare, GitPullRequestCreate, XCircle} from 'lucide-react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {GitCommitHorizontal, GitCompare, GitPullRequestCreate} from 'lucide-react';
 import type {GitPullRequest} from '../../shared/protocol';
 import type {GitHubChecks} from '../../shared/domains/github-protocol';
+import {ciRepairActive, type CiRepair} from '../../shared/domains/ci-protocol';
 import {invoke} from '../bridge';
 import {forgeTerms} from '../../shared/forge';
 import {branchPullRequest} from '../branchPullRequest';
@@ -12,7 +13,9 @@ import {LazyBoundary, LazyGitHistoryTab, LazyPullRequestTab} from '../lazyScreen
 import {PullRequestLog} from './PullRequestLog';
 import {ChangesView, NotARepository} from './ChangesView';
 import {GitConflictBanner} from './ConflictTab';
-import {CiRepairControls} from './CiRepair';
+import {CiRepairControls, useCiRepair} from './CiRepair';
+import {CheckStateIcon} from './GitStatus';
+import {ciBannerTitle, latestChecks} from '../pullRequestReview';
 import {useGitRepository} from './GitActions';
 import {GitRefChip, GitSync, PrStateIcon} from './GitStatus';
 import {Tip} from './Tooltip';
@@ -32,34 +35,49 @@ function usePullRequests(folderId: string, branch: string | undefined): GitPullR
   return prs;
 }
 
-/** The PR's checks, re-read every 30s while any run and every 2 minutes otherwise. */
-function useChecks(folderId: string, number: number | undefined): GitHubChecks | undefined {
-  const [checks, setChecks] = useState<GitHubChecks>();
+/** The PR's checks, re-read every 30s while any run and every 2 minutes otherwise, and at once when `nudge` changes.
+ *  `at` is when the read reached the window. */
+function useChecks(folderId: string, number: number | undefined, nudge: string): {checks?: GitHubChecks; at: number} {
+  const [state, setState] = useState<{checks?: GitHubChecks; at: number}>({at: 0});
+  const loader = useRef<(refresh: boolean) => Promise<void>>(undefined);
   useEffect(() => {
-    setChecks(undefined);
+    setState({at: 0});
+    loader.current = undefined;
     if (!number) return;
     let live = true, pending = false, ticks = 0;
-    const load = (refresh: boolean) => invoke('github.pr.checks', {folderId, number, refresh}).then(value => { if (live && value) { setChecks(value); pending = !!value.summary?.pending; } }, () => undefined);
+    const load = (refresh: boolean) => invoke('github.pr.checks', {folderId, number, refresh}).then(value => { if (live && value) { setState({checks: value, at: Date.now()}); pending = !!value.summary?.pending; } }, () => undefined);
+    loader.current = load;
     void load(false);
     const stop = startActiveInterval(() => { ticks++; if (pending || ticks % 4 === 0) void load(true); }, 30_000);
     return () => { live = false; stop(); };
   }, [folderId, number]);
-  return checks;
+  useEffect(() => { if (nudge) void loader.current?.(true); }, [nudge]);
+  return state;
 }
 
-/** "CI failing on #7 → Fix": the repair task starts here; View checks opens the PR on its Checks section. */
-function CiFailingBanner({folderId, number, checks, chatId, onViewChecks, sigil = '#'}: {folderId: string; number: number; checks: GitHubChecks; chatId?: string; onViewChecks: () => void; sigil?: string}): React.ReactElement | null {
-  const failing = checks.summary.failed;
-  if (checksTone(checks.summary) !== 'failure') return null;
-  const names = checks.items.filter(check => check.status === 'completed' && !['success', 'skipped', 'neutral', 'stale'].includes(check.conclusion ?? '')).map(check => check.name);
-  return <section className="git-banner is-ci-failure" data-testid="ci-banner" aria-label="CI failing">
+/** #1317: the PR's CI repair, with when its latest reading reached the window. */
+function useRepairReading(folderId: string, number: number | undefined): {repair?: CiRepair; at: number} {
+  const repair = useCiRepair(folderId, number ?? 0);
+  const [at, setAt] = useState(0);
+  const checks = repair?.checks;
+  useEffect(() => { if (checks) setAt(Date.now()); }, [repair?.id, repair?.headSha, repair?.phase, checks?.passed, checks?.failed, checks?.pending, checks?.skipped]);
+  return {repair: number ? repair : undefined, at};
+}
+
+/** "CI failing on #7 → Fix": the repair task starts here; View checks opens the PR on its Checks section. Title, colour and
+ *  failing names follow the newest results (#1317): once a repair fixes CI the banner says so instead of the old failure. */
+function CiBanner({folderId, number, summary, checks, chatId, onViewChecks, sigil = '#'}: {folderId: string; number: number; summary: GitHubChecks['summary']; checks?: GitHubChecks; chatId?: string; onViewChecks: () => void; sigil?: string}): React.ReactElement {
+  const tone = checksTone(summary) ?? 'skipped';
+  const names = tone === 'failure' && checks && checks.summary.failed === summary.failed ? checks.items.filter(check => check.status === 'completed' && !['success', 'skipped', 'neutral', 'stale'].includes(check.conclusion ?? '')).map(check => check.name) : [];
+  const title = ciBannerTitle(summary, `${sigil}${number}`);
+  return <section className={`git-banner ci-state is-${tone}`} data-testid="ci-banner" data-check={tone} aria-label={title}>
     <header>
-      <XCircle size={14} className="git-state-icon ci-state is-failure" aria-hidden="true"/>
-      <span className="git-banner-title">{failing === 1 ? '1 check failing' : `${failing} checks failing`} on {sigil}{number}</span>
+      <CheckStateIcon tone={tone} size={14}/>
+      <span className="git-banner-title">{title}</span>
       {names.length > 0 && <span className="git-banner-detail" title={names.join('\n')}>{names.slice(0, 2).join(', ')}{names.length > 2 ? ` +${names.length - 2}` : ''}</span>}
       <button type="button" className="git-banner-link" onClick={onViewChecks}>View checks</button>
     </header>
-    <CiRepairControls folderId={folderId} number={number} failing={failing} chatId={chatId} compact/>
+    <CiRepairControls folderId={folderId} number={number} failing={summary.failed} chatId={chatId} compact/>
   </section>;
 }
 
@@ -87,7 +105,16 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
   const shownPr = prs?.find(pr => pr.number === prNumber);
   const creating = view === 'pullRequest' && !prNumber;
   const showPr = creating || !!prNumber;
-  const checks = useChecks(folderId, prNumber);
+  const {repair, at: repairAt} = useRepairReading(folderId, prNumber);
+  // A repair's progress (new head, settled checks) re-reads the checks, so the banner and dot never trail it.
+  const {checks, at: checksAt} = useChecks(folderId, prNumber, repair ? `${repair.id}:${repair.headSha}:${repair.phase}:${repair.checks?.failed}:${repair.checks?.pending}` : '');
+  const latest = latestChecks(checks && {summary: checks.summary, headSha: checks.headSha, at: checksAt},
+    repair && {...(repair.checks ? {checks: repair.checks} : {}), headSha: repair.headSha, replaced: repair.attempts.map(attempt => attempt.headBefore), at: repairAt})?.summary;
+  const tone = checksTone(latest);
+  // The banner is up while CI fails or a repair runs; a repair that finished while this tab was open stays to show how it ended.
+  const [followed, setFollowed] = useState<string>();
+  useEffect(() => { if (repair && ciRepairActive(repair)) setFollowed(repair.id); }, [repair?.id, repair?.phase]);
+  const showBanner = !!latest && (tone === 'failure' || (!!repair && (ciRepairActive(repair) || repair.id === followed)));
   const [prSection, setPrSection] = useState<{section: PrSection; n: number}>();
   const go = useCallback((next: GitView) => { if (tab.kind === 'git') setGitView(tab.id, next); else openGitTab(folderId, folderName, next, next === 'pullRequest' && tab.prNumber ? {prNumber: tab.prNumber} : {}); }, [tab.id, tab.kind, tab.prNumber, folderId, folderName]);
   if (repo.notRepo) return <div className="git-tab" data-testid="git-tab"><NotARepository what="Changes, history and pull requests appear"/></div>;
@@ -110,7 +137,7 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
           {id === 'changes' ? <GitCompare size={13} aria-hidden="true"/> : id === 'history' ? <GitCommitHorizontal size={13} aria-hidden="true"/> : creating ? <GitPullRequestCreate size={13} aria-hidden="true"/> : <PrStateIcon state={shownPr?.state ?? 'open'} draft={shownPr?.isDraft} size={13}/>}
           <span>{id === 'pullRequest' ? (creating ? `New ${terms.noun}` : <>{terms.Noun} <span className="git-segment-num">{terms.sigil}{prNumber}</span></>) : VIEW_LABEL[id]}</span>
           {id === 'changes' && !!changeCount && <span className="git-segment-count">{changeCount}</span>}
-          {id === 'pullRequest' && checks && checksTone(checks.summary) && <span className={`git-dot ci-state is-${checksTone(checks.summary)}`} data-check={checksTone(checks.summary)} title={`Checks: ${checks.summary.passed} passed, ${checks.summary.failed} failing, ${checks.summary.pending} running`}/>}
+          {id === 'pullRequest' && latest && tone && <span className={`git-dot ci-state is-${tone}`} data-check={tone} title={`Checks: ${latest.passed} passed, ${latest.failed} failing, ${latest.pending} running`}/>}
         </button>)}
       </div>
       <button type="button" className="git-head-action" aria-label="Pull requests" aria-pressed={current==='pullLog'} onClick={()=>go(current==='pullLog'?'changes':'pullLog')}>Pull requests</button>
@@ -122,7 +149,7 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
     </header>
     <div className="git-banners">
       <GitConflictBanner folderId={folderId}/>
-      {checks && prNumber && <CiFailingBanner folderId={folderId} number={prNumber} checks={checks} chatId={chatId} sigil={terms.sigil} onViewChecks={() => { setPrSection(value => ({section: 'checks', n: (value?.n ?? 0) + 1})); go('pullRequest'); }}/>}
+      {showBanner && prNumber && <CiBanner folderId={folderId} number={prNumber} summary={latest!} checks={checks} chatId={chatId} sigil={terms.sigil} onViewChecks={() => { setPrSection(value => ({section: 'checks', n: (value?.n ?? 0) + 1})); go('pullRequest'); }}/>}
     </div>
     <div className="git-tab-body" role={current==='pullLog'?'region':'tabpanel'} aria-label={current==='pullLog'?'Repository pull requests':undefined} aria-labelledby={current==='pullLog'?undefined:`git-segment-${folderId}-${current}`}>
       {current === 'pullLog' && <PullRequestLog key={folderId} folderId={folderId}/>}

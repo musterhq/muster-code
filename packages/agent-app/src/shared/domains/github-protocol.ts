@@ -8,6 +8,8 @@ export type GitHubReviewEvent = 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
 
 /** Repository facts the PR surfaces need. `mergeMethods` follows the repository's settings (all three when GitHub doesn't say). */
 export interface GitHubRepo {nameWithOwner:string; url:string; defaultBranch:string; mergeMethods:GitHubMergeMethod[]; viewerCanPush:boolean;
+  /** #1317: the signed-in GitHub login, when known; the PR pane offers only Comment on the viewer's own PR. */
+  viewerLogin?:string;
   /** #329: which code host this repository is on; the surfaces label and gate features by it (absent reads as GitHub). */
   forge?:ForgeKind}
 
@@ -72,12 +74,14 @@ export interface PullLogPage {repo:string; items:PullLogItem[]; more:boolean; op
 
 export interface GitHubCommands {
   'github.pr.log': {input:{folderId:string; page:number; refresh?:boolean}; output:PullLogPage};
-  'github.repo': {input:{folderId:string; refresh?:boolean}; output:GitHubRepo};
+  /** `viewer`: also name the signed-in account (`viewerLogin`, #1317). */
+  'github.repo': {input:{folderId:string; refresh?:boolean; viewer?:boolean}; output:GitHubRepo};
   'github.pr.draft': {input:{folderId:string; base?:string}; output:GitHubCreateDraft};
   'github.pr.create': {input:{folderId:string; base:string; title:string; body?:string; draft?:boolean; push?:boolean}; output:GitHubPullRequest};
   'github.pr.get': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubPullRequest};
   'github.pr.checks': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubChecks};
-  'github.pr.files': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubPullFiles};
+  /** `headSha`: the head the pane shows; its files are served from an earlier read when there is one (#1317). */
+  'github.pr.files': {input:{folderId:string; number:number; refresh?:boolean; headSha?:string}; output:GitHubPullFiles};
   'github.pr.threads': {input:{folderId:string; number:number; refresh?:boolean}; output:{items:GitHubReviewThread[]}};
   'github.pr.conversation': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubConversation};
   'github.pr.comment': {input:{folderId:string; number:number; body:string}; output:GitHubIssueComment};

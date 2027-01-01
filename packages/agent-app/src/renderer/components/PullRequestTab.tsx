@@ -26,6 +26,7 @@ import {useStoreSelector} from '../useStore';
 import { plural } from '../../shared/wording.ts';
 import {Tip} from './Tooltip';
 import {forgeFeatures, forgeTerms, type ForgeTerms} from '../../shared/forge';
+import {pinReviewedHead, reviewEvents, viewerIsAuthor} from '../pullRequestReview';
 
 // ---------------------------------------------------------------------------
 // Data
@@ -163,8 +164,11 @@ const METHOD_LABEL: Record<GitHubMergeMethod, string> = {merge: 'Create a merge 
 
 function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folderId: string; number: number; jump?: {section: Section; n: number}}): React.ReactElement {
   const pr = useQuery<GitHubPullRequest>(`pr:${folderId}:${number}`, refresh => invoke('github.pr.get', {folderId, number, refresh}));
-  const repo = useQuery<GitHubRepo>(`repo:${folderId}`, refresh => invoke('github.repo', {folderId, refresh}));
+  const repo = useQuery<GitHubRepo>(`repo:${folderId}:viewer`, refresh => invoke('github.repo', {folderId, refresh, viewer: true}));
   const terms = forgeTerms(repo.value?.forge);
+  // #1317: the head the user loaded. A push by anyone else doesn't swap the pane: it keeps these commits and offers the new ones.
+  const [reviewed, setReviewed] = useState<GitHubPullRequest>();
+  useEffect(() => { if (pr.value) setReviewed(previous => !previous || previous.headSha === pr.value!.headSha || pr.value!.state !== 'open' ? pr.value : previous); }, [pr.value]);
   const checks = useQuery<GitHubChecks>(`checks:${folderId}:${number}:${pr.value?.headSha ?? ''}`, refresh => invoke('github.pr.checks', {folderId, number, refresh}));
   const [section, setSection] = useState<Section>(jump?.section ?? 'conversation');
   useEffect(() => { if (jump) setSection(jump.section); }, [jump?.n]);
@@ -200,8 +204,12 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
     if (shownHead && repair.headSha && repair.headSha !== shownHead) void reloadPr();
   }, [repair?.headSha, repair?.phase, repair?.checks?.pending, repair?.checks?.failed]);
   if (!pr.value) return pr.error ? <ResourceState kind="error" message={pr.error} onRetry={() => void pr.reload()}/> : <ResourceState kind="loading" label={`Loading ${terms.noun}`} rows={5}/>;
-  const value = pr.value;
+  const {shown: value, newHead} = pinReviewedHead(pr.value, reviewed);
   const merge = mergeability(value);
+  const newCommits = newHead && <div className="pr-notice" role="status" data-testid="pr-new-commits">
+    <span>New commits were pushed. You’re viewing the commits you loaded.</span>
+    <button type="button" className="pr-button" onClick={() => setReviewed(pr.value)}>Load new commits</button>
+  </div>;
   const summary = checksHead===prHead ? checks.value?.summary : undefined;
   if (tab.id.startsWith('pull:')) {
     if (value.url.toLowerCase() !== tab.url?.toLowerCase()) return <ResourceState kind="error" message="This folder now points to another repository.">
@@ -222,7 +230,8 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
         {value.state==='open' && <button type="button" aria-expanded={!!actions} className="pr-detail-review" onClick={()=>showActions(actions ? null : 'review')}>Review <ChevronDown size={13}/></button>}
       </header>
       {pr.error && <p className="pr-error" role="alert">{pr.error}</p>}
-      {actions && <div className="pr-detail-panel"><PullRequestActions key={actions} initialPanel={actions} folderId={folderId} pr={value} repo={repo.value} terms={terms} checks={checks.value} onChanged={refreshAll}/></div>}
+      {newCommits}
+      {actions && <div className="pr-detail-panel"><PullRequestActions key={actions} initialPanel={actions} folderId={folderId} pr={value} repo={repo.value} terms={terms} checks={checks.value} staleHead={!!newHead} onChanged={refreshAll}/></div>}
       <div className="pr-section-body" role="tabpanel">
         {section==='conversation' && <>
           <div className="pr-detail-identity"><PrStatePill state={value.state} draft={value.draft}/><span>{repo.value?.nameWithOwner ?? 'GitHub'} #{number}</span></div>
@@ -267,7 +276,8 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
         {value.requestedReviewers.length > 0 && <span className="pr-muted">Review requested from {value.requestedReviewers.join(', ')}</span>}
       </div>
       {pr.error && <p className="pr-error" role="alert">{pr.error}</p>}
-      <PullRequestActions folderId={folderId} pr={value} repo={repo.value} terms={terms} checks={checks.value} onChanged={next => { if (next) void pr.reload(); else refreshAll(); }}/>
+      {newCommits}
+      <PullRequestActions folderId={folderId} pr={value} repo={repo.value} terms={terms} checks={checks.value} staleHead={!!newHead} onChanged={next => { if (next) void pr.reload(); else refreshAll(); }}/>
     </header>
     <nav className="pr-sections" role="tablist" aria-label={`${terms.Noun} sections`}>
       {([['conversation', 'Conversation'], ['checks', summary ? `Checks ${summary.failed ? `· ${summary.failed} failing` : summary.pending ? `· ${summary.pending} running` : `· ${summary.passed} passed`}` : 'Checks'], ['files', `Files changed · ${value.changedFiles}`]] as const).map(([id, label]) =>
@@ -281,12 +291,15 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
   </div>;
 }
 
-function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initialPanel}: {initialPanel?:'review'|'reviewers'; folderId: string; pr: GitHubPullRequest; repo?: GitHubRepo; checks?: GitHubChecks; onChanged: (pr?: GitHubPullRequest) => void; terms: ForgeTerms}): React.ReactElement | null {
+function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initialPanel, staleHead = false}: {initialPanel?:'review'|'reviewers'; staleHead?: boolean; folderId: string; pr: GitHubPullRequest; repo?: GitHubRepo; checks?: GitHubChecks; onChanged: (pr?: GitHubPullRequest) => void; terms: ForgeTerms}): React.ReactElement | null {
   const features = forgeFeatures(repo?.forge);
   const [busy, setBusy] = useState<string>();
   const [panel, setPanel] = useState<'review' | 'reviewers' | null>(initialPanel ?? null);
   const [reviewers, setReviewers] = useState('');
-  const [reviewEvent, setReviewEvent] = useState<GitHubReviewEvent>(initialPanel ? 'COMMENT' : 'APPROVE');
+  const [chosenEvent, setReviewEvent] = useState<GitHubReviewEvent>(initialPanel ? 'COMMENT' : 'APPROVE');
+  // #1317: GitHub refuses an approval or change request from the PR's author, so on your own PR it is Comment only.
+  const own = viewerIsAuthor(pr, repo?.viewerLogin);
+  const reviewEvent: GitHubReviewEvent = own ? 'COMMENT' : chosenEvent;
   const [reviewBody, setReviewBody] = useState('');
   const methods = repo?.mergeMethods ?? ['merge', 'squash', 'rebase'];
   const [method, setMethod] = useState<GitHubMergeMethod>();
@@ -301,7 +314,7 @@ function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initi
     finally { setBusy(undefined); }
   };
   const failing = checks?.summary.failed ?? 0, running = checks?.summary.pending ?? 0;
-  const mergeBlocked = pr.draft || pr.mergeable === false;
+  const mergeBlocked = pr.draft || pr.mergeable === false || staleHead;
   return <div className="pr-actions">
     <div className="pr-action-row">
       {pr.draft && features.markReady && <button type="button" className="pr-button" disabled={!!busy} onClick={() => void run('ready', () => invoke('github.pr.ready', {folderId, number: pr.number}), 'Marked ready for review')}>{busy === 'ready' ? 'Marking…' : 'Mark ready for review'}</button>}
@@ -311,7 +324,7 @@ function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initi
         <select value={chosen} aria-label="Merge method" disabled={!!busy || mergeBlocked} onChange={event => setMethod(event.target.value as GitHubMergeMethod)}>
           {methods.map(name => <option key={name} value={name}>{METHOD_LABEL[name]}</option>)}
         </select>
-        <button type="button" className="pr-button is-primary" disabled={!!busy || mergeBlocked} title={pr.draft ? `Mark the ${terms.noun} ready first` : pr.mergeable === false ? 'Resolve conflicts first' : undefined} onClick={() => setConfirming(true)}>{busy === 'merge' ? 'Merging…' : 'Merge'}</button>
+        <button type="button" className="pr-button is-primary" disabled={!!busy || mergeBlocked} title={pr.draft ? `Mark the ${terms.noun} ready first` : pr.mergeable === false ? 'Resolve conflicts first' : staleHead ? 'Load the new commits first' : undefined} onClick={() => setConfirming(true)}>{busy === 'merge' ? 'Merging…' : 'Merge'}</button>
       </span>
     </div>
     {panel === 'reviewers' && <form className="pr-inline-form" onSubmit={event => { event.preventDefault(); const names = reviewers.split(/[\s,]+/).filter(Boolean); void run('reviewers', () => invoke('github.pr.requestReview', {folderId, number: pr.number, reviewers: names}), `Requested review from ${names.join(', ')}`).then(ok => { if (ok) { setReviewers(''); setPanel(null); } }); }}>
@@ -321,9 +334,10 @@ function PullRequestActions({folderId, pr, repo, checks, onChanged, terms, initi
     {panel === 'review' && <form className="pr-inline-form is-review" onSubmit={event => { event.preventDefault(); void run('review', () => invoke('github.pr.review', {folderId, number: pr.number, event: reviewEvent, body: reviewBody}), reviewEvent === 'APPROVE' ? 'Approved' : reviewEvent === 'REQUEST_CHANGES' ? 'Requested changes' : 'Review submitted').then(ok => { if (ok) { setReviewBody(''); setPanel(null); } }); }}>
       <textarea value={reviewBody} rows={3} placeholder="Leave a review summary" aria-label="Review summary" onChange={event => setReviewBody(event.target.value)}/>
       <fieldset className="pr-review-events"><legend className="pr-sr">Review outcome</legend>
-        {([['COMMENT', 'Comment'], ['APPROVE', 'Approve'], ['REQUEST_CHANGES', 'Request changes']] as const).map(([id, label]) =>
+        {reviewEvents(own).map(([id, label]) =>
           <label key={id}><input type="radio" name="pr-review-event" checked={reviewEvent === id} onChange={() => setReviewEvent(id)}/>{label}</label>)}
       </fieldset>
+      {own && <p className="pr-muted" role="note">You opened this {terms.noun}, so GitHub only takes a comment from you.</p>}
       <button type="submit" className="pr-button is-primary" disabled={!!busy || (reviewEvent !== 'APPROVE' && !reviewBody.trim())}>{busy === 'review' ? 'Submitting…' : 'Submit review'}</button>
     </form>}
     {(!features.reviews || !features.markReady) && <p className="pr-muted" role="note">Reviews, reviewer requests{pr.draft ? ', marking ready' : ''} and line comments are GitHub-only in Muster for now. <button type="button" className="pr-link" onClick={() => openBrowserTab(pr.url)}>Open on {terms.label}<ArrowUpRight size={11} aria-hidden="true"/></button></p>}
@@ -405,7 +419,7 @@ const lineKey = (path: string, side: string, line: number | null) => `${path}\0$
 const rowTarget = (path: string, row: EditorLine): LineTarget | undefined => row.line == null ? undefined : {path, line: row.line, side: row.kind === 'deleted' ? 'LEFT' : 'RIGHT'};
 
 function FilesSection({folderId, pr, terms, threadsSupported = true}: {folderId: string; pr: GitHubPullRequest; terms?: ForgeTerms; threadsSupported?: boolean}): React.ReactElement {
-  const files = useQuery<GitHubPullFiles>(`files:${folderId}:${pr.number}:${pr.headSha}`, refresh => invoke('github.pr.files', {folderId, number: pr.number, refresh}));
+  const files = useQuery<GitHubPullFiles>(`files:${folderId}:${pr.number}:${pr.headSha}`, refresh => invoke('github.pr.files', {folderId, number: pr.number, refresh, headSha: pr.headSha}));
   // #329: line threads are GitHub-only; other hosts show the diff without them (and say so).
   const threads = useQuery<{items: GitHubReviewThread[]}>(`threads:${folderId}:${pr.number}:${threadsSupported}`, refresh => threadsSupported ? invoke('github.pr.threads', {folderId, number: pr.number, refresh}) : Promise.resolve({items: []}));
   const byLine = useMemo(() => {
@@ -423,6 +437,7 @@ function FilesSection({folderId, pr, terms, threadsSupported = true}: {folderId:
     </div>}
     {threads.error && <p className="pr-error" role="alert">Review comments couldn’t load: {threads.error}</p>}
     {!threadsSupported && <p className="pr-muted" role="note">Line comments are GitHub-only in Muster for now; open this {terms?.noun ?? 'pull request'} on {terms?.label ?? 'its host'} to comment on a line.</p>}
+    {files.value.headSha && files.value.headSha !== pr.headSha && <p className="pr-muted" role="note">These changes include the commits pushed after you loaded this {terms?.noun ?? 'pull request'}.</p>}
     {files.value.truncated && <p className="pr-muted" role="note">Showing the first {files.value.items.length} files. Open the {terms?.noun ?? 'pull request'} in the browser for the rest.</p>}
     {files.value.items.map(file => <PullFile key={file.path} folderId={folderId} pr={pr} file={file} byLine={byLine} bulk={bulk} canComment={threadsSupported}
       outdated={(threads.value?.items ?? []).filter(thread => thread.path === file.path && (thread.line == null || thread.isOutdated))} onThreadsChanged={() => void threads.reload()}/>)}

@@ -15,7 +15,8 @@ export interface CreateInput {base: unknown; title: unknown; body?: unknown; dra
 
 export interface Forge {
   kind: ForgeKind;
-  repo(root: string, refresh?: boolean): Promise<GitHubRepo>;
+  /** `viewer` also reads the signed-in login (`viewerLogin`) where the host has one (#1317). */
+  repo(root: string, refresh?: boolean, viewer?: boolean): Promise<GitHubRepo>;
   /** Open PRs/MRs for the summary card and Git tab; unavailable (not an error) when signed out or unreachable. */
   list(root: string): Promise<GitPullRequestList>;
   compareUrl(root: string): Promise<GitCompareUrl>;
@@ -24,7 +25,8 @@ export interface Forge {
   get(root: string, number: number, refresh?: boolean): Promise<GitHubPullRequest>;
   checks(root: string, number: number, refresh?: boolean): Promise<GitHubChecks>;
   checkLog(root: string, number: number, checkId: unknown, refresh?: boolean): Promise<CiCheckLog>;
-  files(root: string, number: number, refresh?: boolean): Promise<GitHubPullFiles>;
+  /** `headSha`: the head the pane shows; an earlier read of that head's files may serve it (#1317). */
+  files(root: string, number: number, refresh?: boolean, headSha?: unknown): Promise<GitHubPullFiles>;
   conversation(root: string, number: number, refresh?: boolean): Promise<GitHubConversation>;
   comment(root: string, number: number, body: unknown): Promise<GitHubIssueComment>;
   merge(root: string, number: number, method: unknown, expectedHeadSha: unknown): Promise<GitHubMergeResult>;
