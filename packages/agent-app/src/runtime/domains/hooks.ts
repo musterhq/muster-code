@@ -35,6 +35,7 @@ export function createDomainHooks() {
   const attentionObservers = new Set<(event: AttentionChange) => void>();
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
+  let restartHoldResolver: ((chatId: string) => boolean) | undefined;
   let takeover: TakeoverControl | undefined;
   const takeoverObservers = new Set<(event: TakeoverChange) => void>();
   const agentEvents = new Set<(event: AgentEvent) => void>();
@@ -81,6 +82,7 @@ export function createDomainHooks() {
     setRemoteAgentResolver(fn) { remoteAgent = fn; },
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
+    setRestartHoldResolver(fn) { restartHoldResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
     takeover: () => takeover,
     setTakeover(control) { takeover = control; },
@@ -173,6 +175,8 @@ export function createDomainHooks() {
     },
     /** The unattended run working in this chat, or null. A resolver that throws says nothing is unattended, so the ordinary (attended) rules apply. */
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
+    /** True when a restart cut an automation run short in this chat, so the chat is not continued automatically. */
+    restartHeld(chatId: string): boolean { try { return restartHoldResolver?.(chatId) === true; } catch { return false; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
     /** #906: synchronous fan-out of takeover pauses; a throwing observer is skipped. */
     takeoverChanged(event: TakeoverChange): void { for (const fn of [...takeoverObservers]) try { fn(event); } catch { /* observers must not throw */ } },

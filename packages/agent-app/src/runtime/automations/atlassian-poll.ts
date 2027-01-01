@@ -1,4 +1,5 @@
 import type {AssistantInbox} from './assistant-inbox.ts';
+import {httpError} from './poll-failures.ts';
 const siteOf=(value:string)=>{const site=value.trim().replace(/\/$/,'');let url:URL;try{url=new URL(site);}catch{throw Error('Atlassian site must be an HTTPS Jira Cloud URL.');}if(url.protocol!=='https:'||!/^([a-z0-9-]+)\.atlassian\.net$/i.test(url.hostname)||url.pathname!=='/')throw Error('Atlassian site must be an HTTPS Jira Cloud URL.');return url.origin;};
 export interface AtlassianAccount{id:string;site:string;email:string;apiToken:string}
 export async function pollAtlassian(inbox:AssistantInbox,account:AtlassianAccount,fetchImpl:typeof fetch=fetch):Promise<number>{
@@ -11,7 +12,7 @@ export async function pollAtlassian(inbox:AssistantInbox,account:AtlassianAccoun
      body:JSON.stringify({jql:'assignee = currentUser() ORDER BY updated DESC, key DESC',maxResults:100,fields:['summary','updated','status'],nextPageToken}),
      redirect:'error',signal:AbortSignal.timeout(15000)
    });
-   if(!response.ok)throw Error('Jira sync failed ('+response.status+').');
+   if(!response.ok)throw httpError('Jira sync failed ('+response.status+').',response);
    const data=await response.json() as {issues:Array<{id:string;key:string;fields:{summary?:string;updated:string;status?:{name:string}}}>;nextPageToken?:string};
    let reached=false;
    for(const issue of data.issues){
