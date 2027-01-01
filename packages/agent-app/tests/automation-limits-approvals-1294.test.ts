@@ -23,8 +23,8 @@ type Item=Record<string,any>;
 type Run={id:string;status:string;trigger:string;reason?:string;scheduledFor?:string};
 const MIN=60_000;
 
-async function until<T>(check:()=>T|Promise<T>,label:string):Promise<NonNullable<T>>{
-  for(let i=0;i<2000;i++){const v=await check();if(v)return v as NonNullable<T>;await new Promise(r=>setTimeout(r,3));}
+async function until<T>(check:()=>T|Promise<T>,label:string):Promise<Exclude<NonNullable<T>,false>>{
+  for(let i=0;i<2000;i++){const v=await check();if(v)return v as Exclude<NonNullable<T>,false>;await new Promise(r=>setTimeout(r,3));}
   assert.fail(`${label} not reached`);
 }
 const memorySecrets=()=>{const m=new Map<string,string>();return {secureStorage:()=>true,set:(id:string,v:unknown)=>{m.set(id,String(v));},get:(id:string)=>m.get(id),clear:(id:string)=>{m.delete(id);}};};
