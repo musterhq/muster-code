@@ -10,7 +10,7 @@ import {checkLicences, classify} from '../../../scripts/check-licences.mjs';
 const repo = resolve(import.meta.dirname, '../../..');
 const lock = (packages: Record<string, Record<string, unknown>>) => ({file: 'packages/x/package-lock.json', lock: {lockfileVersion: 3, packages: {'': {name: 'x'}, ...packages}}});
 
-// Spec: MUS-SPEC-18-1308A (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1308a)
+// Spec: MUS-SPEC-18-1310A (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1310a)
 test('a copyleft production package fails the licence check until the allowlist records a reason for it', () => {
   const locks = [lock({
     'node_modules/gpl-lib': {version: '1.0.0', license: 'GPL-3.0-only'},
@@ -41,7 +41,7 @@ test('a copyleft production package fails the licence check until the allowlist 
   assert.equal(checkLicences(locks, 'gpl-lib@0.9.0 other version\n').failures.some((f: string) => f.startsWith('gpl-lib@1.0.0')), true, 'a pinned entry covers only its version');
 });
 
-// Spec: MUS-SPEC-18-1308B (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1308b)
+// Spec: MUS-SPEC-18-1310B (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1310b)
 test('a dual licence with a permissive option passes, dev-only packages are skipped, and a missing licence only warns', () => {
   assert.equal(classify('(MIT OR GPL-3.0-or-later)'), 'ok');
   assert.equal(classify('(MIT OR EUPL-1.1+)'), 'ok');
@@ -63,7 +63,7 @@ test('a dual licence with a permissive option passes, dev-only packages are skip
   assert.equal(result.counts.ok, 1);
 });
 
-// Spec: MUS-SPEC-18-1308C (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1308c)
+// Spec: MUS-SPEC-18-1310C (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1310c)
 test('the shipped desktop app and Muster Server lockfiles pass the copyleft licence check', () => {
   const output = execFileSync(process.execPath, [join(repo, 'scripts/check-licences.mjs')], {encoding: 'utf8'});
   assert.match(output, /packages\/agent-app\/package-lock\.json, packages\/server\/package-lock\.json/);

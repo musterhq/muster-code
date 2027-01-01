@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { loadSecretKey } from '../src/secret-box.ts';
 import { writePrivateFileAtomic } from '../../agent-app/src/runtime/private-file.ts';
 
-// Spec: MUS-SPEC-19-1308D (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1308d)
+// Spec: MUS-SPEC-19-1310D (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1310d)
 test('a new server secret key file is 0600, whole, leaves no temp file, and an existing key is never replaced', t => {
   const dir = mkdtempSync(join(tmpdir(), 'muster-key-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const posix = process.platform !== 'win32';

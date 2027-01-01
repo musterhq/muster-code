@@ -14,7 +14,7 @@ const mode = (file: string) => fs.statSync(file).mode & 0o777;
 /** A wide-open umask, so a 0600 result comes from how the file is created and not from the environment. */
 function openUmask(t: {after(fn: () => void): void}) { if (!posix) return; const old = process.umask(0); t.after(() => { process.umask(old); }); }
 
-// Spec: MUS-SPEC-19-1308A (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1308a)
+// Spec: MUS-SPEC-19-1310A (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1310a)
 test('a secret file is written to a 0600 temp file in the same folder, fsynced, then renamed; the final path is never opened', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'muster-private-')); t.after(() => rm(dir, {recursive: true, force: true}));
   openUmask(t);
@@ -41,7 +41,7 @@ test('a secret file is written to a 0600 temp file in the same folder, fsynced, 
   assert.deepEqual(fs.readdirSync(dir), ['secret.key'], 'no temp file is left behind');
 });
 
-// Spec: MUS-SPEC-19-1308B (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1308b)
+// Spec: MUS-SPEC-19-1310B (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1310b)
 test('a crash between writing the temp file and the rename leaves the old secret file intact', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'muster-private-')); t.after(() => rm(dir, {recursive: true, force: true}));
   const target = join(dir, 'secrets.json');
@@ -62,7 +62,7 @@ test('a crash between writing the temp file and the rename leaves the old secret
   assert.deepEqual(fs.readdirSync(dir), ['secrets.json'], 'the failed temp file is cleaned up');
 });
 
-// Spec: MUS-SPEC-19-1308C (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1308c)
+// Spec: MUS-SPEC-19-1310C (docs/spec/clauses/19-security-and-redaction.md#mus-spec-19-1310c)
 test('the desktop key store saves secrets.json as 0600 with no temp file left, even over an older world-readable file', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'muster-private-')); t.after(() => rm(dir, {recursive: true, force: true}));
   openUmask(t);
