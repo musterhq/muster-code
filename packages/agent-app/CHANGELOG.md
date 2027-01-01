@@ -8,6 +8,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Typing and streaming stay fast in long chats: a key no longer restyles the whole conversation, and a streamed reply no longer re-measures or redraws the rows above it.
 - Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
+- Computer use: a drag into a window that is behind other windows now fails with "Couldn't drag" instead of reporting Done. Muster never brings the window forward by itself.
 - Long replies stream more smoothly: finished paragraphs, lists and code blocks are parsed and drawn once, not again on every update.
 - A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
 - File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.

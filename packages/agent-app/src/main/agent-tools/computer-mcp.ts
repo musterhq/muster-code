@@ -36,7 +36,7 @@ export const COMPUTER_TOOL_SPECS: ComputerToolSpec[] = [
 ];
 /** The tools that act on an app. Each waits while the person has control; reads never wait. */
 const ACTIONS = new Set(['click', 'type_text', 'paste', 'set_value', 'select_text', 'press_key', 'perform_action', 'scroll', 'drag']);
-export const COMPUTER_INSTRUCTIONS = 'Drives macOS apps through their accessibility tree; input goes to the target app, so the person keeps their pointer, focus and clipboard. Loop: get_app_state, act on [N] element numbers, read the changes each action returns. Element numbers belong to the latest state: after an action, use the numbers it returns. get_app_state lists only what changed since the last read; full:true gives the whole tree. Never sleep; actions already wait for the app to settle. A sheet or dialog shows up in the changes: handle it before going on. For long or formatted text use paste; to replace or extend part of a field, select_text and then type_text or paste; drag takes screen points from the window frames. When an answer says the person has control, they are using the app themselves: wait for them and never work around it. The step carries on with a fresh read once they hand it back.';
+export const COMPUTER_INSTRUCTIONS = 'Drives macOS apps through their accessibility tree; input goes to the target app, so the person keeps their pointer, focus and clipboard. Loop: get_app_state, act on [N] element numbers, read the changes each action returns. Element numbers belong to the latest state: after an action, use the numbers it returns. get_app_state lists only what changed since the last read; full:true gives the whole tree. Never sleep; actions already wait for the app to settle. A sheet or dialog shows up in the changes: handle it before going on. For long or formatted text use paste; to replace or extend part of a field, select_text and then type_text or paste; drag takes screen points from the window frames. When an answer says the person has control, they are using the app themselves: wait for them and never work around it. The step carries on with a fresh read once they hand it back. A drag that answers needs_foreground cannot reach the window: never bring the app forward yourself.';
 
 /** What the helper answers: a JSON object, or an error message. */
 export type HelperCall = ((cmd: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>) & {generation?(): number};
@@ -146,6 +146,8 @@ export class ComputerTools {
       if (paused) return paused;
       const target = this.describe(appName, args.element);
       const via = await this.run(name, name, args, 'action', started, progress);
+      // #1232: the helper posted nothing, because the drag can't reach the window in the background. Never "Done".
+      if (via.refused === 'needs_foreground') return this.needsForeground(String(via.app || this.label(appName)), via.why === 'no window');
       const done = `Done (${String(via.via ?? 'ok')})${target ? ` · ${target}` : ''}`;
       let result: McpToolResult;
       try { result = await this.state(name, appName, 'action', false, started, progress); } catch (error) { return text(`${done}\nThe app could not be read afterwards: ${messageOf(error)}`); }
@@ -154,6 +156,16 @@ export class ComputerTools {
     } catch (error) {
       return text(messageOf(error), true);
     }
+  }
+
+  /** #1232: an honest failure for a drag the app's window must be in front for. Muster never brings it forward by
+   *  itself, in Full access too: only the person does. */
+  private needsForeground(app: string, noWindow: boolean): McpToolResult {
+    const why = noWindow ? `${app} has no window where the drag starts (it may be hidden or minimized)` : `${app}'s window is behind other windows`;
+    return text([
+      `Couldn't drag: ${why}, and a drag only reaches the window in front. Nothing was moved (needs_foreground).`,
+      `Don't bring ${app} forward yourself. Do it another way that works in the background (a menu item, keys, perform_action or set_value), or ask the person to bring ${app} to the front and then drag again.`,
+    ].join('\n'), true);
   }
 
   /** `Button "Add one"` for an element number of the app's latest state; the transcript names the step with it. */
