@@ -255,6 +255,8 @@ const root4=createRoot(document.getElementById('root')!,{onUncaughtError:(e:unkn
 root4.render(<LedgerPage snapshot={snapshot as any} nav={{onOpenTask(){},onOpenAgent(){},onOpenChat(){}}}/>);
 await delay(120);
 assert.deepEqual(text('.ws-chain'),['No Muster turns recorded yet']);
+// #1265 D38: the integrity disclosure uses the app's chevron, not the native triangle alone.
+assert.ok(document.querySelector('.ws-chain-details > summary > svg'),'the summary carries the chevron icon');
 // #190: the empty state says what gets recorded and offers the past turns.
 assert.deepEqual(text('.resource-state-empty p:not(.resource-state-title)'),['Every agent turn from now on gets a receipt here. Past turns: Import history.']);
 await click([...document.querySelectorAll('.resource-state-empty button')].find(b=>/Import history/.test(b.textContent!)));

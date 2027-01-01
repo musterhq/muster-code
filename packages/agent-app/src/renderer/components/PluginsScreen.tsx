@@ -250,15 +250,19 @@ function InstalledRow({ name, icon, meta, badge, tone, enabled, busy, scopeLocke
   </li>;
 }
 
+/** Why a plugin has no version here: Muster's computer use needs macOS, and nothing else is installed. */
+const unavailableReason = (entry: PluginCapability) => entry.id === 'computer-use' && device().platform !== 'darwin' ? 'available on macOS only' : `not available on ${device().lower}`;
 const providerLabel = (provider: PluginProvider) => [provider.name, provider.version, provider.source].filter(Boolean).join(' · ');
 /** #776: one of Muster's plugins with the version a new chat loads: Muster's, an installed one, or off. */
 function MusterPluginRow({ entry, busy, onPick }: { entry: PluginCapability; busy: boolean; onPick(choice: PluginCapability['choice'], installedId?: string): void }): React.ReactElement {
   const value = entry.choice === 'installed' ? `installed:${entry.installedId ?? entry.active?.id ?? ''}` : entry.choice;
-  const inUse = entry.active ? (entry.active.origin === 'muster' ? `Muster's · ${entry.active.version}` : providerLabel(entry.active)) : 'Off';
+  // #1265 D46: with no version to load, Off is the only choice; the row says why instead of offering a one-item picker.
+  const unavailable = !entry.muster && !entry.installed.length && !entry.missing;
+  const inUse = entry.active ? (entry.active.origin === 'muster' ? `Muster's · ${entry.active.version}` : providerLabel(entry.active)) : unavailable ? `Off · ${unavailableReason(entry)}` : 'Off';
   const pick = (next: string) => next.startsWith('installed:') ? onPick('installed', next.slice('installed:'.length)) : onPick(next as PluginCapability['choice']);
   return <li className={`plugins-row${entry.active ? '' : ' is-disabled'}`}>
     <div className="plugins-row-main"><ItemTile name={entry.displayName} seed={entry.id} size={28} /><span className="plugins-card-text"><strong>{entry.displayName}</strong><em>{inUse}</em></span>{entry.missing && <span className="plugins-badge is-warn">Installed version missing · Muster's in use</span>}</div>
-    <select className="plugins-version" aria-label={`${entry.displayName} version`} value={value} disabled={busy} onChange={event => pick(event.target.value)}>
+    <select className="plugins-version" aria-label={`${entry.displayName} version`} value={value} disabled={busy || unavailable} onChange={event => pick(event.target.value)}>
       {entry.muster && <option value="muster">Muster's</option>}
       {entry.installed.map(provider => <option key={provider.id} value={`installed:${provider.id}`}>{providerLabel(provider)}</option>)}
       {entry.missing && <option value={value} disabled>Installed version (missing)</option>}

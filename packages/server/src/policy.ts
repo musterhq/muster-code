@@ -27,7 +27,7 @@ const DESKTOP_EXACT = new Set([
   'paperclip.file.fetch', 'paperclip.file.remove', 'paperclip.file.save',
   'clipboard.write', 'link.open', 'settings.reveal', 'providers.reveal', 'setup.openTerminal', 'setup.openSystemSettings',
   'plugins.ui.open', 'computer.permissions', 'computer.openPermissionSettings', 'computer.captureSources', 'computer.captureSource',
-  'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.focusApp', 'providers.captureStatus',
+  'computer.accessibilityText', 'computer.image', 'computer.control', 'computer.lease', 'computer.park', 'computer.focusApp', 'providers.captureStatus',
 ]);
 /** Whole families that run on the desktop host: embedded browser, PTY terminals and host processes, Docker scoped computers.
  *  `mobile.` (#326): phone pairing gives a phone the whole runtime, bypassing per-person project access, so it is desktop

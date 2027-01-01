@@ -16,10 +16,11 @@ const muster=(id:string,form='skill')=>({id:`muster:${id}`,origin:'muster',form,
 const installedDocs={id:'/h/.codex/plugins/cache/other/documents',origin:'installed',form:'plugin',name:'Documents',source:'Plugin cache · other',version:'1.4.0',path:'/h/.codex/plugins/cache/other/documents'};
 const installedDocx={id:'/h/.codex/skills/docx',origin:'installed',form:'skill',name:'docx',source:'Skills folder · ~/.codex/skills',version:'3.1',path:'/h/.codex/skills/docx'};
 const installedViz={id:'/h/.codex/plugins/cache/bundled/visualize',origin:'installed',form:'plugin',name:'Visualize',source:'Plugin cache · bundled',version:'1.0.57',path:'/h/.codex/plugins/cache/bundled/visualize'};
-const choices:Record<string,{choice:string;installedId?:string}>={visualize:{choice:'installed',installedId:installedViz.id}};
+const choices:Record<string,{choice:string;installedId?:string}>={visualize:{choice:'installed',installedId:installedViz.id},'computer-use':{choice:'off'}};
 const rows=()=>[
   {id:'documents',displayName:'Documents',muster:muster('documents'),installed:[installedDocs,installedDocx]},
   {id:'visualize',displayName:'Visualize',muster:muster('visualize','tool'),installed:[]},
+  {id:'computer-use',displayName:'Computer use',muster:null as ReturnType<typeof muster>|null,installed:[] as typeof installedDocs[]},
 ].map(row=>{
   const stored=choices[row.id]??{choice:'muster'};
   const picked=stored.choice==='installed'?row.installed.find(entry=>entry.id===stored.installedId)??null:null;
@@ -51,7 +52,7 @@ const pick=async(name:string,value:string)=>{const select=picker(name)!;for(cons
 // Spec: MUS-SPEC-14-776F (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-776f)
 await check("#776 each plugin row picks Muster's version, an installed one or off",async()=>{
   assert.ok(group(),"a Muster's plugins group on the Installed tab");
-  assert.deepEqual(Array.from(group()!.querySelectorAll('.plugins-row .plugins-card-text strong')).map(node=>node.textContent),['Documents','Visualize']);
+  assert.deepEqual(Array.from(group()!.querySelectorAll('.plugins-row .plugins-card-text strong')).map(node=>node.textContent),['Documents','Visualize','Computer use']);
   assert.ok(row('Documents')!.querySelector('.plugins-tile'),'the usual row tile');
   assert.match(row('Documents')!.querySelector('.plugins-card-text em')!.textContent!,/Muster's · 0\.9\.0/);
   const options=Array.from(picker('Documents')!.querySelectorAll('option')).map(option=>option.textContent);
@@ -73,5 +74,16 @@ await check("#776 each plugin row picks Muster's version, an installed one or of
   assert.match(row('Visualize')!.querySelector('.plugins-badge')?.textContent??'',/Installed version missing · Muster's in use/);
   assert.match(row('Visualize')!.querySelector('.plugins-card-text em')!.textContent!,/Muster's · 0\.9\.0/);
   assert.deepEqual(errors,[]);
+});
+// #1265 D46: a plugin with nothing to load says why, and its picker (Off only) is not offered as a choice.
+await check('#1265 a plugin with no version here says why it is off',async()=>{
+  const em=()=>row('Computer use')!.querySelector('.plugins-card-text em')!.textContent;
+  assert.equal(em(),'Off · not available on this Mac','pinned to macOS in these suites: Muster has no helper in this build');
+  assert.ok(picker('Computer use')!.hasAttribute('disabled'),'Off is the only option, so the picker is disabled');
+  assert.deepEqual(Array.from(picker('Computer use')!.querySelectorAll('option')).map(option=>option.textContent),['Off']);
+  const {setDevicePlatform}=await import('../src/shared/device-noun.ts');
+  setDevicePlatform('linux');
+  try { await pick('Documents','muster'); assert.equal(em(),'Off · available on macOS only'); } finally { setDevicePlatform(null); }
+  assert.ok(!picker('Documents')!.hasAttribute('disabled'),'a plugin with versions keeps its picker');
 });
 root.unmount();

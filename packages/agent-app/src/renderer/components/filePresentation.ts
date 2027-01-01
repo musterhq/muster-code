@@ -13,6 +13,17 @@ export function friendlyFileError(error: unknown): string {
   return cleanIpcError(raw) || 'The resource could not be opened.';
 }
 
+/** The error line and the sentence under it for a file that could not be read. A LibreOffice conversion failure is
+ *  about the file, not the workspace: its first line is the error and what soffice wrote to stderr goes under it. */
+export function fileErrorText(error: unknown): {message: string; detail: string} {
+  const text = cleanIpcError(error instanceof Error ? error.message : String(error));
+  if (/^LibreOffice\b/.test(text)) {
+    const [message, ...stderr] = text.split('\n');
+    return {message, detail: stderr.join(' · ') || 'Retry, or open the file in its own app.'};
+  }
+  return {message: friendlyFileError(error), detail: 'The saved tab is still open; retry after the workspace is available.'};
+}
+
 /** document-preview.ts prefixes this when no soffice binary exists; viewers fall back to Quick Look. */
 export const LIBREOFFICE_MISSING = 'LibreOffice not installed';
 export const isLibreOfficeMissing = (error: unknown) => (error instanceof Error ? error.message : String(error)).includes(LIBREOFFICE_MISSING);
