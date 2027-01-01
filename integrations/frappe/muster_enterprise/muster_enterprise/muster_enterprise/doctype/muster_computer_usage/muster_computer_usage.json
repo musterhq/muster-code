@@ -1,0 +1,47 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Computer Usage",
+  "module": "Muster Enterprise",
+  "autoname": "field:request_key",
+  "field_order": [
+    "request_key",
+    "workspace",
+    "sent_day",
+    "units"
+  ],
+  "fields": [
+    {
+      "fieldname": "request_key",
+      "label": "Request Key",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "unique": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "sent_day",
+      "label": "Sent Day",
+      "fieldtype": "Date",
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "units",
+      "label": "Units",
+      "fieldtype": "Int",
+      "reqd": 1,
+      "non_negative": 1
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-28 16:30:00.000000"
+}

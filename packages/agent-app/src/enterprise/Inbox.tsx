@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import { Bell, Check, Circle, Inbox as Mailbox, RefreshCw, ExternalLink } from 'lucide-react';
 import type { Space, Result } from '../main/enterprise/session';
 import type { Preview } from './Documents';
@@ -69,12 +70,12 @@ export function Inbox({
       if (document.visibilityState === 'visible') void reload();
     };
     void reload();
-    const timer = window.setInterval(refresh, 30000);
+    const stopTimer = startActiveInterval(refresh, 30000, 'visible');
     window.addEventListener('focus', refresh);
     return () => {
       version.current++;
       saving.current = false;
-      window.clearInterval(timer);
+      stopTimer();
       window.removeEventListener('focus', refresh);
     };
   }, [space.id]);
@@ -205,11 +206,11 @@ function SourceFeed({ space }: { space: Space }) {
       }
     }
     void load();
-    const timer = setInterval(load, 30000);
+    const stopTimer = startActiveInterval(load, 30000, 'visible');
     window.addEventListener('focus', load);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
       window.removeEventListener('focus', load);
     };
   }, [selected, space.id]);
@@ -370,7 +371,7 @@ export function TaskOffer({
     const id = generation.current;
     const destination = task.target || target;
     let pending = false;
-    const timer = window.setInterval(async () => {
+    const stopTimer = startActiveInterval(async () => {
       if (pending || document.visibilityState !== 'visible') return;
       pending = true;
       try {
@@ -392,8 +393,8 @@ export function TaskOffer({
       } finally {
         pending = false;
       }
-    }, 2500);
-    return () => window.clearInterval(timer);
+    }, 2500, 'visible');
+    return stopTimer;
   }, [polling, task?.task]);
   async function start() {
     const name = title.trim();

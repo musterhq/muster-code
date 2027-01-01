@@ -16,6 +16,9 @@ export function flushOutbox(connection: MobileConnection, cache: OfflineCache, c
       if (entry.error) continue;
       try {
         const message={id:entry.chatId,text:entry.text,requestId:entry.id};
+        // #1225: older phones queued untagged project messages with no recipients, meant for the lead. Send none of them by
+        // themselves; the user picks an agent or sends it again as a normal message.
+        if(entry.memberIds&&!entry.memberIds.length){cache.failed(entry.id,'Pick an agent with @, or send this again as a normal message.');continue;}
         if(entry.memberIds)await connection.call('chat.group',{...message,memberIds:entry.memberIds});
         else await connection.call('chat.send',message);
         cache.sent(entry.id);

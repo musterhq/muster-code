@@ -11,7 +11,7 @@ import {createMemoryDomainWith,type MemoryDomainOptions} from '../src/runtime/do
 import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
 /** Deterministic bank identity: no git, a fixed person. */
 const identity=createMemoryIdentity({env:{},git:()=>undefined,user:()=>'tester@host'});
-import {formatRecall,isDuplicateOffer,rankLocal,recordOffer,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
+import {formatRecall,isDuplicateOffer,rankLocal,recordOffer,standingPreferences,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
 import type {AgentEvent,MemoryEntry,TimelineItem} from '../src/shared/protocol.ts';
 import type {HindsightClientLike} from '../src/runtime/hindsight-service.ts';
@@ -161,7 +161,8 @@ test('remembered text and run lessons retain with scope tags, a timestamp and a 
   const offer = f.store.timeline(f.chat.id).find((entry: TimelineItem) => entry.data?.kind === 'memory-offer')!;
   assert.ok(offer, 'ask mode offers to remember the run');
   assert.equal(offer.data!.runId, 'run-7');
-  assert.match(String(offer.data!.summary), /^Fix the flaky login test\nThe test raced/);
+  assert.match(String(offer.data!.summary), /^The test raced/, 'the suggestion is the outcome');
+  assert.equal(offer.data!.request, 'Fix the flaky login test', 'the request is kept beside it');
   assert.ok(f.events.some(event => event.type === 'timelinePatch' && event.patch.items.some(entry => entry.id === offer.id)), 'the offer reaches the renderer');
 
   const lesson = await f.call('memory.retainFromRun', {chatId: f.chat.id, runId: 'run-7', summary: 'Login test: wait for the session cookie.'});
@@ -184,7 +185,8 @@ test('remembered text and run lessons retain with scope tags, a timestamp and a 
   const pending = (await f.call('memory.offers', {folderId: f.folder.id})).offers;
   assert.equal(pending.length, 1);
   assert.equal(pending[0].runId, 'run-8');
-  assert.match(pending[0].summary, /^Speed up the build\nCached/);
+  assert.match(pending[0].summary, /^Cached/);
+  assert.equal(pending[0].request, 'Speed up the build');
   assert.equal((await f.call('memory.offers', {})).offers.length, 0, 'offers stay in their chat scope');
   assert.deepEqual(await f.call('memory.offer.dismiss', {chatId: second.id, runId: 'run-8'}), {dismissed: true});
   assert.equal((await f.call('memory.offers', {folderId: f.folder.id})).offers.length, 0);
@@ -251,8 +253,10 @@ test('a reflection can be cancelled only by the person who started it, even when
 
 test('ranking and summaries stay bounded', () => {
   const scope = {kind: 'user', id: 'local'};
-  const ranked = rankLocal([note('1', 'Always write tests first', scope, 'preference'), note('2', 'Database is Postgres 16', scope), note('3', 'Weather is nice', scope)], 'Which database version do we run?');
-  assert.deepEqual(ranked.map(entry => entry.id).sort(), ['1', '2'], 'matching notes plus preferences, nothing unrelated');
+  const notes = [note('1', 'Always write tests first', scope, 'preference'), note('2', 'Database is Postgres 16', scope), note('3', 'Weather is nice', scope), note('4', 'Prefer a database migration per change', scope, 'preference')];
+  const ranked = rankLocal(notes, 'Which database version do we run?');
+  assert.deepEqual(ranked.map(entry => entry.id).sort(), ['2', '4'], 'matching notes and matching preferences, nothing unrelated');
+  assert.deepEqual(standingPreferences(notes, 'Which database version do we run?').map(entry => entry.id), ['1'], 'an unrelated preference only rides along as a standing preference');
   const text = formatRecall([{id: 'x', source: 'local', text: 'a'.repeat(5_000), kind: 'fact', scope: {...scope, label: 'Personal'}, provenance: [], deletable: true}]);
   assert.ok(text.length < 800);
   const at = '2026-09-20T00:00:00.000Z';
@@ -272,7 +276,7 @@ test('run summaries skip trivial turns, drop the raw Task/Outcome labels, and de
   const edited = suggestRunSummary(turn([{type: 'fileChange'}], 'Fixed the redirect loop after a failed login by clearing the stale session cookie.'));
   assert.ok(edited, 'a real edit is offered even from a single tool call');
   assert.doesNotMatch(edited!, /^Task:|Outcome:/, 'no raw Task:/Outcome: labels');
-  assert.equal(edited, 'Check the login flow\nFixed the redirect loop after a failed login by clearing the stale session cookie.');
+  assert.equal(edited, 'Fixed the redirect loop after a failed login by clearing the stale session cookie.', 'the note is the outcome, not the request');
   // Several read-only steps (no edit) are durable enough too.
   const multiStep = suggestRunSummary(turn([{type: 'commandExecution'}, {type: 'commandExecution'}], 'Traced the failure to an expired token cache; documented the retry policy that fixes it.'));
   assert.ok(multiStep, 'multiple steps are offered without an edit');

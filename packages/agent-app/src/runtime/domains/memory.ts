@@ -11,7 +11,7 @@ import type {
 import { HindsightService, type HindsightServiceOptions } from '../hindsight-service.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import { applyRecallFilters, compileRunContext, validateRecallFilters, type RunContextDecision, type RunContextRepo } from '../memory-context.ts';
-import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, suggestRunSummary, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, standingPreferences, suggestRunNote, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
 import { MemoryJobs } from '../memory-jobs.ts';
 import { createMemoryIdentity, type MemoryIdentity } from '../memory-identity.ts';
 import { MemoryBankScopes } from '../memory-bank-scope.ts';
@@ -39,7 +39,7 @@ export const RECALL_TIMEOUT_MS = 4_000;
 /** Recall query bounds: the task (first request) plus the last few user messages, so "continue" still recalls what matters. */
 export const RECALL_QUERY_MAX_CHARS = 1_600, RECALL_RECENT_MESSAGES = 3;
 const TEST_TIMEOUT_MS = 5_000;
-type HindsightEntry = { id?: string; text: string; type?: string; score?: number; occurredAt?: string; mentionedAt?: string; documentId?: string; context?: string; tags?: readonly string[] };
+type HindsightEntry = { id?: string; text: string; type?: string; score?: number; occurredAt?: string; mentionedAt?: string; documentId?: string; context?: string; tags?: readonly string[]; localId?: string };
 
 export interface MemoryDomainOptions {
   env?: Record<string, string | undefined>;
@@ -60,13 +60,18 @@ const str = (value: unknown, field: string, max: number, required = true): strin
 const optionalId = (value: unknown): string | undefined => value === undefined || value === null || value === '' ? undefined : str(value, 'folderId', 128);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** Settles with the work's value, or undefined after `ms` (aborting it) or when `outer` aborts. */
-function within<T>(ms: number, outer: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+/** Settles with the work's value, or undefined after `ms` (aborting it) or when `outer` aborts. `onTimeout` runs when the work
+ *  was still pending at either point: a run's prompt contributors have their own, shorter budget, so `outer` aborting is a
+ *  timeout too. */
+function within<T>(ms: number, outer: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>, onTimeout?: () => void): Promise<T | undefined> {
   const controller = new AbortController();
   const signal = outer ? AbortSignal.any([outer, controller.signal]) : controller.signal;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<undefined>(resolve => { timer = setTimeout(() => { controller.abort(); resolve(undefined); }, ms); });
-  return Promise.race([work(signal).catch(() => undefined), timeout]).finally(() => clearTimeout(timer));
+  let timer: ReturnType<typeof setTimeout> | undefined, settled = false;
+  const gaveUp = () => { if (!settled) { settled = true; onTimeout?.(); } };
+  outer?.addEventListener('abort', gaveUp, { once: true });
+  const timeout = new Promise<undefined>(resolve => { timer = setTimeout(() => { gaveUp(); controller.abort(); resolve(undefined); }, ms); });
+  const run = work(signal).then(value => { settled = true; return value; }, () => { settled = true; return undefined; });
+  return Promise.race([run, timeout]).finally(() => { clearTimeout(timer); outer?.removeEventListener('abort', gaveUp); });
 }
 
 export function createMemoryDomainWith(options: MemoryDomainOptions = {}): DomainFactory {
@@ -203,8 +208,21 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       return hindsight = new HindsightService({ env, readConfig: () => config.hindsight(), core: options.core, createClient: options.createClient, resolveFolderScope: resolveScope });
     } catch { unavailable = true; return undefined; }
   };
-  /** Configured and not failing its last request: worth waiting on inside a run. */
-  const hindsightReady = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); return Boolean(status?.configured && !status.error); };
+  // Circuit breaker: an engine that failed or did not answer in time is skipped for a minute, so a hung engine costs one
+  // recall timeout, not one on every turn. Keyed by endpoint and bank; after the pause the next turn tries it again.
+  const ENGINE_PAUSE_MS = 60_000;
+  const timedOut = new Map<string, number>();
+  const breakerKey = (status: { endpoint?: string; bankId?: string }) => `${status.endpoint ?? ''}|${status.bankId ?? ''}`;
+  const tripTimeout = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); if (status?.configured) timedOut.set(breakerKey(status), Date.now()); };
+  /** Why the engine is paused for this scope, or undefined when it is worth asking. */
+  const enginePaused = (status: { endpoint?: string; bankId?: string; connection?: string; checkedAt?: string }): string | undefined => {
+    const at = timedOut.get(breakerKey(status));
+    if (at !== undefined && Date.now() - at < ENGINE_PAUSE_MS) return 'The memory engine did not answer in time. Runs use local memory for a minute, then try the engine again.';
+    if (status.connection === 'failed' && status.checkedAt && Date.now() - Date.parse(status.checkedAt) < ENGINE_PAUSE_MS) return 'The memory engine\'s last request failed. Runs use local memory for a minute, then try the engine again.';
+    return undefined;
+  };
+  /** Configured, not failing and not paused by the breaker: worth waiting on inside a run. */
+  const hindsightReady = (folderId?: string) => { const status = service()?.status(folderId ?? 'personal'); return Boolean(status?.configured && !status.error && !enginePaused(status)); };
 
   const scopeOf = (folderId?: string): Scope => {
     if (!folderId) return { kind: 'user', id: 'local', label: 'Personal' };
@@ -235,8 +253,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   /** MEM-14: a deleted source document never comes back from recall, whatever the engine has reconciled so far. */
   const deletedDocuments = (scope: { kind: string; id: string }): Set<string> =>
     new Set((db.prepare('SELECT document_id FROM memory_deleted_documents WHERE scope = ?').all(scopeKey(scope)) as { document_id: string }[]).map(row => row.document_id));
+  /** An engine copy carries its own id; the local note it was retained from is its document id or `metadata.local_id` (see save()).
+   *  A note deleted or corrected locally is tombstoned, so its engine copy is hidden by either link, before the engine has deleted it. */
   const suppressedEntry = (scope: { kind: string; id: string }, entry: HindsightEntry, deleted = deletedDocuments(scope)): boolean =>
-    Boolean((entry.documentId && deleted.has(entry.documentId)) || (entry.id && (deleted.has(entry.id) || tombstones().has(entry.id))));
+    [entry.id, entry.documentId, entry.localId].some(id => Boolean(id && (deleted.has(id) || tombstones().has(id))));
   const visibleEntries = (scope: { kind: string; id: string }, entries: readonly HindsightEntry[]): HindsightEntry[] => {
     const deleted = deletedDocuments(scope);
     return entries.filter(entry => !suppressedEntry(scope, entry, deleted));
@@ -244,8 +264,15 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   const localEntries = async (folderId?: string): Promise<MemoryEntry[]> => tombstones().filter(await context.invoke('memory.list', folderId ? { folderId } : {}));
   /** Local records for any scope, including a Project's own bank (which the legacy folder-only local store cannot hold). */
   const localRecordsFor = async (folderId?: string): Promise<MemoryRecord[]> => folderId?.startsWith('project:') ? sharedEntries(scopeOf(folderId)) : (await localEntries(folderId)).map(fromLocal);
-  const rankedLocalFor = async (folderId: string | undefined, query: string): Promise<MemoryRecord[]> =>
-    folderId?.startsWith('project:') ? sharedEntries(scopeOf(folderId)).filter(record => matchesQuery(record.text, query)).slice(0, 6) : rankLocal(await localEntries(folderId), query).map(fromLocal);
+  /** Local notes for a run: those that match the request, and the saved preferences that do not (a run carries at most two of those). */
+  const rankedLocalFor = async (folderId: string | undefined, query: string): Promise<{ ranked: MemoryRecord[]; standing: MemoryRecord[] }> => {
+    if (folderId?.startsWith('project:')) return { ranked: sharedEntries(scopeOf(folderId)).filter(record => matchesQuery(record.text, query)).slice(0, 6), standing: [] };
+    const entries = await localEntries(folderId);
+    return { ranked: rankLocal(entries, query).map(fromLocal), standing: standingPreferences(entries, query).map(fromLocal) };
+  };
+  const noLocal = { ranked: [] as MemoryRecord[], standing: [] as MemoryRecord[] };
+  /** Standing preferences from every scope of a run, newest first. */
+  const standingOf = (byScope: readonly { standing: MemoryRecord[] }[]) => byScope.flatMap(scope => scope.standing).sort((a, b) => (b.observedAt ?? '').localeCompare(a.observedAt ?? ''));
 
   // --- Project shares (PRJ-X5): the legacy local memory store only understands folder scopes, so a note shared to
   // a Project's bank is kept here instead, alongside whatever Hindsight also accepted for that bank. ---
@@ -344,6 +371,28 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     db.prepare("UPDATE memory_deleted_documents SET engine = 'deleted', last_error = NULL, next_at = NULL, updated_at = ? WHERE scope = ? AND document_id = ?").run(new Date().toISOString(), row.scope, documentId);
     if (row.job_id && jobs.get(row.job_id)) jobs.completed(row.job_id, { documentId, engine: 'deleted' }, `Deleted ${documentId} from the engine`);
     return 'deleted';
+  };
+  /** Records a deleted document (suppressing it at once) and, when an engine is configured, queues its engine delete with one deduped job. */
+  const queueDocumentDelete = (folderId: string | undefined, scope: Scope, documentId: string): { configured: boolean; existing?: DeletedRow } => {
+    const configured = Boolean(service()?.status(folderId ?? 'personal').configured);
+    const now = new Date().toISOString();
+    if (!configured) {
+      db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, created_at, updated_at) VALUES (?, ?, NULL, 'deleted', 0, ?, ?) ON CONFLICT(scope, document_id) DO NOTHING").run(documentId, scopeKey(scope), now, now);
+      return { configured };
+    }
+    const existing = deletedRow(scope, documentId);
+    if (!existing) {
+      const bankId = service()?.status(folderId ?? 'personal').bankId ?? null;
+      const { job } = jobs.submit({ kind: 'delete', scope: scopeKey(scope), ...(bankId ? { bankId } : {}), operationId: `document:${documentId}`, detail: `Delete document ${documentId}` });
+      db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, job_id, created_at, updated_at) VALUES (?, ?, ?, 'pending', 0, ?, ?, ?)").run(documentId, scopeKey(scope), bankId, job.id, now, now);
+    }
+    return { configured, ...(existing ? { existing } : {}) };
+  };
+  /** Deleting a note also deletes the engine's copy: save() retained it under the run id (run lessons) or the note's own id. */
+  const deleteEngineCopy = (folderId: string | undefined, scope: Scope, provenance: readonly string[], localId: string) => {
+    const documentId = provenance.find(entry => entry.startsWith('run:'))?.slice(4) || localId;
+    const { configured, existing } = queueDocumentDelete(folderId, scope, documentId);
+    if (configured && existing?.engine !== 'deleted') void attemptEngineDelete(folderId, scope, documentId).catch(() => undefined);
   };
   const listPendingDeletes = (scope: Scope): MemoryPendingDelete[] =>
     (db.prepare("SELECT * FROM memory_deleted_documents WHERE scope = ? AND engine != 'deleted' ORDER BY created_at DESC LIMIT 200").all(scopeKey(scope)) as unknown as DeletedRow[]).map(pendingFromRow);
@@ -518,11 +567,12 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!current) return { connection: 'not-configured', error: 'Hindsight is unavailable in this build. Local memory still works.' };
     const value = current.status(folderId ?? 'personal');
     if (!value.configured) return { connection: 'not-configured', ...(value.error ? { error: value.error } : {}) };
+    const paused = enginePaused(value);
     return {
-      connection: value.connection === 'failed' ? 'local-only' : value.connection === 'verified' ? 'connected' : 'unchecked',
+      connection: paused || value.connection === 'failed' ? 'local-only' : value.connection === 'verified' ? 'connected' : 'unchecked',
       ...(!access && value.endpoint ? { endpoint: value.endpoint } : {}), ...(value.bankId ? { bankId: value.bankId } : {}),
       ...(value.checkedAt ? { checkedAt: value.checkedAt } : {}),
-      ...(value.connectionError ?? value.error ? { error: value.connectionError ?? value.error } : {}),
+      ...(paused ?? value.connectionError ?? value.error ? { error: paused ?? value.connectionError ?? value.error } : {}),
       ...(sharingOf(folderId) ? { sharing: sharingOf(folderId)! } : {}),
       ...(folderId && hasBankChoice(folderId) ? { bankScope: bankScopes.get(folderId) } : {}),
     };
@@ -542,7 +592,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const start = (db.prepare("SELECT MAX(seq) AS seq FROM timeline WHERE chat_id = ? AND kind = 'user'").get(chatId) as { seq: number | null } | undefined)?.seq;
     if (start === null || start === undefined) return [];
     // `data` carries the tool type (fileChange, fileRead, commandExecution…): without it every tool call looks
-    // alike and suggestRunSummary cannot tell an edit from a lookup.
+    // alike and suggestRunNote cannot tell an edit from a lookup.
     const rows = db.prepare('SELECT kind, text, data FROM timeline WHERE chat_id = ? AND seq >= ? ORDER BY seq').all(chatId, start) as unknown as { kind: string; text: string; data: string | null }[];
     return rows.map(row => {
       let data: Record<string, unknown> | undefined;
@@ -617,19 +667,20 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!config.settings().autoRecall || !query) return directiveText ? { label: directiveLabel, text: directiveText } : null;
     const scopes = [folderId, ...(folderId ? [undefined] : []), ...(projectFolderId ? [projectFolderId] : [])];
     const [localByScope, remoteByScope] = await Promise.all([
-      Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => [] as MemoryRecord[]))),
+      Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => noLocal))),
       Promise.all(scopes.map(id => hindsightReady(id)
-        ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner })).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
+        ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner }), () => tripTimeout(id)).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
         : Promise.resolve([]))),
     ]);
     // Each list is relevance-ranked; compileRunContext takes them round-robin (folder and Project, local and Hindsight) so no
     // source starves another, applies freshness rules and stops at a small per-turn budget instead of the 8KB contributor ceiling.
-    const lists = withoutExcluded(chat.id, scopes.flatMap((scope, index) => [localByScope[index]!, remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => fromHindsight(entry, scopeOf(scope), entryIndex))]));
+    const lists = withoutExcluded(chat.id, scopes.flatMap((scope, index) => [localByScope[index]!.ranked, remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => fromHindsight(entry, scopeOf(scope), entryIndex))]));
+    const [standing] = withoutExcluded(chat.id, [standingOf(localByScope)]);
     // Decisions and repository evidence only ride along when memory has notes to anchor; a turn without notes costs nothing extra.
-    const anyNotes = lists.some(list => list.length > 0);
+    const anyNotes = lists.some(list => list.length > 0) || standing!.length > 0;
     const [decisions, repo] = anyNotes ? await Promise.all([projectDecisions(projectFolderId ? chat.projectId : undefined), repoEvidence(folder?.path ?? (folderId ? context.store.folder(folderId)?.path : undefined))]) : [[], null];
-    const compiled = anyNotes ? compileRunContext({ lists, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
-    const memoryText = compiled?.selected.length ? compiled.text : undefined;
+    const compiled = anyNotes ? compileRunContext({ lists, standing, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
+    const memoryText = compiled?.selected.length || compiled?.standing.length ? compiled.text : undefined;
     if ((!memoryText && !directiveText) || !(await stillAllowed(chat.id, chat.projectId))) return null;
     return { label: [memoryText ? compiled!.label : null, directiveText ? directiveLabel : null].filter(Boolean).join(' + '), text: [memoryText, directiveText].filter(Boolean).join('\n\n') };
   };
@@ -678,8 +729,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const { autoRetain } = config.settings();
     if (access && autoRetain === 'ask') return;
     if (runStatus !== 'completed' || autoRetain === 'never') return;
-    const summary = suggestRunSummary(latestTurn(chat.id));
-    if (!summary) return;
+    const note = suggestRunNote(latestTurn(chat.id));
+    if (!note) return;
+    // The outcome is the lesson that is shown and saved; the request stays beside it in the offer, never inside the note.
+    const summary = note.outcome;
     offerHistory.prune();
     const history = offerHistory.get(chat.id);
     if (isDuplicateOffer(history, summary)) return;
@@ -690,7 +743,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       // listed as an offer, later ones are kept as held rows (status 'held') so nothing is lost.
       const listed = offerDays.take(chat.id);
       const before = revision(chat.id);
-      context.store.appendItem(chat.id, 'notice', listed ? 'Suggested a note about this run for memory. Review it in Memory to remember or dismiss it.' : 'Held a note about this run for memory.', listed ? 'offer' : 'held', { kind: 'memory-offer', chatId: chat.id, runId, summary, ...(listed ? {} : { held: true }) });
+      context.store.appendItem(chat.id, 'notice', listed ? 'Suggested a note about this run for memory. Review it in Memory to remember or dismiss it.' : 'Held a note about this run for memory.', listed ? 'offer' : 'held', { kind: 'memory-offer', chatId: chat.id, runId, summary, request: note.request, ...(listed ? {} : { held: true }) });
       publish(chat.id, before);
       return;
     }
@@ -796,13 +849,17 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     'memory.delete': async input => {
       const folderId = optionalId(input.folderId), id = str(input.id, 'id', 256);
       if (folderId?.startsWith('project:')) {
-        const info = db.prepare('SELECT deletable FROM memory_shared WHERE id = ? AND scope = ?').get(id, scopeKey(scopeOf(folderId))) as { deletable: number } | undefined;
+        const scope = scopeOf(folderId);
+        const info = db.prepare('SELECT deletable, provenance FROM memory_shared WHERE id = ? AND scope = ?').get(id, scopeKey(scope)) as { deletable: number; provenance: string } | undefined;
         if (!info) throw new Error('That memory is not in this scope, or it was already deleted.');
         db.prepare('DELETE FROM memory_shared WHERE id = ?').run(id);
+        if (!localOnly()) deleteEngineCopy(folderId, scope, JSON.parse(info.provenance) as string[], id);
         return { deleted: true };
       }
-      if (!(await localEntries(folderId)).some(entry => entry.id === id)) throw new Error('That memory is not in this scope, or it was already deleted.');
+      const entry = (await localEntries(folderId)).find(candidate => candidate.id === id);
+      if (!entry) throw new Error('That memory is not in this scope, or it was already deleted.');
       tombstones().add(id);
+      if (!localOnly()) deleteEngineCopy(folderId, scopeOf(folderId), entry.provenance, id);
       return { deleted: true };
     },
     'memory.rememberText': async input => {
@@ -840,9 +897,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       const scopes = [folderId, ...(folderId ? [undefined] : []), ...(projectFolderId ? [projectFolderId] : [])];
       const enabled = config.settings().autoRecall, engine = enabled && scopes.some(scope => hindsightReady(scope));
       if (!enabled || !query) return { enabled, engine, records: [], excluded };
-      const lists = withoutExcluded(chat.id, await Promise.all(scopes.map(scope => rankedLocalFor(scope, query).catch(() => [] as MemoryRecord[]))));
-      const compiled = lists.some(list => list.length) ? compileRunContext({ lists, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
-      return { enabled, engine, records: (compiled?.selected ?? []).map(chipItem), excluded };
+      const local = await Promise.all(scopes.map(scope => rankedLocalFor(scope, query).catch(() => noLocal)));
+      const lists = withoutExcluded(chat.id, local.map(scope => scope.ranked)), [standing] = withoutExcluded(chat.id, [standingOf(local)]);
+      const compiled = lists.some(list => list.length) || standing!.length ? compileRunContext({ lists, standing, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
+      return { enabled, engine, records: [...compiled?.selected ?? [], ...compiled?.standing ?? []].map(chipItem), excluded };
     },
     'memory.recall.exclude': input => {
       const chat = context.store.chat(str(input.chatId, 'chatId', 128));
@@ -866,7 +924,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         const chatFolder = chat?.folderId && context.store.folder(chat.folderId) ? chat.folderId : undefined;
         const data = offerData(row);
         if (!chat || chatFolder !== folderId || !data || typeof data.runId !== 'string' || typeof data.summary !== 'string') continue;
-        offers.push({ itemId: row.id, chatId: row.chat_id, chatTitle: row.title, runId: data.runId, summary: data.summary, createdAt: row.created_at });
+        offers.push({ itemId: row.id, chatId: row.chat_id, chatTitle: row.title, runId: data.runId, summary: data.summary, ...(typeof data.request === 'string' ? { request: data.request } : {}), createdAt: row.created_at });
         if (offers.length >= 20) break;
       }
       return { offers };
@@ -1017,18 +1075,8 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         }
       }
       // Suppress first: from this moment recall in Muster never returns the document, whatever the engine does next.
-      const configured = Boolean(service()?.status(folderId ?? 'personal').configured);
-      const now = new Date().toISOString();
-      if (!configured) {
-        db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, created_at, updated_at) VALUES (?, ?, NULL, 'deleted', 0, ?, ?) ON CONFLICT(scope, document_id) DO NOTHING").run(documentId, scopeKey(scope), now, now);
-        return { engine: 'skipped' satisfies MemoryDeleteEngineState, local };
-      }
-      const existing = deletedRow(scope, documentId);
-      if (!existing) {
-        const bankId = service()?.status(folderId ?? 'personal').bankId ?? null;
-        const { job } = jobs.submit({ kind: 'delete', scope: scopeKey(scope), ...(bankId ? { bankId } : {}), operationId: `document:${documentId}`, detail: `Delete document ${documentId}` });
-        db.prepare("INSERT INTO memory_deleted_documents (document_id, scope, bank_id, engine, attempts, job_id, created_at, updated_at) VALUES (?, ?, ?, 'pending', 0, ?, ?, ?)").run(documentId, scopeKey(scope), bankId, job.id, now, now);
-      }
+      const { configured, existing } = queueDocumentDelete(folderId, scope, documentId);
+      if (!configured) return { engine: 'skipped' satisfies MemoryDeleteEngineState, local };
       const outcome = existing?.engine === 'deleted' ? 'deleted' : await attemptEngineDelete(folderId, scope, documentId);
       const row = deletedRow(scope, documentId);
       const engine: MemoryDeleteEngineState = outcome;

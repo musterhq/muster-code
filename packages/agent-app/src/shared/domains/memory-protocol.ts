@@ -46,7 +46,8 @@ export interface MemoryRecord {
 }
 
 /** A run lesson waiting for the user: edit and remember it, or dismiss it. */
-export interface MemoryOffer { itemId: string; chatId: string; chatTitle: string; runId: string; summary: string; createdAt: string }
+/** `summary` is the suggested note (the run's outcome); `request` is what was asked, kept beside it. */
+export interface MemoryOffer { itemId: string; chatId: string; chatTitle: string; runId: string; summary: string; request?: string; createdAt: string }
 
 export interface MemorySaveResult { local?: MemoryRecord; hindsight: 'saved' | 'queued' | 'skipped' | 'failed'; error?: string }
 

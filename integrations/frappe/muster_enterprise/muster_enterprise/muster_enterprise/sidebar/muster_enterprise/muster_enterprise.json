@@ -26,6 +26,24 @@
       "open_in_new_tab": 0
     },
     {
+      "label": "Projects",
+      "link_to": "Muster Project",
+      "icon": "folder",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Tasks",
+      "link_to": "Muster Task",
+      "icon": "check-square",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
       "label": "People",
       "link_to": "User",
       "icon": "users",
@@ -38,6 +56,15 @@
       "label": "Groups",
       "link_to": "User Group",
       "icon": "users-round",
+      "link_type": "DocType",
+      "type": "Link",
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Model assignments",
+      "link_to": "Muster Model Assignment",
+      "icon": "bot",
       "link_type": "DocType",
       "type": "Link",
       "indent": 0,
@@ -60,7 +87,34 @@
       "type": "Link",
       "indent": 0,
       "open_in_new_tab": 0
+    },
+    {
+      "label": "Skills",
+      "type": "Section Break",
+      "indent": 1,
+      "collapsible": 1,
+      "keep_closed": 0
+    },
+    {
+      "label": "Skill library",
+      "link_to": "Muster Skill",
+      "icon": "book-open",
+      "link_type": "DocType",
+      "type": "Link",
+      "child": 1,
+      "indent": 0,
+      "open_in_new_tab": 0
+    },
+    {
+      "label": "Skill assignments",
+      "link_to": "Muster Skill Assignment",
+      "icon": "users-round",
+      "link_type": "DocType",
+      "type": "Link",
+      "child": 1,
+      "indent": 0,
+      "open_in_new_tab": 0
     }
   ],
-  "modified": "2026-12-26 15:30:00.000000"
+  "modified": "2026-12-28 17:20:00.000000"
 }
