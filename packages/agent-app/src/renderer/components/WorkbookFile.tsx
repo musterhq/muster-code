@@ -4,6 +4,7 @@ import type {WorkbookPreview} from '../../shared/protocol';
 import {copyText} from '../clipboard';
 import {columnName, parseCellAddress, rangeText, type CellPosition} from '../workbook-grid';
 import {Tip} from './Tooltip';
+import {sheetRows} from './fileAnchor';
 
 export const WorkbookFile = React.memo(function WorkbookFile({workbook, onLocation, delimited = false, fullPage = false, onToggleFullPage}: {
   workbook: WorkbookPreview; onLocation: (location: string, quote?: string) => void; delimited?: boolean;
@@ -129,7 +130,7 @@ export const WorkbookFile = React.memo(function WorkbookFile({workbook, onLocati
       }
       event.preventDefault(); choose(next, event.shiftKey && event.key !== 'Enter');
     }}>
-      <table aria-label={sheet.name} aria-rowcount={Math.max(sheet.rows.length + 1, currentPage * pageSize + displayRows + 1)} aria-colcount={displayColumns + 1} style={{minWidth: (48 + displayColumns * 144) * zoom / 100}}>
+      <table ref={table => {if (table) sheetRows.set(table, sheet.rows);}} aria-label={sheet.name} aria-rowcount={Math.max(sheet.rows.length + 1, currentPage * pageSize + displayRows + 1)} aria-colcount={displayColumns + 1} style={{minWidth: (48 + displayColumns * 144) * zoom / 100}}>
         <colgroup><col style={{width:48 * zoom / 100}}/>{Array.from({length:displayColumns},(_,c)=><col key={c} style={{width:144 * zoom / 100}}/>)}</colgroup>
         <thead><tr><th aria-label="Row"/>{Array.from({length:displayColumns},(_,c)=><th key={c} scope="col">{columnName(c)}</th>)}</tr></thead>
         <tbody>{Array.from({length:displayRows},(_,i)=>{

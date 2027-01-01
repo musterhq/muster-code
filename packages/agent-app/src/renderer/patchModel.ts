@@ -1,5 +1,8 @@
 import {structuredPatch} from 'diff';
 import {parseInlineDiff} from './inlineDiffModel.ts';
+import {contentPatch} from '../shared/file-patch.ts';
+
+export {contentPatch};
 
 /**
  * One normalised file change. Providers report edits in several shapes:
@@ -24,17 +27,6 @@ export function changeKind(value: unknown): ChangeKind | undefined {
   if (!raw) return undefined;
   const kind = raw.toLowerCase();
   return kind === 'add' || kind === 'create' || kind === 'added' || kind === 'new' ? 'add' : kind === 'delete' || kind === 'deleted' || kind === 'remove' ? 'delete' : 'update';
-}
-
-/** A whole file as a unified patch: every line added (or removed). */
-export function contentPatch(content: string, kind: 'add' | 'delete'): string {
-  const lines = content.split(/\r?\n/);
-  const newline = lines.at(-1) === '';
-  if (newline) lines.pop();
-  if (!lines.length) return '';
-  const mark = kind === 'add' ? '+' : '-';
-  const header = kind === 'add' ? `@@ -0,0 +1,${lines.length} @@` : `@@ -1,${lines.length} +0,0 @@`;
-  return [header, ...lines.map(line => mark + line), ...(newline ? [] : ['\\ No newline at end of file'])].join('\n');
 }
 
 function textsPatch(before: string, after: string): string {

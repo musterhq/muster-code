@@ -1347,6 +1347,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               return elicitationResult(decision !== 'decline');
             }
             if ((access.permissionMode !== 'workspace' && access.permissionMode !== 'auto' && access.permissionMode !== 'full') || !/^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method)) return undefined;
+            // A change this run is allowed to make goes ahead only once its run-start baseline is recorded (bounded): the card
+            // and the decision are never held or dropped, only the go-ahead, so late (background sub-agent) requests still get one.
+            const afterBaseline = async <T extends {decision: string}>(answer: T): Promise<T> => { if (answer.decision !== 'decline') await domainHooks.beforeChange(chatId); return answer; };
             // R5: a command that would signal the user's own processes always becomes a card. Full access asks the
             // provider about every non-trusted command (approvalPolicy 'untrusted') so it can be stopped here; the rest is accepted at once.
             const threat = method === 'item/commandExecution/requestApproval' ? await guardUserProcesses(params.command) : null;
@@ -1364,9 +1367,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               timeline(chatId);
               return {decision: 'decline'};
             }
-            if (toolPolicy?.effect === 'allow' && !threat && !taint) return {decision: 'accept'};
+            if (toolPolicy?.effect === 'allow' && !threat && !taint) return afterBaseline({decision: 'accept'});
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
+            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
             if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
@@ -1375,7 +1378,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
                 if (row) { store.updateItem(row.id, row.text, row.status, {...row.data, autoApproved: settled}); timeline(chatId); }
                 else if (typeof params.itemId === 'string' && params.itemId) autoSettled.set(params.itemId, settled);
-                return {decision: 'accept'};
+                return afterBaseline({decision: 'accept'});
               }
             }
             const data: ApprovalData = {...approvalData(method, params, change), ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
@@ -1396,7 +1399,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
-            return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
+            return afterBaseline({decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision});
           },
         }).finally(() => { run.providerAttempt = undefined; });
         };
@@ -2157,6 +2160,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (typeof p.after !== 'number') throw new Error('Invalid timeline revision cursor.');
         segmentFlushes.get(chatId)?.();
         return store.timelineSince(chatId, p.after);
+      }
+      // #1229: the window asks for one streaming message again when its appends did not fit; the history stays put.
+      case 'chat.timelineItem': {
+        const chatId = chatFor(id(p.id)).id, itemId = id(p.itemId);
+        segmentFlushes.get(chatId)?.();
+        const item = store.item(itemId);
+        return {item: item?.chatId === chatId ? item : null};
       }
       case 'chat.timeline': {
         const chatId = id(p.id); chatFor(chatId);

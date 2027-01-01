@@ -104,6 +104,10 @@ Boundaries:
 | [MUS-SPEC-08-1230A](08-git-changes-and-review.md#mus-spec-08-1230a) | The Changes view shows the whole file with every added and removed line once, in order, and the editor review decorates it with one Keep/Undo hunk per change; nothing falls back. | [`a file with 5,000 scattered changed lines shows every change in the Changes view and the editor review, with no fallback`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1230B](08-git-changes-and-review.md#mus-spec-08-1230b) | The page's diff runs in many slices, none holding the thread for 50 ms of CPU, and gives exactly the hunks and model the worker and the host compute. | [`the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1230C](08-git-changes-and-review.md#mus-spec-08-1230c) | The pill and the canvas history count every change in well under a second; on the page a big count goes to the background and the pill keeps the patch counts until it lands. | [`the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
+| [MUS-SPEC-08-1263A](08-git-changes-and-review.md#mus-spec-08-1263a) | The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. | [`an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263B](08-git-changes-and-review.md#mus-spec-08-1263b) | Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex. | [`when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263C](08-git-changes-and-review.md#mus-spec-08-1263c) | The created 4-line file with a final newline counts +4 (not +5), equal to git numstat; the turn and Summary totals are +4 and +60 −60. | [`a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
+| [MUS-SPEC-08-1263D](08-git-changes-and-review.md#mus-spec-08-1263d) | The turn baseline tree does not contain the new file, and the turn's review lists it as added with +4. | [`a model that writes the moment its turn starts still gets a baseline from before the write, so the created file is in the turn`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
 
 ### Refs, dash-named files and submodules
 
@@ -982,6 +986,50 @@ Boundaries:
 - Environment: Node 24, the real engine; the background counter is a stub standing in for the diff worker.
 - Known gaps: The worker round trip itself is not run in Node. The canvas history diff stays on the page; it is now bounded (about 40 ms for 20,000 lines on a quiet machine, 24 s before).
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1263a"></a>
+#### MUS-SPEC-08-1263A: An HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context
+
+- Precondition: A Git folder with a committed 600-line file.
+- Action: Rewrite the file with write_file over an HTTP route so every tenth line changes, then make one edit_file edit in another file.
+- Expected result: The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. An edit_file patch has real line numbers and Git's count.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Covers the HTTP-route tools. Patches other providers report are passed through as they are.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
+
+<a id="mus-spec-08-1263b"></a>
+#### MUS-SPEC-08-1263B: When the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file
+
+- Precondition: A file of 101 lines in which one line is replaced by 2,500 generated lines.
+- Action: Build the editor review hunks and the Changes diff for the edit.
+- Expected result: Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Past the shared line diff's own limit both views still give up; #1230 replaces that engine.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
+
+<a id="mus-spec-08-1263c"></a>
+#### MUS-SPEC-08-1263C: A created file and a large rewrite count the same in the tool row, the turn, the Summary and Git
+
+- Precondition: A Git folder with a committed 600-line file.
+- Action: Create a 4-line file and rewrite the 600-line file with write_file over an HTTP route, then total the turn's file changes.
+- Expected result: The created 4-line file with a final newline counts +4 (not +5), equal to git numstat; the turn and Summary totals are +4 and +60 −60.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a created file and a large rewrite count the same in the tool row, the turn, the Summary and Git`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: Rows saved before this fix keep the counts they were recorded with.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
+
+<a id="mus-spec-08-1263d"></a>
+#### MUS-SPEC-08-1263D: A model that writes the moment its turn starts still gets a baseline from before the write
+
+- Precondition: A chat in a Git folder whose model answers at once, with no network round trip before its first tool call.
+- Action: Start a turn whose first action asks to create a file and writes it as soon as the request is answered.
+- Expected result: The turn baseline tree does not contain the new file, and the turn's review lists it as added with +4.
+- Test: `packages/agent-app/tests/diff-correctness-1263.test.ts::a model that writes the moment its turn starts still gets a baseline from before the write, so the created file is in the turn`
+- Environment: Local test harness with synthetic files and a local Git repository.
+- Known gaps: A provider that writes without asking first (no tool request) is not held; its own model round trip still comes before the write.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/diff-correctness-1263.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit b40903561d661c521222b1096e20cd15bb330290
 
 ### Worktree setup: ignored files and a port of its own (#1227)
 
