@@ -3,8 +3,9 @@
  * and written to dataDir/secrets.json as ciphertext only. Without OS encryption nothing is stored:
  * a plaintext fallback would silently downgrade the guarantee. Values never leave the runtime.
  */
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writePrivateFileAtomic } from './private-file.ts';
 import { electronSecretBox, type SecretBox } from './memory-context.ts';
 import type { ProviderSecretStatus } from '../shared/domains/providers-protocol.ts';
 
@@ -48,10 +49,7 @@ export class SecretStore {
   }
   private write(file: File): void {
     mkdirSync(join(this.path, '..'), {recursive: true});
-    const temp = `${this.path}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(file, null, 2), {mode: 0o600});
-    renameSync(temp, this.path);
-    try { chmodSync(this.path, 0o600); } catch { /* filesystems without modes */ }
+    writePrivateFileAtomic(this.path, JSON.stringify(file, null, 2));
     this.file = file;
   }
   secureStorage(): boolean { return Boolean(this.box()); }

@@ -17,6 +17,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { writePrivateFileAtomic } from './private-file.ts';
 import { join } from 'node:path';
 import type { TimelineItem } from '../shared/protocol.ts';
 import type { ToolSpec } from './governance/tool-host.ts';
@@ -103,7 +104,7 @@ export function createSecretRequests(deps: SecretRequestDeps) {
     if (p.route === 'env') return { text: `The user entered ${name} privately. $${env} is set in the environment of your next commands in this run. Use "$${env}" where it is needed; never print, log, commit or repeat it.`, env: { [env]: value } };
     const dir = chatDir(p.chatId), file = join(dir, env);
     mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700);
-    writeFileSync(file, value, { mode: 0o600 }); chmodSync(file, 0o600);
+    writePrivateFileAtomic(file, value);
     return { text: `The user entered ${name} privately. It is in the file '${file}' (only you can read it; Muster deletes it when this turn ends). Pass it to the command that needs it without printing it, for example: ${env}="$(cat '${file}')" your-command. Never print, log, commit or repeat the value.` };
   }
   function close(itemId: string, p: Pending, status: string, data: Record<string, unknown>, reply: SecretReply) {
@@ -238,7 +239,7 @@ export function writeAskpass(dir: string, execPath: string, endpointFile: string
   const script = join(dir, 'muster-askpass.cjs');
   writeFileSync(script, askpassSource(), { mode: 0o600 });
   const launcher = join(dir, `askpass-${hash(chatId, 16)}`);
-  writeFileSync(launcher, `#!/bin/sh\nMUSTER_ASKPASS_CHAT=${posixQuote(chatId)} MUSTER_ASKPASS_TOKEN=${posixQuote(chatToken)} MUSTER_ASKPASS_KEY=${posixQuote(helperKey)} ELECTRON_RUN_AS_NODE=1 exec ${posixQuote(execPath)} ${posixQuote(script)} ${posixQuote(endpointFile)} "$@"\n`, { mode: 0o700 });
-  chmodSync(launcher, 0o700);
+  // The launcher holds the chat token and helper key: created 0700 under a temp name, then renamed into place.
+  writePrivateFileAtomic(launcher, `#!/bin/sh\nMUSTER_ASKPASS_CHAT=${posixQuote(chatId)} MUSTER_ASKPASS_TOKEN=${posixQuote(chatToken)} MUSTER_ASKPASS_KEY=${posixQuote(helperKey)} ELECTRON_RUN_AS_NODE=1 exec ${posixQuote(execPath)} ${posixQuote(script)} ${posixQuote(endpointFile)} "$@"\n`, { mode: 0o700 });
   return launcher;
 }
