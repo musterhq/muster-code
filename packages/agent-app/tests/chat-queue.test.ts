@@ -12,7 +12,7 @@ const info:ProviderAdapter['info']=()=>[{id:'hybrow',name:'Fixture',available:tr
 async function directory(t:TestContext){const path=await mkdtemp(join(tmpdir(),'muster-queue-'));t.after(()=>rm(path,{recursive:true,force:true}));return path;}
 // Waits on progress, not on a count of event-loop turns: a queued send reads skill and plugin files and creates the scratch
 // folder on libuv's thread pool, which a loaded runner finishes after any fixed number of setImmediate turns. Every provider
-// run and every service event bumps `progress`; the check re-runs only then. The deadline only turns a hang into a failure.
+// run and every service event bumps `progress`; the check re-runs only then. A short timer also re-checks conditions no event announces; the deadline only turns a hang into a failure.
 let progress=0;const wakers=new Set<()=>void>();
 function advance(){progress++;for(const wake of [...wakers])wake();}
 async function until(check:()=>boolean|Promise<boolean>,ms=15_000){
@@ -20,7 +20,7 @@ async function until(check:()=>boolean|Promise<boolean>,ms=15_000){
   for(;;){
     const seen=progress;if(await check())return;if(progress!==seen)continue;
     const left=deadline-Date.now();if(left<=0)assert.fail('condition not reached');
-    await new Promise<void>(resolve=>{const wake=()=>{wakers.delete(wake);clearTimeout(timer);resolve();};const timer=setTimeout(wake,left);wakers.add(wake);});
+    await new Promise<void>(resolve=>{const wake=()=>{wakers.delete(wake);clearTimeout(timer);resolve();};const timer=setTimeout(wake,Math.min(left,25));wakers.add(wake);});
   }
 }
 function gatedProvider(steer?:ProviderAdapter['steer']){
