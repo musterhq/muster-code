@@ -31,6 +31,7 @@ import {
   ArrowLeft as ReturnIcon,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft,
@@ -1125,7 +1126,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     };
     let activeCheck = true,
       checking = false;
-    const policyTimer = setInterval(async () => {
+    const stopPolicy = startActiveInterval(async () => {
       if (!account.version || busy || checking || document.visibilityState !== 'visible') return;
       checking = true;
       try {
@@ -1137,13 +1138,13 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       } finally {
         checking = false;
       }
-    }, 2500);
-    const timer = setInterval(check, 30000);
+    }, 2500, 'visible');
+    const stopTimer = startActiveInterval(check, 30000, 'visible');
     window.addEventListener('focus', check);
     return () => {
       activeCheck = false;
-      clearInterval(policyTimer);
-      clearInterval(timer);
+      stopPolicy();
+      stopTimer();
       window.removeEventListener('focus', check);
     };
   }, [scope, busy, access, account.version, account.sync]);
@@ -1151,7 +1152,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     if (active !== 'Team' || !space?.team || busy) return;
     const workspace = space.id, at = epoch.current;
     let alive = true, reading = false;
-    const timer = setInterval(async () => {
+    const stopTimer = startActiveInterval(async () => {
       if (reading || document.visibilityState !== 'visible') return;
       reading = true;
       try {
@@ -1165,10 +1166,10 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       } finally {
         reading = false;
       }
-    }, teamPollEvery);
+    }, teamPollEvery, 'visible');
     return () => {
       alive = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [scope, busy, account.site_id, failure]);
   async function chooseSkill(kind:'skill'|'plugin'|'assigned', id?:string) {

@@ -1,0 +1,85 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Resident Turn",
+  "module": "Muster Enterprise",
+  "issingle": 0,
+  "fields": [
+    {
+      "fieldname": "site_id",
+      "label": "Site Id",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "agent",
+      "label": "Agent",
+      "fieldtype": "Link",
+      "options": "Muster Resident Agent",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "author",
+      "label": "Author",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "body",
+      "label": "Body",
+      "fieldtype": "Long Text",
+      "reqd": 1
+    },
+    {
+      "fieldname": "request_key",
+      "label": "Request Key",
+      "fieldtype": "Data",
+      "unique": 1
+    },
+    {
+      "fieldname": "sent_day",
+      "label": "Sent Day",
+      "fieldtype": "Date",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "units",
+      "label": "Units",
+      "fieldtype": "Int",
+      "default": "0"
+    },
+    {
+      "fieldname": "orders_used",
+      "label": "Orders Used",
+      "fieldtype": "Long Text"
+    },
+    {
+      "fieldname": "revisions_used",
+      "label": "Revisions Used",
+      "fieldtype": "Long Text"
+    }
+  ],
+  "permissions": [],
+  "modified": "2026-12-26 15:02:00.000000",
+  "autoname": "hash",
+  "field_order": [
+    "site_id",
+    "workspace",
+    "agent",
+    "author",
+    "body",
+    "request_key",
+    "sent_day",
+    "units",
+    "orders_used",
+    "revisions_used"
+  ]
+}

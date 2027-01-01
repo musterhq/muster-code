@@ -5,14 +5,41 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Typing and streaming stay fast in long chats: a key no longer restyles the whole conversation, and a streamed reply no longer re-measures or redraws the rows above it.
+- Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
+- CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
+- Computer use: a drag into a window that is behind other windows now fails with "Couldn't drag" instead of reporting Done. Muster never brings the window forward by itself.
+- Long replies stream more smoothly: finished paragraphs, lists and code blocks are parsed and drawn once, not again on every update.
+- A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
+- File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.
+- Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
+- Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
+- Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Long chats open at once: a chat opens on its latest 300 messages and loads older ones as you scroll up. Find in the chat, the Summary card, the up-arrow message history, the turn list and the import banner still cover the whole history (#1245).
+- Agent chats on models without tool search send about 4,500 fewer tokens of tool definitions per message. The browser, computer-use and office tools load when the agent first needs them, in the same turn, and the office tools load at once when a message asks for a Word, Excel, PowerPoint or PDF file.
+- A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
+- The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- Files that local and API-key models write now show their real diff in the edit card: unchanged lines are no longer marked as added, and long rewrites are no longer cut at 200 lines.
+- Line counts agree everywhere. A new file's final newline no longer counts as an extra line, and a file created at the start of a turn is no longer left out of the turn's total.
+- Changes now shows an edit the file view sent you there to review, such as a line replaced by thousands of generated lines, instead of saying it is too complex.
+- A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
+- Deleting a note in Memory also stops agents recalling the memory engine's copy of it, and the engine copy is queued for deletion. Corrected notes no longer come back from the engine either.
+- Saved preferences reach an agent only when they relate to the request. At most two others ride along, on their own line, so they no longer push out the notes the request needs.
+- A memory engine that does not answer or fails is skipped for a minute instead of adding seconds to every turn, and Memory status says it is not connected.
+- Suggested memory notes after a run hold what was learned, not your request followed by "Done… Review the changes". Notes saved automatically after completed runs hold only that outcome.
+- Pages an agent shows in the chat open at the right height for your window or phone, sit on the chat background, and are checked by the agent before you see them.
+- On Linux, terminals and commands no longer inherit Muster's open files and sockets, and Muster's own debugging port is no longer shown as a local server. (#1264)
+- An HTTP 500 from a provider shows the provider's error while Muster retries, and is no longer reported as a rate limit with automatic resume. (#1264)
+- A message sent while Muster waits to retry the provider is queued and sent after the turn, instead of being refused. (#1264)
+- The bundled Frappe app copy now matches muster_enterprise main, and a test fails if the desktop calls a Frappe method the pinned copy lacks.
+- A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
+- Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
+- Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
+- OpenAI-compatible routes now count every step of a turn that uses tools, so the ledger, spend limits and goals see the full input and cached tokens instead of only the last step's. A run whose provider keeps failing stops after 8 failed provider calls in total instead of up to 24, and its error says so. (#1293)
 - The agent no longer overwrites a file that someone changed after it read it, or an existing file it never read. It is told to read the file again first.
 - A project task whose every file change was refused ends blocked with the reason, instead of being marked implemented.
 - After Muster closes unexpectedly, the chat's notice says when Muster continues the chat by itself, instead of asking for a new message.
 - A New chat aimed at a project lists the project's agents in the @ menu, so a message to an agent can start there.
-- CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
-- Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
-- A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
-- The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
 
 ## 0.3.26
 

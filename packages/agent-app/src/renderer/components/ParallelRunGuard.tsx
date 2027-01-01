@@ -85,12 +85,12 @@ function waitForCheckout(chatId: string): Promise<'send' | 'cancel'> {
  * decides first. Resolves true once the message was sent (here or in a worktree chat), false if not sent.
  */
 export async function sendWithCheckoutGuard(chatId: string, options: { hasAttachments: boolean }, send: (targetChatId: string) => Promise<boolean>): Promise<boolean> {
-  const { snapshot, timelines } = getState();
+  const { snapshot, timelines, timelineEarlier } = getState();
   const chat = snapshot?.chats.find((item) => item.id === chatId);
   if (!chat?.folderId) return send(chatId);
   const siblings = siblingsNow(chatId);
   if (!siblings.length) return send(chatId);
-  const hasHistory = (timelines[chatId]?.value ?? []).some((item) => item.kind === 'user');
+  const hasHistory = Boolean(timelineEarlier[chatId]) || (timelines[chatId]?.value ?? []).some((item) => item.kind === 'user');
   const choice = await askParallelRun({ chat, siblings, hasAttachments: options.hasAttachments, hasHistory });
   if (choice === 'cancel') return false;
   if (choice === 'run') return send(chatId);

@@ -59,6 +59,8 @@ div.composer .composer-input {
   width: 100%;
   min-height: 52px;
   max-height: 200px;
+  /* #1262: grows with its text between the two heights without a script measure on every key. */
+  field-sizing: content;
   margin: 0;
   padding: 14px 16px 6px;
   border: 0;

@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {AgentStore} from '../src/runtime/store.ts';
+import {createDomainHooks} from '../src/runtime/domains/hooks.ts';
+import {createMemoryDomainWith} from '../src/runtime/domains/memory.ts';
+import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
+import type {DomainContext} from '../src/runtime/domains/types.ts';
 import {createServer} from 'node:http';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
@@ -289,4 +297,62 @@ test('recall on a bank nobody has written to is an empty memory, not a failed co
   const other = new HindsightService({core, env:{HINDSIGHT_API_URL:'http://memory.local'}, resolveFolderScope:()=>({kind:'workspace',id:'w'}), createClient:()=>broken});
   await assert.rejects(other.recall({folderId:'trusted', query:'anything'}), HindsightUnavailableError);
   assert.equal(other.status('trusted').connection, 'failed', 'a real server error still fails');
+});
+
+/** The memory domain as a desktop app runs it, over a temp store, with the given engine client and a short recall wait. */
+async function memoryDomain(t: TestContext, client: HindsightClientLike, recallTimeoutMs: number | undefined = 300) {
+  const dataDir = await mkdtemp(join(tmpdir(), 'muster-hindsight-breaker-'));
+  const store = new AgentStore(dataDir);
+  t.after(async () => { store.close(); await rm(dataDir, {recursive: true, force: true}); });
+  const folder = store.addFolder(dataDir, 'Billing');
+  const chat = store.createChat({folderId: folder.id, model: 'm', mode: 'agent'});
+  const hooks = createDomainHooks();
+  const context: DomainContext = {
+    dataDir, store, db: () => store.database(), emit() {}, emitSnapshot() {},
+    folderFor: id => { const found = store.folder(id); if (!found) throw new Error('Folder does not exist.'); return found; },
+    invoke: (async (command: string) => { if (command === 'memory.list') return []; throw new Error(`unexpected ${command}`); }) as DomainContext['invoke'],
+    hooks: hooks.hooks,
+  };
+  const domain = createMemoryDomainWith({env: {HINDSIGHT_API_URL: 'http://memory.local'}, identity: createMemoryIdentity({env: {}, git: () => undefined, user: () => 'tester@host'}), core: core as never, createClient: () => client, ...(recallTimeoutMs ? {recallTimeoutMs} : {})})(context);
+  t.after(() => domain.dispose?.());
+  const turn = async () => { const started = performance.now(); await hooks.contributePrompt({chat, folder, prompt: 'Which port does the API server use?'}); return performance.now() - started; };
+  const status = async () => await domain.handlers['memory.status']!({folderId: folder.id}) as {connection: string; error?: string};
+  return {turn, status};
+}
+
+// Spec: MUS-SPEC-11-1279C (docs/spec/clauses/11-memory.md#mus-spec-11-1279c)
+test('a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.parse('2027-01-01T10:00:00Z')});
+  let recalls = 0;
+  const hung = await memoryDomain(t, {...fakeClient([]), recall: () => { recalls++; return new Promise(() => {}); }} as HindsightClientLike);
+  assert.ok(await hung.turn() >= 250, 'the first turn waits for the engine up to the recall timeout');
+  const asked = recalls;
+  assert.ok(asked > 0);
+  const second = await hung.turn();
+  assert.ok(second < 50, `the next turn does not wait on a hung engine again (took ${Math.round(second)} ms)`);
+  assert.equal(recalls, asked, 'the hung engine is not asked again');
+  const status = await hung.status();
+  assert.equal(status.connection, 'local-only', 'status does not claim the engine is connected');
+  assert.match(status.error ?? '', /did not answer/);
+  t.mock.timers.tick(61_000);
+  await hung.turn();
+  assert.ok(recalls > asked, 'after a minute the engine is tried again');
+
+  let failures = 0;
+  const failing = await memoryDomain(t, {...fakeClient([]), recall: async () => { failures++; throw new Error('engine unreachable'); }} as HindsightClientLike);
+  await failing.turn();
+  const failed = failures;
+  assert.ok(failed > 0);
+  assert.ok(await failing.turn() < 50);
+  assert.equal(failures, failed, 'an engine whose last request failed is not asked again for a minute');
+  assert.equal((await failing.status()).connection, 'local-only');
+
+  // With the default recall wait (4 s), a run's prompt budget (2 s) runs out first: that counts as the engine not answering too.
+  let waits = 0;
+  const slow = await memoryDomain(t, {...fakeClient([]), recall: () => { waits++; return new Promise(() => {}); }} as HindsightClientLike, undefined);
+  await slow.turn();
+  const first = waits;
+  assert.ok(await slow.turn() < 50, 'the turn after a prompt-budget timeout does not wait again');
+  assert.equal(waits, first);
+  assert.equal((await slow.status()).connection, 'local-only');
 });

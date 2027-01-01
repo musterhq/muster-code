@@ -81,6 +81,7 @@ export const excluded = {
   'finishing-919.browser': 'real focus, layout and motion in tests/run-finishing-919.mjs',
   'question-answer.browser': 'real inputs and inline question actions in tests/run-question-answer.mjs',
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
+  'long-chat-layout-1262.browser': 'times typing and streaming with real layout in headless Chrome: built and run by tests/run-long-chat-layout-1262.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
   'device-noun-dom-body': 'shared body imported by the device-noun-dom-win32 and device-noun-dom-linux entry files; it cannot run on its own',
   'model-viewer-dom': 'bundles the Draco decoder wasm inline, so it is built and run by tests/run-model-viewer-dom.mjs',

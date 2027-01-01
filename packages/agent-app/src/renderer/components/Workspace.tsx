@@ -47,6 +47,7 @@ import {useRevealedPath} from './fileReveal';
 import {addFolderToDraft, useNewChatDraft} from '../newChatDraft';
 import {saveScrollOffset, scrollOffset} from '../resourceViewState';
 import {FileTree} from './FileTree';
+import {FileActions} from './FileActions';
 import {FileTypeIcon, ResourceTabIcon} from './FileTypeIcon';
 import {ResourceAddMenu, recordClosedTab, recentlyClosedTabs, reopenClosedTab} from './ResourceAddMenu';
 import {ResourceState} from './ResourceState';
@@ -182,8 +183,10 @@ function FilesTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
         <Tip label={searching ? 'Browse files' : 'Search file contents'}><button type="button" className="icon-button" aria-pressed={searching} aria-label={searching ? 'Browse files' : 'Search file contents'} onClick={() => setSearching(v => !v)}>
           {searching ? <X size={12}/> : <Search size={12}/>}
         </button></Tip>
+        {/* The folder's ⋯ menu sits in this header row, in line with "Files", not on a row of its own (#1265 D29). */}
+        <FileActions folderId={folderId} path="" kind="directory" root/>
       </header>
-      {searching ? <FileContentSearch folderId={folderId} onOpen={() => setSearching(false)}/> : <FileTree folderId={folderId} path="" activePath={highlighted}/>}
+      {searching ? <FileContentSearch folderId={folderId} onOpen={() => setSearching(false)}/> : <FileTree folderId={folderId} path="" activePath={highlighted} rootActions={false}/>}
     </section>
   </div>;
 }

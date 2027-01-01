@@ -184,6 +184,9 @@ export function App(): React.ReactElement {
           ) : (
             <AreaBoundary area="the conversation" scope="screen" resetKey={state.activeChatId}><ChatView /></AreaBoundary>
           )}
+          {/* The header controls come right after the conversation in tree order, so Tab reaches them before the bottom terminal
+              (#1265 D52). They still follow .chat-head::before, whose drag strip would otherwise swallow their clicks. */}
+          {state.screen==='work'&&<WorkControls/>}
           {/* Bottom terminal placement (⌃`): the conversation's PTYs move here instead of the right pane; see
               Settings › General "Default terminal location". Hidden while drafting (no chat to attach to yet). */}
           {state.boot.phase === 'ready' && state.activeChatId && !draft.open && <AreaBoundary area="the terminal" scope="pane" resetKey={state.activeChatId}><TerminalDock chatId={state.activeChatId} /></AreaBoundary>}
@@ -191,7 +194,6 @@ export function App(): React.ReactElement {
         {/* 'providers' and 'plugins' are no longer standalone screens: openProvidersTab()/openPluginsScreen()
             route through Settings so their entry points always land in the same shell, at their section. */}
         {state.screen!=='work'&&<LazyBoundary label={state.screen}>{state.screen === 'projects' ? <LazyProjectsScreen onBack={closeSettings} onStartChat={(projectId:string, folderId:string)=>void createChat(folderId, projectId).then(() => focusComposer())} /> : state.screen === 'memory' ? <LazyMemoryScreen key={state.memoryFolderId ?? 'personal'} /> : state.screen === 'settings' ? <LazyPreferencesScreen/> : state.screen === 'automations' ? <LazyAutomationsScreen/> : state.screen === 'hub' ? <LazyHubScreen/> : state.screen === 'compare' && state.compareId ? <LazyCompareScreen key={state.compareId} id={state.compareId}/> : null}</LazyBoundary>}
-        {state.screen==='work'&&<WorkControls/>}
         {state.screen==='work'&&state.boot.phase==='ready'&&<AreaBoundary area="the summary card" scope="card"><SummaryCard/></AreaBoundary>}
       </main>
       <AreaBoundary area="the right pane" scope="pane"><ResourcePane suspended={state.screen!=='work'} /></AreaBoundary>

@@ -38,6 +38,12 @@
       "reqd": 1
     },
     {
+      "fieldname": "archived",
+      "label": "Archived",
+      "fieldtype": "Check",
+      "default": "0"
+    },
+    {
       "fieldname": "last_turn",
       "label": "Last turn",
       "fieldtype": "Datetime",
@@ -53,7 +59,7 @@
     }
   ],
   "permissions": [],
-  "modified": "2026-12-26 16:01:00.000000",
+  "modified": "2026-12-28 18:24:00.000000",
   "autoname": "hash",
   "field_order": [
     "site_id",
@@ -61,6 +67,7 @@
     "chat_key",
     "conversation",
     "chat_title",
+    "archived",
     "last_turn",
     "avatar"
   ]

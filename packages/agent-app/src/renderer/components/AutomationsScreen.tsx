@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, MessageSquare, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import {useActiveNow} from '../windowActivity';
 import type { ChatPermissionMode } from '../../shared/protocol';
 import { AUTOMATION_AWAKE_NOTE, REPO_TRIGGER_EVENTS, type RepoTriggerEvent, type AutomationCatchUp, type AutomationMode, type AutomationOverlap, type AutomationPreview, type AutomationRun, type AutomationSaveInput, type AutomationSchedule, type AutomationView } from '../../shared/domains/automations-protocol';
 import { invoke } from '../bridge';
@@ -95,22 +96,8 @@ function duration(run: AutomationRun): string | null {
   const s = Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000));
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
-function useNow(): number {
-  const [now, setNow] = useState(Date.now());
-  // Relative times tick every 30 s, and only while the window is visible: a hidden window keeps no timer.
-  useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = null;
-    const sync = () => {
-      if (document.visibilityState === 'hidden') { if (timer) clearInterval(timer); timer = null; return; }
-      setNow(Date.now());
-      timer ??= setInterval(() => setNow(Date.now()), 30_000);
-    };
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    return () => { document.removeEventListener('visibilitychange', sync); if (timer) clearInterval(timer); };
-  }, []);
-  return now;
-}
+/** Relative times tick every 30 s, and only while the window is in use: a hidden or background window keeps no timer. */
+const useNow = (): number => useActiveNow(30_000);
 const openChat = (chatId: string) => void selectChat(chatId).then(() => focusComposer());
 
 function Editor({ editing, onDone, projectId,assistantId }: {assistantId?:string; editing: AutomationView | null; onDone: (saved?: AutomationView) => void; projectId?: string | null }): React.ReactElement {

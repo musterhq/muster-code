@@ -527,6 +527,50 @@ test('MUS-SPEC-14-906M: drag moves a slider and scroll by pages moves a long log
   assert.ok(scrollBar(after) > 0, `the log moved down (scroll bar at ${scrollBar(after)}; scroll answered ${textOf(scrolled)}); events that reached the app:\n${reached()}`);
 });
 
+// Spec: MUS-SPEC-14-1232A (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1232a)
+test('MUS-SPEC-14-1232A: a background drag that needs the window in front answers with a refusal, never Done', {timeout: 60_000}, async t => {
+  const desk = fake(t);
+  const client = mcp(fakeHelper, desk.env); t.after(client.close);
+  await client.send('initialize', {});
+  await client.call('get_app_state', {app: 'Board'});
+  desk.control({needsForeground: true});
+  const reads = desk.count('state'), drag = {app: 'Board', from_x: 410, from_y: 300, to_x: 900, to_y: 320};
+  const refused = await client.call('drag', drag), said = textOf(refused);
+  assert.equal(refused.isError, true, said);
+  assert.doesNotMatch(said, /\bDone\b/, 'a drag that could not reach the window is never reported as done');
+  assert.match(said, /^Couldn't drag: Board's window is behind other windows/, said);
+  assert.match(said, /Nothing was moved \(needs_foreground\)/);
+  assert.match(said, /Don't bring Board forward yourself/, 'the agent never steals focus, in Full access too');
+  assert.equal(desk.count('state'), reads, 'the app is not read as if the drag had happened');
+
+  // Once the person has brought the window forward, the same drag goes through.
+  desk.control({});
+  const again = await client.call('drag', drag);
+  assert.ok(!again.isError, textOf(again));
+  assert.match(textOf(again), /^Done \(drag\)/);
+});
+
+// Spec: MUS-SPEC-14-1232B (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1232b)
+test('MUS-SPEC-14-1232B: the helper posts nothing for a drag where the app has no window in front and answers needs_foreground', {timeout: 120_000}, async t => {
+  const app = fixtureApp(t); if (!app) return;
+  const client = mcp(helper, QUIET); t.after(client.close);
+  await client.send('initialize', {});
+  const first = textOf(await client.call('get_app_state', {app, full: true}));
+  const box = /"Muster Fixture" x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+)/.exec(first);
+  assert.ok(box, `the full read gives the window's frame:\n${first}`);
+  const [x, y, w] = box.slice(1).map(Number) as [number, number, number];
+  const eventLog = path.join(path.dirname(app), 'events.log');
+  const mouseEvents = () => { try { return fs.readFileSync(eventLog, 'utf8').split('\n').filter(line => / window=\d+ at=/.test(line)).length; } catch { return 0; } };
+  const before = mouseEvents();
+  // Right of the fixture's only window: no window of the app is under the drag, so it cannot reach the app in the background.
+  const refused = await client.call('drag', {app, from_x: x + w + 60, from_y: y + 60, to_x: x + w + 220, to_y: y + 60});
+  const said = textOf(refused);
+  assert.equal(refused.isError, true, said);
+  assert.match(said, /^Couldn't drag: MusterFixture has no window where the drag starts/, said);
+  await sleep(300);
+  assert.equal(mouseEvents(), before, 'no mouse event was posted to the app');
+});
+
 /** Every clipboard item with every type's bytes, through AppKit (JavaScript for Automation). */
 const clipboard = (restore?: string): string => execFileSync('osascript', ['-l', 'JavaScript', '-e', restore === undefined
   ? 'ObjC.import("AppKit"); const pb = $.NSPasteboard.generalPasteboard; const items = ObjC.unwrap(pb.pasteboardItems) || []; JSON.stringify(items.map(item => ObjC.unwrap(item.types).map(type => { const data = item.dataForType(type); return [ObjC.unwrap(type), data.isNil() ? "" : ObjC.unwrap(data.base64EncodedStringWithOptions(0))]; })))'

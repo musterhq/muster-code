@@ -10,6 +10,8 @@ import {normalizeFsPath, samePath} from '../shared/path-normalize.ts';
 import type {ForgeKind} from '../shared/forge.ts';
 import {detectForge} from './forge/remote.ts';
 import {gitAccountEnvironment} from './git-shell-accounts.ts';
+import {prepareWorktree, readPrepared, readSetup, saveSetup} from './worktree-setup.ts';
+import type {WorktreePrepared, WorktreeSetup} from '../shared/domains/git-protocol.ts';
 
 const queues = new Map<string, Promise<unknown>>();
 const depths = new Map<string, number>();
@@ -598,8 +600,9 @@ export async function listWorktrees(root: string, usage = false): Promise<GitWor
       const main = at + offset === 0;
       const dirty = entry.prunable ? false : await dirtyTree(entry.path);
       const size = usage && !main && !entry.prunable ? await diskUsage(entry.path) : undefined;
+      const setup = main || entry.prunable ? undefined : await readPrepared(entry.path);
       return {path: entry.path, branch: entry.branch, head: entry.head, main, current: await same(entry.path, real), dirty,
-        locked: entry.locked, prunable: entry.prunable, ...(size ? {diskBytes: size.bytes, ...(size.truncated ? {diskTruncated: true} : {})} : {})};
+        locked: entry.locked, prunable: entry.prunable, ...(size ? {diskBytes: size.bytes, ...(size.truncated ? {diskTruncated: true} : {})} : {}), ...(setup ? {setup} : {})};
     })));
   }
   return result;
@@ -607,8 +610,16 @@ export async function listWorktrees(root: string, usage = false): Promise<GitWor
 
 const slug = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'worktree';
 
-/** `git worktree add` under `<dataDir>/worktrees/<repo>/<branch>`: an existing free branch is checked out, otherwise a new one starts from `base` (default HEAD). */
-export async function createWorktree(root: string, dataDir: string, input: {branch: unknown; base?: unknown}): Promise<{path: string; branch: string}> {
+/** #1227: the repository's opt-in worktree setup, and saving it. */
+export async function worktreeSetup(root: string): Promise<WorktreeSetup> { return readSetup(git, await repository(root)); }
+export async function saveWorktreeSetup(root: string, input: {enabled?: unknown; copy?: unknown; basePort?: unknown}): Promise<WorktreeSetup> {
+  const real = await repository(root);
+  return serial(real, () => saveSetup(git, real, input));
+}
+
+/** `git worktree add` under `<dataDir>/worktrees/<repo>/<branch>`: an existing free branch is checked out, otherwise a new one starts from `base` (default HEAD).
+ *  #1227: when the repository's worktree setup is on, the new worktree is then prepared (listed ignored files, a port block). */
+export async function createWorktree(root: string, dataDir: string, input: {branch: unknown; base?: unknown}): Promise<{path: string; branch: string; setup?: WorktreePrepared}> {
   const real = await repository(root);
   return serial(real, async () => {
     const entries = await worktreeEntries(real);
@@ -627,7 +638,10 @@ export async function createWorktree(root: string, dataDir: string, input: {bran
       target = join(parent, `${slug(name)}-${n}`);
     }
     await git(real, ['worktree', 'add', '--quiet', ...(exists ? [target, name] : ['-b', name, target, base!])], 120000);
-    return {path: normalizeFsPath(await fs.realpath(target)), branch: name};
+    const path = normalizeFsPath(await fs.realpath(target));
+    // A failed preparation never undoes the worktree: it stays what git made.
+    const setup = await prepareWorktree(git, entries[0]?.path ?? real, path).catch(() => undefined);
+    return {path, branch: name, ...(setup ? {setup} : {})};
   });
 }
 

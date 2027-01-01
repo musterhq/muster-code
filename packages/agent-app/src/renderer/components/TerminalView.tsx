@@ -82,6 +82,8 @@ function open(entry:Live,readOnly:boolean):Promise<void> {
     term.loadAddon(fit);term.loadAddon(search);
     term.loadAddon(new WebLinksAddon((event,uri)=>{event.preventDefault();if(!entry.disposed)void openTerminalLink(entry.chatId,uri);}));
     term.attachCustomKeyEventHandler(event=>{
+      // An ended terminal takes no input, so Tab is left to the page and moves focus on instead of being kept by xterm (#1265 D52).
+      if(entry.readOnly&&event.key==='Tab')return false;
       if(event.type!=='keydown'||!event.metaKey)return true;
       const key=event.key.toLowerCase();
       // Handled chords are consumed so the menu's ⌘F (Find in Chat) and ⌘K (Search Chats)
