@@ -12,6 +12,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createInterface } from 'node:readline';
+import { writePrivateFileAtomic } from '../../agent-app/src/runtime/private-file.ts';
 import { publicUser } from './auth/accounts.ts';
 import { openServerStore } from './store/sqlite.ts';
 import { databaseLocation, cleanOrgName, defaultConfig, DEFAULT_PORT, isLoopback, paths, readConfig, resolveDataDir, validateBind, writeConfig, type ServerConfig } from './config.ts';
@@ -295,7 +296,7 @@ async function cmdInit(p: Parsed, dataDir: string) {
     const owner = await server.accounts.initOwner({ username, password: pw, displayName: flag(p, 'name') });
     const { token } = await server.accounts.createToken(owner, { name: 'local-cli', ttl: 'never' });
     const tokenFile = join(dataDir, 'keys', 'cli.token');
-    writeFileSync(tokenFile, token + '\n', { mode: 0o600 });
+    writePrivateFileAtomic(tokenFile, token + '\n');
     out([`Muster Server initialized at ${dataDir}`, `  owner      ${owner.username}`, `  key        ${pt.key} (0600; back it up: secrets are unreadable without it)`,
       `  cli token  ${tokenFile} (0600)`, `  listen     ${baseUrl(config)}`, ...warnings.map(w => `  warning    ${w}`), '', `Next: muster-server start${dataDir !== resolveDataDir() ? ` --data-dir ${dataDir}` : ''}`].join('\n'),
     { ok: true, initialized: true, dataDir, owner: publicUser(owner), url: baseUrl(config), warnings });

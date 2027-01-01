@@ -28,6 +28,10 @@ export class PostgresServerStore extends SqlServerStore {
     const pool = new Pool({ connectionString, max: 8, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });
     // Idle sockets are evicted by pg. Never log a driver exception with connection details.
     pool.on('error', () => console.warn('A PostgreSQL connection was lost.'));
+    // The pool listens for errors only on idle clients. A client checked out for a transaction has no listener, so when PostgreSQL goes away
+    // mid-transaction (a restart or crash), pg's 'error' event was unhandled and ended the server process. The query in flight is still rejected
+    // and the broken client is discarded on release; the pool opens new connections once PostgreSQL is back.
+    pool.on('connect', client => client.on('error', () => undefined));
     try {
       const client = await pool.connect();
       try {

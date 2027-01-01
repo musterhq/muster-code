@@ -1,4 +1,5 @@
 import type {AssistantInbox} from './assistant-inbox.ts';
+import {httpError} from './poll-failures.ts';
 
 export interface MattermostAccount { id:string; site:string; accessToken:string; channels:string[] }
 interface Post { id:string; user_id:string; message:string; create_at:number; delete_at?:number; type?:string }
@@ -14,7 +15,7 @@ export async function pollMattermost(inbox:AssistantInbox,account:MattermostAcco
     const response=await fetchImpl(site.origin+'/api/v4/'+path,{
       headers:{authorization:'Bearer '+account.accessToken},redirect:'error',signal:AbortSignal.timeout(15000)
     });
-    if(!response.ok)throw Error('Mattermost request failed ('+response.status+').');
+    if(!response.ok)throw httpError('Mattermost request failed ('+response.status+').',response);
     return response.json() as Promise<T>;
   }
   const self=(await get<{id:string}>('users/me')).id;

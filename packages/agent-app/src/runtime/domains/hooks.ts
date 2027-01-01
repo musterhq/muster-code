@@ -36,6 +36,7 @@ export function createDomainHooks() {
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
   const unattendedApprovals = new Set<(event: UnattendedApproved) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
+  let restartHoldResolver: ((chatId: string) => boolean) | undefined;
   let takeover: TakeoverControl | undefined;
   const takeoverObservers = new Set<(event: TakeoverChange) => void>();
   const agentEvents = new Set<(event: AgentEvent) => void>();
@@ -82,6 +83,7 @@ export function createDomainHooks() {
     setRemoteAgentResolver(fn) { remoteAgent = fn; },
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
+    setRestartHoldResolver(fn) { restartHoldResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
     onUnattendedApproved: fn => add(unattendedApprovals, fn),
     takeover: () => takeover,
@@ -98,14 +100,15 @@ export function createDomainHooks() {
     projectDelivery: (chat:Chat,runId:string) => chat.projectId ? delivery?.(chat,runId) : undefined,
     hasRunHooks: () => prompts.size + runOptions.size + started.size > 0,
     /** Each contributor gets 2s and 8KB; results are wrapped as <context source="label">. */
-    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string }[] }> {
+    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string; data?: Record<string, unknown> }[] }> {
       const results = await Promise.all([...prompts].map(fn => bounded(signal => fn({ ...input, signal }), PROMPT_CONTRIBUTOR_TIMEOUT_MS)));
-      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string }[] = [];
+      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string; data?: Record<string, unknown> }[] = [];
       for (const result of results) {
         if (!result || typeof result.label !== 'string' || typeof result.text !== 'string' || !result.text.trim()) continue;
         const label = result.label.replace(/[\x00-\x1f"<>&]/g, '').trim().slice(0, 64) || 'extension';
         const block = `<context source="${label}">\n${capBytes(result.text, PROMPT_CONTRIBUTION_MAX_BYTES).replace(/<\/context/gi, '<\\/context')}\n</context>`;
-        blocks.push(block); parts.push({ label, text: block });
+        const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : undefined;
+        blocks.push(block); parts.push({ label, text: block, ...(data ? { data } : {}) });
         sources.push(label);
       }
       return { text: blocks.join('\n\n'), sources, blocks: parts };
@@ -174,6 +177,8 @@ export function createDomainHooks() {
     },
     /** The unattended run working in this chat, or null. A resolver that throws says nothing is unattended, so the ordinary (attended) rules apply. */
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
+    /** True when a restart cut an automation run short in this chat, so the chat is not continued automatically. */
+    restartHeld(chatId: string): boolean { try { return restartHoldResolver?.(chatId) === true; } catch { return false; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
     unattendedApproved(event: UnattendedApproved): void { for (const fn of [...unattendedApprovals]) try { fn(event); } catch { /* observers must not throw */ } },
     /** #906: synchronous fan-out of takeover pauses; a throwing observer is skipped. */

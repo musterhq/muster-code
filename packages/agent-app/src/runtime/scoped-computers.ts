@@ -116,6 +116,8 @@ const DISK_CHECK_MS=5000;
 const formatGiB=(bytes:number)=>bytes>=1000*1024**2?`${(bytes/1024**3).toFixed(bytes>=10*1024**3?1:2)} GB`:`${Math.max(1,Math.round(bytes/1024**2))} MB`;
 const diskAdvice='Delete files in /workspace, or raise the Disk limit under Resources in the Sandbox tab.';
 const DAEMON=/Cannot connect to the Docker daemon|failed to connect to the docker API|Is the docker daemon running|error during connect/i;
+/** The socket exists but refuses this user (not in the docker group, rootless socket not set up). Checked before DAEMON and IMAGE: the text names the daemon and some pulls fail with it. */
+const PERMISSION=/permission denied while trying to connect to the Docker|docker(?:\.sock|_engine)[^\n]*(?:permission denied|EACCES|access is denied)|connect EACCES/i;
 const IMAGE=/pull access denied|manifest unknown|failed to resolve reference|No such image|toomanyrequests|TLS handshake timeout|i\/o timeout|dial tcp/i;
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 const refKey=(scope:ScopedComputerRef)=>JSON.stringify([scope.kind,scope.id]);
@@ -131,7 +133,8 @@ function classify(error:unknown):{reason:string;problem?:ScopedComputerProblem;r
   if(name==='ComputerDependencyError')return {problem:'dependency',reason:'The scoped container runtime is not included or is incompatible with this build.'};
   if(name==='ComputerIntegrityError')return {problem:'integrity',reason:'Saved computer ownership or workspace paths could not be verified. No container action was taken.'};
   if(name==='DockerMissingError'||/: exit -1\b/.test(message))return {problem:'docker-missing',reason:'Docker is not installed or could not be started. Install Docker Desktop to use sandboxes.'};
-  if(DAEMON.test(text))return {problem:'daemon-down',reason:'Docker Desktop is not running. Start it, then try again. Workspace files are kept.'};
+  if(PERMISSION.test(text))return {problem:'docker-permission',reason:"Muster's user account is not allowed to use Docker on this computer: the Docker socket refused it (permission denied). On Linux, add your user to the docker group (sudo usermod -aG docker $USER) and sign out and back in, or set up rootless Docker. Then try Start again. Workspace files are kept."};
+  if(DAEMON.test(text))return {problem:'daemon-down',reason:'Docker Desktop is not running. Start it (on Linux, start the Docker service), then try again. Workspace files are kept.'};
   if(name==='ComputerImageError'||IMAGE.test(text))return {problem:'image',reason:'The Linux image could not be downloaded. Check your internet connection and try Start again.'};
   return {reason:'The local Docker computer could not be reached. Start Docker Desktop and try again. Its saved workspace is preserved.'};
 }
@@ -418,7 +421,7 @@ export class ScopedComputers {
   private async ensureImage(context:Context):Promise<void> {
     const found=await this.runner.docker(['image','inspect','--format','{{.Id}}',this.image],{timeoutMs:15_000});
     if(found.code===0)return;
-    if(found.code===-1||DAEMON.test(found.stderr))throw dockerError(found);
+    if(found.code===-1||DAEMON.test(found.stderr)||PERMISSION.test(found.stderr))throw dockerError(found);
     for(let attempt=1;;attempt++){
       const layers=new Set<string>(),complete=new Set<string>();let last=0;
       this.progress(context,'pull',attempt===1?'Downloading the Linux image (first start only)…':'Retrying the Linux image download…');
@@ -427,7 +430,7 @@ export class ScopedComputers {
         const now=Date.now();if(now-last<250)return;last=now;this.progress(context,'pull',`Downloading the Linux image · ${complete.size} of ${layers.size} layers`);
       }});
       if(result.code===0)return;
-      if(attempt>=2||result.code===-1||DAEMON.test(result.stderr))throw dockerError(result,'ComputerImageError');
+      if(attempt>=2||result.code===-1||DAEMON.test(result.stderr)||PERMISSION.test(result.stderr))throw dockerError(result,'ComputerImageError');
       await delay(1500);
     }
   }

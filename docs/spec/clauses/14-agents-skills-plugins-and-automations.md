@@ -138,7 +138,7 @@ Boundaries:
 | [MUS-SPEC-14-44C](14-agents-skills-plugins-and-automations.md#mus-spec-14-44c) | On a working child message_task answers "Steered Tests" and the provider got exactly that text as a steer; on the finished child it answers "Sent to Tests" and the child runs a second turn with the text; read_task with last 2 returns both replies in order. | [`message_task steers a working child, and gives an idle child a new turn`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44D](14-agents-skills-plugins-and-automations.md#mus-spec-14-44d) | interrupt_task answers "Stopped 2 chats (Refactor and the chats it started)"; the provider was told to stop the child and the grandchild; both read interrupted; the parent gets no new turn; the parent shows "Refactor was stopped"; list_tasks lists both as stopped, the grandchild indented. | [`interrupt_task stops a child and the chat it started, and a stop does not wake the parent`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44E](14-agents-skills-plugins-and-automations.md#mus-spec-14-44e) | While the child works read_task says running with no reply; after it finished, read_task returns finished, "Seeded SEEDS.md." and "Changed files: SEEDS.md"; the report queued while the parent worked is withdrawn, so the parent has one turn and an empty queue. | [`read_task returns status, the final reply and changed files, and reading a result first withdraws its queued report`](../../../packages/agent-app/tests/delegation-44.test.ts) |
-| [MUS-SPEC-14-44F](14-agents-skills-plugins-and-automations.md#mus-spec-14-44f) | A read-only chat's turn carries no muster_delegation server or token and a call without its token gets 403; a Full access parent's child is Full access; a chain stops at 3 deep with "at most 3 chats deep"; every child in the chain has Workspace like its root; the fifth concurrent child is refused ("at most 4 at once"); an unknown model, an unknown provider and a folder outside the chat's are refused with what is set up; refused calls create no chat. | [`children get the parent's access and never more; read-only chats get no tools; depth, concurrency and unconfigured models are refused`](../../../packages/agent-app/tests/delegation-44.test.ts) |
+| [MUS-SPEC-14-44F](14-agents-skills-plugins-and-automations.md#mus-spec-14-44f) | A read-only chat's turn carries no muster_delegation server or token and a call without its token gets 403; a Full access parent's child is Full access; a chain stops at 3 deep with "at most 3 chats deep"; every child in the chain has Workspace like its root; the fifth concurrent child is queued ("at most 4 at once", so it waits), has its chat and no turn, and finishes once a slot frees; an unknown model, an unknown provider and a folder outside the chat's are refused with what is set up; refused calls create no chat. | [`children get the parent's access and never more; read-only chats get no tools; depth and unconfigured models are refused, and a fifth working child waits in the queue`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44H](14-agents-skills-plugins-and-automations.md#mus-spec-14-44h) | A sibling chat's read_task, message_task, wait_task and interrupt_task on the child are refused with "is not a chat you started"; the child cannot interrupt its parent; nothing was steered or stopped; the sibling lists no tasks; the root may read its grandchild. | [`only a parent or its ancestors may control a child; a sibling or the child itself is refused`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44I](14-agents-skills-plugins-and-automations.md#mus-spec-14-44i) | After a restart delegation.children still returns the child; the parent's list_tasks shows it finished and read_task returns "42 files."; another chat is still refused; the child still reads "Started by Lead". | [`links survive a restart: the parent still lists, reads and controls its child, and others still cannot`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44J](14-agents-skills-plugins-and-automations.md#mus-spec-14-44j) | delegation.children lists both working children with title, status, model and depth; delegation.stopChildren answers {stopped: 2}; both read interrupted. | [`stopping a parent's children stops every working chat below it`](../../../packages/agent-app/tests/delegation-44.test.ts) |
@@ -147,6 +147,14 @@ Boundaries:
 | [MUS-SPEC-14-44M](14-agents-skills-plugins-and-automations.md#mus-spec-14-44m) | The report's row is a delegation-row notice "Audit UI finished · The UI is clean. · Open" whose Open opens the child; no user bubble starts with "Muster: a chat you delegated"; the user's own message stays a bubble. | [`#44 a wake-up report shows as a compact notice row with the child's first line and Open, never as a user bubble`](../../../packages/agent-app/tests/delegation-44-dom.tsx) |
 | [MUS-SPEC-14-44N](14-agents-skills-plugins-and-automations.md#mus-spec-14-44n) | The provider still gets the report as the wake turn's message; the transcript row carries kind delegation-report with the child id, title, state finished and the first line of the reply; the user's own message is not marked. | [`the wake-up report is marked as a delegation report in the parent's transcript, not as the user's message`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-14-44O](14-agents-skills-plugins-and-automations.md#mus-spec-14-44o) | The delegation tool server alone does not keep a Full access router chat on the Codex client; the Messages route drops it; a Workspace chat stays on Codex. | [`the delegation tool server does not keep a Full access router chat off its Claude route; that route drops it`](../../../packages/agent-app/tests/delegation-44.test.ts) |
+| [MUS-SPEC-14-1266A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266a) | A delegate_task retried with the same client_request_id, and a repeat of the same request in the same turn, name the same `dlg-` child (the id derived from parent and request); the retry says it was not started again; 2 children, not 4; each child got its task once; two "Started" rows. | [`#1266 a retried delegate_task returns the same child: its id comes from the request, and the child gets its task once`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266b) | With a crash after the child chat was created and before its task was sent, the tool answers "could not send it the task" and the child has no turn; after a restart the sweep sends the task once, the parent is woken once with the report, a retry with the same client_request_id returns the same child without a new turn, and "Started by" shows once. | [`#1266 a restart between creating a child and sending its task: the startup sweep sends it once, the parent is woken once, and a retry reuses the child`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266c) | With a crash after two children settled and before any report was sent, the parent has no new turn; after a restart it gets exactly one turn reading "2 chats you delegated finished" with both replies; each "finished" row shows once; the wake is marked delivered. | [`#1266 a restart after children settled but before their reports were sent resumes the parent once with both reports`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266d) | After a report was counted but not sent and three restarts that each crashed while resuming the parent, a fourth restart does not resume it; read_task still returns the child's reply. | [`#1266 resuming a parent after restarts is capped: after three resumes that crashed, the next start does not resume it`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266e) | With a limit of 2 and an upper bound of 5, six requests give 2 Started, 3 Queued ("at most 2 at once, so it waits") and 1 refused ("at most 5"); queued children have no turn; a freed slot starts the first in line; under memory pressure a freed slot stays empty while a child works and fills when it clears; interrupt_task on a queued child stops it and it never starts ("stopped before it started"). | [`#1266 children past the working limit wait in a queue gated on machine load, start in order, and only past the upper bound is one refused`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266f) | With a parent whose provider cannot steer, three children that finish while it works leave one queued wake; after its turn the parent gets one more turn reading "3 chats you delegated finished" with all three replies; one report row lists the three children and "also Types finished, Unit finished"; the wake is delivered and names the three ids. | [`#1266 reports that arrive while the parent works are one queued wake when the provider cannot steer, delivered once`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266g) | A child that finishes while its parent works is steered into the parent's running turn with its report; nothing is queued; the parent has no extra turn; the steered row is a delegation report with the child id and first line; the wake is delivered. | [`#1266 a report that arrives while the parent works is steered into its running turn when the provider allows it`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1266H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266h) | With machine pressure high throughout, a parent waits on a child that waits on its own child; the grandchild starts and the chain returns "Plan ready (7 tables.)." without error. | [`#1266 under machine pressure a child that waits on its own child is not deadlocked: the grandchild still starts`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
@@ -194,6 +202,10 @@ Boundaries:
 | [MUS-SPEC-14-1290C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290c) | A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack). | [`SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290d) | Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack). | [`SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290e) | No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack). | [`SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1255A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1255a) | An automation run working when Muster quits is failed with "Interrupted by a restart." at the next start, and its chat gets no new turn. | [`an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289a) | Eight counted read failures stop a repository watch once; a rate limit is not counted, a success resets, a stopped watch reads nothing, and restart reads again. | [`a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289c) | A repository automation whose reads all fail gets one skipped history entry saying it stopped watching, starts no run, stops reading, and reads again after Resume. | [`service: a repository automation whose reads keep failing says so once in its history and stops polling`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289b) | An Inbox watcher ignores rate limits, resets on success and stops after 8 failed reads; the stop heartbeat adds one notice to the chat and no question, approval or run. | [`an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1255,8 +1267,8 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Expected result: The idle parent starts a turn at once with the first child's report (marked as a report, not the user's words, with the child's reply and id). While the parent works, the second report waits in its queue and does not interrupt it; when the parent's turn ends, the report starts one more turn. No result wakes the parent twice.
 - Test: `packages/agent-app/tests/delegation-44.test.ts::an idle parent wakes with the child's result when an async child finishes; a busy parent gets it after its turn`
 - Environment: Node test runner; the real service and queue; a fake provider; the real tool host.
-- Known gaps: Only a completed or failed child turn reports back; a stopped one does not (MUS-SPEC-14-44D).
-- Evidence: local; ~/.muster-work/review/44/green-workflow.log; exit 0; 11 passed, 0 failed, 0 skipped; commit 09558d095da37f8c76cd6c5ac337ee2cedb276e9
+- Known gaps: Only a completed or failed child turn reports back; a stopped one does not (MUS-SPEC-14-44D). The parent's provider here cannot take a message mid-turn; one that can gets the report steered into its turn (MUS-SPEC-14-1266G).
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-14-44c"></a>
 #### MUS-SPEC-14-44C: Message_task steers a working child and gives an idle child a new turn
@@ -1288,19 +1300,19 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Expected result: read_task gives the child's status, its final reply and the files its turns changed (folder-relative). A parent that read a result itself is not woken with it again: the queued report is removed.
 - Test: `packages/agent-app/tests/delegation-44.test.ts::read_task returns status, the final reply and changed files, and reading a result first withdraws its queued report`
 - Environment: Node test runner; the real service; a fake provider that reports a fileChange item.
-- Known gaps: Changed files come from the child's own edit rows; a file a command changed without an edit row is not listed.
-- Evidence: local; ~/.muster-work/review/44/green-workflow.log; exit 0; 11 passed, 0 failed, 0 skipped; commit 09558d095da37f8c76cd6c5ac337ee2cedb276e9
+- Known gaps: Changed files come from the child's own edit rows; a file a command changed without an edit row is not listed. The parent's provider here cannot take a message mid-turn, so the report waits in its queue (MUS-SPEC-14-1266F).
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-14-44f"></a>
-#### MUS-SPEC-14-44F: Children never get more access than the parent; read-only gets no tools; depth, concurrency and models are bounded
+#### MUS-SPEC-14-44F: Children never get more access than the parent; read-only gets no tools; depth and models are bounded; a fifth working child waits
 
 - Precondition: Chats with Read only, Full access and Workspace access; providers Alpha and Beta.
 - Action: Run a read-only turn; delegate from the Full access chat; delegate down a chain until it is refused; start five children at once; ask for model gpt-unknown, provider gamma and folder /etc.
-- Expected result: Delegation is offered only to agent chats with more than read-only access. A child has exactly its parent's effective access, never more. Delegation goes at most 3 chats deep and at most 4 of a chat's children work at once. The model must be one a configured, available provider offers (no new credentials); the folder must be the parent's or one of its project's. A refusal says why and what is allowed, and creates no chat.
-- Test: `packages/agent-app/tests/delegation-44.test.ts::children get the parent's access and never more; read-only chats get no tools; depth, concurrency and unconfigured models are refused`
+- Expected result: Delegation is offered only to agent chats with more than read-only access. A child has exactly its parent's effective access, never more. Delegation goes at most 3 chats deep and at most 4 of a chat's children work at once; a fifth is created and waits in the queue (MUS-SPEC-14-1266E). The model must be one a configured, available provider offers (no new credentials); the folder must be the parent's or one of its project's. A refusal says why and what is allowed, and creates no chat.
+- Test: `packages/agent-app/tests/delegation-44.test.ts::children get the parent's access and never more; read-only chats get no tools; depth and unconfigured models are refused, and a fifth working child waits in the queue`
 - Environment: Node test runner; the real service; a fake provider; the real tool host and chat-token binding.
 - Known gaps: The 403 shows the host refusing a call without the run's token; the per-chat token itself is covered by tests/agent-tool-chat-binding.test.ts.
-- Evidence: local; ~/.muster-work/review/44/green-workflow.log; exit 0; 11 passed, 0 failed, 0 skipped; commit 09558d095da37f8c76cd6c5ac337ee2cedb276e9
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-14-44h"></a>
 #### MUS-SPEC-14-44H: Only a parent or its ancestors may control a child
@@ -1321,7 +1333,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Expected result: The parent-child link is stored, so after a restart the parent still sees, reads and controls its children and others still cannot.
 - Test: `packages/agent-app/tests/delegation-44.test.ts::links survive a restart: the parent still lists, reads and controls its child, and others still cannot`
 - Environment: Node test runner; two real service instances on one data folder; a fake provider.
-- Known gaps: A child that was working when Muster closed follows the usual restart rules (#449); its report is not re-sent after the restart.
+- Known gaps: A child that was working when Muster closed follows the usual restart rules (#449). Repairing a delegation a restart cut short is MUS-SPEC-14-1266B..D.
 - Evidence: local; ~/.muster-work/review/44/green-workflow.log; exit 0; 11 passed, 0 failed, 0 skipped; commit 09558d095da37f8c76cd6c5ac337ee2cedb276e9
 
 <a id="mus-spec-14-44j"></a>
@@ -1389,6 +1401,96 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Node test runner; the real route decision (claudeLaneAllowed) and dropped-server list.
 - Known gaps: On the Messages route the agent cannot delegate in that turn. The Claude Code route keeps the delegation server.
 - Evidence: local; ~/.muster-work/review/44/green-44O.log; exit 0; 1 passed, 0 failed, 0 skipped; commit e66fd09cf6a78c513681f160f4c0069d0c4e19b7
+
+### Delegation engine: stable ids, restart repair, queue and batched reports (#1266)
+
+<a id="mus-spec-14-1266a"></a>
+#### MUS-SPEC-14-1266A: A retried delegate_task returns the same child
+
+- Precondition: A parent turn; providers Alpha and Beta.
+- Action: The parent calls delegate_task twice with client_request_id "audit-api-1", then twice with the same prompt and title and no client_request_id, in one turn.
+- Expected result: A child's id is derived from its parent and the request: the client_request_id, or else the parent's current turn and the request's content. A repeat names the existing child, says "This request started it already; it was not started again." and creates no chat and sends no task. A different request is a different child.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 a retried delegate_task returns the same child: its id comes from the request, and the child gets its task once`
+- Environment: Node test runner; the real service; a fake provider; the real tool host.
+- Known gaps: A repeat without client_request_id is recognised only within the same parent turn.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266b"></a>
+#### MUS-SPEC-14-1266B: A restart between creating a child and sending its task is repaired once
+
+- Precondition: A parent delegates with client_request_id "notes-1"; Muster "crashes" (a test seam throws) after the child chat is ready and before its task is sent.
+- Action: Start Muster again on the same data folder; later the parent retries the same request.
+- Expected result: At start a sweep finishes what the restart cut short: the child gets its task once (the send's request id is the child's, so a repeat is the same message), it runs, and its report wakes the parent once. The retry returns the same child without starting it again. "Started by" shows once in the child.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 a restart between creating a child and sending its task: the startup sweep sends it once, the parent is woken once, and a retry reuses the child`
+- Environment: Node test runner; two real service instances on one data folder; a fake provider; a crash seam in the delegation domain.
+- Known gaps: The crash is a thrown error at a named point, not a killed process.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266c"></a>
+#### MUS-SPEC-14-1266C: Reports counted but not sent before a restart resume the parent once
+
+- Precondition: Two children finish while the parent is idle; Muster "crashes" after their settles were recorded and before any report was sent.
+- Action: Start Muster again on the same data folder.
+- Expected result: The sweep finds the reports that were never sent and resumes the parent with one wake that holds both. The parent gets one turn; each "finished" row shows once; the wake is marked delivered when that turn settles.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 a restart after children settled but before their reports were sent resumes the parent once with both reports`
+- Environment: Node test runner; two real service instances on one data folder; a fake provider; a crash seam.
+- Known gaps: A child turn that a restart cut short follows the usual restart rules (#449); its report comes when that turn settles.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266d"></a>
+#### MUS-SPEC-14-1266D: Resuming a parent after restarts is capped against crash loops
+
+- Precondition: A child's report was counted but not sent; each of the next three starts "crashes" while resuming the parent.
+- Action: Start Muster a fourth time without the crash.
+- Expected result: Each resume is counted before it is tried. After 3 resumes in 10 minutes the parent is not resumed again until the window passes or a resume completes; the result stays readable with read_task and list_tasks.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 resuming a parent after restarts is capped: after three resumes that crashed, the next start does not resume it`
+- Environment: Node test runner; five real service instances on one data folder; a fake provider; a crash seam.
+- Known gaps: Nothing in the transcript says the resume was skipped; a warning goes to the log.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266e"></a>
+#### MUS-SPEC-14-1266E: Children past the working limit wait in a queue gated on machine load
+
+- Precondition: A parent with a working limit of 2 and an upper bound of 5 (set through the test seam; the defaults are 4, settable with MUSTER_DELEGATION_MAX_ACTIVE up to 16, and 32); a stand-in for machine pressure.
+- Action: The parent requests six children; one finishes; pressure goes high and another finishes; pressure clears; the parent stops a child that is still waiting.
+- Expected result: The first two start. The next three are created and answered "Queued … so it waits (n in line)" and have no turn. The sixth is refused, naming the upper bound, and creates no chat. A freed slot starts the first in line. While memory or CPU pressure is high a freed slot stays empty as long as another child works (one always may run). interrupt_task on a waiting child stops it before it starts.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 children past the working limit wait in a queue gated on machine load, start in order, and only past the upper bound is one refused`
+- Environment: Node test runner; the real service; a fake provider; the real tool host; a stand-in pressure reading (the app reads the shared resource scheduler).
+- Known gaps: The limit is per parent; the pressure gate is machine-wide.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266f"></a>
+#### MUS-SPEC-14-1266F: Reports that arrive while the parent works are one queued wake
+
+- Precondition: A parent whose provider cannot take a message mid-turn starts three children and keeps working while all three finish.
+- Action: Let the parent finish its turn.
+- Expected result: The three reports join one wake in the parent's queue (later reports are added to it while it waits), inlined while a shared 16,000-character budget lasts. The parent gets one more turn with all three. The report row lists every child. The wake is marked delivered when the turn that carried it settles.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 reports that arrive while the parent works are one queued wake when the provider cannot steer, delivered once`
+- Environment: Node test runner; the real service and queue; a fake provider; the real tool host.
+- Known gaps: The existing report row names the first child and lists the others in its summary text; a fuller view of a batch is a separate, founder-approved UI step.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266g"></a>
+#### MUS-SPEC-14-1266G: A report is steered into the parent's running turn when its provider allows it
+
+- Precondition: A parent whose provider takes messages mid-turn starts a child and keeps working while it finishes.
+- Action: Let the child finish, then the parent.
+- Expected result: The report joins the parent's running turn instead of waiting for it to end. Nothing is queued, the parent has no extra turn, and the steered row is marked as a delegation report, not the user's words. The wake is marked delivered when that turn settles.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 a report that arrives while the parent works is steered into its running turn when the provider allows it`
+- Environment: Node test runner; the real service; a fake provider whose steer accepts while a turn runs; the real tool host.
+- Known gaps: A provider that refuses the steer gets the report queued instead (MUS-SPEC-14-1266F).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1266h"></a>
+#### MUS-SPEC-14-1266H: Under machine pressure a child waiting on its own child is not deadlocked
+
+- Precondition: Memory or CPU pressure stays high; a parent delegates with wait to a child that delegates with wait to its own child.
+- Action: Let the chain run.
+- Expected result: The pressure gate holds a child only while another delegated chat outside its own line of parents works, so the grandchild starts even though its parent (waiting on it) is working, and the chain finishes.
+- Test: `packages/agent-app/tests/delegation-1266.test.ts::#1266 under machine pressure a child that waits on its own child is not deadlocked: the grandchild still starts`
+- Environment: Node test runner; the real service; a fake provider; the real tool host; a stand-in pressure reading.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
 
 ### Muster tools for agents on an SSH host (#147)
 
@@ -2183,3 +2285,49 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local isolated component or workflow test.
 - Known gaps: No live employee account or physical phone in this test.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/{agent-files-1178,assistant-readiness,mobile-326,assistant-monitoring,scoped-computers}.test.ts; exit 0; 88 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+### Restart and polling safeguards for automations (#1255, #1289)
+
+<a id="mus-spec-14-1255a"></a>
+#### MUS-SPEC-14-1255A: An automation run cut short by a restart is failed, never replayed
+
+- Precondition: An automation run is working in its chat when Muster quits.
+- Action: Start Muster again.
+- Expected result: The run is recorded as failed with the reason "Interrupted by a restart." Its chat is not continued automatically and the provider receives no new turn.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`
+- Environment: Node test runner; the real agent service with a fake provider held open until the quit; no network.
+- Known gaps: Covered through a quit; a crash reaches the same startup path (the chat is interrupted at launch) but is not run here. Catch-up of a missed scheduled slot is unchanged and covered by the existing automation tests, not this one.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289a"></a>
+#### MUS-SPEC-14-1289A: A repository trigger stops after 8 failed reads in a row
+
+- Precondition: A repository watch with a scripted reader.
+- Action: Fail 7 reads, succeed once, then fail 4, get a rate limit, fail 4 more; then restart the watch.
+- Expected result: Seven failures then a success do not stop it. Eight counted failures stop it once, with the rate limit between them not counted. A stopped watch reads nothing and schedules nothing. After restart it reads again.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`
+- Environment: Node test runner; the poller with fake timers; no network.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289c"></a>
+#### MUS-SPEC-14-1289C: A repository automation that keeps failing says so once and stops polling until resumed
+
+- Precondition: A repository-triggered automation on a folder whose GitHub reads all fail with HTTP 500.
+- Action: Let it poll, then resume the automation.
+- Expected result: After 8 failed reads the automation history has one skipped entry "Stopped watching the repository after 8 failed reads in a row. Edit or resume this automation to watch again." No run starts and nothing asks. Reads stop, and start again after Resume.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::service: a repository automation whose reads keep failing says so once in its history and stops polling`
+- Environment: Node test runner; the real agent service with a mocked GitHub transport and short poll timers; no network.
+- Known gaps: Editing the automation restarts the watch through the same call as Resume but is not run here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289b"></a>
+#### MUS-SPEC-14-1289B: An Inbox watcher stops reading an account after 8 failed reads, with one notice and no question
+
+- Precondition: An assistant with a watcher webhook, and a watcher read loop for one account.
+- Action: Fail 7 reads, get a rate limit, fail once more. Send the watcher's stop heartbeat to Muster.
+- Expected result: Rate limits (429, or 403 with rate-limit headers) are not counted and a success resets the count. The 8th counted failure reports the stop and ends the reads. Muster adds one notice to the assistant's chat, "Stopped checking <source> (work) after 8 failed reads in a row. Resume this agent or reconnect the account to check again.", and no question, approval or run.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`
+- Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
+- Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68

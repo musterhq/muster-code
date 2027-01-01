@@ -4,8 +4,9 @@
  * Ciphertext layout: "msb1:" + base64(iv(12) | tag(16) | ciphertext).
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { writePrivateFileAtomic } from '../../agent-app/src/runtime/private-file.ts';
 import type { ServerStore } from './store/types.ts';
 
 export interface SecretBox { isEncryptionAvailable(): boolean; encryptString(text: string): Buffer; decryptString(data: Buffer): string; getSelectedStorageBackend(): string }
@@ -29,8 +30,8 @@ export function loadSecretKey(file: string, env: NodeJS.ProcessEnv = process.env
   if (!create) throw new Error(`No server secret key at ${file}. Run muster-server init first.`);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const key = randomBytes(32);
-  writeFileSync(file, key.toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
-  try { chmodSync(file, 0o600); } catch { /* no modes */ }
+  // Temp file (0600) then link into place: never a half-written key, and never an existing key replaced.
+  writePrivateFileAtomic(file, key.toString('hex') + '\n', { exclusive: true });
   return { key, source: 'created' };
 }
 

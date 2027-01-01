@@ -2,9 +2,10 @@
  * The remote-agent client (Wave 4, G28): what runs on the agent's own machine. `agent join` claims an invite once and keeps the credential in a
  * 0600 file; the other commands call the server's agent API with it. It reads nothing from a server data directory and needs no account.
  */
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { writePrivateFileAtomic } from '../../agent-app/src/runtime/private-file.ts';
 import { flag, jsonMode, out, request, table, UsageError, type Parsed } from './cli.ts';
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -45,7 +46,7 @@ export async function runAgentClient(p: Parsed): Promise<void> {
     const dir = homeDir(), file = resolve(flag(p, 'out') ?? join(dir, `${slug(r.agent)}.json`));
     mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
     const creds: Creds = { server: savedServer(server, r.server), credential: r.credential, projectId: r.projectId, memberId: r.memberId, agent: r.agent };
-    writeFileSync(file, JSON.stringify(creds, null, 2), { mode: 0o600 }); try { chmodSync(file, 0o600); } catch { /* no modes */ }
+    writePrivateFileAtomic(file, JSON.stringify(creds, null, 2));
     return out(`Joined as ${r.agent}. The credential is saved in ${file} (readable only by you; it is never printed). It expires ${r.expiresAt ?? 'never'}.`, { ok: true, agent: r.agent, projectId: r.projectId, file });
   }
   const c = loadCreds(p), call = <T = any>(path: string, init?: { method?: string; body?: unknown }) => api<T>(c.server, `/agent/v1/${path}`, { credential: c.credential, ...init });

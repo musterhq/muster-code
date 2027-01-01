@@ -5,8 +5,14 @@ export interface AttentionRequest {
   createdAt: string;
   /** ISO deadline; the request is closed after this. */
   expiresAt?: string;
-  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request';
+  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request' | 'Terminal';
+  /** #1243: set for `sourceLabel: 'Terminal'`, a CLI agent in this chat's terminal that said it waits for the user. */
+  terminalId?: string;
+  terminalTitle?: string;
 }
+/** The words a Needs-you row shows for one request. */
+export const attentionLabel = (request: AttentionRequest): string =>
+  request.sourceLabel === 'Terminal' ? `Terminal · ${request.terminalTitle || 'agent'} is waiting` : request.sourceLabel;
 export interface ChatAttention {
   chatId: string;
   chatTitle: string;

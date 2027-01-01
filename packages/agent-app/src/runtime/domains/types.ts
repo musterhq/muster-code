@@ -6,7 +6,8 @@ import type { AgentStore } from '../store.ts';
 import type { NativeThreadBridge } from '../codex-native.ts';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
-export interface PromptContribution { label: string; text: string }
+/** `data`: small, already-redacted facts about what joined the run, copied onto the run's context-sources notice. */
+export interface PromptContribution { label: string; text: string; data?: Record<string, unknown> }
 export type PromptContributor = (input: { chat: Chat; folder?: Folder; project?: Project; prompt: string; signal: AbortSignal }) => Promise<PromptContribution | null>;
 export interface RunOptions { reasoningEffort?: ReasoningEffort; configOverrides?: Record<string, unknown>; developerInstructions?: string;
   /** Notes for this turn only (a goal's token budget). Sent with the message, so a per-turn change never alters the
@@ -17,7 +18,8 @@ export interface RunOptions { reasoningEffort?: ReasoningEffort; configOverrides
   ownsSilentEnd?: boolean }
 export type RunOptionsContributor = (chat: Chat) => Promise<RunOptions | null>;
 export interface RunStarted { chat: Chat; runId: string; cwd: string }
-export interface RunSettled { chat: Chat; runId: string; status: ChatStatus }
+/** `quit`: Muster is closing under this run (not a Stop); the run's owner records it at the next start. */
+export interface RunSettled { chat: Chat; runId: string; status: ChatStatus; quit?: boolean }
 /** A raw provider event for a chat's run (token usage, compaction, items). Observers must not throw or block. */
 export interface ProviderEventInfo { chat: Chat; method: string; params: Record<string, unknown> }
 export interface ChatDefaults { providerId?: string; model?: string; effort?: ReasoningEffort; mode?: Chat['mode']; permissionMode?: Chat['permissionMode'] }
@@ -140,6 +142,8 @@ export interface DomainHooks {
   setRemoteAgentResolver?(fn: RemoteAgentResolver | undefined): void;
   /** Handoff 1222: the single resolver that says whether a chat's current run is unattended (undefined clears it). */
   setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
+  /** An automation run a restart cut short: its chat is never continued automatically after the restart (undefined clears it). */
+  setRestartHoldResolver?(fn: ((chatId: string) => boolean) | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
   onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
   /** #1294: a restored unattended approval was granted; the automation re-runs the event that was waiting on it. */
@@ -182,6 +186,8 @@ export interface DomainContext {
   appToolApproval?(chatId: string, request: { server: string; tool: string; arguments: Record<string, unknown>; readOnly: boolean; app: string }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
 
+/** #1266: set on a domain's own chat.create input to fix the new chat's id. A symbol, so no IPC caller can set it. */
+export const CHAT_CREATE_ID: unique symbol = Symbol('muster.chatCreateId');
 export type DomainHandler = (input: Record<string, unknown>) => unknown;
 /** SBX-13: sleep/wake, fanned out by the runtime's power coordinator (see power-events.ts). */
 export type DomainPowerEvent = { state: 'suspend'; at: number } | { state: 'resume'; at: number; sleptMs: number; suspendedAt: number | null };

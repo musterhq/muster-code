@@ -74,6 +74,8 @@ function timeZoneOf(value: unknown): string {
   return value;
 }
 const ENDED = 'This automation has ended, so it no longer runs.';
+/** A run Muster was working on when it closed or crashed: failed at the next start, never replayed. */
+export const RESTART_INTERRUPTED = 'Interrupted by a restart.';
 const END_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 /** The end time as a normalized ISO string, or undefined when there is none or it is not a date (stored values are re-read through here, so this never throws). */
 function endsAtOf(value: unknown): string | undefined {
@@ -264,6 +266,11 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       db.prepare(`INSERT INTO assistant_monitoring(chat_id,source,account,state,success_at,failure_at,queue_depth,error,checked_at) VALUES(?,?,?,?,?,?,?,?,?)
         ON CONFLICT(chat_id,source,account) DO UPDATE SET state=excluded.state,success_at=COALESCE(excluded.success_at,assistant_monitoring.success_at),failure_at=COALESCE(excluded.failure_at,assistant_monitoring.failure_at),queue_depth=excluded.queue_depth,error=excluded.error,checked_at=excluded.checked_at`)
         .run(chat.id,source,account.slice(0,80),state,stamp(variables.last_success_at),stamp(variables.last_failure_at),Math.max(0,Math.min(9999,Number(variables.queue_depth)||0)),safeError,iso());
+      // #1289: the watcher stopped reading this account after repeated failures. It says so once, as a notice; never a question.
+      if (state === 'error' && variables.stopped === 'true' && !chat.archived) {
+        const failures = Math.max(1, Math.min(999, Number(variables.failures) || 0));
+        ctx.store.appendItem(chat.id, 'notice', `Stopped checking ${assistantSourceLabel(source)} (${account.slice(0,80)}) after ${failures} failed reads in a row. Resume this agent or reconnect the account to check again.`, 'completed', { kind: 'assistant-poll-stopped', automationId: automation.id, source, account: account.slice(0,80) });
+      }
       // Only a change reaches an open profile; a steady heartbeat is silent, so an idle screen does no work.
       if (!before || before.state !== state || before.queue_depth !== Math.max(0,Math.min(9999,Number(variables.queue_depth)||0))) broadcast();
       return {status:'skipped',reason:'Monitoring heartbeat recorded.'};
@@ -647,9 +654,14 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const chat = run.chat_id ? ctx.store.chat(run.chat_id) : undefined;
       if (!run.run_id || !chat) { finish(run.id, 'failed', run.run_id ? 'The run’s chat was deleted.' : 'Muster closed before this run started.'); continue; }
       if (chat.status === 'running' || chat.status === 'stopping') continue;
-      finish(run.id, chat.status === 'completed' ? 'completed' : chat.status === 'interrupted' ? 'interrupted' : 'failed', chat.status === 'failed' ? chat.error ?? 'The run failed.' : undefined);
+      // A run the quit (or a crash) cut short is failed here, once, and its chat is held from the automatic restart continuation.
+      if (chat.status === 'interrupted') { finish(run.id, 'failed', RESTART_INTERRUPTED); restartHeld.add(chat.id); continue; }
+      finish(run.id, chat.status === 'completed' ? 'completed' : 'failed', chat.status === 'failed' ? chat.error ?? 'The run failed.' : undefined);
     }
   }
+  /** Chats whose automation run a restart cut short this launch: never continued automatically (the run is recorded as failed instead). */
+  const restartHeld = new Set<string>();
+  ctx.hooks.setRestartHoldResolver?.(chatId => restartHeld.has(chatId));
 
   function tick(): void {
     if (disposed || suspended) return;
@@ -748,6 +760,26 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       void fireRun(automation, automationTiming.now(), 'repo', reason.slice(0, 1000)).catch(() => undefined);
     }
   }
+  /** #1289: a repository trigger that failed to read too many times in a row stops; each automation on it says so once (a
+   *  skipped entry in its history and, for a chat target, a notice there). Never a question or an approval. */
+  function onRepoStopped(watch: RepoWatch, _error: unknown, failures: number): void {
+    if (disposed) return;
+    const text = `Stopped watching the repository after ${failures} failed reads in a row. Edit or resume this automation to watch again.`;
+    for (const { automation, schedule } of repoAutomations()) {
+      if (repoWatchKey(schedule) !== repoWatchKey(watch)) continue;
+      insertRun(automation, automationTiming.now(), 'repo', 'skipped', text);
+      const target = toAutomation(automation).target, chat = target.kind === 'chat' ? ctx.store.chat(target.chatId) : undefined;
+      if (chat && !chat.archived) ctx.store.appendItem(chat.id, 'notice', `${toAutomation(automation).name}. ${text}`, 'completed', { kind: 'automation-poll-stopped', automationId: automation.id });
+    }
+    broadcast();
+  }
+  /** Editing or resuming a repository automation starts its stopped watch again. */
+  function restartRepoWatch(automationId: string): void {
+    const current = row(automationId);
+    if (!current || current.paused || !repoPoller) return;
+    const schedule = JSON.parse(current.schedule) as AutomationSchedule;
+    if (schedule.kind === 'repo') repoPoller.restart(repoWatchKey(schedule));
+  }
   function syncRepoWatches(): void {
     const wanted = new Map<string, RepoWatch>();
     for (const { schedule } of repoAutomations()) {
@@ -760,6 +792,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       read: watch => { const folder = ctx.store.folder(watch.folderId); if (!folder) throw new Error('The watched folder was removed.'); return readRepoSnapshot(folder.path, { ...(watch.branch ? { branch: watch.branch } : {}), checks: watch.checks }); },
       onEvents: onRepoEvents,
       onError: (watch, error, retryInMs) => console.warn(`automations: repository poll for ${watch.folderId} failed; retrying in ${Math.round(retryInMs / 1000)}s`, error instanceof Error ? error.message : error),
+      onStopped: onRepoStopped,
       baseMs: automationTiming.repoPollMs, maxMs: automationTiming.repoMaxBackoffMs,
     });
     for (const key of repoPoller.keys()) if (!wanted.has(key)) repoPoller.unwatch(key);
@@ -845,6 +878,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   ctx.hooks.onRunStarted(({ chat, runId }) => { db.prepare(`UPDATE automation_runs SET run_id = ? WHERE chat_id = ? AND status = 'running' AND run_id IS NULL AND reason = ?`).run(runId, chat.id, TAKEOVER_RESUMED); });
 
   ctx.hooks.onRunSettled(async settled => {
+    // Muster is closing under this run: it stays running here and the next start records it as interrupted by the restart.
+    if (settled.quit) return;
     if (await standupSettled(settled.chat).catch(() => false)) return;
     const run = (db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND (run_id = ? OR run_id IS NULL) ORDER BY scheduled_for LIMIT 1`).get(settled.chat.id, settled.runId) as RunRow | undefined);
     if (run) repeatGuards.delete(run.id);
@@ -875,7 +910,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     db.prepare('INSERT OR REPLACE INTO automation_versions (automation_id, version, config, created_at) VALUES (?, ?, ?, ?)').run(automation.id, version, JSON.stringify(input), now);
     saveExt(automation.id, input.ext ?? DEFAULT_EXT);
     if (!(input.ext ?? DEFAULT_EXT).webhook && extRow(automation.id)?.has_secret) { db.prepare('UPDATE automation_ext SET has_secret = 0 WHERE automation_id = ?').run(automation.id); try { secrets().clear(`awh_${automation.id}`); } catch { /* nothing stored */ } }
-    watchesSynced = false; ensureWatches(); broadcast();
+    watchesSynced = false; ensureWatches(); restartRepoWatch(automation.id); broadcast();
   }
   /** A chat target is capped at the access the chat has when the automation is saved (never raised by the automation). */
   function checkedInput(raw: Record<string, unknown>, current?: AutomationRow): AutomationInput {
@@ -1087,7 +1122,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         if (schedule.kind === 'once') { const due = dueBetween(schedule, current.timezone, current.cursor, now); if (due.latest !== null) insertRun(current, due.latest, 'schedule', 'missed', `It did not run: it was due ${onceLabel(schedule.at)} (${current.timezone}) while the automation was paused.`); }
         db.prepare('UPDATE automations SET paused = 0, cursor = ?, updated_at = ? WHERE id = ?').run(Math.max(current.cursor, now), iso(now), current.id);
         clearBreaker(db, current.id, now); // the owner's explicit resume is the only thing that lifts a crash-loop pause
-        watchesSynced = false; ensureWatches(); broadcast();
+        watchesSynced = false; ensureWatches(); restartRepoWatch(current.id); broadcast();
         return view(row(current.id)!);
       },
       'automations.runNow': async raw => {

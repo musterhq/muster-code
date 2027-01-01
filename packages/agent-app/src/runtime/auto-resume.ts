@@ -52,9 +52,15 @@ export const autoResumeTiming = {
 /** Resets further out than this are not trusted as parsed (a weekly window is 7 days). */
 const LIMIT_MAX_WAIT_MS = 8 * 86_400_000;
 
-export const RESTART_CONTINUATION = 'Muster restarted while you were working; continue from where you stopped, check the current state of the files first.';
-/** After a limit (same session, or a fallback model given the earlier conversation), and for a native session after a restart. */
+/** Every continuation after a restart carries this: the last state-changing step may have landed before Muster stopped. */
+export const RESTART_CAUTION = 'Before redoing anything, check whether your last state-changing step (a write, command, commit, push or message) already took effect.';
+export const RESTART_CONTINUATION = `Muster restarted while you were working; continue from where you stopped, check the current state of the files first. ${RESTART_CAUTION}`;
+/** After a limit (same session, or a fallback model given the earlier conversation). */
 export const NATIVE_CONTINUATION = 'Continue from where you stopped.';
+/** A native session after a restart. */
+export const RESTART_NATIVE_CONTINUATION = `${NATIVE_CONTINUATION} ${RESTART_CAUTION}`;
+/** Restart-loop guard: at most this many automatic restart continuations per chat within the window. */
+export const RESTART_CONTINUATION_CAP = { max: 3, windowMs: 5 * 60_000 };
 
 /** CLI routes whose session id Muster keeps and resumes (`--resume`, `--session`, session/load). */
 const CLI_SESSIONS = new Set(['claude-code', 'opencode', 'cursor-agent', 'gemini-cli', 'grok-cli']);
@@ -152,7 +158,8 @@ export class AutoResumeStore {
   constructor(private readonly db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS chat_auto_resume (chat_id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, resume_at TEXT, attempts INTEGER NOT NULL DEFAULT 0,
       prompt TEXT, reuse_item_id TEXT, attachment_ids TEXT, notice_id TEXT, native INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, limit_class TEXT);
-      CREATE TABLE IF NOT EXISTS chat_fallbacks (chat_id TEXT PRIMARY KEY, models TEXT NOT NULL)`);
+      CREATE TABLE IF NOT EXISTS chat_fallbacks (chat_id TEXT PRIMARY KEY, models TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_restart_continuations (chat_id TEXT NOT NULL, at INTEGER NOT NULL)`);
     // #1239: added later; older databases get the column on first open.
     if (!db.prepare("SELECT 1 FROM pragma_table_info('chat_auto_resume') WHERE name = 'cause'").get()) db.exec('ALTER TABLE chat_auto_resume ADD COLUMN cause TEXT');
   }
@@ -186,6 +193,12 @@ export class AutoResumeStore {
     return current ? this.set({ ...current, ...patch }) : undefined;
   }
   delete(chatId: string): void { this.db.prepare('DELETE FROM chat_auto_resume WHERE chat_id = ?').run(chatId); }
+  /** Restart-loop guard: automatic restart continuations of this chat inside the cap's window (kept across launches). */
+  recentRestartContinuations(chatId: string, now = Date.now()): number {
+    this.db.prepare('DELETE FROM chat_restart_continuations WHERE at <= ?').run(now - RESTART_CONTINUATION_CAP.windowMs);
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM chat_restart_continuations WHERE chat_id = ?').get(chatId) as { n: number }).n;
+  }
+  recordRestartContinuation(chatId: string, now = Date.now()): void { this.db.prepare('INSERT INTO chat_restart_continuations (chat_id, at) VALUES (?, ?)').run(chatId, now); }
 }
 
 /** What the renderer shows for a limited chat (Chat.autoResume); restart rows stay internal. */
