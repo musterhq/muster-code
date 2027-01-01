@@ -77,7 +77,7 @@ interface Options {
   memory?: ClaudeConversationMemory;
 }
 
-interface Reply {blocks: Block[]; stop: string | undefined; usage: {inputTokens?: number; outputTokens?: number; cachedInputTokens?: number}}
+interface Reply {blocks: Block[]; stop: string | undefined; usage: {inputTokens?: number; outputTokens?: number; cachedInputTokens?: number; cacheWriteTokens?: number}}
 
 /** Reads one streamed reply. Blocks are rebuilt exactly as Anthropic sent them: thinking text and signature, redacted
  *  data, text, and tool calls with their parsed input. Thinking and text are passed on as they arrive. */
@@ -99,6 +99,7 @@ async function readReply(response: Response, label: string, input: AdapterRunInp
       const u = message.usage && typeof message.usage === 'object' ? message.usage as Record<string, unknown> : {};
       if (typeof u.input_tokens === 'number') usage.inputTokens = u.input_tokens + (typeof u.cache_read_input_tokens === 'number' ? u.cache_read_input_tokens : 0) + (typeof u.cache_creation_input_tokens === 'number' ? u.cache_creation_input_tokens : 0);
       if (typeof u.cache_read_input_tokens === 'number') usage.cachedInputTokens = u.cache_read_input_tokens;
+      if (typeof u.cache_creation_input_tokens === 'number' && u.cache_creation_input_tokens > 0) usage.cacheWriteTokens = u.cache_creation_input_tokens;
       continue;
     }
     const index = typeof payload.index === 'number' ? payload.index : -1;
@@ -197,7 +198,14 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
     if (!response.ok) { lane.open = false; const wait = retryAfterMs(response.headers); return fail(await responseError(response, label), {statusCode: response.status, ...(wait !== undefined ? {retryAfterMs: wait} : {})}); }
     const turnId = randomUUID();
     input.onTurnAccepted({threadId, turnId});
-    let answer = '', calls = 0, last: Reply['usage'] = {}, outputTokens = 0;
+    let answer = '', calls = 0;
+    /** #1297: each round is its own billed request that re-sends the conversation, so each is reported as it was: the ledger,
+     *  budgets and goals add every round's input (cached input, cache writes and output), and the context meter keeps the latest. */
+    const reportUsage = (usage: Reply['usage']) => {
+      if (usage.inputTokens === undefined) return;
+      const outputTokens = usage.outputTokens ?? 0;
+      input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: {inputTokens: usage.inputTokens, cachedInputTokens: usage.cachedInputTokens ?? 0, ...(usage.cacheWriteTokens ? {cacheWriteTokens: usage.cacheWriteTokens} : {}), outputTokens, totalTokens: usage.inputTokens + outputTokens}}});
+    };
     const deadline = Date.now() + TURN_DEADLINE_MS;
     // #842: one environment object for the whole turn, so a secret the person gives reaches the commands that follow.
     const runEnv = input.requestSecret ? {...(input.env ?? {})} : input.env;
@@ -218,7 +226,7 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
           if (!response.ok || !response.body) throw error;
           reply = await readReply(response, label, input, onText);
         }
-        last = reply.usage; outputTokens += reply.usage.outputTokens ?? 0;
+        reportUsage(reply.usage);
         if (reply.blocks.length) add({role: 'assistant', content: reply.blocks});
         if (input.signal.aborted) break;
         const uses = reply.blocks.filter(block => block.type === 'tool_use');
@@ -252,7 +260,6 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
       return {status: 'failed', finalMessage: '', threadId, turnId, dispatchState: 'dispatched', errorMessage: input.signal.aborted ? 'Stopped.' : error instanceof Error ? error.message.slice(0, 300) : `${label} stream failed.`};
     }
     lane.open = false;
-    if (last.inputTokens !== undefined) input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: {inputTokens: last.inputTokens, cachedInputTokens: last.cachedInputTokens ?? 0, outputTokens, totalTokens: last.inputTokens + outputTokens}}});
     const retained = memory.commit(threadId, closeOpenCalls(saved));
     input.onEvent(HISTORY_WINDOW_EVENT, {threadId, turnId, retainedUserTurns: retained.retainedUserTurns, trimmed: retained.trimmed});
     return {status: input.signal.aborted ? 'failed' : 'completed', finalMessage: answer, threadId, turnId, dispatchState: 'dispatched', ...(input.signal.aborted ? {errorMessage: 'Stopped.'} : {})};

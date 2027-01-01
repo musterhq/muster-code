@@ -40,6 +40,8 @@ Boundaries:
 | [MUS-SPEC-17-663E](17-usage-cost-and-ledger.md#mus-spec-17-663e) | The Dashboard prices cache writes at the cache-write rate and counts estimated turns. | [`#663 the Dashboard prices cache writes at the cache-write rate and counts estimated turns`](../../../packages/agent-app/tests/cache-write-663.test.ts) |
 | [MUS-SPEC-17-663F](17-usage-cost-and-ledger.md#mus-spec-17-663f) | The chat usage report carries cache-write tokens, prices them at 1.25x input, and keeps old rows. | [`#663 the chat usage report carries cache-write tokens, prices them at 1.25x input, and keeps old rows`](../../../packages/agent-app/tests/cache-write-663.test.ts) |
 | [MUS-SPEC-17-663G](17-usage-cost-and-ledger.md#mus-spec-17-663g) | A Receipt shows estimate beside the cost of a partial turn and nothing for a complete one. | [`#663 a Receipt says estimate when its cost is partial`](../../../packages/agent-app/tests/hub-components.tsx) |
+| [MUS-SPEC-17-1297A](17-usage-cost-and-ledger.md#mus-spec-17-1297a) | A three-round Anthropic Messages turn sends one usage report per round; the Receipt records 5,600 input, 3,500 cached, 700 cache-write and 60 output tokens, the usage table counts 3 requests, and the context meter reads 2,130. | [`#1297 a three-round Messages turn records every round in the ledger and the meter shows the third round`](../../../packages/agent-app/tests/claude-messages-usage-1297.test.ts) |
+| [MUS-SPEC-17-1297B](17-usage-cost-and-ledger.md#mus-spec-17-1297b) | A Messages turn that fails on its third request still records the two rounds before it: 2,200 input, 1,000 cached and 30 output tokens. | [`#1297 the rounds of a Messages turn that later fails are still billed`](../../../packages/agent-app/tests/claude-messages-usage-1297.test.ts) |
 
 ### Files in a Receipt
 
@@ -317,4 +319,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/ui-sweep-dom.tsx::ledger integrity jargon starts behind a details toggle`
 - Environment: Node and linkedom with the real renderer and a fixture bridge; responsive navigation uses a window media-query fixture. No desktop app or network.
 - Known gaps: Does not exercise a live provider or imported history database. Visual layout is checked separately in a browser harness.
+- Evidence: UNVERIFIED
+
+### Every round of an Anthropic Messages turn is billed (#1297)
+
+<a id="mus-spec-17-1297a"></a>
+#### MUS-SPEC-17-1297A: a three-round Messages turn records the input, cached input, cache writes and output of every round in the ledger
+
+- Precondition: A Messages endpoint whose turn runs two tool rounds and a final answer. Its rounds report 1,000/300/100 fresh input, 0/1,500/2,000 cache-read, 500/200/0 cache-write and 10/20/30 output tokens.
+- Action: Run the turn, feed its events to the turn ledger through the run hooks and to the usage table's fold, and fold them into the context meter.
+- Expected result: The turn sends one usage report per round. The ledger receipt records 5,600 input, 3,500 cached, 700 cache-write and 60 output tokens; before #1297 it recorded the last round's 2,100 input only. The usage table counts 3 requests and 5,600 input tokens. The context meter reads 2,130, the latest request.
+- Test: `packages/agent-app/tests/claude-messages-usage-1297.test.ts::#1297 a three-round Messages turn records every round in the ledger and the meter shows the third round`
+- Environment: Node test runner with a fake fetch, a temp folder for the directory tool and an in-memory ledger database; mock model, no provider or network.
+- Known gaps: A request that the lane sends again after an error event before any content is not billed, since the provider reports no usage for it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1297b"></a>
+#### MUS-SPEC-17-1297B: the rounds of a Messages turn that later fails are still billed
+
+- Precondition: A Messages endpoint whose turn runs two tool rounds, reporting 1,000 and 1,200 input (1,000 of it cached) and 10 and 20 output tokens, then answers the third request with HTTP 500.
+- Action: Run the turn and feed its events to the turn ledger through the run hooks.
+- Expected result: The turn fails after two usage reports. The ledger receipt records 2,200 input, 1,000 cached and 30 output tokens; before #1297 a failed turn recorded nothing.
+- Test: `packages/agent-app/tests/claude-messages-usage-1297.test.ts::#1297 the rounds of a Messages turn that later fails are still billed`
+- Environment: Node test runner with a fake fetch, a temp folder for the directory tool and an in-memory ledger database; mock model, no provider or network.
+- Known gaps: Covers a failure between rounds, not a stream cut off partway through a reply.
 - Evidence: UNVERIFIED
