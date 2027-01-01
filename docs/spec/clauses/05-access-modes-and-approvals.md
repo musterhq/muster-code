@@ -42,6 +42,10 @@ Boundaries:
 | [MUS-SPEC-05-1275C](05-access-modes-and-approvals.md#mus-spec-05-1275c) | A Full access turn accepts a command; after narrowing to Read only its next command and file change are declined; after narrowing to Workspace the next command shows an approval card instead of being accepted. | [`approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275D](05-access-modes-and-approvals.md#mus-spec-05-1275d) | A Workspace turn widened to Full still shows a card for its next command; the next turn runs with Full access and accepts it. | [`approval gate: widening mid-turn waits for the next turn`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275E](05-access-modes-and-approvals.md#mus-spec-05-1275e) | Changing access three times during a run with background work never stops the run or releases the provider session, and the run completes. | [`changing access mid-turn never ends the turn or its background work`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1316A](05-access-modes-and-approvals.md#mus-spec-05-1316a) | The card keeps its request, the run that asked and its deadline. After the restart it is pending on the same deadline and counts as one live request, and nothing ran meanwhile. Approving it continues the chat once with a message naming the approved command; no second card is raised, a second answer is refused and a second restart continues nothing. | [`a chat approval pending at a quit is the same live card after the start, and approving it continues the chat once`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
+| [MUS-SPEC-05-1316B](05-access-modes-and-approvals.md#mus-spec-05-1316b) | After a crash (nothing disposed) the card is pending and live. Denying it sends the agent one message saying the named command was declined; because the unconfirmed attempt was the one waiting on this card, the chat continues and says so. The crashed provider request is never answered as approved. | [`after a crash mid-approval the card is restored, and denying it tells the agent it was declined`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
+| [MUS-SPEC-05-1316C](05-access-modes-and-approvals.md#mus-spec-05-1316c) | A restored card past its deadline expires: a late approve is refused, no turn starts and it is no longer a live request. The next message the person sends carries one note naming the expired command as not approved and not done; the message after it does not repeat it. A card that lapsed while Muster was closed comes back expired at the start and is told the same way. | [`a restored card lapses as expired, nothing is approved or re-asked, and the agent is told with the next message`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
+| [MUS-SPEC-05-1316D](05-access-modes-and-approvals.md#mus-spec-05-1316d) | After the restart the sub-agent's card is pending and live, and the parent keeps its single copy, still pending; the request counts once. Approving from the parent copy continues the sub-agent's own chat with the approval, and both the card and the parent copy read approved. | [`a sub-agent card mirrored into its parent survives a restart and is answered from the parent copy`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 
 ### Confined writes and policy-only requests
 
@@ -339,3 +343,49 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
 - Known gaps: No access change ends running work today, so there is nothing to refuse; this case guards that. Starting a new background process already checks the chat's current access (MUS-SPEC-05-473F).
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
+
+### Approvals across a restart
+
+<a id="mus-spec-05-1316a"></a>
+#### MUS-SPEC-05-1316A: A chat approval pending at a quit is the same live card after the start, and approving it continues the chat once
+
+- Precondition: A Workspace chat whose provider asks to delete a file and waits on the approval card.
+- Action: Quit gracefully while the card waits, start again, approve the card, answer it again, then restart a second time.
+- Expected result: The card keeps its request, the run that asked and its deadline. After the restart it is pending on the same deadline and counts as one live request, and nothing ran meanwhile. Approving it continues the chat once with a message naming the approved command; no second card is raised, a second answer is refused and a second restart continues nothing.
+- Test: `packages/agent-app/tests/durable-approvals-1316.test.ts::a chat approval pending at a quit is the same live card after the start, and approving it continues the chat once`
+- Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
+- Known gaps: Only command, file-change, tool-call and elicitation cards of the provider are restored; an MCP app's own tool-call card (#844) still comes back unavailable. "Approve for this session" after a restart approves the one step: the provider session it would have applied to ended with the old process.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b
+
+<a id="mus-spec-05-1316b"></a>
+#### MUS-SPEC-05-1316B: After a crash mid-approval the card is restored, and denying it tells the agent it was declined
+
+- Precondition: A Workspace chat whose provider asks to delete a file and waits on the approval card.
+- Action: Drop the service without disposing it (a crash), start again on the same data, and deny the card.
+- Expected result: After a crash (nothing disposed) the card is pending and live. Denying it sends the agent one message saying the named command was declined; because the unconfirmed attempt was the one waiting on this card, the chat continues and says so. The crashed provider request is never answered as approved.
+- Test: `packages/agent-app/tests/durable-approvals-1316.test.ts::after a crash mid-approval the card is restored, and denying it tells the agent it was declined`
+- Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
+- Known gaps: When the chat's unconfirmed attempt is not the turn that raised the card (or the provider reported no turn), the answer is saved and a notice asks the person to check the attempt and send a message; it is not delivered later by itself.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b
+
+<a id="mus-spec-05-1316c"></a>
+#### MUS-SPEC-05-1316C: A restored card lapses as expired, nothing is approved or re-asked, and the agent is told with the next message
+
+- Precondition: A Workspace chat with a pending approval card, restarted.
+- Action: Move the clock past the card's deadline and sweep; try to approve; send two messages. Then raise a card in another chat, quit, start after its deadline and send a message there.
+- Expected result: A restored card past its deadline expires: a late approve is refused, no turn starts and it is no longer a live request. The next message the person sends carries one note naming the expired command as not approved and not done; the message after it does not repeat it. A card that lapsed while Muster was closed comes back expired at the start and is told the same way.
+- Test: `packages/agent-app/tests/durable-approvals-1316.test.ts::a restored card lapses as expired, nothing is approved or re-asked, and the agent is told with the next message`
+- Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
+- Known gaps: The agent hears about an expired card only when the chat next gets a message; nothing starts a turn for it. Ask again (#381) stays the person's choice.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b
+
+<a id="mus-spec-05-1316d"></a>
+#### MUS-SPEC-05-1316D: A sub-agent card mirrored into its parent survives a restart and is answered from the parent copy
+
+- Precondition: A sub-agent chat with a pending approval card and its parent chat holding the delegated copy, stored before a start.
+- Action: Start Muster on that data and approve from the parent's copy.
+- Expected result: After the restart the sub-agent's card is pending and live, and the parent keeps its single copy, still pending; the request counts once. Approving from the parent copy continues the sub-agent's own chat with the approval, and both the card and the parent copy read approved.
+- Test: `packages/agent-app/tests/durable-approvals-1316.test.ts::a sub-agent card mirrored into its parent survives a restart and is answered from the parent copy`
+- Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
+- Known gaps: The records are seeded directly in the store rather than raised by a live delegated run. A provider background sub-agent that asks after its turn ended is restored the same way (it is marked `background`), but that path was not exercised here.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b

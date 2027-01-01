@@ -380,6 +380,8 @@ export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) 
       const delegated: DelegatedAttention = { chatId, itemId, title: r.title };
       for (const ancestor of ancestors(chatId)) {
         if (!ctx.store.chat(ancestor)) continue;
+        // #1316: a card raised again after a restart keeps the copy it already has in each ancestor.
+        if (db.prepare('SELECT 1 FROM delegated_attention WHERE source_item_id = ? AND chat_id = ?').get(itemId, ancestor)) continue;
         const copy = append(ancestor, item.kind, item.text, 'pending', { ...item.data, delegated });
         db.prepare('INSERT OR IGNORE INTO delegated_attention (source_item_id, mirror_item_id, chat_id) VALUES (?, ?, ?)').run(itemId, copy.id, ancestor);
       }

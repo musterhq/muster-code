@@ -725,6 +725,10 @@ export class AgentStore {
   }
 
   /** True while the chat waits on the user for an approval or an answer. */
+  /** #1316: this chat's approval cards that lapsed across a restart and whose agent was not yet told (see `tellAgent`). */
+  untoldApprovals(chatId: string): TimelineItem[] {
+    return (this.db.prepare("SELECT * FROM timeline WHERE chat_id = ? AND kind = 'approval' AND status = 'expired' AND json_extract(data, '$.tellAgent') IS NOT NULL AND json_extract(data, '$.agentToldAt') IS NULL ORDER BY seq LIMIT 20").all(chatId) as unknown as TimelineRow[]).map(rowToItem);
+  }
   hasPendingDecision(chatId: string, kinds: readonly ('approval' | 'question')[] = ['approval', 'question']): boolean {
     return this.db.prepare(`SELECT 1 AS hit FROM timeline WHERE chat_id = ? AND kind IN (${kinds.map(() => '?').join(', ')}) AND status = 'pending' LIMIT 1`).get(chatId, ...kinds) !== undefined;
   }

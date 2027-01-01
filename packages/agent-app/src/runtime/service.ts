@@ -86,7 +86,7 @@ import { ARCHIVE_RUNNING_WARNING, MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BY
 import type { ChatGoal } from '../shared/domains/goals-protocol.ts';
 import { WAIT_FAILED_SOURCE, type ChatWaits } from '../shared/domains/waits-protocol.ts';
 import { firstReadyModel } from '../shared/domains/settings-protocol.ts';
-import { attentionDeadline, pendingStatusAtRead } from '../shared/attention-expiry.ts';
+import { ATTENTION_WINDOW_MS, attentionDeadline, pendingStatusAtRead } from '../shared/attention-expiry.ts';
 import { isAdapterProvider } from './adapters/index.ts';
 import { autoApprovalSupported, effectiveDriver, inProcessLane } from '../shared/provider-lanes.ts';
 import { autoApprove, type AutoApproval } from './auto-approval.ts';
@@ -146,9 +146,20 @@ interface ActiveRun { /** Present only while one provider attempt owns input. */
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
 /** `restored` (#1294): an unattended run's card raised again after a restart. No provider waits on it: a yes re-runs the automation's event once. */
 interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number; restored?: true }
-/** #1294: an unattended approval card whose run can be run again after a restart (it carries the run it came from). */
-const restorableApproval = (item: {kind: string; status?: string | null; data?: Record<string, unknown> | null}) =>
-  item.kind === 'approval' && item.status === 'pending' && typeof item.data?.automationRunId === 'string' && Number(item.data?.unattendedMinutes) > 0 && typeof item.data?.method === 'string';
+type ApprovalRecord = {kind: string; status?: string | null; data?: Record<string, unknown> | null};
+/** #1316: every pending provider approval is a durable record, its timeline row (the chat, the request, when it was raised, when it
+ *  lapses and its state), so it survives a quit or a crash and is raised again at the next start. A delegated copy follows its
+ *  source card, and an MCP app's own call (#844, `appCall`) ended with the app, so neither is raised again by itself. */
+const restorableApproval = (item: ApprovalRecord) =>
+  item.kind === 'approval' && item.status === 'pending' && typeof item.data?.method === 'string' && !item.data?.delegated && item.data?.appCall !== true;
+/** #1294: an unattended run's card carries the automation run it came from; approving it after a restart re-runs that event. */
+const automationApproval = (item: ApprovalRecord) => typeof item.data?.automationRunId === 'string' && Number(item.data?.unattendedMinutes) > 0;
+/** #1316: what the agent is told when a card it raised before a restart is answered (the provider request ended with the old process). */
+const approvalSubject = (item: {text: string; data?: Record<string, unknown> | null}) => detail(item.data?.command ?? item.data?.reason ?? item.data?.tool ?? item.text).slice(0, 300);
+export const restoredApprovalMessage = (subject: string, approved: boolean) => approved
+  ? `Muster restarted while you were waiting for approval of: ${subject}. The person has now approved it. Carry on with the task from where you stopped, starting with that step.`
+  : `Muster restarted while you were waiting for approval of: ${subject}. The person declined it, so do not do it. Carry on without it, or stop and say what you need.`;
+export const lapsedApprovalsNote = (subjects: string[]) => `While Muster restarted, ${subjects.length === 1 ? 'a request of yours' : 'requests of yours'} for approval expired without an answer, so ${subjects.length === 1 ? 'it was' : 'they were'} not approved and not done:\n${subjects.map(subject => `- ${subject}`).join('\n')}\nDo not assume ${subjects.length === 1 ? 'it' : 'they'} ran. Ask again only if you still need ${subjects.length === 1 ? 'it' : 'them'}.`;
 interface PendingTakeover { chatId: string; itemId: string; createdAt: number; expiresAt: number; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** #906: the notice of a run paused while the person has control of its computer or browser. */
 const TAKEOVER_NOTICE = 'computer-takeover';
@@ -326,8 +337,16 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // No handler survives a restart. The same read-time rule decides: past its stored deadline it expired, otherwise it was lost.
     // An ask_user question never had a waiting handler: it stays answerable, and its answer becomes the next turn.
     // #1294: an unattended run's approval still inside its window is raised again below (it survives the restart); past it, it expired.
+    // #1316: so is every other provider approval (a chat's, an agent's, a sub-agent's); a delegated copy stays with its live source.
     if (restorableApproval(item) && pendingStatusAtRead(item, Date.now(), true).status === 'pending') { restoredApprovals.push(item); continue; }
-    if ((item.kind === 'question' || item.kind === 'approval') && item.status === 'pending' && !isNonBlockingQuestion(item.data)) { const settled = pendingStatusAtRead(item, Date.now(), false); store.updateItem(item.id, item.text, settled.status, {...item.data, expiredReason:settled.reason}); }
+    const source = item.kind === 'approval' && typeof (item.data?.delegated as {itemId?: unknown} | undefined)?.itemId === 'string' ? store.item(String((item.data!.delegated as {itemId: string}).itemId)) : undefined;
+    if (item.status === 'pending' && source && restorableApproval(source) && pendingStatusAtRead(source, Date.now(), true).status === 'pending') continue;
+    if ((item.kind === 'question' || item.kind === 'approval') && item.status === 'pending' && !isNonBlockingQuestion(item.data)) {
+      const settled = pendingStatusAtRead(item, Date.now(), false);
+      // #1316: a card that lapsed while Muster was closed is expired, and its agent is told with the chat's next message.
+      const tell = restorableApproval(item) && !automationApproval(item) && settled.status === 'expired' ? {tellAgent: 'expired'} : {};
+      store.updateItem(item.id, item.text, settled.status, {...item.data, expiredReason:settled.reason, ...tell});
+    }
     // A manual compaction request in flight when the app closed: no new process will ever settle this row.
     if (item.kind === 'notice' && item.data?.kind === 'compaction' && item.status === 'running') store.updateItem(item.id, 'Compaction status unknown: Muster restarted while it was in progress. History is unchanged. Retry, or continue in a fresh thread with a summary.', 'failed', {...item.data, status: 'failed', actions: ['retry', 'fresh']});
   }
@@ -588,6 +607,42 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
     if (unattended && !pending.restored) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
   }
+  /** #1316: a card restored after a restart was settled. Approved or declined, the answer reaches the agent as the continuation of its
+   *  chat (steered into a run that is working, else a new turn), once: the request id is the card's. Expired, the agent is told with
+   *  the chat's next message. A stale answer (the chat is gone) goes nowhere. */
+  function answerRestoredApproval(itemId: string): void {
+    const item = store.item(itemId);
+    if (!item) return;
+    if (item.status === 'expired') { store.updateItem(itemId, item.text, item.status, {...item.data, tellAgent: 'expired'}); return; }
+    if (item.status !== 'approved' && item.status !== 'approved-session' && item.status !== 'declined') return;
+    void deliverRestoredAnswer(item, restoredApprovalMessage(approvalSubject(item), item.status !== 'declined'));
+  }
+  async function deliverRestoredAnswer(item: TimelineItem, message: string): Promise<void> {
+    let chat = store.chat(item.chatId);
+    if (!chat || chat.archived || disposed || closing) return;
+    const requestId = `approval-${item.id}`;
+    // After a crash the chat's last attempt is unconfirmed. If that attempt is the one that was waiting on this card, Muster held
+    // its only answer, so it cannot have gone further: the person's answer is the check, and the chat continues with it.
+    if (chat.recovery?.kind === 'recovery-needed' && !busy(chat) && typeof item.data?.chatTurnId === 'string' && item.data.chatTurnId === chat.providerTurnId) {
+      store.updateChat(chat.id, {recovery: null, error: null, status: 'interrupted'});
+      store.appendItem(chat.id, 'notice', 'The earlier attempt was waiting on this approval when Muster closed, so it did nothing more. Continued with your answer.', 'completed', {kind: 'continue-anyway', reason: 'approval-answer', itemId: item.id, providerThreadId: chat.providerThreadId, providerTurnId: chat.providerTurnId});
+      timeline(chat.id); state(); chat = store.chat(chat.id)!;
+    }
+    const current = chat;
+    const record = (delivered: 'steered' | 'sent' | 'failed') => { if (disposed) return; const latest = store.item(item.id); if (latest) { store.updateItem(latest.id, latest.text, latest.status, {...latest.data, delivered}); timeline(current.id); } };
+    try {
+      if (busy(current)) {
+        const steered = await steerRun(current, message, requestId, {});
+        if (!steered.steered) throw new Error(steered.reason ?? 'the running agent could not take it');
+        record('steered');
+      } else { await send(current.id, message, requestId, undefined, [], {preserveDraft: true, userData: {approvalAnswer: item.id}}); record('sent'); }
+    } catch (cause) {
+      if (disposed) return;
+      record('failed');
+      store.appendItem(current.id, 'notice', `Your answer was saved, but Muster could not pass it to the agent: ${asSentence(cause instanceof Error ? cause.message : String(cause))} Send a message to continue.`, 'failed', {kind: 'approval-answer', itemId: item.id});
+      timeline(current.id);
+    }
+  }
   /** #844: an MCP app's own tool call. The chat's access level and the Project tool rules decide; a change in an asking
    *  mode waits on the same approval card the agent's MCP calls get. Never tied to a run: the app can ask after the turn. */
   async function appToolApproval(chatId: string, request: {server: string; tool: string; arguments: Record<string, unknown>; readOnly: boolean; app: string}): Promise<{allowed: true} | {allowed: false; reason: string}> {
@@ -602,7 +657,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (decision === 'refuse') return {allowed: false, reason: policy?.effect === 'deny' ? policy.message : 'This chat is read-only, so the app cannot run a tool that changes things. Change the chat’s access to let it.'};
     if (decision === 'allow') return {allowed: true};
     const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
-    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), ...(outsideText ? {reason: taintReason({kind: 'unverified', label: 'change something through an app'}), outsideText: true} : {}), expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
+    const item = store.appendItem(chatId, 'approval', detail(request.tool), 'pending', {...approvalData('item/mcpToolCall/requestApproval', params), appCall: true, ...(outsideText ? {reason: taintReason({kind: 'unverified', label: 'change something through an app'}), outsideText: true} : {}), expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
     timeline(chatId);
     const answer = await new Promise<ApprovalDecision>(resolve => {
       let pending!: PendingApproval;
@@ -1042,6 +1097,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // A digest already carries them. A message sent again (a rerun of an earlier one) is not its own history.
     const askHistory = () => { const items = store.timeline(chatId), at = invoked.reuseUserItemId ? items.findIndex(entry => entry.id === invoked.reuseUserItemId) : -1; return at < 0 ? items : items.slice(0, at); };
     const asks = !digest && store.needsAsks(chatId) ? askLedger(askHistory(), askLedgerBudget(handoverWindow)) : '';
+    // #1316: cards that lapsed across a restart are told to the agent once, with the next message that reaches it.
+    const lapsed = store.untoldApprovals(chatId), lapsedNote = lapsed.length ? lapsedApprovalsNote(lapsed.map(approvalSubject)) : '';
     const files = attachments.resolve(chatId, attachmentIds);
     // #450: a queued message leaves the queue in the same transaction that records its receipt.
     const queued = invoked.queued;
@@ -1052,6 +1109,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const accepted = store.recordSend(chatId, requestId, prompt, fingerprint, {...(invoked.preserveDraft ? {preserveDraft:true} : {}), ...(Object.keys(userData).length ? {userData} : {}), ...(files.length || queued ? {within: () => { if (files.length) attachments.markSent(attachmentIds); if (queued) queue.consume(chatId, queued); }} : {}), ...(invoked.reuseUserItemId ? {reuseUserItemId: invoked.reuseUserItemId} : {})});
     if (accepted.replay) return {runId: accepted.runId};
     if (!digest) store.clearDigest(chatId);
+    for (const item of lapsed) store.updateItem(item.id, item.text, item.status, {...item.data, agentToldAt: new Date().toISOString()});
     // Several chats may work in one folder (as in Codex). Warn once per chat
     // when a sibling's earlier attempt was never confirmed; it may still edit here.
     if (folder) for (const other of store.snapshot().chats) {
@@ -1174,7 +1232,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
-        const preamble = [digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
+        const preamble = [digest, asks, lapsedNote, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
         let threadReset = false;
         /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
         let laneChoice: {model: string; driver: string | null} | undefined;
@@ -1398,6 +1456,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             const current = runs.get(chatId);
             const background = current ? current !== run && !current.stopped : provider.hasActiveWork?.(chatId) === true;
             if (disposed || closing || run.stopped || (current !== run && !background) || !store.chat(chatId)) return undefined;
+            /** #1316: which provider run asked (a background sub-agent's after the turn ended), kept on the card. */
+            const requestRun = (raw: Record<string, unknown>) => { const chatTurnId = store.chat(chatId)?.providerTurnId; return {...(typeof raw.threadId === 'string' ? {threadId: raw.threadId.slice(0, 256)} : {}), ...(typeof raw.turnId === 'string' ? {turnId: raw.turnId.slice(0, 256)} : {}), ...(chatTurnId ? {chatTurnId} : {}), ...(current !== run ? {background: true} : {})}; };
             seal();
             // ask_user from an HTTP route: the card is posted and the run continues with the default, in every access mode.
             if (method === ASK_USER_METHOD) return askUser(chatId, params);
@@ -1457,7 +1517,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               const text = elicitationText(params);
               const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
               domainHooks.providerEvent({ chat, method: APPROVAL_SHOWN_EVENT, params: {} });
-              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(server ? { server } : {}) });
+              const item = store.appendItem(chatId, 'approval', `${server || 'Computer use'} asks: ${text}`, 'pending', { method, kind: 'mcp', elicitation: true, reason: text, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(server ? { server } : {}), ...requestRun(params) });
               const approvalId = item.id;
               timeline(chatId);
               const decision = await new Promise<ApprovalDecision>(resolve => {
@@ -1520,7 +1580,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
             domainHooks.providerEvent({chat, method: APPROVAL_SHOWN_EVENT, params: {}});
             // An unattended card names the run it came from, so it can be raised again after a restart (#1294).
-            const item = store.appendItem(chatId, 'approval', cardText, 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(unattendedMinutes && unattendedRun ? {automationRunId: unattendedRun.automationRunId} : {}), ...(toolItemId ? {toolItemId} : {})});
+            // #1316: the card is the durable record of the request: it also names the provider thread and turn (a sub-agent's own) that asked.
+            const item = store.appendItem(chatId, 'approval', cardText, 'pending', {...data, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {}), ...(unattendedMinutes && unattendedRun ? {automationRunId: unattendedRun.automationRunId} : {}), ...(toolItemId ? {toolItemId} : {}), ...requestRun(params)});
             const approvalId = item.id;
             // F60: the tool row the provider already started is blocked on this card, not running. Flag it so the
             // row reads "Waiting for approval"; finishApproval (or the item's completion) clears the flag.
@@ -3077,17 +3138,23 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     providersSettled: () => Promise.resolve(provider.ready?.()).catch(() => undefined),
     ...(native ? {native} : {}),
   }, options.domains);
-  /** #1294: an unattended run's approval that was pending when Muster closed is raised again, on its stored deadline (armExpiry).
-   *  No provider waits on it any more: approving it re-runs the automation's event once; declining or letting it expire does nothing. */
+  /** #1294/#1316: an approval that was pending when Muster closed (or crashed) is raised again, on its stored deadline (armExpiry), and
+   *  answerable from every surface (the chat card, a parent's copy, the Inbox, a notification). No provider waits on it any more:
+   *  an unattended run's card re-runs the automation's event once when approved (#1294); any other card's answer goes to the agent as
+   *  the continuation of its chat. Expiry approves nothing and starts nothing: the agent is told with the chat's next message. */
   for (const item of restoredApprovals) {
-    const automationRunId = String(item.data!.automationRunId), method = String(item.data!.method), minutes = Number(item.data!.unattendedMinutes);
-    const stored = Date.parse(String(item.data!.expiresAt)), expiresAt = Number.isFinite(stored) ? stored : Date.parse(item.createdAt) + minutes * 60_000;
+    const minutes = Number(item.data!.unattendedMinutes) || undefined;
+    const stored = Date.parse(String(item.data!.expiresAt)), expiresAt = Number.isFinite(stored) ? stored : Date.parse(item.createdAt) + (minutes ? minutes * 60_000 : ATTENTION_WINDOW_MS);
+    const resolve = automationApproval(item) ? (() => {
+      const automationRunId = String(item.data!.automationRunId), method = String(item.data!.method);
+      return (decision: ApprovalDecision) => {
+        if (decision === 'decline') return;
+        resumeGrants.set(automationRunId, {method, text: item.text, until: Date.now() + minutes! * 60_000});
+        domainHooks.unattendedApproved({chatId: item.chatId, itemId: item.id, automationRunId});
+      };
+    })() : () => answerRestoredApproval(item.id);
     let pending!: PendingApproval;
-    pending = {chatId: item.chatId, createdAt: item.createdAt, expiresAt, timer: undefined as never, unattendedMinutes: minutes, restored: true, resolve: decision => {
-      if (decision === 'decline') return;
-      resumeGrants.set(automationRunId, {method, text: item.text, until: Date.now() + minutes * 60_000});
-      domainHooks.unattendedApproved({chatId: item.chatId, itemId: item.id, automationRunId});
-    }};
+    pending = {chatId: item.chatId, createdAt: item.createdAt, expiresAt, timer: undefined as never, ...(minutes ? {unattendedMinutes: minutes} : {}), restored: true, resolve};
     armExpiry(item.id, pending, () => approvals.get(item.id) === pending, () => finishApproval(item.id, pending, 'decline', 'expired'));
     approvals.set(item.id, pending);
     domainHooks.attention({chatId: item.chatId, itemId: item.id, state: 'pending'});
@@ -3216,12 +3283,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           run.shutdown = true;
           autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});
         }
-        // #1294: an unattended run's card stays pending in the store, so the next start raises it again; the provider is told no.
-        for (const [itemId, pending] of [...approvals]) { const item = store.item(itemId); if (pending.chatId === chatId && item && restorableApproval(item)) { clearTimeout(pending.timer); approvals.delete(itemId); pending.resolve('decline'); } }
+        // #1294/#1316: a provider approval stays pending in the store, so the next start raises it again; the ending provider request is told no.
+        for (const [itemId, pending] of [...approvals]) { const item = store.item(itemId); if (pending.chatId === chatId && !pending.restored && item && restorableApproval(item)) { clearTimeout(pending.timer); approvals.delete(itemId); pending.resolve('decline'); } }
         run.stopped = true; run.retry.abort(); settleApprovals(chatId); settleQuestions(chatId);
       }
-      // Restored cards have no run: they stay pending for the next start, and their timers must not fire after the store closes.
-      for (const [itemId, pending] of [...approvals]) if (pending.restored) { clearTimeout(pending.timer); approvals.delete(itemId); }
+      // Restored cards have no run, and a background sub-agent's card may outlive its turn: both stay pending for the next start,
+      // and no timer may fire after the store closes. Anything else still open (an app's own call) settles as interrupted.
+      for (const [itemId, pending] of [...approvals]) {
+        const item = store.item(itemId);
+        if (!pending.restored && !(item && restorableApproval(item))) { finishApproval(itemId, pending, 'decline', 'interrupted'); continue; }
+        clearTimeout(pending.timer); approvals.delete(itemId); if (!pending.restored) pending.resolve('decline');
+      }
       offIdleEvents?.(); offQueueEvents(); offInstalls?.(); nativeTurns.dispose(); secretRequests.dispose(); askHost?.dispose();
       provider.dispose();
       // Main owns the user-visible deadline. Keep the database open until all
