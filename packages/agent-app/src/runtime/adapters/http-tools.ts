@@ -16,6 +16,7 @@ import {ASK_MCP, ASK_USER_SPEC, ASK_USER_TOOL} from '../ask-user.ts';
 import {REQUEST_SECRET_SPEC, REQUEST_SECRET_TOOL} from '../secret-requests.ts';
 import {redactRequestedSecrets, registerRequestedSecret} from '../secret-registry.ts';
 import {writeWorkspaceFile} from '../workspace-write.ts';
+import {unifiedPatch} from '../../shared/file-patch.ts';
 
 /**
  * Tools for OpenAI-compatible HTTP routes (a local OmniRoute or Ollama server, an API key route, a saved connection).
@@ -160,6 +161,14 @@ export async function readLimited(path: string, limit: number, refuseHardLinked 
     const text = offset + bytesRead < info.size ? new StringDecoder('utf8').write(buffer.subarray(0, bytesRead)) : buffer.subarray(0, bytesRead).toString('utf8');
     return {text, size: info.size, bytesRead: Buffer.byteLength(text)};
   } finally { await handle.close(); }
+}
+
+/** A file's text for a change's patch, read as read_file and edit_file would; undefined when it is not editable text. */
+async function editableText(resolved: Resolved): Promise<string | undefined> {
+  try {
+    const {text, size, bytesRead} = await readLimited(resolved.path, MAX_EDIT_FILE, resolved.confined);
+    return bytesRead === size && !text.includes('\uFFFD') ? text : undefined;
+  } catch { return undefined; }
 }
 
 /** Read-only discovery with the same confinement and hard-link checks as read_file; no shell or external binary. */
@@ -375,16 +384,29 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
     }
     if (call.name === 'write_file') {
       const content = typeof args.content === 'string' ? args.content : '';
-      const existed = await fs.lstat(path).then(() => true, () => false);
-      item = {type: 'fileChange', changes: [{path, kind: existed ? 'update' : 'add', diff: content.split('\n').slice(0, 200).map(line => '+' + line).join('\n')}]};
+      // The row records the real change: unchanged lines are context, a new file's final newline is not a line, nothing is cut.
+      const change = async () => {
+        const existed = await fs.lstat(path).then(() => true, () => false);
+        const before = existed ? await editableText(resolved) : '';
+        return {path, kind: existed ? 'update' : 'add', diff: before === undefined ? '' : unifiedPatch(before, content)};
+      };
+      const started = await change();
+      item = {type: 'fileChange', changes: [started]};
       emit('item/started', {...base, item: {...item, id}});
-      if (!await approved('item/fileChange/requestApproval', {changes: [{path, kind: existed ? 'update' : 'add'}]})) return finish(item, declined);
+      if (!await approved('item/fileChange/requestApproval', {changes: [{path, kind: started.kind}]})) return finish(item, declined);
+      // The file can change while the card waits: the finished row shows what this write actually replaced.
+      const written = await change();
+      if (written.kind !== started.kind || written.diff !== started.diff) item = {type: 'fileChange', changes: [written]};
       await writeConfined(resolved, content);
       return finish(item, {content: `Wrote ${path}`, ok: true});
     }
     if (call.name === 'edit_file') {
       const oldText = typeof args.old_string === 'string' ? args.old_string : '', newText = typeof args.new_string === 'string' ? args.new_string : '';
-      item = {type: 'fileChange', changes: [{path, kind: 'update', diff: oldText.split('\n').map(line => '-' + line).concat(newText.split('\n').map(line => '+' + line)).join('\n')}]};
+      const replace = (text: string) => { const at = oldText ? text.indexOf(oldText) : -1; return at >= 0 && text.indexOf(oldText, at + 1) < 0 ? text.slice(0, at) + newText + text.slice(at + oldText.length) : undefined; };
+      // With the file readable as text, the row records the edit in place (line numbers, context); otherwise what was asked.
+      const readable = await editableText(resolved), planned = readable === undefined ? undefined : replace(readable);
+      const asked = oldText.split('\n').map(line => '-' + line).concat(newText.split('\n').map(line => '+' + line)).join('\n');
+      item = {type: 'fileChange', changes: [{path, kind: 'update', diff: readable !== undefined && planned !== undefined ? unifiedPatch(readable, planned) : asked}]};
       emit('item/started', {...base, item: {...item, id}});
       if (!await approved('item/fileChange/requestApproval', {changes: [{path, kind: 'update'}]})) return finish(item, declined);
       const info = await fs.stat(path);
@@ -395,7 +417,10 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
       const first = oldText ? current.indexOf(oldText) : -1;
       if (first < 0) return finish(item, {content: 'old_string was not found in the file.', ok: false});
       if (current.indexOf(oldText, first + 1) >= 0) return finish(item, {content: 'old_string occurs more than once; include more context.', ok: false});
-      await writeConfined(resolved, current.slice(0, first) + newText + current.slice(first + oldText.length));
+      const next = current.slice(0, first) + newText + current.slice(first + oldText.length);
+      // The file can change while the card waits: the finished row shows the edit as it was made.
+      if (readable !== undefined && current !== readable) item = {type: 'fileChange', changes: [{path, kind: 'update', diff: unifiedPatch(current, next)}]};
+      await writeConfined(resolved, next);
       return finish(item, {content: `Edited ${path}`, ok: true});
     }
     return {content: `Unknown tool ${call.name}.`, ok: false};
