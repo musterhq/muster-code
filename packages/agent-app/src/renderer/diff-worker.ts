@@ -1,12 +1,16 @@
 import {computeDiffModel, hashRevision} from './diffModel';
+import {computeHunks} from '../shared/review-hunks';
+import {lineCountSteps, runToEnd} from '../shared/line-diff';
 
 /**
  * Request-id protocol: `{id,before,after,ignoreWhitespace}` answers with
- * `{id,...model}` or `{id,error}`; `{id,cancel:true}` drops a request that has
- * not started. Requests are queued and the loop yields to the event queue
+ * `{id,...model}` or `{id,error}`; `{id,kind:'hunks',before,after}` answers with
+ * `{id,hunks}` (the editor review's Keep/Undo hunks, or null past its limits);
+ * `{id,kind:'counts',before,after}` answers with `{id,counts}` (the pill's net lines, or null);
+ * `{id,cancel:true}` drops a request that has not started. Requests are queued and the loop yields to the event queue
  * before each one so a cancel posted right after a request still wins.
  */
-export type DiffWorkerRequest = {id:number;before:string;after:string;ignoreWhitespace?:boolean} | {id:number;cancel:true};
+export type DiffWorkerRequest = {id:number;kind?:'model'|'hunks'|'counts';before:string;after:string;ignoreWhitespace?:boolean} | {id:number;cancel:true};
 const scope = globalThis as unknown as {onmessage:((event:MessageEvent)=>void)|null;postMessage:(message:unknown)=>void};
 const queue: Extract<DiffWorkerRequest,{before:string}>[] = [];
 const cancelled = new Set<number>();
@@ -25,6 +29,18 @@ async function drain(): Promise<void> {
       if (!request) break;
       active = request.id;
       try {
+        if (request.kind === 'counts') {
+          const counts = runToEnd(lineCountSteps(request.before, request.after));
+          if (cancelled.delete(request.id)) continue;
+          scope.postMessage({id:request.id, counts});
+          continue;
+        }
+        if (request.kind === 'hunks') {
+          const hunks = computeHunks(request.before, request.after);
+          if (cancelled.delete(request.id)) continue;
+          scope.postMessage({id:request.id, hunks});
+          continue;
+        }
         const model = computeDiffModel(request.before, request.after, request.ignoreWhitespace);
         const revision = await hashRevision(request.before, request.after);
         if (cancelled.delete(request.id)) continue;

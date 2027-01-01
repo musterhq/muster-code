@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
 - File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.
@@ -22,6 +23,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Saved preferences reach an agent only when they relate to the request. At most two others ride along, on their own line, so they no longer push out the notes the request needs.
 - A memory engine that does not answer or fails is skipped for a minute instead of adding seconds to every turn, and Memory status says it is not connected.
 - Suggested memory notes after a run hold what was learned, not your request followed by "Done… Review the changes". Notes saved automatically after completed runs hold only that outcome.
+- On Linux, terminals and commands no longer inherit Muster's open files and sockets, and Muster's own debugging port is no longer shown as a local server. (#1264)
+- An HTTP 500 from a provider shows the provider's error while Muster retries, and is no longer reported as a rate limit with automatic resume. (#1264)
+- A message sent while Muster waits to retry the provider is queued and sent after the turn, instead of being refused. (#1264)
 - The bundled Frappe app copy now matches muster_enterprise main, and a test fails if the desktop calls a Frappe method the pinned copy lacks.
 - A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
