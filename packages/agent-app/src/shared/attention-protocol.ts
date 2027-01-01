@@ -7,8 +7,14 @@ export interface AttentionRequest {
   expiresAt?: string;
   /** 'Background work failed': a command, monitor or pull request watch the chat waited on failed (#1280); it stays until
    *  the chat is opened. */
-  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request' | 'Background work failed';
+  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request' | 'Background work failed' | 'Terminal';
+  /** #1243: set for `sourceLabel: 'Terminal'`, a CLI agent in this chat's terminal that said it waits for the user. */
+  terminalId?: string;
+  terminalTitle?: string;
 }
+/** The words a Needs-you row shows for one request. */
+export const attentionLabel = (request: AttentionRequest): string =>
+  request.sourceLabel === 'Terminal' ? `Terminal · ${request.terminalTitle || 'agent'} is waiting` : request.sourceLabel;
 export interface ChatAttention {
   chatId: string;
   chatTitle: string;
