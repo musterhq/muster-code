@@ -15,6 +15,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
 - Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
 - Personal project chats keep your selected model and file permissions. Choose an agent from the @ menu to delegate a message.
+- Long chats open at once: a chat opens on its latest 300 messages and loads older ones as you scroll up. Find in the chat, the Summary card, the up-arrow message history, the turn list and the import banner still cover the whole history (#1245).
 - Agent chats on models without tool search send about 4,500 fewer tokens of tool definitions per message. The browser, computer-use and office tools load when the agent first needs them, in the same turn, and the office tools load at once when a message asks for a Word, Excel, PowerPoint or PDF file.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.

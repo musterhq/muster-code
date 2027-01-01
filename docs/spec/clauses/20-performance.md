@@ -31,11 +31,17 @@ Boundaries:
 | [MUS-SPEC-20-1240C](20-performance.md#mus-spec-20-1240c) | A live feed polls 3 times in 15 s while visible but unfocused, fires no timer while hidden, and reads once when shown. | [`a live feed keeps polling while the window is visible but unfocused, and stops while it is hidden`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
 | [MUS-SPEC-20-1240D](20-performance.md#mus-spec-20-1240d) | No file under src/renderer or src/enterprise calls setInterval except the activity gate itself. | [`no window code polls with a raw setInterval`](../../../packages/agent-app/tests/idle-timers-1240.test.ts) |
 | [MUS-SPEC-20-770A](20-performance.md#mus-spec-20-770a) | The first pass over 2,000 rows parses each timestamp once; 100 more passes over the same rows parse none, and the dividers stay the same. | [`cheap enough to run on every streamed update of a long chat`](../../../packages/agent-app/tests/day-dividers.test.ts) |
+| [MUS-SPEC-20-1245A](20-performance.md#mus-spec-20-1245a) | Opening a 100,000-row chat reads at most 300 rows and shows the latest 300; paging up to the top shows all 100,000 in order, once each, with no page over 300 rows. | [`opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245B](20-performance.md#mus-spec-20-1245b) | A changed row older than the loaded page is not appended at the end; its newer copy shows when its page loads. A new row joins the end. | [`a changed row older than the loaded page waits for its page, and a new row joins the end`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245C](20-performance.md#mus-spec-20-1245c) | Scrolling up asks for one page with no new indicator, and the message the reader was on stays on screen after the page arrives. | [`scrolling to the top of a long chat loads the next page silently and keeps the reading position`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1245D](20-performance.md#mus-spec-20-1245d) | Find in a long chat asks for every older row, and its match count covers the whole history. | [`Find in a long chat loads the rest of its history`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1245E](20-performance.md#mus-spec-20-1245e) | A 100,000-row chat opened on its latest page shows the same Summary card, up-arrow message history, turn list and import banner as the whole chat, from one read of your messages and the rows the Summary sums up. | [`a 100k-item chat opened on its latest page shows the same summary, message history, turns and import banner as the whole chat`](../../../packages/agent-app/tests/chat-open-tail.test.ts) |
+| [MUS-SPEC-20-1245F](20-performance.md#mus-spec-20-1245f) | The turn list of a long chat shows the same first and last turns as the whole chat; opening a turn above the loaded page asks for the rest and shows it. | [`the turn list of a long chat lists every turn, and a turn above the loaded page opens there`](../../../packages/agent-app/tests/chat-open-tail-dom.tsx) |
+| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1237A](20-performance.md#mus-spec-20-1237a) | Streaming an 8,000-word reply in 400-character updates parses at most 3 times its length, and each paragraph renders at most 3 times. | [`streaming an 8,000-word reply parses at most three times its length`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
 | [MUS-SPEC-20-1237B](20-performance.md#mus-spec-20-1237b) | The streamed reply's HTML, code colours included, equals one ReactMarkdown render of the whole text, also at every character of a tricky document. | [`a streamed reply renders exactly like a one-shot parse, code colours included`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
 | [MUS-SPEC-20-1237C](20-performance.md#mus-spec-20-1237c) | A coloured code block keeps its DOM element and its colours through 40 later updates. | [`code blocks keep their element and colours while the rest of the reply streams`](../../../packages/agent-app/tests/markdown-blocks-1237-dom.tsx) |
 | [MUS-SPEC-20-1237D](20-performance.md#mus-spec-20-1237d) | At every streamed prefix the segments hold the same nodes and positions as a one-shot parse. | [`random documents streamed in random steps always split like a one-shot parse`](../../../packages/agent-app/tests/markdown-blocks-1237.test.ts) |
-| [MUS-SPEC-20-1238A](20-performance.md#mus-spec-20-1238a) | Opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB; the newest message is in the reply. Known failure until #1245. | [`opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1238B](20-performance.md#mus-spec-20-1238b) | A 3,000-token streamed reply sends at most 32 bytes to the window per token, and the whole reply is saved. | [`streaming a 3,000-token reply sends at most 32 bytes to the window per token`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1238C](20-performance.md#mus-spec-20-1238c) | A 4,000-word prose reply streamed in 50 updates parses at most 3 characters per reply character, and the final tree equals a full parse. | [`streaming a 4,000-word prose reply parses at most 3 characters of markdown per character of the reply`](../../../packages/agent-app/tests/perf-budgets.test.ts) |
 | [MUS-SPEC-20-1229A](20-performance.md#mus-spec-20-1229a) | A 20,000-word streamed reply sends at most twice its size to the window in total; the window's rows deeply equal durable history. | [`streaming a 20k-word reply sends at most twice its size to the window, and the final text is identical`](../../../packages/agent-app/tests/stream-reply-deltas.test.ts) |
@@ -289,6 +295,74 @@ Boundaries:
 - Known gaps: Selection only. No model sessions.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/scheduler-bounds-1090.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit 12dc68ae631beb42ff06309ed95dd9895c0c10bf
 
+### Opening a long chat (#1245)
+
+<a id="mus-spec-20-1245a"></a>
+#### MUS-SPEC-20-1245A: A long chat opens on its latest 300 rows and pages up to the first one
+
+- Precondition: A chat with 100,000 timeline rows in the app's real database. The renderer store is wired to the real agent service.
+- Action: Open the chat the way a click does (`selectChat`). Then ask for older pages, as scrolling to the top does, until none are left.
+- Expected result: Opening reads at most 300 rows from the `timeline` table and never the whole history; the chat shows the latest 300 rows in order and knows older ones exist. Each page reads at most 300 rows. At the top, all 100,000 rows are shown in their stored order, none twice. Before the change the open read and sent all 100,000 rows (about 210 ms on the main process and 47 MB to the window on the reporter's machine).
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::opening a 100k-item chat reads at most 300 rows, and scrolling to the top shows all 100k in order`
+- Environment: Node test runner, temporary data folder, real `AgentStore` and agent service, the renderer store bundled with esbuild. Counts rows that SQLite returns, not time, so a busy runner gives the same answer.
+- Known gaps: Calls the store's page loader directly; the scroll that triggers it is MUS-SPEC-20-1245C. Chats of 300 rows or fewer load whole, as before. Views that summarize the whole chat are MUS-SPEC-20-1245E; the Subagents tab and the agent-edit diff load the rest on demand.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245b"></a>
+#### MUS-SPEC-20-1245B: A change to a row above the loaded page waits for that page
+
+- Precondition: The renderer holds the latest rows of a chat (from store position 30) and older rows exist.
+- Action: One update brings a changed row from position 10 and a new row at position 50. Then the older page arrives, read before that change. Then a paged-in row changes.
+- Expected result: The changed old row is not appended at the end; the new row is. When the page arrives the old row shows its newer copy in its own place, and a later change to a paged-in row updates it in place.
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::a changed row older than the loaded page waits for its page, and a new row joins the end`
+- Environment: Node test runner; the renderer's `TimelineReplica` on its own.
+- Known gaps: A unit test of the replica: the runtime rarely changes old rows (a late status), so no workflow test drives one. At most 512 such rows are kept aside per chat.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245c"></a>
+#### MUS-SPEC-20-1245C: Scrolling up loads the next page and keeps the reading position
+
+- Precondition: The transcript shows the latest 300 rows of a longer chat; the reader is at the bottom.
+- Action: Scroll near the top. A page of 300 older rows arrives.
+- Expected result: Nothing older is asked for while the reader is at the bottom. Near the top, one page is asked for, silently: no indicator or button is added. After the page arrives, the message the reader was on is still on screen, the new rows are above the view, the Jump to latest button does not say "New activity" for them, and no second page is asked for until the reader scrolls up again. A failed page shows the app's usual error notice; the next scroll retries.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::scrolling to the top of a long chat loads the next page silently and keeps the reading position`
+- Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows, a 350 px view); the page loader is a stub.
+- Known gaps: linkedom has no layout, so row heights are fixed; real heights are measured by the virtualizer as in every transcript. The failed-page notice is not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245d"></a>
+#### MUS-SPEC-20-1245D: Find in a long chat covers the whole history
+
+- Precondition: The transcript of a long chat holds its latest rows only.
+- Action: Open Find in conversation and type a word that also appears in older rows.
+- Expected result: Find asks for every older row at once; when they arrive the match count covers the whole history.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::Find in a long chat loads the rest of its history`
+- Environment: Real `Timeline` component in a DOM suite; the page loader is a stub.
+- Known gaps: A jump to a waiting approval above the loaded rows uses the same path but has no check of its own. Export already reads from the store.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1245e"></a>
+#### MUS-SPEC-20-1245E: Whole-chat views of a long chat match the whole chat
+
+- Precondition: A chat with 100,000 timeline rows in the app's real database: an import notice first, then questions and answers with 100 file edits, 100 file reads, 20 subagent reports, a started chat and some blank replies spread through the history. The renderer store is wired to the real agent service.
+- Action: Open the chat (`selectChat`). Load what whole-chat views read (`loadTimelineDigest`, which the Summary card, the composer, the transcript and the import banner ask for). Then load one older page.
+- Expected result: The chat still opens on its latest 300 rows. The views read once, never the whole history: your messages and the rows the Summary sums up (each turn's first reply is folded into its message, not read as a row). The Summary card's change totals, subagents, started chats, sources and latest action, the up-arrow history, the turn list (prompts and reply previews) and the import banner all equal what each view computes over all 100,000 rows. They still match after a page loads.
+- Test: `packages/agent-app/tests/chat-open-tail.test.ts::a 100k-item chat opened on its latest page shows the same summary, message history, turns and import banner as the whole chat`
+- Environment: Node test runner, temporary data folder, real `AgentStore` and agent service; the renderer store and each view's projection bundled with esbuild. Counts rows that SQLite returns, not time.
+- Known gaps: Compares the projections the views render, not their DOM (the turn list's DOM is MUS-SPEC-20-1245F). A turn's reply preview treats ASCII whitespace and no-break spaces as blank; a reply made only of other Unicode spaces can name a turn where the whole chat skips it.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
+
+<a id="mus-spec-20-1245f"></a>
+#### MUS-SPEC-20-1245F: The turn list of a long chat lists every turn
+
+- Precondition: The transcript holds the latest 300 rows of a 1,000-row chat; the turns of the older rows come from the digest.
+- Action: In the turn list press Home, then End. Then open the first turn, which is above the loaded rows, and let the rest of the history arrive.
+- Expected result: Home and End show the same turns, labelled and numbered the same, as the transcript of the whole chat. Opening the first turn asks for every older row once, and the transcript shows that turn when the rows arrive.
+- Test: `packages/agent-app/tests/chat-open-tail-dom.tsx::the turn list of a long chat lists every turn, and a turn above the loaded page opens there`
+- Environment: Real `Timeline` component in a DOM suite (linkedom, fixed 70 px rows); the page loader is a stub.
+- Known gaps: Hover previews are compared by MUS-SPEC-20-1245E, not in the DOM.
+- Evidence: local; node packages/agent-app/dist/tests/chat-open-tail-dom.mjs; exit 0; 3 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
+
 ### Performance budgets in CI (#1238)
 
 These budgets count work on synthetic data, never time, so a busy CI runner gives the same answer. A budget the app does not meet yet is a known failure: the test passes while the measure is over the limit and fails once it is under, so the fix PR must delete its `KNOWN_OVER` entry in the test and the budget guards the fix from then on. `MUSTER_PERF_STRICT=1` ignores the marks.
@@ -298,11 +372,11 @@ These budgets count work on synthetic data, never time, so a busy CI runner give
 
 - Precondition: A saved chat holds 100,000 timeline items (short questions and answers).
 - Action: Open the chat the way the window does when you click it (`chat.timeline` with `select` and `compact`).
-- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Today it reads all 100,000 rows (about 21 MB of reply), so the case is a known failure until #1245.
+- Expected result: The reply holds the newest message. SQLite hands back at most 300 rows from the `timeline` table, and the reply is at most 1 MB when cloned for the window. Before #1245 it read all 100,000 rows (about 21 MB of reply); the window now asks for the latest 300 (`limit: 300`) and the budget is enforced.
 - Test: `packages/agent-app/tests/perf-budgets.test.ts::opening a 100,000-item chat reads at most 300 timeline rows and sends at most 1 MB`
 - Environment: Node test runner; the real agent service and store on a temporary SQLite profile; an idle fake provider; no network. Rows are counted on node:sqlite statements, bytes with `v8.serialize` as a stand-in for Electron's structured clone.
-- Known gaps: Measure: rows and bytes, not time or memory. The fix that pages the chat may change the request the window sends; it updates the request here when it turns the budget on. Scrolling up to load older rows is not covered here.
-- Evidence: UNVERIFIED
+- Known gaps: Measure: rows and bytes, not time or memory. The request matches the window's open (`limit: 300`). Scrolling up to load older rows is not covered here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/chat-open-tail.test.ts tests/perf-budgets.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 6bb95b08a4f595740889aa3c4e5c96d38388da7b
 
 <a id="mus-spec-20-1238b"></a>
 #### MUS-SPEC-20-1238B: A streaming reply sends only what is new

@@ -1,18 +1,18 @@
 import React, {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AlertTriangle, ArrowUpRight, ChevronDown, ChevronUp, CircleDot, DiffIcon, FileText, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Laptop, ListTodo, Loader2, Monitor, Pencil, Plus, SquareTerminal} from 'lucide-react';
-import type {Chat, GitLocalStatus, GitPullRequest as PullRequest, Project, TimelineItem} from '../../shared/protocol';
+import type {Chat, GitLocalStatus, GitPullRequest as PullRequest, Project} from '../../shared/protocol';
 import type {GitRepoInfo} from '../../shared/domains/git-protocol';
 import {invoke, subscribe} from '../bridge';
 import {useNewChatDraft} from '../newChatDraft';
 import {branchPullRequest} from '../branchPullRequest';
 import {forgeTerms, type ForgeTerms} from '../../shared/forge';
 import {loadGitChanges, notifyError, openBrowserTab, openChangesTab, openCreatePullRequestTab, openFile, openPullRequestTab, openFilesTab, openProcessesTab, openSubagentsTab, setSummaryLayout} from '../store';
-import {useStoreSelector, useStoreSlice} from '../useStore';
+import {useChatHistory, useStoreSelector, useStoreSlice} from '../useStore';
+import {latestToolAction, sourceList} from '../summaryFacts';
 import {EMPTY_ACTIVITY_ITEMS, getSubagentActivity, subagentState} from '../subagentActivity';
 import {delegatedChildren} from './DelegationRows';
 import {portURL, useListeningPorts, useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
-import {classifyTool} from './toolPresentation';
 import {AgentGlyph, agentDisplayNames} from '../agentIdentity';
 import './activity-group.css';
 import {commitAction, hasUncommittedChanges} from '../gitSummary';
@@ -315,19 +315,6 @@ function FolderSection({folder, chat, project, activity}: {folder: Folder; chat:
 }
 
 
-function sourceList(items: readonly TimelineItem[]) {
-  const latest = new Map<string, {path: string; action: 'Read' | 'Edited'}>();
-  for (const item of items) {
-    if (item.kind !== 'tool' || item.status === 'failed' || item.status === 'cancelled' || item.status === 'interrupted') continue;
-    const presentation = classifyTool(item.data);
-    if (presentation.kind !== 'read' && presentation.kind !== 'edit') continue;
-    for (const path of presentation.paths ?? [presentation.subject]) if (path) {
-      latest.delete(path);
-      latest.set(path, {path, action: presentation.kind === 'read' ? 'Read' : 'Edited'});
-    }
-  }
-  return [...latest.values()].reverse();
-}
 
 /**
  * Codex-style floating summary: a separate card over the conversation's top-right, below the chat
@@ -356,7 +343,9 @@ export function SummaryCard() {
     return (state.snapshot?.folders ?? []).filter(folder => ids.includes(folder.id));
   }, [project?.folderIds, chat?.folderId, state.snapshot?.folders]);
   const timeline = chat ? state.timelines[chat.id] : undefined;
-  const items = timeline?.value ?? EMPTY_ACTIVITY_ITEMS;
+  // #1245: a long chat holds its latest rows; the card still sums up the whole chat (the digest of the older rows).
+  const history = useChatHistory(chat?.id);
+  const items = timeline?.value ? history : EMPTY_ACTIVITY_ITEMS;
   const {agents, counts} = useMemo(() => getSubagentActivity(items), [items]);
   const agentNames = useMemo(() => agentDisplayNames(agents), [agents]);
   // #44: chats this one started count with its subagents.
@@ -365,15 +354,7 @@ export function SummaryCard() {
   // This chat's own edits (F23), with lockfiles/generated output counted apart like every other pill (F59).
   const countsVersion = useTurnCountsVersion();
   const totals = useMemo(() => items.length ? splitChangeTotals(collectFileChanges(items)) : undefined, [items, countsVersion]);
-  const latestAction = useMemo(() => {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const item = items[i];
-      if (item.kind !== 'tool') continue;
-      const p = classifyTool(item.data);
-      return [item.status === 'running' ? p.runningVerb : p.verb, p.subject].filter(Boolean).join(' ') || item.text;
-    }
-    return undefined;
-  }, [items]);
+  const latestAction = useMemo(() => latestToolAction(items), [items]);
   const {summary: processes} = useProcessSummary();
   const activeCommands = (processes?.sessions ?? []).filter(s => s.chatId === chat?.id && isActiveProcess(s.status)).length;
 

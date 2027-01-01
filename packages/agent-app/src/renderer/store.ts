@@ -17,9 +17,11 @@ import type {
   ReasoningEffort,
   MemoryEntry,
   Snapshot,
+  TimelineDigest,
   TimelineItem,
   TimelineReplay,
 } from '../shared/protocol';
+import {TIMELINE_PAGE} from '../shared/protocol';
 import type {ReviewBaseline} from '../shared/domains/review-protocol';
 import {reviewBaselineFor} from './reviewState';
 import type {ScopedComputerRef} from '../shared/scoped-computer-protocol';
@@ -135,6 +137,11 @@ export interface AppState {
   pendingJump?: {chatId: string; itemId: string};
   answering?: ReadonlySet<string>;
   timelines: Record<string, Loadable<TimelineItem[]>>;
+  /** A long chat opens on its latest rows. 'more': older rows exist and are not loaded yet; 'loading': a page is on its way;
+   *  'error': the last page failed (scrolling up tries again). No entry: the whole history is loaded. */
+  timelineEarlier: Record<string, 'more' | 'loading' | 'error'>;
+  /** #1245: what views summarizing a whole chat need from the rows above its loaded page (`loadTimelineDigest`). */
+  timelineDigests: Record<string, TimelineDigest>;
   /** Latest context-window telemetry per chat; live events overwrite restored rows. */
   contextTelemetry: Record<string, ContextTelemetry>;
   /** In-flight sends keyed by chat id; cleared when the run event arrives or fails. */
@@ -224,6 +231,8 @@ let state: AppState = {
   snapshot: null,
   activeChatId: null,
   timelines: {},
+  timelineEarlier: {},
+  timelineDigests: {},
   contextTelemetry: {},
   sending: {},
   composerDrafts: {},
@@ -341,7 +350,13 @@ function set(patch: Partial<AppState>): void {
       timelineReplicas.delete(id);
       timelineAccess.delete(id);
     }
-    if (trimmed) state = {...state, timelines:trimmed};
+    if (trimmed) {
+      const earlier = {...state.timelineEarlier};
+      for (const id of Object.keys(earlier)) if (!trimmed[id]) delete earlier[id];
+      const digests = {...state.timelineDigests};
+      for (const id of Object.keys(digests)) if (!trimmed[id]) delete digests[id];
+      state = {...state, timelines:trimmed, timelineEarlier:earlier, timelineDigests:digests};
+    }
   }
   if ('tabs' in patch || 'activeTabId' in patch) saveWorkspace(localStorage, {tabs:state.tabs, activeTabId:state.activeTabId}, state.workspaceScope);
   for (const l of listeners) l();
@@ -470,9 +485,130 @@ function resyncTimelineItem(chatId: string, replica: TimelineReplica, itemId: st
   }, () => timelineReplicas.get(chatId) === replica ? readTimeline(chatId) : undefined).finally(() => timelineItemResyncs.delete(key));
 }
 function publishTimeline(chatId: string): void {
-  const value = timelineReplicas.get(chatId)?.value;
+  const replica = timelineReplicas.get(chatId), value = replica?.value;
   const shown = state.timelines[chatId];
-  if (value && !(shown?.phase === 'ready' && shown.value === value.items)) set({timelines: {...state.timelines, [chatId]: {phase: 'ready', value: value.items}}});
+  const patch: Partial<AppState> = {};
+  if (value && !(shown?.phase === 'ready' && shown.value === value.items)) patch.timelines = {...state.timelines, [chatId]: {phase: 'ready', value: value.items}};
+  const earlier = earlierPatch(chatId, replica?.hasEarlier ? (state.timelineEarlier[chatId] === 'loading' ? 'loading' : 'more') : undefined);
+  if (earlier) patch.timelineEarlier = earlier;
+  if (patch.timelines || patch.timelineEarlier) set(patch);
+}
+function earlierPatch(chatId: string, next: AppState['timelineEarlier'][string] | undefined): AppState['timelineEarlier'] | undefined {
+  if (state.timelineEarlier[chatId] === next) return undefined;
+  const earlier = {...state.timelineEarlier};
+  if (next) earlier[chatId] = next; else delete earlier[chatId];
+  return earlier;
+}
+/** A re-read keeps every row the reader already paged in; a first read takes the latest page. */
+function timelineWindow(chatId: string): {limit: number; fromSeq?: number} {
+  const start = timelineReplicas.get(chatId)?.startSeq;
+  return {limit: TIMELINE_PAGE, ...(start !== undefined ? {fromSeq: start} : {})};
+}
+const earlierReads = new Map<string, Promise<boolean>>();
+/** The next page up of a long chat (scrolling to the top), or every older row at once (`all`: in-chat find, or a jump to
+ *  a row that is not loaded). True when rows were added. A page read never re-reads the rows already held. */
+export function loadEarlierTimeline(chatId: string, options: {all?: boolean} = {}): Promise<boolean> {
+  const running = earlierReads.get(chatId);
+  if (running) return options.all ? running.then(() => loadEarlierTimeline(chatId, options)) : running;
+  const replica = timelineReplicas.get(chatId);
+  if (!replica?.value || !replica.hasEarlier || replica.startSeq === undefined) return Promise.resolve(false);
+  const beforeSeq = replica.startSeq;
+  const earlier = earlierPatch(chatId, 'loading');
+  if (earlier) set({timelineEarlier: earlier});
+  const task = (async () => {
+    try {
+      const page = await invoke('chat.timeline', {id: chatId, compact: true, beforeSeq, ...(options.all ? {} : {limit: TIMELINE_PAGE})});
+      const current = timelineReplicas.get(chatId);
+      // A re-read or an evicted chat replaced the replica meanwhile: this page no longer joins it.
+      const added = current === replica && current.startSeq === beforeSeq && current.prepend(page);
+      // Settle 'loading' from whatever replica holds the chat now, so the next scroll can ask again.
+      const settled = state.timelineEarlier[chatId] === 'loading' ? earlierPatch(chatId, current?.hasEarlier ? 'more' : undefined) : undefined;
+      if (settled) set({timelineEarlier: settled});
+      publishTimeline(chatId);
+      return added;
+    } catch (cause) {
+      const now = timelineReplicas.get(chatId);
+      const failed = earlierPatch(chatId, now === replica ? 'error' : now?.hasEarlier ? 'more' : undefined);
+      if (failed) set({timelineEarlier: failed});
+      notifyError(cause);
+      return false;
+    } finally {
+      earlierReads.delete(chatId);
+    }
+  })();
+  earlierReads.set(chatId, task);
+  return task;
+}
+
+const digestReads = new Map<string, Promise<void>>();
+/** #1245: one read of what the Summary card, the composer's message history, the turn list and the import banner need from
+ *  the rows above a long chat's loaded page, so they show the whole chat as before without reading every row. Views ask
+ *  for it (`useChatHistory`); opening the chat does not. A failed read changes nothing and the next view retries. */
+export function loadTimelineDigest(chatId: string): Promise<void> {
+  const running = digestReads.get(chatId);
+  if (running) return running;
+  const replica = timelineReplicas.get(chatId);
+  if (state.timelineDigests[chatId] || !replica?.hasEarlier || replica.startSeq === undefined) return Promise.resolve();
+  const beforeSeq = replica.startSeq;
+  const task = (async () => {
+    try {
+      const digest = await invoke('chat.timelineDigest', {id: chatId, beforeSeq});
+      // The chat was evicted or re-read whole meanwhile: nothing to join.
+      if (timelineReplicas.get(chatId) === replica && state.timelines[chatId]) set({timelineDigests: {...state.timelineDigests, [chatId]: digest}});
+    } catch { /* the views keep the loaded rows until a later read succeeds */ } finally { digestReads.delete(chatId); }
+  })();
+  digestReads.set(chatId, task);
+  return task;
+}
+function dropTimelineDigest(chatId: string): void {
+  if (!state.timelineDigests[chatId]) return;
+  const digests = {...state.timelineDigests}; delete digests[chatId];
+  set({timelineDigests: digests});
+}
+/** A changed row the digest holds (a late status on an old edit) replaces its copy there. */
+const digestIndexes = new WeakMap<TimelineDigest, Map<string, number>>();
+function patchTimelineDigest(chatId: string, items: readonly TimelineItem[]): void {
+  const digest = state.timelineDigests[chatId];
+  if (!digest || !items.length) return;
+  let index = digestIndexes.get(digest);
+  if (!index) { index = new Map(digest.items.map((item, position) => [item.id, position])); digestIndexes.set(digest, index); }
+  let next: TimelineItem[] | undefined;
+  for (const item of items) {
+    const position = index.get(item.id);
+    if (position !== undefined) (next ??= digest.items.slice())[position] = item;
+  }
+  if (!next) return;
+  const patched = {...digest, items: next};
+  digestIndexes.set(patched, index);
+  set({timelineDigests: {...state.timelineDigests, [chatId]: patched}});
+}
+const NO_HISTORY: readonly TimelineItem[] = [];
+const olderCache = new WeakMap<TimelineDigest, {start: number | undefined; items: readonly TimelineItem[]}>();
+/** The digest rows above what the chat holds now (rows paged in since the digest was read are left to the page). */
+export function olderHistory(current: AppState, chatId: string): readonly TimelineItem[] {
+  const digest = current.timelineEarlier[chatId] ? current.timelineDigests[chatId] : undefined;
+  if (!digest) return NO_HISTORY;
+  const start = timelineReplicas.get(chatId)?.startSeq;
+  const cached = olderCache.get(digest);
+  if (cached && cached.start === start) return cached.items;
+  let low = 0, high = digest.seqs.length;
+  if (start !== undefined) while (low < high) { const middle = (low + high) >>> 1; if (digest.seqs[middle]! < start) low = middle + 1; else high = middle; }
+  const items = start === undefined ? digest.items : low === digest.items.length ? digest.items : digest.items.slice(0, low);
+  olderCache.set(digest, {start, items});
+  return items;
+}
+const historyCache = new WeakMap<readonly TimelineItem[], {older: readonly TimelineItem[]; items: readonly TimelineItem[]}>();
+/** What a view summarizing the whole chat reads: the loaded rows, preceded by the digest of the rows above them. The same
+ *  as the loaded rows once the whole history is loaded. */
+export function chatHistory(current: AppState, chatId: string): readonly TimelineItem[] {
+  const loaded = current.timelines[chatId]?.value ?? NO_HISTORY;
+  const older = olderHistory(current, chatId);
+  if (!older.length) return loaded;
+  const cached = historyCache.get(loaded);
+  if (cached && cached.older === older) return cached.items;
+  const items = older.concat(loaded);
+  historyCache.set(loaded, {older, items});
+  return items;
 }
 
 export async function boot(): Promise<void> {
@@ -528,15 +664,23 @@ export async function boot(): Promise<void> {
       const replica = timelineReplica(event.chatId);
       replica.patch(event.patch);
       publishTimeline(event.chatId);
+      patchTimelineDigest(event.chatId, event.patch.items);
       if (replica.needsSnapshot) void catchUpTimeline(event.chatId);
       refreshAfterAgentEdits(event.chatId, event.patch.items);
+    } else if (event.type === 'timelineStale') {
+      // The window was hidden and events were held back: re-read what is shown (the active chat is marked read, as on select).
+      if (state.timelines[event.chatId]) void readTimeline(event.chatId, event.chatId === state.activeChatId);
     } else if (event.type === 'timeline') {
       timelineReplicas.delete(event.chatId);
+      const earlier = {...state.timelineEarlier}; delete earlier[event.chatId];
+      const digests = {...state.timelineDigests}; delete digests[event.chatId];
       set({
+        timelineDigests: digests,
         timelines: {
           ...state.timelines,
           [event.chatId]: { phase: 'ready', value: event.items },
         },
+        timelineEarlier: earlier,
       });
     } else if (event.type === 'contextTelemetry') {
       set({ contextTelemetry: { ...state.contextTelemetry, [event.chatId]: event.telemetry } });
@@ -650,7 +794,7 @@ async function readTimeline(id: string, select = false): Promise<void> {
   let succeeded = false;
   const task = (async () => {
     try {
-      const snapshot = await invoke('chat.timeline', {id, select, compact:true});
+      const snapshot = await invoke('chat.timeline', {id, select, compact:true, ...timelineWindow(id)});
       timelineReplica(id).snapshot(snapshot);
       publishTimeline(id);
       succeeded = true;
@@ -687,9 +831,11 @@ async function catchUpTimeline(id: string): Promise<void> {
     let replay: TimelineReplay;
     try { replay = await invoke('chat.timelineSince', {id, after}); }
     catch { return readTimeline(id); }
-    if (replay.reset || !Array.isArray(replay.items)) return readTimeline(id);
+    // Rows may have been removed (Edit › Replace): the digest of the older rows is read again.
+    if (replay.reset || !Array.isArray(replay.items)) { dropTimelineDigest(id); return readTimeline(id); }
+    patchTimelineDigest(id, replay.items);
     // A snapshot or newer patches may have landed while this was in flight; the replica ignores what it already has.
-    replica!.patch({items: replay.items, revision: replay.revision, after: replay.after});
+    replica!.patch({items: replay.items, revision: replay.revision, after: replay.after, ...(replay.seqs ? {seqs: replay.seqs} : {})});
     publishTimeline(id);
     if (replica!.needsSnapshot) return readTimeline(id);
   })();
@@ -712,13 +858,15 @@ export async function probeTimeline(id: string, timeoutMs = 4_000): Promise<'liv
       // #1239: a known baseline replays only the missed rows.
       const replay = await Promise.race([invoke('chat.timelineSince', {id, after: local}), deadline]);
       const replica = timelineReplica(id);
-      if (!replay.reset && Array.isArray(replay.items)) {
-        replica.patch({items: replay.items, revision: replay.revision, after: replay.after});
+      if (replay.reset || !Array.isArray(replay.items)) dropTimelineDigest(id);
+      else {
+        patchTimelineDigest(id, replay.items);
+        replica.patch({items: replay.items, revision: replay.revision, after: replay.after, ...(replay.seqs ? {seqs: replay.seqs} : {})});
         publishTimeline(id);
         if (!replica.needsSnapshot) return 'resynced';
       }
     }
-    const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true}), deadline]);
+    const snapshot = await Promise.race([invoke('chat.timeline', {id, compact:true, ...timelineWindow(id)}), deadline]);
     timelineReplica(id).snapshot(snapshot);
     publishTimeline(id);
     return 'resynced';

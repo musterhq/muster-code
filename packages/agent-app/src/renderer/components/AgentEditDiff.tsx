@@ -1,6 +1,6 @@
 import React,{useMemo} from 'react';
 import {FileText,GitCompare} from 'lucide-react';
-import {useStoreSelector} from '../useStore';
+import {useStoreSelector,useWholeTimeline} from '../useStore';
 import {openFile} from '../store';
 import {collectFileChanges} from '../turnFileChanges';
 import {useTurnCountsVersion} from '../turnCountsBackground';
@@ -22,6 +22,7 @@ const NO_ITEMS:TimelineItem[]=[];
  */
 export function AgentEditDiff({folderId,path}:{folderId:string;path:string}):React.ReactElement {
   const chatId=useStoreSelector(state=>state.activeChatId??undefined);
+  useWholeTimeline(chatId);
   const items=useStoreSelector(state=>chatId?state.timelines[chatId]?.value??NO_ITEMS:NO_ITEMS);
   const folders=useStoreSelector(state=>state.snapshot?.folders);
   const chatFolder=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===chatId)?.folderId);

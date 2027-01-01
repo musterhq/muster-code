@@ -289,10 +289,9 @@ async function main(): Promise<void> {
       onEvent({type:'notice',message:'This local chat link is not available in this Muster profile.'});
       pendingChatId=null;return;
     }
-    const items=await service.invoke('chat.select',{id});
+    // The renderer's selectChat reads the chat's latest page itself (marking it active and read); main never reads the whole history.
     onEvent({type:'snapshot',snapshot:{...snapshot,activeChatId:id}});
     onEvent({type:'chatSelected',chatId:id});
-    onEvent({type:'timeline',chatId:id,items});
     pendingChatId=null;
     if(window.isMinimized())window.restore();window.show();window.focus();
   };
@@ -596,12 +595,10 @@ async function main(): Promise<void> {
   window.on('show', () => {
     syncPainting();
     if (!service) return;
-    void service.invoke('app.snapshot', undefined).then(async (snapshot) => {
+    void service.invoke('app.snapshot', undefined).then((snapshot) => {
       onEvent({ type: 'snapshot', snapshot });
-      if (snapshot.activeChatId) {
-        const items = await service!.invoke('chat.select', { id: snapshot.activeChatId });
-        onEvent({ type: 'timeline', chatId: snapshot.activeChatId, items });
-      }
+      // Events were held back while hidden: the renderer re-reads the rows it shows, not the whole history.
+      if (snapshot.activeChatId) onEvent({ type: 'timelineStale', chatId: snapshot.activeChatId });
     }).catch((error: Error) => onEvent({ type: 'notice', message: error.message }));
   });
 

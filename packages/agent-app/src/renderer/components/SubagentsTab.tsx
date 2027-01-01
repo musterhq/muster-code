@@ -7,7 +7,7 @@ import { SUBAGENT_STEER_MAX, type SubagentControlAction, type SubagentControlCap
 import type { WorkspaceTab } from '../store';
 import { notifyError, notifySuccess, retryTimeline, selectChat } from '../store';
 import { delegatedChildren, type DelegatedChild } from './DelegationRows';
-import { useStoreSlice } from '../useStore';
+import { useStoreSlice, useWholeTimeline } from '../useStore';
 import { invoke } from '../bridge';
 import { copyText } from '../clipboard';
 import { AgentGlyph, agentDisplayNames } from '../agentIdentity';
@@ -273,6 +273,7 @@ export function SubagentsTab({tab}: {tab:WorkspaceTab}): React.ReactElement {
   const state = useStoreSlice('snapshot', 'timelines');
   const chatId = tab.chatId;
   const chat = state.snapshot?.chats.find(chat => chat.id === chatId);
+  useWholeTimeline(chatId);
   const loadable = chatId ? state.timelines[chatId] : undefined;
   const parentItems = loadable?.value ?? EMPTY_ACTIVITY_ITEMS;
   const reported = getSubagentActivity(parentItems).agents;
