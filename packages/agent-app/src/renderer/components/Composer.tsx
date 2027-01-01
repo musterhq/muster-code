@@ -680,13 +680,19 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       setSteerNotice({message:'Files can’t join a running turn. Remove them to steer.'});
       return;
     }
-    const value = text, extras = chipExtras();
+    const value = text, extras = chipExtras(), revision = snapshotRevision();
     queuePending.current = true; setQueueing(true); setQueueError(''); setSteerNotice(null);
     try {
-      const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), ...extras });
+      // #1264: when no provider turn can take it (a retry is pending), the runtime queues it, as Queue would.
+      const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), queue: true, ...extras });
       if (currentDraft.current.chatId !== chat.id || currentDraft.current.text !== value) return;
       if (result?.steered) {
         recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []); flash('Sent to the running agent');
+      } else if (result?.queued) {
+        const item = result.queued;
+        recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []);
+        if (typeof item.id === 'string' && snapshotRevision() === revision) setOptimisticQueue(current => [...current, item]);
+        flash('Queued · sends when this turn finishes');
       } else if (result?.steered === false) {
         setSteerNotice({message:result.reason || 'The agent couldn’t take this message. Try again.'});
       } else {
