@@ -8,6 +8,8 @@ export interface AgentService {
   dispose(options?: { cause?: 'update' }): Promise<void>;
   /** SBX-13: Electron powerMonitor sleep/wake. Optional so an older runtime bundle still loads. */
   power?(input: { state: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen' }): Promise<unknown>;
+  /** #1243: terminal attention changed; publish a fresh snapshot. Optional so an older runtime bundle still loads. */
+  attentionChanged?(): void;
 }
 
 export interface ServiceOptions {
@@ -19,6 +21,8 @@ export interface ServiceOptions {
   userProcessTargets?: () => Promise<readonly { pgid: number; label: string; chatId: string; cwd?: string; pids?: readonly number[]; pgids?: readonly number[]; ports?: readonly number[]; names?: readonly string[] }[]>;
   /** #729: scales plugin logos that are over the icon budget to PNG (Electron's nativeImage). */
   downscaleIcon?: (bytes: Buffer, edge: number) => Buffer | null;
+  /** #1243: terminals whose CLI agent said it waits for the user (Needs you). */
+  terminalAttention?: () => readonly { itemId: string; terminalId: string; chatId: string; title: string; since: string }[];
 }
 
 /** A missing or broken runtime is a startup failure, never a fake empty app. */

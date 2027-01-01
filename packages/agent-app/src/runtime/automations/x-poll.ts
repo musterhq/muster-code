@@ -1,10 +1,11 @@
 import type {AssistantInbox} from './assistant-inbox.ts';
+import {httpError} from './poll-failures.ts';
 
 export interface XAccount {id:string;accessToken:string;senders?:string[]}
 export async function pollXAccount(inbox:AssistantInbox,account:XAccount,fetchImpl:typeof fetch=fetch):Promise<number>{
   const headers={authorization:'Bearer '+account.accessToken};
   const me=await fetchImpl('https://api.x.com/2/users/me',{headers,redirect:'error',signal:AbortSignal.timeout(12000)});
-  if(!me.ok)throw Error('X identity unavailable');
+  if(!me.ok)throw httpError('X identity unavailable',me);
   const selfId=(await me.json()).data?.id;
   if(!selfId)throw Error('X identity did not include an id');
   const previousIdentity=inbox.xIdentity(account.id);
@@ -16,7 +17,7 @@ export async function pollXAccount(inbox:AssistantInbox,account:XAccount,fetchIm
   do{
     if(pageToken)params.set('pagination_token',pageToken); else params.delete('pagination_token');
     const r=await fetchImpl('https://api.x.com/2/dm_events?'+params,{headers,redirect:'error',signal:AbortSignal.timeout(12000)});
-    if(!r.ok)throw Error('X unavailable');
+    if(!r.ok)throw httpError('X unavailable',r);
     const data=await r.json();
     let reachedCursor=false;
     for(const event of data.data??[]){

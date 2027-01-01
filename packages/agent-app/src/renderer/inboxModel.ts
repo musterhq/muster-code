@@ -10,6 +10,7 @@
  * item id and the item's `at`, so a new failure in the same chat shows again.
  */
 import type { Snapshot } from '../shared/protocol';
+import { attentionLabel } from '../shared/attention-protocol.ts';
 import type { ApprovalDecision, InboxKind, WorkspaceSnapshot } from '../shared/domains/paperclip-protocol';
 import type { INBOX_BUCKETS } from '../shared/workspace-names';
 import { decisionOverdue, type InboxMeta } from '../shared/domains/work-protocol.ts';
@@ -54,13 +55,15 @@ export function buildActivity(app: Pick<Snapshot, 'chats' | 'folders' | 'project
       if (attention.requests.length > 1) {
         attention.requests.forEach((request, index) => items.push({
           id: `chat-needs:${chat.id}:${request.itemId}`, bucket: 'needs', title: chat.title || 'Untitled chat',
-          why: `${request.sourceLabel} · ${index + 1} of ${attention.requests.length}`, at: request.createdAt,
-          group, unread: true, source: 'chat', kind: request.kind, action: { ...open, itemId: request.itemId },
+          why: `${attentionLabel(request)} · ${index + 1} of ${attention.requests.length}`, at: request.createdAt,
+          group, unread: true, source: 'chat', kind: request.kind, action: request.sourceLabel === 'Terminal' ? open : { ...open, itemId: request.itemId },
         }));
         continue;
       }
-      const why = [attention.approvalCount ? `${attention.approvalCount} ${attention.approvalCount === 1 ? 'approval' : 'approvals'} waiting` : '', attention.questionCount ? `${attention.questionCount} ${attention.questionCount === 1 ? 'question' : 'questions'} for you` : ''].filter(Boolean).join(' · ');
-      items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why, at: attention.requests.at(-1)?.createdAt ?? chat.updatedAt, group, unread: true, source: 'chat', kind: attention.requests[0]?.kind ?? (attention.approvalCount ? 'approval' : 'question'), action: { ...open, itemId: attention.requests[0]?.itemId } });
+      const only = attention.requests[0];
+      // #1243: a waiting terminal agent has no card to jump to; its row says so and opens the chat.
+      const why = only?.sourceLabel === 'Terminal' ? attentionLabel(only) : [attention.approvalCount ? `${attention.approvalCount} ${attention.approvalCount === 1 ? 'approval' : 'approvals'} waiting` : '', attention.questionCount ? `${attention.questionCount} ${attention.questionCount === 1 ? 'question' : 'questions'} for you` : ''].filter(Boolean).join(' · ');
+      items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why, at: attention.requests.at(-1)?.createdAt ?? chat.updatedAt, group, unread: true, source: 'chat', kind: attention.requests[0]?.kind ?? (attention.approvalCount ? 'approval' : 'question'), action: only?.sourceLabel === 'Terminal' ? open : { ...open, itemId: only?.itemId } });
     } else if (chat.status === 'waiting') {
       items.push({ id: `chat-needs:${chat.id}`, bucket: 'needs', title: chat.title || 'Untitled chat', why: 'Waiting for your input.', at: chat.updatedAt, group, unread: Boolean(chat.unread), source: 'chat', kind: 'question', action: open });
     } else if ((chat.status === 'failed' || chat.status === 'interrupted') && (chat.unread || now - Date.parse(chat.updatedAt) < DONE_WINDOW_MS)) {

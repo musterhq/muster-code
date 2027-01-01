@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1241C](12-projects-orgs-and-tasks.md#mus-spec-12-1241c) | Two of three racing draws start, the third waits while others run and is out of budget once none runs; held money shrinks with spend and is released when the request ends. | [`parallel draws on a reservation for two: two start, the third waits, and money held is not free for other starts`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
+| [MUS-SPEC-12-1241B](12-projects-orgs-and-tasks.md#mus-spec-12-1241b) | All agents run when the person chooses to run anyway, and the reservation is recorded. | [`run anyway reserves for every agent, all of them run, and the choice is recorded`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
+| [MUS-SPEC-12-1241A](12-projects-orgs-and-tasks.md#mus-spec-12-1241a) | Without a choice the request is refused with the estimate and nothing starts; within budget only two of three run, the third is blocked with the reason, and spend stays inside the budget. | [`three parallel agents with a budget for two: the request asks first, and within budget the third waits and never overspends`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
 | [MUS-SPEC-12-1156E](12-projects-orgs-and-tasks.md#mus-spec-12-1156e) | Controls stay usable without a local ticket, text results stay separate from delivery, and a missing grant exposes no action. | [`edit text checks and inspect a hosted request before the first reply`](../../../packages/agent-app/tests/question-answer.browser.tsx) |
 | [MUS-SPEC-12-1156D](12-projects-orgs-and-tasks.md#mus-spec-12-1156d) | Only the final revised output goes to the room. Both phases remain separate in worker history. | [`a late pre-change stream stays separate from the current team result`](../../../packages/agent-app/tests/team-brief.test.ts) |
 | [MUS-SPEC-12-1156C](12-projects-orgs-and-tasks.md#mus-spec-12-1156c) | A changed payload cannot reuse an operation id and contradictory checks do not start work. | [`revised requirements retain checks across edits and reject replay drift`](../../../packages/agent-app/tests/team-brief.test.ts) |
@@ -1926,6 +1929,39 @@ Boundaries:
 - Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::the project Discussion renders an agent reply as Markdown, like the chat view`
 - Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
 - Known gaps: Layout inside the bubble is checked in the app screenshots, not by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1241a"></a>
+#### MUS-SPEC-12-1241A: three parallel agents with a budget for two: the request asks first, and within budget the third waits and never overspends
+
+- Precondition: A project with a 1,500-token run history, a 5,000-token monthly budget, the budget stop on, and three agents.
+- Action: Check the budget for three runs, send to all three without a choice, then send again choosing to run within the budget.
+- Expected result: The check shows 4,500 needed, 3,500 free, 2 that fit. Without a choice the send is refused with the estimate and what to change, and nothing is created or run. Within budget, two agents run, the third ends Blocked with "the budget reserved for this team request ran out", total spend stays at or under 5,000 tokens, and the reservation is released afterwards.
+- Test: `packages/agent-app/tests/budget-reservation.test.ts::three parallel agents with a budget for two: the request asks first, and within budget the third waits and never overspends`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Token budget only (the scripted model has no price). A running agent is not stopped mid-run; that is the separate turn-level stop. The desktop app has no control to pick a choice yet; it shows the refusal in its existing error notice.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1241b"></a>
+#### MUS-SPEC-12-1241B: run anyway reserves for every agent, all of them run, and the choice is recorded
+
+- Precondition: The same project and budget as 1241A.
+- Action: Send to all three agents choosing to run anyway.
+- Expected result: All three agents run and the activity log records the reservation made over the budget by choice.
+- Test: `packages/agent-app/tests/budget-reservation.test.ts::run anyway reserves for every agent, all of them run, and the choice is recorded`
+- Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
+- Known gaps: Does not check the meter in the Budget tab.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1241c"></a>
+#### MUS-SPEC-12-1241C: parallel draws on a reservation for two: two start, the third waits, and money held is not free for other starts
+
+- Precondition: A $10 reservation for three tasks at an estimate of $5 per run.
+- Action: Start all three at once, then finish the first two at $4.20 and $4.60.
+- Expected result: Two draws succeed and the third waits while they run. Once neither runs, the third is out of budget. Held money is $10 before spend and $1.20 after; the reservation is kept while a task can still start and released when none can.
+- Test: `packages/agent-app/tests/budget-reservation.test.ts::parallel draws on a reservation for two: two start, the third waits, and money held is not free for other starts`
+- Environment: Real SQLite in memory; no agent service.
+- Known gaps: Draw accounting only; the service path is 1241A.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1226a"></a>

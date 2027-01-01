@@ -55,7 +55,7 @@ test('a domain handler is reachable and contributors shape the provider run',asy
   const dataDir=await directory(t);const inputs:ProviderInput[]=[];const settled:string[]=[];let started=0;
   const provider:ProviderAdapter={info,run:async input=>{inputs.push(input);return {status:'completed',finalMessage:'ok'};},stop:async()=>true,dispose(){}};
   const domain:DomainFactory=context=>{
-    context.hooks.addPromptContributor(async({prompt,folder})=>({label:'test "ctx"',text:`note for ${prompt} in ${folder?.name??'scratch'}`}));
+    context.hooks.addPromptContributor(async({prompt,folder})=>({label:'test "ctx"',text:`note for ${prompt} in ${folder?.name??'scratch'}`,data:{notes:['n1'],kind:'not-this'}}));
     context.hooks.addPromptContributor(async()=>null);
     context.hooks.addPromptContributor(async()=>{throw new Error('broken contributor');});
     context.hooks.addRunOptionsContributor(async()=>({reasoningEffort:'high',configOverrides:{'features.demo':true,'bad key!':1},developerInstructions:'Be brief.'}));
@@ -79,6 +79,7 @@ test('a domain handler is reachable and contributors shape the provider run',asy
   assert.equal(started,1);assert.deepEqual(settled,['completed']);
   const notice=(await service.invoke('chat.timeline',{id:chat.id})).items.find(item=>item.data?.kind==='context-sources')!;
   assert.deepEqual(notice.data?.sources,['test ctx']);
+  assert.equal(notice.data?.kind,'context-sources','contributor data never renames the notice');assert.deepEqual(notice.data?.notes,['n1'],'contributor data rides on the notice');
   await service.dispose();
 });
 

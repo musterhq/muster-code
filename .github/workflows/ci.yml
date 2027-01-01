@@ -34,6 +34,11 @@ jobs:
       - name: Spec links
         run: node scripts/check-spec.mjs
 
+      # Required check (decision F09b): no copyleft (AGPL, GPL, LGPL, SSPL, EUPL, OSL) production dependency in the desktop app
+      # or Muster Server lockfiles unless scripts/licence-allowlist.txt records why it is acceptable. Reads lockfiles only.
+      - name: Copyleft licences
+        run: node scripts/check-licences.mjs
+
       # packages/builtin depends on "link:../../../muster/packages/core", i.e. a sibling checkout of
       # github.com/musterhq/muster next to this repo. The npm release of @musterhq/core lags that source and
       # lacks the Codex app-server API builtin imports, so build core from a pinned commit instead.

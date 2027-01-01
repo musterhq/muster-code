@@ -167,6 +167,12 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
     if (!projectId || (i.projectId !== undefined && i.projectId !== projectId)) throw new PolicyError('Invalid workspace.',403,'forbidden');
     i = {...i,projectId,folderId:undefined};
   }
+  // A memory command over several scopes (memory.counts): each project bank must be the one named, '' is Personal.
+  if (/^(memory|hindsight)\./.test(command) && Array.isArray(i.folderIds)) {
+    const ids = i.folderIds as unknown[], projects = [...new Set(ids.filter((f): f is string => typeof f === 'string' && f.startsWith('project:')).map(f => f.slice(8)))];
+    if (projects.some(p => !p) || projects.length > 1 || (projects[0] && i.projectId !== undefined && i.projectId !== projects[0])) throw new PolicyError('Invalid workspace.',403,'forbidden');
+    i = {...i,...(projects[0] ? {projectId:projects[0]} : {}),folderIds:ids.filter(f => typeof f !== 'string' || (f !== '' && !f.startsWith('project:')))};
+  }
   const write = cls !== 'read';
   const deny = (what: string) => { throw new PolicyError(`You do not have ${write ? 'write' : 'read'} access to this ${what}.`, 403, 'forbidden'); };
   checkTeamCommand(v.policy, v.all, command, i);

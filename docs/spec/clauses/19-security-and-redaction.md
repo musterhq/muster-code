@@ -63,6 +63,10 @@ Boundaries:
 | [MUS-SPEC-19-1082G](19-security-and-redaction.md#mus-spec-19-1082g) | The HTTP boundary enforces permissions and binds the callback. | [`hosted MCP over the real HTTP boundary: two sign-ins, web permissions, callback binding`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
 | [MUS-SPEC-19-1082H](19-security-and-redaction.md#mus-spec-19-1082h) | Downgrade, role change, account revocation and refresh take effect on the next request. | [`hosted MCP over HTTP: downgrade, revocation and refresh reach the next request`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
 | [MUS-SPEC-19-1082I](19-security-and-redaction.md#mus-spec-19-1082i) | Default off, restart, removed project and logout. | [`hosted MCP over HTTP: default off, a restart keeps grants, a removed project strands them, logging out drops pending sign-ins`](../../../packages/server/tests/mcp-hosted-http.test.ts) |
+| [MUS-SPEC-19-1310A](19-security-and-redaction.md#mus-spec-19-1310a) | With umask 0 the write runs open(temp, wx, 0600), write, fsync, close, rename in that order; the temp is in the same folder, is 0600 and whole before the rename; the target is never opened; the result is 0600 with no temp left. | [`a secret file is written to a 0600 temp file in the same folder, fsynced, then renamed; the final path is never opened`](../../../packages/agent-app/tests/private-secret-files-1310.test.ts) |
+| [MUS-SPEC-19-1310B](19-security-and-redaction.md#mus-spec-19-1310b) | A failure at the rename step leaves the old file whole and 0600 and removes the temp file. | [`a crash between writing the temp file and the rename leaves the old secret file intact`](../../../packages/agent-app/tests/private-secret-files-1310.test.ts) |
+| [MUS-SPEC-19-1310C](19-security-and-redaction.md#mus-spec-19-1310c) | Saving a key over an older 0644 secrets.json leaves a 0600 file, no temp file, and a value a new store can read. | [`the desktop key store saves secrets.json as 0600 with no temp file left, even over an older world-readable file`](../../../packages/agent-app/tests/private-secret-files-1310.test.ts) |
+| [MUS-SPEC-19-1310D](19-security-and-redaction.md#mus-spec-19-1310d) | A created server key is 64 hex characters in a 0600 file in a 0700 folder with no temp left; a second exclusive writer gets EEXIST and the original key stays. | [`a new server secret key file is 0600, whole, leaves no temp file, and an existing key is never replaced`](../../../packages/server/tests/secret-key-file-1310.test.ts) |
 
 ### Known secret values
 
@@ -592,4 +596,50 @@ Boundaries:
 - Test: `packages/server/tests/mcp-hosted-http.test.ts::hosted MCP over HTTP: default off, a restart keeps grants, a removed project strands them, logging out drops pending sign-ins`
 - Environment: Node, ephemeral port, temporary data directory and key, loopback fakes. No network.
 - Known gaps: Sessions are per server process lifetime plus the store; a restart keeps cookies valid because sessions are in the store.
+- Evidence: UNVERIFIED
+
+### Secret files are written atomically and privately (#1310)
+
+<a id="mus-spec-19-1310a"></a>
+#### MUS-SPEC-19-1310A: A secret file goes through a private temp file and a rename
+
+- Precondition: An empty temp folder and a wide-open umask (0), so a private result cannot come from the environment.
+- Action: Write a secret value with the shared private-file writer, recording each file operation.
+- Expected result: The writer opens a new temp file in the same folder with exclusive create and mode 0600, writes the whole value, fsyncs, closes, then renames it over the target, in that order. At the rename the temp file is already 0600 and holds the whole value. The final path is never opened for writing. Afterwards the file is 0600, holds the value, and no temp file is left.
+- Test: `packages/agent-app/tests/private-secret-files-1310.test.ts::a secret file is written to a 0600 temp file in the same folder, fsynced, then renamed; the final path is never opened`
+- Environment: Node test runner; a temp folder; POSIX for the mode checks (skipped on Windows).
+- Known gaps: The directory fsync after the rename is best effort and is not observed. The writer is used by the desktop key store, browser session vault, requested-secret files and askpass launcher, and by the server key file, CLI token and agent credentials; only the key store and the server key are driven end to end here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1310b"></a>
+#### MUS-SPEC-19-1310B: A crash before the rename leaves the old secret file intact
+
+- Precondition: A secret file already holds an old value.
+- Action: Write a new value, and fail at the rename step as a crash would.
+- Expected result: At the failure point the new value is fully in the temp file and the target still holds the old value. After the failure the target still holds the old value and is 0600, and the temp file is removed.
+- Test: `packages/agent-app/tests/private-secret-files-1310.test.ts::a crash between writing the temp file and the rename leaves the old secret file intact`
+- Environment: Node test runner; a temp folder; the rename is replaced by one that throws.
+- Known gaps: A real power loss is simulated by a thrown error; after a real crash the temp file stays behind (hidden, 0600) instead of being removed.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1310c"></a>
+#### MUS-SPEC-19-1310C: The desktop key store saves secrets.json as 0600
+
+- Precondition: A wide-open umask and an older `secrets.json` that is readable by everyone (0644).
+- Action: Save an API key in the desktop key store, then open a new store on the same folder.
+- Expected result: `secrets.json` is 0600, it is the only file in the folder, and the new store reads the key back.
+- Test: `packages/agent-app/tests/private-secret-files-1310.test.ts::the desktop key store saves secrets.json as 0600 with no temp file left, even over an older world-readable file`
+- Environment: Node test runner; a temp folder; a reversible stand-in for OS encryption; POSIX for the mode check.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-19-1310d"></a>
+#### MUS-SPEC-19-1310D: The server secret key is created whole, private and never replaced
+
+- Precondition: A new data folder with no key file and a wide-open umask; no `MUSTER_SERVER_SECRET_KEY`.
+- Action: Load the secret key (which creates it), try to create it again with an exclusive private write, then load it again.
+- Expected result: The key file holds 64 hex characters and a newline, is 0600 in a 0700 folder, and no temp file is left. The second create fails with EEXIST and leaves no temp file. Loading again reads the same key from the file.
+- Test: `packages/server/tests/secret-key-file-1310.test.ts::a new server secret key file is 0600, whole, leaves no temp file, and an existing key is never replaced`
+- Environment: Node test runner; a temp folder; POSIX for the mode checks.
+- Known gaps: Two processes racing is shown by a second call in one process, not by two processes. On a filesystem without hard links the writer falls back to check-then-rename, which is not race-free.
 - Evidence: UNVERIFIED

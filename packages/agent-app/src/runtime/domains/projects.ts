@@ -8,6 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Chat, ChatPermissionMode } from '../../shared/protocol.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import type { MemoryRecord } from '../../shared/domains/memory-protocol.ts';
+import type { BudgetChoice } from '../../shared/domains/project-governance-protocol.ts';
 import { clampPermission, isReady, parseCoordinatorBlocks, PRIORITY_LABEL, TASK_STATES, type ContextSummary, type HandoffAck, type HandoffMemoryRef, type HandoffPacket, type ProjectSource, type ProjectSourceKind, type ProjectSourceRef, type ProjectSourceVersion, type CoordinatorOp, type CoordinatorProposal, type CoordinatorState, type ProjectDetails, type ProjectImpact, type ProjectTaskView, type ProjectWorkState, type TaskEdit, type TaskOwner, type TaskPriority, type TaskState, type VerificationKind } from '../../shared/domains/projects-protocol.ts';
 import { ProjectScheduler } from '../project-scheduler.ts';
 import { deliveryFence } from '../project-worker.ts';
@@ -465,6 +466,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       if (made) await (made as { undo(): Promise<void> }).undo().catch(() => undefined);
       gov.dispatchFailed(taskId, cause);
       refuseGroupChild(projectId, taskId, cause);
+      blockReservationSpent(projectId, taskId, cause);
       throw cause;
     } finally { gov.release(taskId); }
   }
@@ -698,6 +700,20 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     });
   }
 
+  /** F05 c: a task whose team request's reserved budget ran out is blocked with the reason, not retried on every tick. */
+  function blockReservationSpent(projectId:string,taskId:string,cause:unknown){
+    const why=cause instanceof Error?cause.message:String(cause);
+    if(!/^Not started: the budget reserved for this team request ran out/.test(why))return;
+    const store=open().tasks,task=store.getTask(taskId);
+    if(!task||task.projectId!==projectId||task.state!=='todo')return;
+    try { store.setState({projectId,id:taskId,revision:task.revision,state:'blocked',reason:why.slice(0,500)},'system'); changed(projectId,taskId); }
+    catch { /* someone moved the task meanwhile */ }
+  }
+  const budgetChoice=(v:unknown):BudgetChoice|undefined=>{
+    if(v===undefined||v===null)return undefined;
+    if(v==='smaller'||v==='anyway')return v;
+    throw Error('Choose to run within the budget or run anyway.');
+  };
   /** A delegated child that can never start until a person acts (the project budget is spent, or the agent's model is not available) is
    *  not retried forever: it is blocked, and the manager that waits on it hears why, so it can report the blocker to the next level. */
   function refuseGroupChild(projectId:string,taskId:string,cause:unknown){
@@ -1009,7 +1025,8 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
       'project.team.message': async input => {
         const projectId=project(input),chatId=id(input.chatId),requestId=id(input.requestId);
         // Awaited before any state is read, so nothing below can interleave with another message to the same conversation.
-        const stop=await gov.budgetStop(projectId);
+        // A request to several agents reads spend fresh: it reserves budget below (F05 c).
+        const stop=await gov.budgetStop(projectId,Array.isArray(input.memberIds)&&input.memberIds.length>1);
         if(stop)throw Error(stop);
         const details=toDetails(row(projectId)),chat=ctx.store.chat(chatId);
         if(!chat||chat.projectId!==projectId||chat.archived||details.archived||!details.primaryFolderId||chat.folderId!==details.primaryFolderId)throw Error('Use an active chat in the primary project folder.');
@@ -1040,13 +1057,18 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
         });
         const allowEdits=input.allowEdits===true;
         if(allowEdits&&!roomAllowsWork(projectId,chatId))throw Error('Choose Workspace access in this conversation and enable it in project settings before allowing edits.');
+        // F05 c: several agents at once reserve their estimated budget first. One that does not fit is refused with the estimate unless the caller passed a choice.
+        const plan=open().tasks.teamRequestKnown(projectId,requestId)?null:gov.planTeam(projectId,agents.length,budgetChoice(input.budget));
         const result=open().tasks.groupMessage(projectId,chatId,requestId,message,agents,automatic,allowEdits);
+        if(result.fresh)gov.reserveTeam(projectId,plan,result.tasks);
         if(result.fresh)appendGroup(chatId,'user',message,{groupRequestId:requestId,groupTasks:result.tasks,...(allowEdits?{groupAccess:'workspace'}:{})});
         changed(projectId,result.tasks[0]);
         return {tasks:result.tasks};
       },
-      'project.team.launch': input => {
-        const projectId = project(input), details = toDetails(row(projectId));
+      'project.team.launch': async input => {
+        const projectId = project(input);
+        await gov.budgetStop(projectId, true);
+        const details = toDetails(row(projectId));
         if (details.archived || !details.primaryFolderId) throw Error('Choose an active project with a folder.');
         const requestId = id(input.requestId), title = text(input.title,'outcome',500).trim(), lead = id(input.leadId);
         if (!title || !Array.isArray(input.assignments) || input.assignments.length < 1 || input.assignments.length > 8) throw Error('Add an outcome and one to eight assignments.');
@@ -1057,7 +1079,10 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
           const m = team.member(projectId,memberId);
           if (!m || m.kind !== 'agent' || m.revokedAt || m.pausedAt || m.pendingAt) throw Error('Choose active agents from this project.');
         }
+        // F05 c: the lead and every assignment reserve their estimated budget first.
+        const budget = open().tasks.teamRequestKnown(projectId, requestId) ? null : gov.planTeam(projectId, assignments.length + 1, budgetChoice(input.budget));
         const plan = open().tasks.launchPlan(projectId, requestId, title, lead, assignments);
+        gov.reserveTeam(projectId, budget, [...plan.children, plan.parent]);
         changed(projectId,plan.parent);
         return plan;
       },

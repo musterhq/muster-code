@@ -67,7 +67,7 @@ export function createAttentionTracker() {
       const visible = allowed && viewingChatId !== chat.chatId;
       if (allowed && !announced.has(request.itemId)) {
         announced.add(request.itemId);
-        if (visible) notices.push({ key: request.itemId, chatId: chat.chatId, title: chat.chatTitle, body: request.kind === 'approval' ? 'Waiting for your approval' : 'Has a question for you', reminder: false });
+        if (visible) notices.push({ key: request.itemId, chatId: chat.chatId, title: chat.chatTitle, body: request.kind === 'approval' ? 'Waiting for your approval' : request.sourceLabel === 'Terminal' ? `${request.terminalTitle || 'A terminal agent'} is waiting in the terminal` : 'Has a question for you', reminder: false });
       }
       const left = request.expiresAt ? Date.parse(request.expiresAt) - now : NaN;
       if (Number.isFinite(left) && left > 0 && left <= ATTENTION_REMINDER_LEAD_MS && allowed && !reminded.has(remindKey)) {

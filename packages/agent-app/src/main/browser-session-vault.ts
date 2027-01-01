@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {writePrivateFileAtomic} from '../runtime/private-file.ts';
 import type {SavedBrowserHistory} from './browser-workspace.ts';
 
 export interface SessionBox {isEncryptionAvailable(): boolean; encryptString(value: string): Buffer; decryptString(value: Buffer): string}
@@ -79,10 +80,7 @@ export class BrowserSessionVault {
     if (!rows.length) { try { fs.rmSync(this.file, {force: true}); } catch {} this.state = 'empty'; return true; }
     const cipher = box.encryptString(JSON.stringify(rows)).toString('base64');
     fs.mkdirSync(path.dirname(this.file), {recursive: true, mode: 0o700});
-    const temp = `${this.file}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify({version: 1, cipher}), {mode: 0o600});
-    fs.renameSync(temp, this.file);
-    try { fs.chmodSync(this.file, 0o600); } catch { /* filesystems without modes */ }
+    writePrivateFileAtomic(this.file, JSON.stringify({version: 1, cipher}));
     this.sessions = new Map(rows.map(row => [row.owner, row]));
     this.taken.clear();
     this.state = 'encrypted';

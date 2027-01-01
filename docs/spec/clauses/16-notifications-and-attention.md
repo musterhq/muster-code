@@ -23,6 +23,10 @@ Boundaries:
 | [MUS-SPEC-16-561A](16-notifications-and-attention.md#mus-spec-16-561a) | With four error notices showing, a new success notice with Undo is kept, the stack stays at four or fewer, and the newest error is kept. | [`a confirmation or Undo notice is not lost while persistent errors fill the stack`](../../../packages/agent-app/tests/notice-overflow.test.ts) |
 | [MUS-SPEC-16-2A](16-notifications-and-attention.md#mus-spec-16-2a) | Focus the exact outstanding request and ignore stale refreshes after withdrawal. | [`open the exact pending action after a cold chat switch`](../../../packages/agent-app/tests/pending-attention.tsx) |
 | [MUS-SPEC-16-658A](16-notifications-and-attention.md#mus-spec-16-658a) | The provider watch reports a provider as newly connected only for a new provider, a provider that came back ready after being signed out, failed or removed; never for the launch listing, a launch check that ends ready, or a routine re-check. | [`the connected notice marks a real change only: not a launch check finishing, not a re-check (#590)`](../../../packages/agent-app/tests/setup-detection.test.ts) |
+| [MUS-SPEC-16-1243A](16-notifications-and-attention.md#mus-spec-16-1243a) | An OSC 7501 waiting status adds one Terminal request to its chat in the pushed and read snapshot; typing in that terminal clears it. | [`an OSC 7501 waiting status in a terminal adds one Needs-you request to its chat`](../../../packages/agent-app/tests/terminal-attention.test.ts) |
+| [MUS-SPEC-16-1243B](16-notifications-and-attention.md#mus-spec-16-1243b) | A plain-text question, a window title, a progress report and a bell add no request. | [`plain terminal output, including a prompt that asks a question, adds nothing to Needs you`](../../../packages/agent-app/tests/terminal-attention.test.ts) |
+| [MUS-SPEC-16-1243C](16-notifications-and-attention.md#mus-spec-16-1243c) | Notification sequences (OSC 9, 777, 99) count, a split sequence counts once, a working status and the terminal's end clear it, and a new wait gets a new request. | [`a desktop notification sequence from a terminal agent needs you until the terminal ends, and a split sequence counts once`](../../../packages/agent-app/tests/terminal-attention.test.ts) |
+| [MUS-SPEC-16-1243D](16-notifications-and-attention.md#mus-spec-16-1243d) | The terminal wait is a Needs-you row with the same elements as an approval, labelled "Terminal · claude is waiting"; opening it shows the chat with the terminal panel and no jump; the Inbox row says the same. | [`a waiting terminal agent is a Needs-you row like an approval and opens its chat with the terminal panel`](../../../packages/agent-app/tests/terminal-attention-dom.tsx) |
 | [MUS-SPEC-16-1245A](16-notifications-and-attention.md#mus-spec-16-1245a) | A status line says the app is offline and that local work continues; it disappears when the network returns. | [`an idle app says it is offline when the network is lost and clears the line when it returns`](../../../packages/agent-app/tests/network-banner-dom.tsx) |
 | [MUS-SPEC-16-1245B](16-notifications-and-attention.md#mus-spec-16-1245b) | A status line says contact with the Muster runtime was lost and it is reconnecting; the line clears on the next success and the network wording is not used. | [`an unreachable runtime is said plainly, apart from the network`](../../../packages/agent-app/tests/network-banner-dom.tsx) |
 
@@ -147,3 +151,49 @@ Boundaries:
 - Environment: Node and linkedom: the real banner with the transport-health store driven directly.
 - Known gaps: None.
 - Evidence: local; cd packages/agent-app && tests/network-banner-dom.tsx (linkedom suite, esbuild bundle via a one-suite runner); exit 0; 2 passed, 0 failed, 0 skipped; commit 202ce256ccb9f27c2efa0f6522dbbbdf649dd868
+
+### Terminal agents that wait for you
+
+<a id="mus-spec-16-1243a"></a>
+#### MUS-SPEC-16-1243A: an OSC 7501 waiting status in a terminal adds one Needs-you request to its chat
+
+- Precondition: A chat has a Muster terminal running a program, and nothing needs the user.
+- Action: The program prints an OSC 7501 sequence with `state=waiting`, then the user types an answer in that terminal.
+- Expected result: The snapshot, read and pushed, has one request for that chat with source "Terminal", the terminal's id and title, counted as a question. After the user types, it has none.
+- Test: `packages/agent-app/tests/terminal-attention.test.ts::an OSC 7501 waiting status in a terminal adds one Needs-you request to its chat`
+- Environment: Real agent service and a real PTY (`/bin/sh`) in a temp folder; fake provider.
+- Known gaps: The Electron main wiring (Dock badge, toasts) is not run; it reads the same snapshot.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-16-1243b"></a>
+#### MUS-SPEC-16-1243B: plain terminal output, including a prompt that asks a question, adds nothing to Needs you
+
+- Precondition: A chat has a Muster terminal.
+- Action: The program prints a window title (OSC 0), a progress report (OSC 9;4), a plain "Continue? [y/N]" prompt and a bell.
+- Expected result: No request is added. Nothing is guessed from text.
+- Test: `packages/agent-app/tests/terminal-attention.test.ts::plain terminal output, including a prompt that asks a question, adds nothing to Needs you`
+- Environment: Real agent service and a real PTY (`/bin/sh`) in a temp folder; fake provider.
+- Known gaps: Real agent CLIs are not run; only the sequences they document are.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-16-1243c"></a>
+#### MUS-SPEC-16-1243C: a desktop notification sequence from a terminal agent needs you until the terminal ends, and a split sequence counts once
+
+- Precondition: A chat has a Muster terminal.
+- Action: The program sends an OSC 9 notification, then an OSC 7501 `state=working`, then another OSC 9 notification, then ends. The scanner also gets a sequence cut across two output chunks.
+- Expected result: The first notification adds one request, the working status clears it, the second adds a new request with a new id, and the terminal's end clears it. The cut sequence counts once. OSC 777 `notify` and OSC 99 count; OSC 9;4 and other codes do not.
+- Test: `packages/agent-app/tests/terminal-attention.test.ts::a desktop notification sequence from a terminal agent needs you until the terminal ends, and a split sequence counts once`
+- Environment: Real agent service and a real PTY (`/bin/sh`) in a temp folder; fake provider.
+- Known gaps: Agent hooks over a loopback port are not part of this change.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-16-1243d"></a>
+#### MUS-SPEC-16-1243D: a waiting terminal agent is a Needs-you row like an approval and opens its chat with the terminal panel
+
+- Precondition: Needs you has a provider approval in one chat and a waiting terminal agent named "claude" in another.
+- Action: Open the Needs-you list, click the terminal row, and build the Inbox.
+- Expected result: Both rows use the same elements. The terminal row reads "Terminal · claude is waiting". Clicking it opens that chat with the terminal panel open and no jump to a transcript card. The Inbox row is in Needs you with the same words and opens the chat.
+- Test: `packages/agent-app/tests/terminal-attention-dom.tsx::a waiting terminal agent is a Needs-you row like an approval and opens its chat with the terminal panel`
+- Environment: DOM suite (`linkedom`).
+- Known gaps: The look on screen is shown by before and after screenshots, not by this suite.
+- Evidence: UNVERIFIED

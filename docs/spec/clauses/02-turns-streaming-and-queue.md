@@ -115,6 +115,8 @@ Boundaries:
 | [MUS-SPEC-02-1264B](02-turns-streaming-and-queue.md#mus-spec-02-1264b) | A message sent while a provider retry is pending is queued, not refused; after the retried turn it is sent once, in order. A caller that does not ask for the queue still gets the plain answer. | [`a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back`](../../../packages/agent-app/tests/admission-retry.test.ts) |
 | [MUS-SPEC-02-1293A](02-turns-streaming-and-queue.md#mus-spec-02-1293a) | A run whose OpenAI-compatible endpoint answers every request with HTTP 500 makes 8 provider calls in total, not 24: the route's own tries and the run's automatic retries share one cap. The chat fails with the provider's error followed by "Stopped after 8 failed provider calls, the most one run makes." | [`#1293 a run whose provider always fails stops at one cap on failed provider calls across both retry layers, and says why`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
 | [MUS-SPEC-02-1293B](02-turns-streaming-and-queue.md#mus-spec-02-1293b) | With a cap of 3, a route that does not count its own calls stops after 3 failed attempts and reports the cap; without a cap the plain schedule of 6 attempts is unchanged. | [`#1293 a route that does not count its own calls uses one slot of the cap per failed attempt`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
+| [MUS-SPEC-02-1255A](02-turns-streaming-and-queue.md#mus-spec-02-1255a) | Both restart continuations (native session and HTTP route) end with the caution to check whether the last state-changing step already took effect. | [`a restart continuation tells the agent to check its last state-changing step, on native sessions and HTTP routes`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-02-1255B](02-turns-streaming-and-queue.md#mus-spec-02-1255b) | A chat continued 3 times within 5 minutes is not continued after the next restart and gets one restart-loop notice; continuations older than 5 minutes do not count. | [`a chat continued 3 times within 5 minutes is not continued again after the next restart, and says so once`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 
 ### Tool rows when a turn ends
 
@@ -1246,3 +1248,27 @@ Boundaries:
 - Environment: Node test runner with mocked timers and a scripted attempt; no provider or network.
 - Known gaps: Codex and CLI routes are covered only through this shared retry helper, not through a service run.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
+
+### Restart continuation: check the last step, and no restart loop (#1255)
+
+<a id="mus-spec-02-1255a"></a>
+#### MUS-SPEC-02-1255A: A continuation after a restart asks the agent to check its last state-changing step
+
+- Precondition: Muster closed while two chats were working: one on a route that keeps a native session, one on an HTTP route.
+- Action: Start Muster again.
+- Expected result: Both chats continue once. The native session gets "Continue from where you stopped." and the HTTP route gets the restart message; both end with "Before redoing anything, check whether your last state-changing step (a write, command, commit, push or message) already took effect."
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::a restart continuation tells the agent to check its last state-changing step, on native sessions and HTTP routes`
+- Environment: Node test runner; the real agent service with a fake provider and no restart delay; no network.
+- Known gaps: The wording reaching a real model is not checked; the Resume button path uses the same prompt but is covered by update-interrupt-1239.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-02-1255b"></a>
+#### MUS-SPEC-02-1255B: At most 3 automatic restart continuations per chat within 5 minutes
+
+- Precondition: One chat was continued automatically after a restart 3 times in the last 5 minutes. Another was continued once inside the window and once more than 5 minutes ago. Both were working when Muster closed.
+- Action: Start Muster again.
+- Expected result: Only the second chat continues. The first is not continued and gets one notice: "Muster restarted several times in a few minutes, so this chat was not resumed automatically to avoid a restart loop. Send a message to continue."
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::a chat continued 3 times within 5 minutes is not continued again after the next restart, and says so once`
+- Environment: Node test runner; the real agent service with a fake provider; the continuation history is seeded in the chat database; no network.
+- Known gaps: A real crash loop of the app process is not run; the count is kept in the database across launches, as the test seeds it.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68

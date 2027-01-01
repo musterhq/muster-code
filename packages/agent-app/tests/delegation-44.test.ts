@@ -9,6 +9,9 @@ import {createAgentService} from '../src/runtime/service.ts';
 import type {ProviderAdapter,ProviderInput,ProviderResult} from '../src/runtime/provider.ts';
 import type {Chat,TimelineItem} from '../src/shared/protocol.ts';
 
+// #1266: children start only while the machine allows; pinned so these workflows do not depend on how busy the host is.
+(await import('../src/runtime/domains/delegation.ts')).setDelegationSeamsForTests({pressure:()=>({level:'ok'})});
+
 type Service=ReturnType<typeof createAgentService>;
 type Tools={call(tool:string,args?:Record<string,unknown>):Promise<{text:string;isError:boolean}>};
 type Script=(input:ProviderInput,tools:Tools)=>Promise<string|ProviderResult>|string|ProviderResult;
@@ -33,7 +36,7 @@ async function callTool(dataDir:string,chatId:string,chatToken:string,tool:strin
 }
 
 function harness(dataDir:string){
-  const inputs:ProviderInput[]=[],tokens=new Map<string,string>(),steers:{chatId:string;text:string}[]=[],stops:string[]=[];
+  const inputs:ProviderInput[]=[],tokens=new Map<string,string>(),steers:{chatId:string;text:string}[]=[],stops:string[]=[],noSteer=new Set<string>();
   const active=new Map<string,(result:ProviderResult)=>void>();
   let script:Script=()=>'ok';
   const tools=(chatId:string):Tools=>({call:(tool,args={})=>callTool(dataDir,chatId,tokens.get(chatId)??'',tool,args)});
@@ -46,9 +49,9 @@ function harness(dataDir:string){
       try{return await Promise.race([work,stopped]);}finally{active.delete(input.chat.id);}
     },
     async stop(chatId){stops.push(chatId);active.get(chatId)?.({status:'failed',finalMessage:'',dispatchState:'dispatched',recovery:{kind:'cancelled',retryable:false,reason:'Stopped.'}});return true;},
-    async steer(chatId,text){if(!active.has(chatId))return false;steers.push({chatId,text});return true;},
+    async steer(chatId,text){if(!active.has(chatId)||noSteer.has(chatId))return false;steers.push({chatId,text});return true;},
     dispose(){}};
-  return {provider,inputs,tokens,steers,stops,tools,set script(value:Script){script=value;},
+  return {provider,inputs,tokens,steers,stops,noSteer,tools,set script(value:Script){script=value;},
     turns:(chatId:string)=>inputs.filter(input=>input.chat.id===chatId)};
 }
 
@@ -68,7 +71,7 @@ async function setup(t:TestContext,options:{dataDir?:string;access?:Chat['permis
 const timeline=async(service:Service,id:string):Promise<TimelineItem[]>=>(await service.invoke('chat.timeline',{id})).items;
 const notices=async(service:Service,id:string,kind:string)=>(await timeline(service,id)).filter(item=>item.kind==='notice'&&item.data?.kind===kind);
 const chatOf=async(service:Service,id:string)=>(await service.invoke('app.snapshot',undefined)).chats.find(chat=>chat.id===id);
-const idIn=(text:string)=>/Started ([a-zA-Z0-9-]{8,}) /.exec(text)?.[1]??'';
+const idIn=(text:string)=>/(?:Started|Queued) ([a-zA-Z0-9-]{8,}) /.exec(text)?.[1]??'';
 async function send(service:Service,id:string,text:string){return service.invoke('chat.send',{id,text,requestId:`req-${Math.random().toString(36).slice(2)}`});}
 const idle=async(service:Service,id:string)=>{const chat=await chatOf(service,id);return !!chat&&!['running','stopping','queued','waiting'].includes(chat.status);};
 
@@ -106,6 +109,8 @@ test('delegate_task with wait starts a child chat on another provider in the par
 test('an idle parent wakes with the child\'s result when an async child finishes; a busy parent gets it after its turn',async t=>{
   const {service,fake,chat}=await setup(t);
   const parent=await chat('Lead');
+  // A provider that cannot take a message mid-turn (#1266 steers it when it can: MUS-SPEC-14-1266G).
+  fake.noSteer.add(parent.id);
   const childGates=[deferred(),deferred()],parentHold=deferred();
   let started:string[]=[];
   fake.script=async(input,tools)=>{
@@ -199,7 +204,7 @@ test('interrupt_task stops a child and the chat it started, and a stop does not 
 // Spec: MUS-SPEC-14-44E (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-44e)
 test('read_task returns status, the final reply and changed files, and reading a result first withdraws its queued report',async t=>{
   const {service,fake,chat}=await setup(t);
-  const parent=await chat('Lead');
+  const parent=await chat('Lead');fake.noSteer.add(parent.id);
   let childId='',read={text:'',isError:false};const childGate=deferred(),parentGate=deferred();
   fake.script=async(input,tools)=>{
     if(input.chat.id===parent.id&&/Start/.test(input.prompt)){
@@ -223,11 +228,11 @@ test('read_task returns status, the final reply and changed files, and reading a
 });
 
 // Spec: MUS-SPEC-14-44F (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-44f)
-test('children get the parent\'s access and never more; read-only chats get no tools; depth, concurrency and unconfigured models are refused',async t=>{
+test('children get the parent\'s access and never more; read-only chats get no tools; depth and unconfigured models are refused, and a fifth working child waits in the queue',async t=>{
   const {service,fake,chat,dataDir}=await setup(t);
   const reader=await chat('Reader','read-only'),full=await chat('Builder','full'),lead=await chat('Lead');
   const results:Record<string,{text:string;isError:boolean}[]>={};
-  const gates:ReturnType<typeof deferred<void>>[]=[];const chain:string[]=[];
+  const gates:ReturnType<typeof deferred<void>>[]=[];const chain:string[]=[];let released=false;
   fake.script=async(input,tools)=>{
     const say=(key:string,value:{text:string;isError:boolean})=>{(results[key]??=[]).push(value);return value;};
     if(input.chat.id===reader.id)return 'Only reading.';
@@ -241,7 +246,8 @@ test('children get the parent\'s access and never more; read-only chats get no t
       for(let i=0;i<5;i++)say('fan',await tools.call('delegate_task',{prompt:`Shard ${i}.`,title:`Shard ${i}`}));
       return 'ok';
     }
-    if(/^Shard \d$/.test(input.chat.title)){const gate=deferred();gates.push(gate);await gate.promise;return 'shard done';}
+    // A shard that starts after the release (the queued fifth) finishes at once.
+    if(/^Shard \d$/.test(input.chat.title)){if(released)return 'shard done';const gate=deferred();gates.push(gate);await gate.promise;return 'shard done';}
     return 'ok';
   };
   await send(service,reader.id,'Look around.');
@@ -269,15 +275,17 @@ test('children get the parent\'s access and never more; read-only chats get no t
 
   const before=(await service.invoke('app.snapshot',undefined)).chats.length;
   await send(service,lead.id,'Fan out.');
-  t.after(()=>{for(const gate of gates)gate.resolve();});
+  t.after(()=>{released=true;for(const gate of gates)gate.resolve();});
   await until(()=>results.fan?.length===5,'fan out');
-  assert.deepEqual(results.fan!.map(result=>result.isError),[false,false,false,false,true]);
-  assert.match(results.fan![4]!.text,/4 chats you started are still working \(at most 4 at once\)/);
+  assert.deepEqual(results.fan!.map(result=>result.isError),[false,false,false,false,false]);
+  assert.match(results.fan![4]!.text,/^Queued [^ ]+ "Shard 4" on Alpha One: 4 chats you started are working \(at most 4 at once\), so it waits/);
   assert.match(results.model![0]!.text,/"gpt-unknown" is not a model you have set up\. Set up: Alpha \(alpha\): alpha-1; Beta \(beta\): beta-1\./);
   assert.match(results.provider![0]!.text,/"gamma" is not a provider you have set up/);
   assert.match(results.folder![0]!.text,/only delegate into a folder this chat can use/);
-  assert.equal((await service.invoke('app.snapshot',undefined)).chats.length,before+4,'refused calls create no chat');
-  for(const gate of gates)gate.resolve();
+  assert.equal((await service.invoke('app.snapshot',undefined)).chats.length,before+5,'refused calls create no chat; the queued child has its chat');
+  assert.equal(fake.turns(idIn(results.fan![4]!.text)).length,0,'the queued child has not started');
+  released=true;for(const gate of gates)gate.resolve();
+  await until(async()=>(await chatOf(service,idIn(results.fan![4]!.text)))?.status==='completed','the queued child starts when a slot frees, and finishes');
 });
 
 // Spec: MUS-SPEC-05-44G (docs/spec/clauses/05-access-modes-and-approvals.md#mus-spec-05-44g)
