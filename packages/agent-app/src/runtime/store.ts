@@ -718,6 +718,11 @@ export class AgentStore {
     return (this.db.prepare("SELECT * FROM timeline WHERE (kind IN ('approval', 'question') AND status = 'pending') OR (kind = 'notice' AND status = 'running') ORDER BY chat_id, seq").all() as unknown as TimelineRow[]).map(rowToItem);
   }
 
+  /** #906: notices still waiting on the person (a run paused while they have control), so a restart re-arms them. */
+  pendingNotices(kind: string): TimelineItem[] {
+    return (this.db.prepare("SELECT * FROM timeline WHERE kind = 'notice' AND status = 'pending' ORDER BY chat_id, seq").all() as unknown as TimelineRow[]).map(rowToItem).filter(item => item.data?.kind === kind);
+  }
+
   /** True while the chat waits on the user for an approval or an answer. */
   hasPendingDecision(chatId: string, kinds: readonly ('approval' | 'question')[] = ['approval', 'question']): boolean {
     return this.db.prepare(`SELECT 1 AS hit FROM timeline WHERE chat_id = ? AND kind IN (${kinds.map(() => '?').join(', ')}) AND status = 'pending' LIMIT 1`).get(chatId, ...kinds) !== undefined;

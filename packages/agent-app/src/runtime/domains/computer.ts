@@ -8,7 +8,7 @@ import type { ComputerControlOwner, ComputerControlReason } from '../../shared/d
 import { DEVICE_MCP, DEVICE_MCP_LAUNCHER_ENV, DEVICE_NOTE } from '../../shared/device-protocol.ts';
 import { setToolImageStore, TOOL_IMAGE_ID, TOOL_IMAGE_MIME, imageSize } from '../tool-event-details.ts';
 import { currentPluginPlan } from '../plugin-providers.ts';
-import { ComputerLeaseEndpoint, type ComputerLease } from '../computer-lease-endpoint.ts';
+import { ComputerLeaseEndpoint, type ComputerLease, type ComputerPark } from '../computer-lease-endpoint.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 
 /** Main sets this to the stdio launcher of the in-app browser MCP bridge once its local endpoint is listening. */
@@ -16,9 +16,7 @@ export const BROWSER_MCP_LAUNCHER_ENV = 'MUSTER_BROWSER_MCP_LAUNCHER';
 /** #721: main sets this to the launcher of Muster's own computer-use server (macOS, when the helper shipped). */
 export const COMPUTER_MCP_LAUNCHER_ENV = 'MUSTER_COMPUTER_MCP_LAUNCHER';
 const runnable = (file: string | undefined): file is string => !!file && path.isAbsolute(file) && fs.existsSync(file);
-/** Chats where the person holds control; a chat that is not here is the agent's. */
-const leases = new Map<string, { owner: 'user'; reason?: ComputerControlReason }>();
-const leaseOf = (chatId: string): ComputerLease => leases.get(chatId) ?? { owner: 'agent' };
+const MAX_LEASES = 256;
 const chatId = (input: Record<string, unknown>): string => {
   const value = input.chatId;
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value)) throw new Error('Invalid chat id.');
@@ -65,19 +63,57 @@ export async function ensureBrowserLauncher(chat: { mode: string }, wait = 5000)
   clearTimeout(timer);
 }
 
+/** #906: who has control of each chat's computer and browser. Kept in SQLite, so a restart leaves the person in control;
+ *  a bare test context with no database keeps it in memory. A chat that is not here is the agent's. */
+function leaseStore(context: DomainContext) {
+  const memory = new Map<string, { owner: 'user'; reason?: ComputerControlReason }>();
+  let db: ReturnType<DomainContext['db']> | undefined;
+  try {
+    db = typeof context.db === 'function' ? context.db() : undefined;
+    db?.exec(`CREATE TABLE IF NOT EXISTS computer_leases (chat_id TEXT PRIMARY KEY, reason TEXT, updated_at TEXT NOT NULL)`);
+  } catch (error) { db = undefined; console.warn(`Take-control lease is kept in memory only: ${error instanceof Error ? error.message : String(error)}`); }
+  if (db) for (const row of db.prepare('SELECT chat_id, reason FROM computer_leases ORDER BY updated_at').all() as Array<{ chat_id: string; reason: string | null }>) memory.set(row.chat_id, row.reason === 'input' ? { owner: 'user', reason: 'input' } : { owner: 'user' });
+  const write = (run: () => void) => { try { run(); } catch (error) { console.warn(`Could not save the take-control lease: ${error instanceof Error ? error.message : String(error)}`); } };
+  return {
+    get: (id: string) => memory.get(id),
+    set(id: string, lease: { owner: 'user'; reason?: ComputerControlReason }) {
+      memory.delete(id);
+      if (memory.size >= MAX_LEASES) { const oldest = memory.keys().next().value!; memory.delete(oldest); if (db) write(() => db!.prepare('DELETE FROM computer_leases WHERE chat_id = ?').run(oldest)); }
+      memory.set(id, lease);
+      if (db) write(() => db!.prepare('INSERT INTO computer_leases (chat_id, reason, updated_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET reason = excluded.reason, updated_at = excluded.updated_at').run(id, lease.reason ?? null, new Date().toISOString()));
+    },
+    delete(id: string) {
+      memory.delete(id);
+      if (db) write(() => db!.prepare('DELETE FROM computer_leases WHERE chat_id = ?').run(id));
+    },
+  };
+}
+
 /** Computer domain: tool screenshots, the take-control lease, macOS recovery, and the turn notes that keep computer use on. */
 export function createComputerDomain(context: DomainContext): DomainModule & { leaseEndpoint: ComputerLeaseEndpoint } {
   const images = path.join(context.dataDir, 'tool-images');
   setToolImageStore(images);
+  const leases = leaseStore(context);
+  const leaseOf = (id: string): ComputerLease => leases.get(id) ?? { owner: 'agent' };
   const control = (id: string, owner: ComputerControlOwner, reason?: ComputerControlReason): ComputerLease => {
     if (owner === 'agent') leases.delete(id);
-    else { leases.delete(id); if (leases.size >= 256) leases.delete(leases.keys().next().value!); leases.set(id, reason ? { owner, reason } : { owner }); }
+    else leases.set(id, reason ? { owner, reason } : { owner });
     const lease = leaseOf(id);
     context.emit({ type: 'computerControl', chatId: id, ...lease });
+    // #906: Hand back carries on a run that stopped while the person had control.
+    if (owner === 'agent') context.hooks.takeover?.()?.resume(id);
     return lease;
   };
+  /** #906: the lease refused an agent's computer or browser call. Only a Take control the person pressed pauses the run; a
+   *  pause for their own input ends by itself after a short idle, so the call's own wait covers it. */
+  const park = async (id: string): Promise<ComputerPark> => {
+    const lease = leaseOf(id);
+    if (lease.owner !== 'user' || lease.reason !== undefined) return { paused: false };
+    const paused = await context.hooks.takeover?.()?.pause(id).catch(() => null);
+    return paused ? { paused: true, expiresAt: paused.expiresAt } : { paused: false };
+  };
   // #906: the muster_computer server waits while the person has control and pauses when they use the driven app.
-  const leaseEndpoint = new ComputerLeaseEndpoint({ dir: path.join(context.dataDir, 'agent-tools'), lease: leaseOf, control });
+  const leaseEndpoint = new ComputerLeaseEndpoint({ dir: path.join(context.dataDir, 'agent-tools'), lease: leaseOf, control, park });
   // #776: Muster's computer use joins the turn only when it is the version chosen in Skills & plugins.
   const unsubscribe = context.hooks.addRunOptionsContributor(async chat => {
     await ensureBrowserLauncher(chat);
@@ -107,6 +143,7 @@ export function createComputerDomain(context: DomainContext): DomainModule & { l
         return control(id, owner, owner === 'user' && input.reason === 'input' ? 'input' : undefined);
       },
       'computer.lease': input => leaseOf(chatId(input)),
+      'computer.park': input => park(chatId(input)),
       'computer.focusApp': async input => {
         const app = input.app;
         if (typeof app !== 'string' || !/^[\p{L}\p{N} ._&'()+-]{1,128}$/u.test(app)) throw new Error('Invalid app name.');

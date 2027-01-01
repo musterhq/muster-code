@@ -103,7 +103,7 @@ import { findBinary } from './adapters/shared.ts';
 import { ASK_MCP, ASK_USER_METHOD, ASK_USER_SPEC, ASK_QUESTION_ID, askUserAnswerMessage, askUserCard, askUserReply, askUserRunOverrides, isNonBlockingQuestion, parseAskUser } from './ask-user.ts';
 import { plural } from '../shared/wording.ts';
 import { device } from '../shared/device-noun.ts';
-import type { RemoteAgentRun } from './domains/types.ts';
+import type { RemoteAgentRun, TakeoverPause } from './domains/types.ts';
 /** #147: the commands that touch a folder's files or repository. */
 const REMOTE_ROUTED = /^(?:files|git|review|github|ci)\./;
 
@@ -136,6 +136,12 @@ function detail(value: unknown): string {
 }
 interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
+interface PendingTakeover { chatId: string; itemId: string; createdAt: number; expiresAt: number; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
+/** #906: the notice of a run paused while the person has control of its computer or browser. */
+const TAKEOVER_NOTICE = 'computer-takeover';
+const TAKEOVER_PAUSED_TEXT = 'You have control. The agent is paused and carries on when you hand control back.';
+const TAKEOVER_RESUME_TEXT = 'The person handed control back to you. Carry on with the task from where you paused. Read the page or app again first: what it showed and its element numbers may have changed while they had control.';
+const takeoverExpiredReason = (minutes: number) => `The run ended: you kept control of the agent's computer or browser for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} without handing it back, so it stopped waiting. Nothing more was done. Send a message to carry on.`;
 interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** `null` answers mean the question was dismissed, expired or interrupted: the provider gets a cancel, never empty answers. */
 type QuestionAnswers = Record<string, {answers: string[]}> | null;
@@ -248,6 +254,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** #920: what the newest Fast request in each chat came to, for the composer and for saying it in the transcript only once. */
   const fastOutcomes = new Map<string, {status: FastDecision['status']; reason: string; at: string}>();
   const approvals = new Map<string, PendingApproval>();
+  /** #906: runs paused while the person has control, by chat. */
+  const takeovers = new Map<string, PendingTakeover>();
   const questions = new Map<string, PendingQuestionRequest>();
   const questionsByProviderKey = new Map<string, string>();
   let questionSequence = 0;
@@ -522,6 +530,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const now = Date.now(), due: Array<Promise<void>> = [];
     for (const [itemId, pending] of [...approvals]) if (pending.expiresAt <= now) due.push(expireDue(itemId, pending, () => approvals.get(itemId) === pending, () => finishApproval(itemId, pending, 'decline', 'expired')));
     for (const [itemId, pending] of [...questions]) if (pending.expiresAt <= now) due.push(expireDue(itemId, pending, () => questions.get(itemId) === pending, () => finishQuestion(itemId, pending, null, 'expired')));
+    for (const [chatId, pending] of [...takeovers]) if (pending.expiresAt <= now) due.push(expireDue(pending.itemId, pending, () => takeovers.get(chatId) === pending, () => finishTakeover(pending, 'expired')));
     await Promise.all(due); return due.length;
   }
   /** Why an approval or question can no longer be answered, or null while it still applies. A live handler means the provider is still waiting; the step it was for must also still be unfinished. */
@@ -585,6 +594,73 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     pending.resolve(answers); pending.waiters.splice(0).forEach(resolve => resolve(answers));
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
     if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
+  }
+  // ── #906: a run paused while the person has control of its computer or browser ──
+  /** When the take-control lease refuses an agent's computer or browser call, the run is told to stop and waits here, like
+   *  an approval: the same attention window and expiry timer (armExpiry), kept in the transcript as a pending notice so a
+   *  restart re-arms it. Hand back queues the run's continuation in its chat; the window running out ends it with the reason. */
+  async function pauseForTakeover(chatId: string): Promise<TakeoverPause | null> {
+    const chat = store.chat(chatId);
+    if (disposed || closing || !chat || chat.archived) return null;
+    const existing = takeovers.get(chatId);
+    if (existing) return takeoverView(existing);
+    const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+    const again = takeovers.get(chatId);
+    if (again) return takeoverView(again);
+    if (disposed || closing) return null;
+    const item = store.appendItem(chatId, 'notice', TAKEOVER_PAUSED_TEXT, 'pending', {kind: TAKEOVER_NOTICE, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
+    const pending = armTakeover(chatId, item.id, Date.parse(item.createdAt) || Date.now(), expiresAt, unattendedMinutes);
+    timeline(chatId); state();
+    domainHooks.takeoverChanged({chatId, state: 'paused'});
+    return takeoverView(pending);
+  }
+  function armTakeover(chatId: string, itemId: string, createdAt: number, expiresAt: number, unattendedMinutes?: number): PendingTakeover {
+    const pending: PendingTakeover = {chatId, itemId, createdAt, expiresAt, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
+    takeovers.set(chatId, pending);
+    armExpiry(itemId, pending, () => takeovers.get(chatId) === pending, () => finishTakeover(pending, 'expired'));
+    return pending;
+  }
+  const takeoverView = (pending: PendingTakeover): TakeoverPause => ({chatId: pending.chatId, itemId: pending.itemId, expiresAt: new Date(pending.expiresAt).toISOString()});
+  function finishTakeover(pending: PendingTakeover, outcome: 'resumed' | 'expired'): void {
+    if (takeovers.get(pending.chatId) !== pending) return;
+    clearTimeout(pending.timer); takeovers.delete(pending.chatId);
+    const {chatId, itemId} = pending, item = store.item(itemId), chat = store.chat(chatId);
+    if (outcome === 'expired') {
+      const minutes = pending.unattendedMinutes ?? Math.max(1, Math.round((pending.expiresAt - pending.createdAt) / 60_000));
+      const reason = takeoverExpiredReason(minutes);
+      if (item) store.updateItem(itemId, reason, 'expired', {...item.data, expiredReason: pending.unattendedMinutes ? 'unattended-timeout' : 'timeout'});
+      timeline(chatId); state();
+      domainHooks.takeoverChanged({chatId, state: 'expired', reason});
+      // The agent was told to stop; one that kept working is stopped now.
+      const active = runs.get(chatId); if (active) void interruptRun(chatId, active).catch(() => undefined);
+      return;
+    }
+    // The person stopped the run themselves while they had control: Hand back gives control back and nothing carries on.
+    const carryOn = !!chat && !chat.archived && chat.status !== 'interrupted';
+    if (item) store.updateItem(itemId, carryOn ? 'You handed control back, so the agent carried on.' : 'You handed control back. The run was stopped, so it did not carry on.', 'completed', {...item.data, outcome: carryOn ? 'resumed' : 'stopped'});
+    timeline(chatId); state();
+    if (!carryOn) return;
+    domainHooks.takeoverChanged({chatId, state: 'resumed'});
+    try { enqueue(chatId, {text: TAKEOVER_RESUME_TEXT, requestId: `takeover-resume-${itemId}`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128), attachmentIds: []}); }
+    catch (error) { store.appendItem(chatId, 'notice', `You handed control back, but the run could not carry on: ${error instanceof Error ? error.message : String(error)} Send a message to continue.`, 'completed', {kind: TAKEOVER_NOTICE, outcome: 'failed'}); timeline(chatId); state(); }
+  }
+  function resumeAfterTakeover(chatId: string): boolean {
+    const pending = takeovers.get(chatId);
+    if (!pending) return false;
+    finishTakeover(pending, 'resumed');
+    return true;
+  }
+  domainHooks.hooks.setTakeover?.({
+    pause: pauseForTakeover,
+    resume: resumeAfterTakeover,
+    paused: chatId => { const pending = takeovers.get(chatId); return pending ? takeoverView(pending) : null; },
+  });
+  // A restart keeps a paused run paused: its notice holds the deadline, and a past one expires through the same path.
+  for (const item of store.pendingNotices(TAKEOVER_NOTICE)) {
+    const chat = store.chat(item.chatId), expiresAt = Date.parse(String(item.data?.expiresAt ?? ''));
+    if (!chat || chat.archived || !Number.isFinite(expiresAt) || takeovers.has(item.chatId)) { store.updateItem(item.id, item.text, 'expired', {...item.data, expiredReason: 'stale'}); continue; }
+    const unattendedMinutes = typeof item.data?.unattendedMinutes === 'number' ? item.data.unattendedMinutes : undefined;
+    armTakeover(item.chatId, item.id, Date.parse(item.createdAt) || Date.now(), expiresAt, unattendedMinutes);
   }
   // ── ask_user: non-blocking questions ─────────────────────────────────────
   /** Posts the question card and answers the tool at once with the default. Never waits, in any access mode. */
@@ -3010,6 +3086,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     onBrandWanted(null);
     if (archiveTimer) clearInterval(archiveTimer);
     for (const timer of resumeTimers.values()) clearTimeout(timer); resumeTimers.clear();
+    // #906: paused runs stay paused in the transcript; the next start re-arms them.
+    for (const pending of takeovers.values()) clearTimeout(pending.timer);
     disposal = (async () => {
       watcher.dispose(); watchedFolders.clear();
       for (const [chatId, run] of runs) {
@@ -3018,7 +3096,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // question, one the user was already stopping, or a continuation that was itself cut short.
         const prior = autoResume.get(chatId), chat = store.chat(chatId);
         if (!run.stopped) run.quit = true;
-        if (chat && !run.stopped && !approvalsFor(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
+        if (chat && !run.stopped && !approvalsFor(chatId) && !takeovers.has(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
           run.shutdown = true;
           autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});
         }
