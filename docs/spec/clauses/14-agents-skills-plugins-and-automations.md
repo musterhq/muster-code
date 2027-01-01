@@ -155,6 +155,12 @@ Boundaries:
 | [MUS-SPEC-14-1266F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266f) | With a parent whose provider cannot steer, three children that finish while it works leave one queued wake; after its turn the parent gets one more turn reading "3 chats you delegated finished" with all three replies; one report row lists the three children and "also Types finished, Unit finished"; the wake is delivered and names the three ids. | [`#1266 reports that arrive while the parent works are one queued wake when the provider cannot steer, delivered once`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
 | [MUS-SPEC-14-1266G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266g) | A child that finishes while its parent works is steered into the parent's running turn with its report; nothing is queued; the parent has no extra turn; the steered row is a delegation report with the child id and first line; the wake is delivered. | [`#1266 a report that arrives while the parent works is steered into its running turn when the provider allows it`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
 | [MUS-SPEC-14-1266H](14-agents-skills-plugins-and-automations.md#mus-spec-14-1266h) | With machine pressure high throughout, a parent waits on a child that waits on its own child; the grandchild starts and the chain returns "Plan ready (7 tables.)." without error. | [`#1266 under machine pressure a child that waits on its own child is not deadlocked: the grandchild still starts`](../../../packages/agent-app/tests/delegation-1266.test.ts) |
+| [MUS-SPEC-14-1280A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280a) | While the parent's turn runs its provider's own sub-agent "Scout" is listed with its task; after the turn the list reads Audit API and Audit UI (sub-agents, one working and one queued), "#7 Add search" (pr-watch with +120 −8 and pending checks), build (command) and health watch (monitor), each waiting with a start time, and a waitsChanged event carries it; after a restart the queued child and the watch are listed, the command and monitor are not, the watch ends when its checks pass, and the list empties when the child finishes. | [`#1280 a chat's wait list holds its sub-agents, commands, monitors and pull request watches, and survives a restart`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1280B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280b) | Two commands that end 40 ms apart give the idle parent one turn reading "2 things you were waiting on ended or need an answer" with both exits and "Still waiting on: #7 Add search (pr-watch)."; no second turn; the watch's failed checks are steered into the running turn ("+120 −8): its checks failed.") with no extra turn; a report counted but not sent before a restart reaches the parent in exactly one turn afterwards. | [`#1280 entries that end close together wake the chat once with their results, a result steers into a running turn, and a report a restart cut off is delivered once`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1280C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280c) | The parent's next turn reads "needs an answer" and "Sub-agent "Deploy" (dlg-…) asks: Which region should I deploy to?"; its entry reads question and the child's question is in snapshot.attention; after the answer the approval wakes it with "waits for the user's approval: … terraform apply … Only the user can approve it" and the card stays pending until the user approves; after a failed turn the watch's result waits in the paused queue with no turn until chat.queue.resume, then arrives ("its checks passed."). | [`#1280 a sub-agent's question or approval wakes its parent, only the user may approve, and a wake waits while the queue is paused`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1280D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280d) | waits.stop on the build command answers {stopped: 1} and emits waitStop for process:build-1; on the Lint sub-agent it answers {stopped: 1} and the provider was told to stop that child; the list then holds #7 Add search, Docs, Types and health watch; chat.stop on the idle parent stops the other two children and the monitor (waitStop for process:health-1) and empties the list; the parent gets no new turn. | [`#1280 stopping one entry leaves the chat waiting on the rest; Stop on the chat stops every entry and nothing wakes it`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1280E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280e) | After its turn completes while a build command is registered, the parent's snapshot carries waits {count: 1, kinds: {command: 1}} and the settle tracker gives no "Finished" notice; when the build fails the parent wakes, its snapshot has no waits, and snapshot.attention lists one "Background work failed" request for it (questionCount 1) until the chat is selected. | [`#1280 a chat with a non-empty wait list is working, not done, and a failed entry reaches the Inbox until the chat is opened`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1280F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280f) | NO_PROMISE_RULE says to register what a turn waits on so Muster wakes it, names delegate_task, run_background (monitor: true) and watch_pull_request, says the next turn starts with the result, and keeps waiting inside the turn with a tool call for what cannot be registered; it no longer forbids ending a turn while waiting; it is in agent mode only; a turn that ends "I'll report back when it finishes" still classifies as advanced, not completed. | [`#1280 agent mode tells the agent to register what it waits on, or wait in the turn when it cannot; a promise nothing keeps is still not a finished run`](../../../packages/agent-app/tests/waits-1280.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
@@ -206,6 +212,9 @@ Boundaries:
 | [MUS-SPEC-14-1289A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289a) | Eight counted read failures stop a repository watch once; a rate limit is not counted, a success resets, a stopped watch reads nothing, and restart reads again. | [`a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 | [MUS-SPEC-14-1289C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289c) | A repository automation whose reads all fail gets one skipped history entry saying it stopped watching, starts no run, stops reading, and reads again after Resume. | [`service: a repository automation whose reads keep failing says so once in its history and stops polling`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 | [MUS-SPEC-14-1289B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289b) | An Inbox watcher ignores rate limits, resets on success and stops after 8 failed reads; the stop heartbeat adds one notice to the chat and no question, approval or run. | [`an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1299A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299a) | A scheduled run of an automation in a Project over its monthly budget ends skipped with the budget reason and makes no model call; the same occurrence makes no second run. A task target is skipped the same way before any task is made. Three webhook events refused by the budget each answer skipped with the reason and leave one skipped run, not three. | [`an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
+| [MUS-SPEC-14-1299B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299b) | The due run stays queued while the only agent slot is taken, with no model call, and waits in the resource scheduler’s queue. When the slot frees the same run starts and completes with one model call. A run paused while it waits is skipped and leaves the scheduler’s queue. | [`with the resource scheduler at its limit a due run stays queued, then starts when a slot frees`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
+| [MUS-SPEC-14-1299C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299c) | The automation outside the Project runs on schedule and completes with one model call; the Project’s budget stop does not apply to it. | [`an automation outside a Project still runs while a Project’s budget is used up`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1492,6 +1501,74 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 
+### Background waits: what a chat waits on, and waking when it finishes (#1280)
+
+<a id="mus-spec-14-1280a"></a>
+#### MUS-SPEC-14-1280A: A chat's wait list holds its sub-agents, commands, monitors and pull request watches, and survives a restart
+
+- Precondition: A parent chat with a working limit of 1 child; a stand-in pull request read (title "Add search", +120 −8, checks pending); a fake provider.
+- Action: In one turn the parent delegates two children, calls watch_pull_request for #7 and reports a provider sub-agent of its own; main registers a background command and a monitor; Muster restarts; the checks pass; the remaining child finishes.
+- Expected result: waits.list returns everything the chat waits on, oldest first: chats it started that work or wait for a slot, its provider's own sub-agents still running, the commands and monitors its agent started, and the pull requests it watches. Each entry has its kind, a name, the first line of its task, its state and its start time; a pull request watch also carries the title, +/− counts and the checks' state. Every change is published as a waitsChanged event. Commands, monitors and watches are stored, so after a restart the chat still knows them: a watch resumes reading, while a command or monitor, which cannot outlive Muster, ends as failed. An entry leaves the list when it ends.
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 a chat's wait list holds its sub-agents, commands, monitors and pull request watches, and survives a restart`
+- Environment: Node test runner; two real service instances on one data folder; a fake provider; the real tool host; a stand-in pull request read.
+- Known gaps: Main registers commands and monitors from the background tool; the test registers them the same way through waits.register. A provider's own sub-agents are listed only while its turn is open (the provider wakes the chat itself).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1280b"></a>
+#### MUS-SPEC-14-1280B: Entries that end close together wake the chat once; a result steers into a running turn; a report a restart cut off is delivered once
+
+- Precondition: An idle parent watching pull request #7 (checks pending) with a registered command and monitor; a fake provider that takes messages mid-turn; a batch window of 200 ms.
+- Action: Main reports both exits 40 ms apart as wake-ups; the parent starts another turn and the watch's checks fail meanwhile; then a third command's wake-up is counted, Muster closes before it is sent (a 60 s batch window) and starts again.
+- Expected result: An entry that finishes or fails leaves a report. Reports that arrive within the batch window are one wake message, marked as a report and not the user's words, listing what the chat still waits on. It is delivered like a delegation's batched report (#1266): steered into a running turn when the provider takes it, otherwise joined to a wake still in the queue, otherwise queued, which starts a turn at once in an idle chat. A wake is marked delivered when the turn that carried it settles. After a restart a report never sent is offered again once, through the same resume count as delegation (at most 3 per 10 minutes).
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 entries that end close together wake the chat once with their results, a result steers into a running turn, and a report a restart cut off is delivered once`
+- Environment: Node test runner; two real service instances on one data folder; the real queue; a fake provider; a stand-in pull request read.
+- Known gaps: A command's report still follows #472's rules (main decides, so an exit inside the turn that started it wakes nothing). A wake message's transcript row is a plain message row; how it is drawn is a separate, founder-approved step.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1280c"></a>
+#### MUS-SPEC-14-1280C: A sub-agent's question or approval wakes its parent; only the user may approve; a wake waits while the queue is paused
+
+- Precondition: A parent that delegated "Deploy the site." to a child that asks a question and then requests approval for terraform apply; a stand-in pull request read; a fake provider.
+- Action: The child asks; the user answers; the child requests approval; the user approves; the parent's next turn fails while it watches #7; the checks pass; the user resumes the queue.
+- Expected result: A sub-agent that opens a question or an approval wakes its parent once per card, with the question's text. The parent is told only the user can approve; the approval stays the user's (in the Inbox through the existing attention path and on the parent's copy of the card). Wakes go through the chat's queue, so after a turn that did not finish the paused queue holds them until the user resumes it; nothing bypasses the chat's access or approvals.
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 a sub-agent's question or approval wakes its parent, only the user may approve, and a wake waits while the queue is paused`
+- Environment: Node test runner; the real service, queue and tool host; a fake provider whose child turns open a real question and approval request.
+- Known gaps: A sub-agent's finished or failed result is the delegation domain's report (#1266); this case covers its cards.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1280d"></a>
+#### MUS-SPEC-14-1280D: Stopping one entry leaves the chat waiting on the rest; Stop on the chat stops every entry
+
+- Precondition: An idle parent waiting on three working children, a pull request watch, a command and a monitor; a fake provider.
+- Action: Stop the command and one child from the wait list; then press Stop on the parent chat while no turn runs.
+- Expected result: waits.stop with an entry id stops only that entry (a sub-agent with the chats it started, a command or monitor through main, which stops its process on waitStop, or a watch); the chat keeps waiting on the rest. Stop on the chat stops every entry, even when only background work keeps it working, and drops reports not yet sent. A stopped entry never wakes the chat.
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 stopping one entry leaves the chat waiting on the rest; Stop on the chat stops every entry and nothing wakes it`
+- Environment: Node test runner; the real service and tool host; a fake provider; a stand-in pull request read.
+- Known gaps: Main's handling of waitStop (stopping the process) is not run here; the event is asserted. A provider's own sub-agent is stopped through the per-sub-agent Stop of its route (TRN-10), not covered here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1280e"></a>
+#### MUS-SPEC-14-1280E: A chat with a non-empty wait list is working, not done; a failed entry reaches the Inbox until the chat is opened
+
+- Precondition: A parent chat whose turn registers a background command; another chat is selected; a fake provider.
+- Action: The parent's turn ends while the command runs; the command fails; the user opens the parent.
+- Expected result: Each chat in the snapshot carries `waits` (count and counts by kind) while its wait list is not empty, and chatWorking counts such a chat as working: a turn that completed while it waits is not announced as "Finished" and the chat is never auto-archived as idle. A command, monitor or watch that fails is added to the snapshot's attention summary, which the Inbox and its badge already read, until the chat is next opened. A sub-agent's failure and questions are its own chat's and already reach the Inbox.
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 a chat with a non-empty wait list is working, not done, and a failed entry reaches the Inbox until the chat is opened`
+- Environment: Node test runner; the real service; a fake provider; the main process's settle tracker.
+- Known gaps: The failure is listed with the existing question count, as the attention summary has no failure count; how it is drawn is a separate, founder-approved step.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1280f"></a>
+#### MUS-SPEC-14-1280F: Agent mode tells the agent to register what it waits on, or wait in the turn when it cannot
+
+- Precondition: The agent-mode instructions and the run liveness classifier.
+- Action: Read NO_PROMISE_RULE and the instructions for agent, ask and plan mode; classify a run that ends on a promise.
+- Expected result: Agent mode no longer tells the agent never to end a turn while waiting. It tells it to register what it waits on (a delegated chat, a background command or monitor, a pull request's checks) and end the turn saying so, since Muster starts its next turn with the result. #472's protection stays for promises nothing keeps: what cannot be registered is waited for inside the turn, a run ending on such a promise is not counted as completed, and a background command's exit after the turn still wakes the chat.
+- Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 agent mode tells the agent to register what it waits on, or wait in the turn when it cannot; a promise nothing keeps is still not a finished run`
+- Environment: Node test runner; the instruction strings and the liveness classifier; no provider.
+- Known gaps: Whether a given model follows the instruction is not measured here.
+- Evidence: UNVERIFIED
+
 ### Muster tools for agents on an SSH host (#147)
 
 <a id="mus-spec-14-147a"></a>
@@ -2331,3 +2408,36 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
 - Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1299a"></a>
+#### MUS-SPEC-14-1299A: an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop
+
+- Precondition: A Project with a 1,000-token monthly budget and the budget stop on, whose spend one 1,500-token chat turn has used up; a new-chat automation and a task automation in that Project on a 10 minute interval, and a webhook automation in it.
+- Action: Let the schedule fire each automation once, wait, and post three signed webhook events.
+- Expected result: A scheduled run of an automation in a Project over its monthly budget ends skipped with the budget reason and makes no model call; the same occurrence makes no second run. A task target is skipped the same way before any task is made. Three webhook events refused by the budget each answer skipped with the reason and leave one skipped run, not three.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: The budget is read as the Project's other runs read it (at most once a minute unless a run just ended), so a run that starts right after the spend crosses the limit can still go once. Each later scheduled occurrence while the budget is used up leaves its own skipped run. Run now is refused by the budget too. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3
+
+<a id="mus-spec-14-1299b"></a>
+#### MUS-SPEC-14-1299B: with the resource scheduler at its limit a due run stays queued, then starts when a slot frees
+
+- Precondition: A resource scheduler with one agent slot, taken by another agent run; an automation outside any Project on a 10 minute interval.
+- Action: Let the schedule fire, wait, free the slot; take the slot again, let the next occurrence fire, and pause the automation.
+- Expected result: The due run stays queued while the only agent slot is taken, with no model call, and waits in the resource scheduler’s queue. When the slot frees the same run starts and completes with one model call. A run paused while it waits is skipped and leaves the scheduler’s queue.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::with the resource scheduler at its limit a due run stays queued, then starts when a slot frees`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: Run now is a person acting and is not held for a slot, like a typed message. A queued run shows no wait reason of its own. A run approved at its gate that is still waiting for a slot when Muster quits is not asked about again after the restart; one started from a restored approval card is asked again. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3
+
+<a id="mus-spec-14-1299c"></a>
+#### MUS-SPEC-14-1299C: an automation outside a Project still runs while a Project’s budget is used up
+
+- Precondition: The used-up Project of 14-1299A, and a new-chat automation with no Project on a 10 minute interval.
+- Action: Let the schedule fire.
+- Expected result: The automation outside the Project runs on schedule and completes with one model call; the Project’s budget stop does not apply to it.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::an automation outside a Project still runs while a Project’s budget is used up`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: A chat target counts as in a Project when its chat is in one. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3

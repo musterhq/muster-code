@@ -5,8 +5,7 @@ import {copyText} from '../clipboard';
 import './message-meta.css';
 import {Tip} from './Tooltip';
 
-const clock=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-const fullDate=new Intl.DateTimeFormat(undefined,{dateStyle:'full',timeStyle:'long'});
+import {messageClock as clock,messageFullDate as fullDate} from '../messageClock';
 /** Result actions (Codex/Cursor): prompts get Edit and Fork; answers get Fork and, on the latest turn, Retry. Each returns when done. */
 export interface MessageActions {onEdit?:()=>void;onFork?:()=>Promise<unknown>;onRetry?:()=>Promise<unknown>;/** A chat for a checked-out server task: post this message to the task as a decision, as you ("via Muster · local"). */onDecision?:()=>Promise<unknown>}
 function ActionButton({label,icon,run}:{label:string;icon:React.ReactNode;run:()=>unknown}) {

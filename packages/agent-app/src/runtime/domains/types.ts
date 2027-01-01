@@ -142,6 +142,10 @@ export interface DomainHooks {
   setRemoteAgentResolver?(fn: RemoteAgentResolver | undefined): void;
   /** Handoff 1222: the single resolver that says whether a chat's current run is unattended (undefined clears it). */
   setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
+  /** #1299: the single resolver of the monthly-budget stop in force for a Project (the Projects domain sets it; undefined clears it). */
+  setProjectBudgetStop?(fn: ((projectId: string) => Promise<string | null>) | undefined): void;
+  /** #1299: why the Project's budget stop refuses a new run right now, or null. An unreadable spend, or no resolver, never blocks work. */
+  projectBudgetStop?(projectId: string): Promise<string | null>;
   /** An automation run a restart cut short: its chat is never continued automatically after the restart (undefined clears it). */
   setRestartHoldResolver?(fn: ((chatId: string) => boolean) | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
@@ -191,5 +195,7 @@ export const CHAT_CREATE_ID: unique symbol = Symbol('muster.chatCreateId');
 export type DomainHandler = (input: Record<string, unknown>) => unknown;
 /** SBX-13: sleep/wake, fanned out by the runtime's power coordinator (see power-events.ts). */
 export type DomainPowerEvent = { state: 'suspend'; at: number } | { state: 'resume'; at: number; sleptMs: number; suspendedAt: number | null };
-export interface DomainModule { handlers: Record<string, DomainHandler>; dispose?(): void | Promise<void>; power?(event: DomainPowerEvent): void | Promise<void> }
+export interface DomainModule { handlers: Record<string, DomainHandler>;
+  /** Reads the service itself makes (snapshots); never reachable as protocol commands. */
+  internal?: Record<string, DomainHandler>; dispose?(): void | Promise<void>; power?(event: DomainPowerEvent): void | Promise<void> }
 export type DomainFactory = (context: DomainContext) => DomainModule;

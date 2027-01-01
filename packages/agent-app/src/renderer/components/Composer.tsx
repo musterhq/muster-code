@@ -33,6 +33,7 @@ import { useWorkspaceSearch } from './ContextPicker';
 import { PluginIcon } from './PluginIcon';
 import { fileVisual } from './fileVisual';
 import { GoalEditor, GoalStrip } from './GoalStrip';
+import { platformShortcut } from './settings/shortcuts';
 import { canRecord, DICTATION_SHORTCUT_LABEL, useDictation } from '../dictation';
 import { ProjectPicker } from './ProjectPicker';
 import { RecordSkill, type SkillDraft } from './RecordSkill';
@@ -40,7 +41,7 @@ import { SKETCH_FILE_NAME, SketchPad, type SketchStroke } from './SketchPad';
 import { ConfirmSheet } from './ConfirmSheet';
 import { accessOptions, FullAccessConfirm } from './FullAccessConfirm';
 import { autoApprovalSupported } from '../../shared/provider-lanes';
-import { COMPOSER_COMMANDS, EFFORT_LABELS, SKILL_RECORDER_PROMPT, followUpAction, skillDraft, terminalText, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, attachmentKey, attachmentName, imageBlindModel, imageBlindWarning, toolBlindModel, toolCapableAlternative, TOOLS_BLIND_NOTICE, chipPayload, chipToken, skillToken, classifyPaste, configuredAccess, effectiveAccess, findChipRanges, findTokenRanges, formatBytes, insertToken, nextEffort, previewLimit, rankSections, readMentionQuery, readSlashQuery, saveFolderAccess, scoreItem, scoreQueryMatch, INIT_PROMPT, reviewPrompt, pendingQuestionItem, questionDigit, pluginPromptHint, terminalsPillLabel, skipsFullAccessConfirm, setFullAccessSkip, type ChipRange, type ComposerAccess, type ComposerChip, type ComposerCommandId, type TokenVocabulary } from './composerMenus';
+import { COMPOSER_COMMANDS, EFFORT_LABELS, SKILL_RECORDER_PROMPT, followUpAction, skillDraft, terminalText, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, attachmentKey, attachmentName, imageBlindModel, imageBlindWarning, toolBlindModel, toolCapableAlternative, TOOLS_BLIND_NOTICE, chipPayload, chipToken, skillToken, classifyPaste, configuredAccess, effectiveAccess, findChipRanges, findTokenRanges, formatBytes, insertToken, nextEffort, previewLimit, rankSections, readMentionQuery, readSlashQuery, saveFolderAccess, scoreItem, scoreQueryMatch, slashScore, slashStartsInput, INIT_PROMPT, reviewPrompt, pendingQuestionItem, questionDigit, pluginPromptHint, terminalsPillLabel, skipsFullAccessConfirm, setFullAccessSkip, type ChipRange, type ComposerAccess, type ComposerChip, type ComposerCommandId, type TokenVocabulary } from './composerMenus';
 import { QueuedMessages } from './QueuedMessages';
 import { CheckoutQueueBanner, isCheckoutQueued, sendWithCheckoutGuard } from './ParallelRunGuard';
 import { StashesPopover, usePromptStash } from './PromptStashes';
@@ -77,6 +78,8 @@ const NO_QUEUE: QueuedMessage[] = [];
 /** Paused goals the user chose to keep paused ("Keep paused"); not asked again this session. */
 const resumeDeclined = new Set<string>();
 const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent || '');
+/** #1265: shortcut labels name the keys of this platform: ⌘/⌥ on macOS, Ctrl/Alt elsewhere. */
+export const MOD_ENTER = platformShortcut('⌘Enter', MAC), ALT_ENTER = platformShortcut('⌥Enter', MAC);
 /** #401: the follow-up the runtime stored on the newest user message (read from the end; stops at that message). */
 function newestFollowUp(items: readonly TimelineItem[] | undefined): string {
   if (!items) return '';
@@ -1098,15 +1101,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
    * can never drift back out of parity. ----------------------------------------------------------- */
   // `/` lists skills and Muster's own commands only — plugins belong to `@` (mention) and the + menu,
   // not this trigger, which otherwise turns into a second dump of every installed plugin.
+  const slashAtStart = slash ? slashStartsInput(text, slash.start) : false;
   const commandRows: MenuRow[] = !slash ? [] : COMPOSER_COMMANDS.flatMap(command => {
-    const score = scoreItem(command.command, `${command.description} ${command.keywords}`, slash.query); if (score === null) return [];
+    const score = slashScore(command.command, `${command.description} ${command.keywords}`, slash.query, slashAtStart); if (score === null) return [];
     const Icon = COMMAND_ICONS[command.id];
     return [{ key: `command:${command.id}`, section: 'Commands', label: `/${command.command}`, mono: true, description: command.id === 'plan' ? (planMode ? 'Turn plan mode off' : 'Turn plan mode on') : command.description,
       icon: <span className={`composer-command-tile is-${command.id}`} style={typeof command.hue === 'number' ? { '--h': command.hue } as React.CSSProperties : undefined}><Icon size={12} /></span>,
       disabled: commandDisabled(command.id), score, run: () => runCommand(command.id, { start: slash.start, end: caret }) }];
   });
   const slashRows: MenuRow[] = !slash ? [] : buildSlashRows(slash.query, skills, skill => insertChip(skillChip(skill), { start: slash.start, end: caret }), commandRows,
-    slash.start===0 ? {commands:providers.find(p=>p.id===chat.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined);
+    slash.start===0 ? {commands:providers.find(p=>p.id===chat.providerId)?.slashCommands,insert:token=>replaceRange(0,caret,token)} : undefined, slashAtStart);
 
   const mentionRange = mention ? { start: mention.start, end: caret } : undefined;
   const mentionRows: MenuRow[] = !mention ? [] : (() => {
@@ -1146,7 +1150,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     onSaveSkill: openSaveSkill, saveSkillDisabled: chat.archived,
     onSketch: () => openSketch(), sketchDisabled: chat.archived,
     onMention: () => { const range = currentRange(); setMenu(null); savedSelection.current = null; const lead = range.start > 0 && !/\s/.test(text[range.start - 1]) ? ' ' : ''; setDismissed(null); replaceRange(range.start, range.end, `${lead}@`); },
-    backgroundDescription: hasPayload ? 'Send this as a new chat and stay here · ⌥Enter' : 'Write a message first · ⌥Enter', backgroundDisabled: !hasPayload || chat.archived || attachments.length > 0, onBackground: () => void startInBackground(),
+    backgroundDescription: hasPayload ? `Send this as a new chat and stay here · ${ALT_ENTER}` : `Write a message first · ${ALT_ENTER}`, backgroundDisabled: !hasPayload || chat.archived || attachments.length > 0, onBackground: () => void startInBackground(),
     compareDescription: !chat.folderId ? 'Open a chat in a Git folder first' : staging ? 'Waiting for attachments' : hasPayload ? 'Run this on 2–4 models, each in its own worktree' : 'Write a message first',
     compareDisabled: !hasPayload || chat.archived || !chat.folderId || staging || recoveryNeeded, onCompare: () => { setMenu(null); setComparing(true); },
     onStash: () => { setMenu(null); void promptStash.stash(); }, stashDisabled: chat.archived || !hasPayload, onStashes: () => { setMenu(null); promptStash.setOpen(true); },
@@ -1436,13 +1440,13 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         {answer ? <button type="button" data-testid="composer-primary" className="composer-send" aria-label={answer.last ? 'Submit answer' : 'Next question'}
           disabled={chat.archived || answer.responding} onClick={() => void answerQuestion()}><ArrowUp size={15} strokeWidth={2.25} /></button>
           : running && hasPayload
-          ? <Tip label={`${followUpVerb} (Enter) · ${invertVerb} (⌘Enter)`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={`${followUpVerb} (Enter) · ${invertVerb} ⌘Enter`} disabled={queueing || staging || chat.archived || recoveryNeeded} onClick={() => void followUp(false)}>{followUpVerb === 'Queue' ? <Clock size={15} /> : <ArrowUp size={15} strokeWidth={2.25} />}</button></Tip>
+          ? <Tip label={`${followUpVerb} (Enter) · ${invertVerb} (${MOD_ENTER})`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={`${followUpVerb} (Enter) · ${invertVerb} ${MOD_ENTER}`} disabled={queueing || staging || chat.archived || recoveryNeeded} onClick={() => void followUp(false)}>{followUpVerb === 'Queue' ? <Clock size={15} /> : <ArrowUp size={15} strokeWidth={2.25} />}</button></Tip>
           : running ? stopping
             ? <button data-testid="composer-primary" type="button" className="composer-stop is-stopping" aria-label={forceStop ? 'Force stop' : 'Stopping run'} disabled={!forceStop} title={forceStop ? 'The run has not stopped yet. Stop it again.' : 'Stopping…'} onClick={() => void stopChat(chat.id)}>
               <LoaderCircle size={26} className="composer-stop-ring composer-spin" aria-hidden="true" /><Square size={10} fill="currentColor" />{forceStop && <span>Force stop</span>}</button>
             : <Tip label="Stop"><button data-testid="composer-primary" type="button" className="composer-stop" aria-label="Stop" onClick={() => void stopChat(chat.id)}><Square size={11} fill="currentColor" /></button></Tip>
             : continuingGoal ? <Tip label="Continuing goal…"><button data-testid="composer-primary" type="button" className="composer-send is-continuing" aria-label="Continuing goal…" disabled><LoaderCircle size={15} className="composer-spin" /></button></Tip>
-            : <Tip label={recoveryNeeded ? 'Check the existing provider attempt before sending again' : chat.archived ? 'Restore this chat before sending' : sending ? 'Sending message…' : staging ? 'Waiting for attachments to upload' : sendError ? 'Retry message' : modEnter ? 'Send (⌘Enter) · New line (Enter) · New chat in background (⌥Enter)' : 'Send (Enter) · New line (Shift+Enter) · New chat in background (⌥Enter)'}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={sending ? 'Sending' : modEnter ? 'Send (⌘Enter)' : 'Send (Enter)'}
+            : <Tip label={recoveryNeeded ? 'Check the existing provider attempt before sending again' : chat.archived ? 'Restore this chat before sending' : sending ? 'Sending message…' : staging ? 'Waiting for attachments to upload' : sendError ? 'Retry message' : modEnter ? `Send (${MOD_ENTER}) · New line (Enter) · New chat in background (${ALT_ENTER})` : `Send (Enter) · New line (Shift+Enter) · New chat in background (${ALT_ENTER})`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={sending ? 'Sending' : modEnter ? `Send (${MOD_ENTER})` : 'Send (Enter)'}
              
               disabled={primaryDisabled} onClick={() => submit()}>{sending ? <LoaderCircle size={15} className="composer-spin" /> : <ArrowUp size={15} strokeWidth={2.25} />}</button></Tip>}
       </div>

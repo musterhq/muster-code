@@ -65,6 +65,8 @@ Boundaries:
 | [MUS-SPEC-07-1278B](07-files-editor-and-search.md#mus-spec-07-1278b) | Every planted match is found at each size, case is ignored, the matches are in order, and a word on every line stops at the 5,000-match limit and reports that it stopped. | [`Find finds every match at 64 KB, 256 KB, 512 KB and past it, ignores case, and says when it stopped counting at its limit`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-07-1278C](07-files-editor-and-search.md#mus-spec-07-1278c) | The file shows as source with no notice, the bar counts every planted match as 1/N with no plus, and the common word reads 1/5000+. | [`a 512 KB file: Find counts every match, and a word on every line reads "5000+" instead of a count that looks complete`](../../../packages/agent-app/tests/file-big-512-dom.tsx) |
 | [MUS-SPEC-07-1278D](07-files-editor-and-search.md#mus-spec-07-1278d) | The over-1 MB file shows a notice that it is larger than 1 MB and that Find and selection still work; the smaller file and the text file show no notice; Find counts every planted match in the large file. | [`a file past 1 MB says its syntax colours are off, a smaller one and a plain-text file say nothing, and Find still counts the whole file`](../../../packages/agent-app/tests/file-big-512-dom.tsx) |
+| [MUS-SPEC-07-1265A](07-files-editor-and-search.md#mus-spec-07-1265a) | The first chat result shows Ctrl+1 and no Mac glyphs. | [`on Linux the search result shortcut reads Ctrl+1`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
+| [MUS-SPEC-07-1265B](07-files-editor-and-search.md#mus-spec-07-1265b) | Document and reply snippets have no Markdown marks and keep the highlight. | [`search snippets read as plain words, without the Markdown marks of a reply or document`](../../../packages/agent-app/tests/existing-ui-1265.test.ts) |
 | [MUS-SPEC-07-1231A](07-files-editor-and-search.md#mus-spec-07-1231a) | The comment on "4. Payment" is found again on "5. Payment … 45 days" after a Penalties clause is inserted above it and the wording changes, never on Penalties, and is detached when the clause is removed. | [`a contract comment stays on the Payment clause after the agent inserts a Penalties clause above it`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
 | [MUS-SPEC-07-1231B](07-files-editor-and-search.md#mus-spec-07-1231b) | All 9 cell comments stay on their rows after 3 rows are inserted; the Hardware comment reads "Budget!C10 (was C7)"; a new column moves it to D10; a deleted row gives no cell; a range keeps its size. | [`all 9 spreadsheet comments stay on their rows after the agent inserts 3 rows, and the label names the new cell`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
 | [MUS-SPEC-07-1231C](07-files-editor-and-search.md#mus-spec-07-1231c) | A comment saved before anchors loads with no anchor and keeps its text; a malformed anchor is dropped and the comment kept; what a work account receives has only surface, which, label, box, body and id, with no passage, cell value, heading, quote or revision. | [`comments saved before anchors still load, and a work account still receives no file text`](../../../packages/agent-app/tests/file-anchor-1231.test.ts) |
@@ -626,6 +628,28 @@ Boundaries:
 - Environment: jsdom with the real file viewer and store.
 - Known gaps: jsdom, not a real browser. Colours past 1 MB stay off by design (MAX_HIGHLIGHT_SOURCE); the notice replaced a silent plain render.
 - Evidence: local; cd packages/agent-app && esbuild tests/file-big-512-dom.tsx (bundle, node, esm, packages external) to dist/tests/file-big-512-dom.mjs, then MUSTER_DEVICE_PLATFORM=darwin node dist/tests/file-big-512-dom.mjs; exit 0; 2 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+
+<a id="mus-spec-07-1265a"></a>
+#### MUS-SPEC-07-1265A: On Windows and Linux the search result shortcut reads Ctrl+1
+
+- Precondition: Search (⌘K) open on Linux with a chat that matches by message content.
+- Action: Type "migration".
+- Expected result: The chat row's shortcut reads "Ctrl+1", and no shortcut in the list shows ⌘, ⌥ or ⇧.
+- Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::on Linux the search result shortcut reads Ctrl+1`
+- Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
+- Known gaps: Command rows use the same formatter; their Linux label is read in spotlight-palette-dom.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-07-1265b"></a>
+#### MUS-SPEC-07-1265B: Search snippets read as plain words, without Markdown marks
+
+- Precondition: A project task with a Markdown document and an agent reply in Markdown (heading, bold, list, link, code, quote).
+- Action: Search the workspace for "cookie".
+- Expected result: The document and comment snippets read "Plan Replace the session cookie before the redirect." and "Findings A stale cookie loops the redirect (trace). …" with no #, *, `, > or link targets; underscores inside a word stay; "cookie" is still highlighted.
+- Test: `packages/agent-app/tests/existing-ui-1265.test.ts::search snippets read as plain words, without the Markdown marks of a reply or document`
+- Environment: Node 24, the real runtime service with a fake provider (wave3 harness); no Electron.
+- Known gaps: The palette rendering of the snippet is not driven here; the chat search uses the same snippet builder as the comment rows.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-07-1231a"></a>
 #### MUS-SPEC-07-1231A: A file comment stays on its text after the file changes

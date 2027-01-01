@@ -22,6 +22,7 @@ import { showWelcomeGuide } from './WelcomeChecklist';
 import { runMenuAction, useNavHistory } from '../menuActions';
 import { COMMAND_PREFIX, commandRows, paletteEmptyState, parsePaletteQuery, type CommandContext, type CommandId, type CommandRow } from '../commandPalette';
 import { FileTypeIcon } from './FileTypeIcon';
+import { platformShortcut } from './settings/shortcuts';
 import { ResourceState } from './ResourceState';
 import { useStore } from '../useStore';
 import { StatusDot } from './StatusDot';
@@ -444,7 +445,7 @@ function SpotlightSearchPanel({ onClose, initialQuery = '' }: { onClose: () => v
             {row.row.snippet && <span className="spotlight-row-snippet"><Highlighted text={row.row.snippet} ranges={row.row.snippetRanges ?? []} /></span>}
           </span>
           <span className="spotlight-row-location">{row.row.location}</span>
-          {chatIndex >= 0 && chatIndex < MAX_CHAT_RESULTS && <kbd className="spotlight-shortcut">⌘{chatIndex + 1}</kbd>}
+          {chatIndex >= 0 && chatIndex < MAX_CHAT_RESULTS && <kbd className="spotlight-shortcut">{platformShortcut(`⌘${chatIndex + 1}`, isMac)}</kbd>}
         </button>;
       }
       case 'more':
@@ -483,7 +484,7 @@ function SpotlightSearchPanel({ onClose, initialQuery = '' }: { onClose: () => v
         return <button key={row.key} type="button" {...common}>
           <span className="spotlight-row-icon"><ActionIcon id={row.row.action.id} /></span>
           <span className="spotlight-row-title"><Highlighted text={row.row.action.label} ranges={row.row.labelRanges} /></span>
-          <kbd className="spotlight-shortcut">{row.row.action.shortcut}</kbd>
+          <kbd className="spotlight-shortcut">{platformShortcut(row.row.action.shortcut, isMac)}</kbd>
         </button>;
       case 'setting':
         return <button key={row.key} type="button" {...common}>
@@ -516,7 +517,7 @@ function SpotlightSearchPanel({ onClose, initialQuery = '' }: { onClose: () => v
             {detail && <span className="spotlight-row-snippet">{detail}</span>}
           </span>
           <span className="spotlight-row-location">{command.group}</span>
-          {command.shortcut && <kbd className="spotlight-shortcut">{command.shortcut}</kbd>}
+          {command.shortcut && <kbd className="spotlight-shortcut">{platformShortcut(command.shortcut, isMac)}</kbd>}
         </button>;
       }
     }

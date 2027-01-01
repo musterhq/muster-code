@@ -10,6 +10,7 @@
  * highlight ranges for every term inside it.
  */
 import type { TimelineItem } from '../shared/protocol.ts';
+import { markdownPlainText } from '../shared/search-query.ts';
 
 export interface ChatSearchHit {
   chatId: string;
@@ -48,9 +49,9 @@ export function searchTerms(query: string): string[] {
   return [...seen].sort((a, b) => b.length - a.length).slice(0, MAX_TERMS);
 }
 
-/** The window around the first term hit, flattened to one line, with every term occurrence highlighted. */
+/** The window around the first term hit, flattened to one line without Markdown marks (#1265), with every term occurrence highlighted. */
 export function buildSnippet(text: string, terms: readonly string[], context = SNIPPET_CONTEXT): { snippet: string; ranges: Array<[number, number]> } {
-  const flat = text.replace(/\s/g, ' '); // same length, so indexes line up with `text`
+  const flat = markdownPlainText(text).replace(/\s/g, ' ');
   const lower = foldCase(flat);
   let first = -1, firstLength = 0;
   for (const term of terms) {

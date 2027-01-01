@@ -39,6 +39,8 @@ export interface DelegationCommands {
   'delegation.children': { input: { chatId: string }; output: DelegatedTask[] };
   /** Stops every working chat this chat started, and theirs. */
   'delegation.stopChildren': { input: { chatId: string }; output: { stopped: number } };
+  /** Stops one chat this chat started (or one below it) and the chats it started (#1280). */
+  'delegation.stopChild': { input: { chatId: string; childId: string }; output: { stopped: number } };
 }
 export type DelegationEvent = never;
-export const DELEGATION_COMMANDS = { 'delegation.children': true, 'delegation.stopChildren': true } as const satisfies Record<keyof DelegationCommands, true>;
+export const DELEGATION_COMMANDS = { 'delegation.children': true, 'delegation.stopChildren': true, 'delegation.stopChild': true } as const satisfies Record<keyof DelegationCommands, true>;

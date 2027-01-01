@@ -1,4 +1,4 @@
-// Delegation workflows (#44, #1266): the real service with a fake provider whose turns call the muster_delegation tools
+// Delegation workflows (#44, #1266) and background waits (#1280): the real service with a fake provider whose turns call the muster_delegation tools
 // over the real loopback host, exactly as the per-chat MCP process does. Synthetic data only, in a temporary data folder.
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createAgentService} from '../../src/runtime/service.ts';
 import type {ProviderAdapter,ProviderInput,ProviderResult} from '../../src/runtime/provider.ts';
-import type {Chat,TimelineItem} from '../../src/shared/protocol.ts';
+import type {AgentEvent,Chat,TimelineItem} from '../../src/shared/protocol.ts';
 
 export type Service=ReturnType<typeof createAgentService>;
 export type Tools={call(tool:string,args?:Record<string,unknown>):Promise<{text:string;isError:boolean}>};
@@ -55,8 +55,8 @@ export type Fake=ReturnType<typeof harness>;
 
 export async function setup(t:TestContext,options:{dataDir?:string;access?:Chat['permissionMode']}={}){
   const dataDir=options.dataDir??await directory(t),work=await directory(t,'muster-1266-work-');
-  const fake=harness(dataDir);
-  const service=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>service.dispose());
+  const fake=harness(dataDir),events:AgentEvent[]=[];
+  const service=createAgentService({dataDir,provider:fake.provider,onEvent(event){events.push(event);}});t.after(()=>service.dispose());
   const folder=await service.invoke('folder.add',{path:work});
   const chat=async(title:string,access:Chat['permissionMode']=options.access??'workspace')=>{
     const created=await service.invoke('chat.create',{folderId:folder.id});
@@ -64,13 +64,13 @@ export async function setup(t:TestContext,options:{dataDir?:string;access?:Chat[
     await service.invoke('chat.selectProvider',{id:created.id,providerId:'alpha',model:'alpha-1'});
     return service.invoke('chat.setPermissionMode',{id:created.id,permissionMode:access!,...(access==='full'?{acknowledgeFullAccess:true}:{})});
   };
-  return {dataDir,service,fake,folder,chat};
+  return {dataDir,service,fake,folder,chat,events};
 }
 /** A second service on the same data folder: Muster started again. */
 export function restart(t:TestContext,dataDir:string){
-  const fake=harness(dataDir);
-  const service=createAgentService({dataDir,provider:fake.provider,onEvent(){}});t.after(()=>service.dispose());
-  return {service,fake};
+  const fake=harness(dataDir),events:AgentEvent[]=[];
+  const service=createAgentService({dataDir,provider:fake.provider,onEvent(event){events.push(event);}});t.after(()=>service.dispose());
+  return {service,fake,events};
 }
 export const timeline=async(service:Service,id:string):Promise<TimelineItem[]>=>(await service.invoke('chat.timeline',{id})).items;
 export const notices=async(service:Service,id:string,kind:string)=>(await timeline(service,id)).filter(item=>item.kind==='notice'&&item.data?.kind===kind);
