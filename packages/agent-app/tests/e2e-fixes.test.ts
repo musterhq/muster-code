@@ -22,7 +22,7 @@ async function until<T>(fn: () => Promise<T | undefined | null | false> | T | un
 async function service(t: TestContext) {
   const dataDir = await mkdtemp(join(tmpdir(), 'muster-e2e-fixes-'));
   const repo = join(dataDir, 'oss-repo');
-  execFileSync('git', ['init', '-q', '-b', 'main', repo]); execFileSync('git', ['-C', repo, 'config', 'user.email', 't@t']); execFileSync('git', ['-C', repo, 'config', 'user.name', 't']);
+  execFileSync('git', ['init', '-q', '-b', 'main', repo]); execFileSync('git', ['-C', repo, 'config', 'user.email', 't@t']); execFileSync('git', ['-C', repo, 'config', 'user.name', 't']); execFileSync('git', ['-C', repo, 'config', 'gc.auto', '0']);
   await writeFile(join(repo, 'README.md'), '# oss\n'); execFileSync('git', ['-C', repo, 'add', '.']); execFileSync('git', ['-C', repo, 'commit', '-qm', 'init']);
   const answers: unknown[] = [], stopped = new Set<string>();
   const slow = new Map<string, () => void>();
@@ -56,7 +56,7 @@ async function service(t: TestContext) {
     },
   };
   const s = createAgentService({ dataDir, provider, onEvent() {} });
-  t.after(async () => { for (const r of slow.values()) r(); await s.dispose(); await rm(dataDir, { recursive: true, force: true }); });
+  t.after(async () => { for (const r of slow.values()) r(); await s.dispose(); await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
   const folder = await s.invoke('folder.add', { path: repo });
   const project = await s.invoke('project.create', { name: 'OSSMANAGER', goal: '', folderIds: [folder.id] });
   const member = (name: string) => s.invoke('project.members.add', { projectId: project.id, name, kind: 'agent', role: 'agent', title: name, runner: { providerId: 'scripted', model: 'scripted-model' } });
