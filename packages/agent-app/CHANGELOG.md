@@ -13,6 +13,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Agent chats on models without tool search send about 4,500 fewer tokens of tool definitions per message. The browser, computer-use and office tools load when the agent first needs them, in the same turn, and the office tools load at once when a message asks for a Word, Excel, PowerPoint or PDF file.
 - A project message with no named agent is no longer handed to the project lead by itself, including from older phones and their queued messages. Name an agent with @ to delegate.
 - The agent reopens and checks every Word and Excel file it saves before saying it is done, and tells you about formula cells without a saved value or tracked changes and comments it lost.
+- Files that local and API-key models write now show their real diff in the edit card: unchanged lines are no longer marked as added, and long rewrites are no longer cut at 200 lines.
+- Line counts agree everywhere. A new file's final newline no longer counts as an extra line, and a file created at the start of a turn is no longer left out of the turn's total.
+- Changes now shows an edit the file view sent you there to review, such as a line replaced by thousands of generated lines, instead of saying it is too complex.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
 - A word starting with / in the middle of a message stays text unless it names a command, so Enter sends it. The new-chat goal box matches the chat goal editor.
 - The welcome window opens in your saved theme (dark on a first run), so it no longer flashes light before the dark app.
