@@ -138,7 +138,8 @@
   --file-purple: #8a4fd0;
   --file-teal: #13837f;
   --text-dim: rgb(29 29 31 / 74%);
-  --text-faint: rgb(29 29 31 / 52%);
+  /* 64%: the faint captions and section labels reach 4.5:1 on every light surface, the sidebar's selected row included (52% gave 3.4:1, #1265 D48). */
+  --text-faint: rgb(29 29 31 / 64%);
   --accent: #3b6a93;
   --danger: #c4314b;
   --ok: #2c7a4f;

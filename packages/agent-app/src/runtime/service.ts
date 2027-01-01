@@ -71,7 +71,7 @@ import { createNativeThreadBridge } from './codex-native.ts';
 import { createNativeTurnObserver } from './native-turns.ts';
 import { createNativeQueueMirror } from './native-queue.ts';
 import { ChatAttachments, attachedFileLines } from './attachments.ts';
-import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
+import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, RunAttemptBudget, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
 import { IMAGES_OMITTED_EVENT, imagesOmittedNotice } from './adapters/request-size.ts';
 import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
 import { createDomainHooks } from './domains/hooks.ts';
@@ -1087,14 +1087,19 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         const givenServices = connected ? forProvider(connected) : undefined;
         let continuationPrompt: string | undefined;
+        // #1293: one cap on failed provider calls for the whole run, shared by the route's own tries, the retries and continuations.
+        const attempts = new RunAttemptBudget();
+        /** The run's failure count when the latest attempt started, to tell whether the route already counted its failure. */
+        let failuresBefore = 0;
         const attempt = () => {
+          failuresBefore = attempts.failures;
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
           if(run.stopped)return Promise.resolve(stoppedBeforeDispatch);
           const directive=domainHooks.projectDelivery(chat,accepted.runId);
           const attemptPrompt=continuationPrompt ?? contextualPrompt;
           run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
-          contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
+          contextWindow, attempts, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1403,7 +1408,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           },
         }).finally(() => { run.providerAttempt = undefined; });
         };
-        const retried = await withAdmissionRetry(attempt, {signal: run.retry.signal, onWait(wait) {
+        const retried = await withAdmissionRetry(attempt, {signal: run.retry.signal, budget: attempts, onWait(wait) {
           if (disposed) return;
           retryReason = wait.reason ?? 'admission';
           retryDetail = wait.detail;
@@ -1429,6 +1434,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         else if (retried.retries && result.recovery?.kind === 'admission-rejected') {
           result = {...result, recovery: {...result.recovery, reason: `${result.recovery.reason} Stopped after ${retried.retries} automatic ${retried.retries === 1 ? 'retry' : 'retries'}.`}};
         }
+        if (retried.capped && result.recovery && result.recovery.kind !== 'cancelled') result = {...result, recovery: {...result.recovery, reason: attempts.stopped(result.recovery.reason)}};
         // The provider asked for a longer wait than a run is held open: say when, rather than retrying early.
         if (retried.retryAt && result.recovery?.kind === 'admission-rejected') result = {...result, recovery: {...result.recovery, reason: `${result.recovery.reason} The provider asked to wait until ${retryClock(retried.retryAt)}.`}};
         if (disposed) return;
@@ -1462,6 +1468,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           if (transient) {
             turnRecoveryHandled = true;
             if (continuations >= 2) break;
+            // #1293: a continuation is one more provider call; the run's cap counts it with the route's own tries.
+            if (attempts.failures === failuresBefore) attempts.fail();
+            if (attempts.exhausted) { result = {...result, recovery: {...result.recovery!, reason: attempts.stopped(result.recovery!.reason)}}; break; }
             const delayMs = Math.max(1_000, result.failure?.retryAfterMs ?? [5_000, 10_000][continuations]!);
             if (delayMs > RETRY_AFTER_CAP_MS) { result = {...result, recovery:{...result.recovery!, reason:`${asSentence(result.recovery!.reason)} The provider asked to wait until ${retryClock(Math.min(Date.now() + delayMs, 8.64e15))}.`}}; break; }
             store.appendItem(chatId, 'notice', result.recovery!.reason, 'failed', {recovery:result.recovery, providerThreadId:current!.providerThreadId, providerTurnId:current!.providerTurnId});

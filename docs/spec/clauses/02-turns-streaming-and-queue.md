@@ -113,6 +113,8 @@ Boundaries:
 | [MUS-SPEC-02-1239B](02-turns-streaming-and-queue.md#mus-spec-02-1239b) | A window that missed a whole turn shows it after the next live event, and a stale probe catches up, both through the replay and without downloading the chat again. | [`a window that missed chat events catches up with only the missed rows, without re-reading the whole chat`](../../../packages/agent-app/tests/reconnect-replay-1239.test.ts) |
 | [MUS-SPEC-02-1264A](02-turns-streaming-and-queue.md#mus-spec-02-1264a) | While Muster retries an HTTP 500, the retry row shows the provider’s own error instead of “did not start”; after the retries the chat fails with that error and no rate-limit resume is armed. A 503 or 529, and a 500 whose words say rate limit or quota, still count as limits. | [`an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit`](../../../packages/agent-app/tests/admission-retry.test.ts) |
 | [MUS-SPEC-02-1264B](02-turns-streaming-and-queue.md#mus-spec-02-1264b) | A message sent while a provider retry is pending is queued, not refused; after the retried turn it is sent once, in order. A caller that does not ask for the queue still gets the plain answer. | [`a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back`](../../../packages/agent-app/tests/admission-retry.test.ts) |
+| [MUS-SPEC-02-1293A](02-turns-streaming-and-queue.md#mus-spec-02-1293a) | A run whose OpenAI-compatible endpoint answers every request with HTTP 500 makes 8 provider calls in total, not 24: the route's own tries and the run's automatic retries share one cap. The chat fails with the provider's error followed by "Stopped after 8 failed provider calls, the most one run makes." | [`#1293 a run whose provider always fails stops at one cap on failed provider calls across both retry layers, and says why`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
+| [MUS-SPEC-02-1293B](02-turns-streaming-and-queue.md#mus-spec-02-1293b) | With a cap of 3, a route that does not count its own calls stops after 3 failed attempts and reports the cap; without a cap the plain schedule of 6 attempts is unchanged. | [`#1293 a route that does not count its own calls uses one slot of the cap per failed attempt`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
 
 ### Tool rows when a turn ends
 
@@ -1220,3 +1222,27 @@ Boundaries:
 - Environment: Node test runner with mocked timers and a scripted provider; no provider or network.
 - Known gaps: The composer side (draft cleared, queued row shown, no refusal) is checked in tests/composer-components.tsx without a running app.
 - Evidence: UNVERIFIED
+
+### One cap on failed provider calls per run (#1293)
+
+<a id="mus-spec-02-1293a"></a>
+#### MUS-SPEC-02-1293A: a run whose provider always fails stops at one cap on failed provider calls across both retry layers, and says why
+
+- Precondition: A custom OpenAI-compatible endpoint that answers every request with HTTP 500, "Synthetic upstream failure" and Retry-After 0, so the route's own quick tries run at once.
+- Action: Send a message and let every automatic retry run.
+- Expected result: The endpoint receives 8 requests in total (before: 4 route tries for each of 6 run attempts, 24 requests). The retry row ends failed, and the chat fails with "The provider attempt failed: Fixture returned HTTP 500: Synthetic upstream failure (after 1 automatic retry). Stopped after 8 failed provider calls, the most one run makes."
+- Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a run whose provider always fails stops at one cap on failed provider calls across both retry layers, and says why`
+- Environment: Node test runner with mocked timers and a fake fetch; the agent service with a temp data folder; no provider or network.
+- Known gaps: The continuation after a failure that started work (the third layer) counts against the same cap, but only its unit logic is covered, not a service run that reaches the cap there.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
+
+<a id="mus-spec-02-1293b"></a>
+#### MUS-SPEC-02-1293B: a route that does not count its own calls uses one slot of the cap per failed attempt
+
+- Precondition: A provider attempt that always fails before it starts (connection reset), on a route that does not count its own calls, and a run cap of 3 failed calls.
+- Action: Run it through the automatic retries with the cap, then again without one.
+- Expected result: With the cap, 3 attempts run, the result is marked capped after 2 retries, and the reason reads "… (after 2 automatic retries). Stopped after 3 failed provider calls, the most one run makes." Without a cap, the plain schedule runs 6 attempts and nothing is marked capped.
+- Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a route that does not count its own calls uses one slot of the cap per failed attempt`
+- Environment: Node test runner with mocked timers and a scripted attempt; no provider or network.
+- Known gaps: Codex and CLI routes are covered only through this shared retry helper, not through a service run.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
