@@ -177,6 +177,8 @@ export interface DomainContext {
   appToolApproval?(chatId: string, request: { server: string; tool: string; arguments: Record<string, unknown>; readOnly: boolean; app: string }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
 
+/** #1266: set on a domain's own chat.create input to fix the new chat's id. A symbol, so no IPC caller can set it. */
+export const CHAT_CREATE_ID: unique symbol = Symbol('muster.chatCreateId');
 export type DomainHandler = (input: Record<string, unknown>) => unknown;
 /** SBX-13: sleep/wake, fanned out by the runtime's power coordinator (see power-events.ts). */
 export type DomainPowerEvent = { state: 'suspend'; at: number } | { state: 'resume'; at: number; sleptMs: number; suspendedAt: number | null };

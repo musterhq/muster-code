@@ -78,7 +78,7 @@ import { MODEL_SUBSTITUTED_EVENT } from './adapters/http-chat.ts';
 import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
 import { createDomainHooks } from './domains/hooks.ts';
 import { createDomains } from './domains/index.ts';
-import type { DomainFactory } from './domains/types.ts';
+import { CHAT_CREATE_ID, type DomainFactory } from './domains/types.ts';
 import { createPowerEvents, isPowerState, type PowerOutcome, type PowerState } from './power-events.ts';
 import { ARCHIVE_RUNNING_WARNING, MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES, MAX_QUEUED_MESSAGES, MAX_QUEUED_TEXT, REASONING_EFFORTS, type ReasoningEffort } from '../shared/protocol.ts';
 import type { ChatGoal } from '../shared/domains/goals-protocol.ts';
@@ -2023,7 +2023,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     steered.set(requestId, chatId);
     if (disposed) return {steered:true};
     run.seal?.();
-    store.appendItem(chatId, 'user', message, undefined, {steered:true, requestId, ...(chips.skillIds?.length ? {skillIds:chips.skillIds} : {}), ...(chips.pluginIds?.length ? {pluginIds:chips.pluginIds} : {})});
+    store.appendItem(chatId, 'user', message, undefined, {...domainHooks.sendData(chatId, requestId), steered:true, requestId, ...(chips.skillIds?.length ? {skillIds:chips.skillIds} : {}), ...(chips.pluginIds?.length ? {pluginIds:chips.pluginIds} : {})});
     timeline(chatId);
     return {steered:true};
   }
@@ -2265,7 +2265,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const permissionMode = defaults.permissionMode && ['read-only','workspace','auto','full'].includes(defaults.permissionMode) ? defaults.permissionMode : legacyAsk ? 'read-only' : undefined;
         // Nothing chosen anywhere: the first ready provider. Nothing ready: an unbound chat that shows "Connect a model".
         const initial = defaults.providerId && defaults.model?.trim() ? {providerId: defaults.providerId, model: defaults.model.trim()} : firstReadyModel(provider.info());
-        let result = store.createChat({assistantName,...(assistantAvatar&&assistantName?{assistantAvatar}:{}),folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
+        // #1266: only in-process callers (a domain) can fix the new chat's id: a symbol key never survives IPC.
+        const fixedId = (p as Record<symbol, unknown>)[CHAT_CREATE_ID] === undefined ? undefined : id((p as Record<symbol, unknown>)[CHAT_CREATE_ID]);
+        let result = store.createChat({...(fixedId ? {id: fixedId} : {}),assistantName,...(assistantAvatar&&assistantName?{assistantAvatar}:{}),folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
         if (initial.providerId && /^[a-zA-Z0-9_-]{1,128}$/.test(initial.providerId)) {
           // Bind the default provider exactly as chat.selectProvider would, so the first send needs no reselection.
           let bindingId: string | undefined;
