@@ -4,7 +4,7 @@ export type ScopedComputerState = 'not-created'|'running'|'stopped'|'unavailable
 /** 'none': no network interface. 'egress': outbound internet (Docker bridge); requires explicit confirmation. */
 export type ScopedComputerNetwork = 'none'|'egress';
 /** What went wrong, so the UI can offer the matching fix instead of one generic Docker message. */
-export type ScopedComputerProblem = 'docker-missing'|'daemon-down'|'image'|'ownership'|'policy'|'integrity'|'dependency'|'workspace-missing';
+export type ScopedComputerProblem = 'docker-missing'|'docker-permission'|'daemon-down'|'image'|'ownership'|'policy'|'integrity'|'dependency'|'workspace-missing';
 export const SCOPED_COMPUTER_MAX_TIMEOUT_MS = 2*60*60*1000;
 export const SCOPED_COMPUTER_DEFAULT_TIMEOUT_MS = 30*60*1000;
 export const SCOPED_COMPUTER_MAX_RUNNING = 2;
