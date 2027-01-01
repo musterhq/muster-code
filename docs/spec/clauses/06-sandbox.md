@@ -32,6 +32,7 @@ A PR that changes this area adds its cases here first: one row in this table, th
 | [MUS-SPEC-06-665J](06-sandbox.md#mus-spec-06-665j) | The permission mode and instructions each of the three routes receives for a sandboxed chat. | [`#653 HTTP, Gemini and Cursor routes run a sandboxed chat read-only and are told plainly they have no sandbox tools`](../../../packages/agent-app/tests/sandbox-honesty.test.ts) |
 | [MUS-SPEC-06-665K](06-sandbox.md#mus-spec-06-665k) | The sheet text, the calls made after Cancel and after Leave sandbox, the access label, the footer chip text, and the Full access confirmation that follows. | [`raising access in a sandbox chat asks to leave the sandbox first, and Cancel changes nothing`](../../../packages/agent-app/tests/sandbox-honesty-dom.tsx) |
 | [MUS-SPEC-06-665L](06-sandbox.md#mus-spec-06-665l) | The warning text, the warning chip, the disabled Sandbox row and its reason, that clicking sends nothing, and the "runs where" text for a model that can. | [`a sandbox chat on a model whose tools cannot use the sandbox is warned, and the Sandbox choice is disabled with the reason`](../../../packages/agent-app/tests/sandbox-honesty-dom.tsx) |
+| [MUS-SPEC-06-1298A](06-sandbox.md#mus-spec-06-1298a) | Real Docker stderr for a refused socket (EACCES, "permission denied while trying to connect") gets the permission problem and message, with no download tried or retried; daemon not running, a network pull failure and an unknown error keep their own messages. | [`a Docker socket that refuses the user reads as a permission problem, not a failed download`](../../../packages/agent-app/tests/scoped-computers.test.ts) |
 
 ### Sandbox honesty
 
@@ -187,4 +188,15 @@ A PR that changes this area adds its cases here first: one row in this table, th
 - Test: `packages/agent-app/tests/scoped-computers.test.ts::named assistants retain an isolated computer across restarts while ordinary chats stay scratch`
 - Environment: Scoped computer service and a controlled Docker backend.
 - Known gaps: Live Docker verified separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-06-1298a"></a>
+#### MUS-SPEC-06-1298A: No permission on the Docker socket is reported as a permission problem
+
+- Precondition: Docker is installed and running, but the Docker socket refuses Muster's user (not in the docker group, no rootless Docker).
+- Action: Start a scoped computer.
+- Expected result: The start fails with a message that Muster's user can't use Docker on this machine and to check the docker group or rootless Docker. It never says the Linux image could not be downloaded, and no download is tried or retried. Docker not running, a failed image download and an unknown error keep their own messages.
+- Test: `packages/agent-app/tests/scoped-computers.test.ts::a Docker socket that refuses the user reads as a permission problem, not a failed download`
+- Environment: Node test runner with a controlled Docker runner that returns real Docker stderr lines.
+- Known gaps: Real Docker and a real refused socket are not used.
 - Evidence: UNVERIFIED

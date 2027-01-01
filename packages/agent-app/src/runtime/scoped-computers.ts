@@ -115,6 +115,8 @@ const MAX_WALK=100_000;
 const DISK_CHECK_MS=5000;
 const formatGiB=(bytes:number)=>bytes>=1000*1024**2?`${(bytes/1024**3).toFixed(bytes>=10*1024**3?1:2)} GB`:`${Math.max(1,Math.round(bytes/1024**2))} MB`;
 const diskAdvice='Delete files in /workspace, or raise the Disk limit under Resources in the Sandbox tab.';
+/** The socket refuses this user (not in the docker group, no rootless Docker); checked before the daemon and download cases. */
+const PERMISSION=/permission denied while trying to connect to the docker (daemon|API)|docker\.sock[^\n]*(permission denied|EACCES)|EACCES[^\n]*docker\.sock/i;
 const DAEMON=/Cannot connect to the Docker daemon|failed to connect to the docker API|Is the docker daemon running|error during connect/i;
 const IMAGE=/pull access denied|manifest unknown|failed to resolve reference|No such image|toomanyrequests|TLS handshake timeout|i\/o timeout|dial tcp/i;
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -131,11 +133,14 @@ function classify(error:unknown):{reason:string;problem?:ScopedComputerProblem;r
   if(name==='ComputerDependencyError')return {problem:'dependency',reason:'The scoped container runtime is not included or is incompatible with this build.'};
   if(name==='ComputerIntegrityError')return {problem:'integrity',reason:'Saved computer ownership or workspace paths could not be verified. No container action was taken.'};
   if(name==='DockerMissingError'||/: exit -1\b/.test(message))return {problem:'docker-missing',reason:'Docker is not installed or could not be started. Install Docker Desktop to use sandboxes.'};
+  if(PERMISSION.test(text))return {problem:'docker-permission',reason:'Muster\'s user can\'t use Docker on this machine. Check that it is in the docker group, or set up rootless Docker, then try again. Workspace files are kept.'};
   if(DAEMON.test(text))return {problem:'daemon-down',reason:'Docker Desktop is not running. Start it, then try again. Workspace files are kept.'};
   if(name==='ComputerImageError'||IMAGE.test(text))return {problem:'image',reason:'The Linux image could not be downloaded. Check your internet connection and try Start again.'};
   return {reason:'The local Docker computer could not be reached. Start Docker Desktop and try again. Its saved workspace is preserved.'};
 }
 const safeReason=(error:unknown)=>classify(error).reason;
+/** Test seam: the start-error classifier. */
+export const classifyComputerError=classify;
 function dockerError(result:DockerResult,name='SandboxProviderError'):Error {const error=Object.assign(new Error(`docker exit ${result.code}`),{stderr:result.stderr});error.name=result.code===-1?'DockerMissingError':name;return error;}
 function integrity():never {const error=new Error('Computer integrity check failed.');error.name='ComputerIntegrityError';throw error;}
 async function readJSON(path:string,limit=64*1024,strict=true):Promise<unknown|null> {
@@ -418,7 +423,7 @@ export class ScopedComputers {
   private async ensureImage(context:Context):Promise<void> {
     const found=await this.runner.docker(['image','inspect','--format','{{.Id}}',this.image],{timeoutMs:15_000});
     if(found.code===0)return;
-    if(found.code===-1||DAEMON.test(found.stderr))throw dockerError(found);
+    if(found.code===-1||PERMISSION.test(found.stderr)||DAEMON.test(found.stderr))throw dockerError(found);
     for(let attempt=1;;attempt++){
       const layers=new Set<string>(),complete=new Set<string>();let last=0;
       this.progress(context,'pull',attempt===1?'Downloading the Linux image (first start only)…':'Retrying the Linux image download…');
@@ -427,7 +432,7 @@ export class ScopedComputers {
         const now=Date.now();if(now-last<250)return;last=now;this.progress(context,'pull',`Downloading the Linux image · ${complete.size} of ${layers.size} layers`);
       }});
       if(result.code===0)return;
-      if(attempt>=2||result.code===-1||DAEMON.test(result.stderr))throw dockerError(result,'ComputerImageError');
+      if(attempt>=2||result.code===-1||PERMISSION.test(result.stderr)||DAEMON.test(result.stderr))throw dockerError(result,'ComputerImageError');
       await delay(1500);
     }
   }
