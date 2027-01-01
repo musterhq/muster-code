@@ -250,7 +250,7 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  /** Joins the live turn. {steered:false} means no turn is running; queue the message instead. */
  /** Skill and plugin chips join the steer as instructions; effort applies from the next turn. Attachments cannot steer ({steered:false}). */
  /** `reason` explains a refusal the user should see (a review or compact turn cannot be steered). */
- 'chat.steer': {input:{id:string;text:string;requestId:string;skillIds?:string[];pluginIds?:string[];effort?:ReasoningEffort;attachmentIds?:string[]};output:{steered:boolean;reason?:string}};
+ 'chat.steer': {input:{id:string;text:string;requestId:string;skillIds?:string[];pluginIds?:string[];effort?:ReasoningEffort;attachmentIds?:string[];/** #1264: when no provider turn can take it, queue it instead. */queue?:boolean};output:{steered:boolean;reason?:string;/** Set when `queue` put the message in the queue. */queued?:QueuedMessage}};
  'attachments.stage': {input:{chatId:string;name:string;mime:string;dataBase64:string};output:AttachmentRef};
  'attachments.discard': {input:{chatId:string;id:string};output:void};
  'attachments.list': {input:{chatId:string};output:AttachmentRef[]};
