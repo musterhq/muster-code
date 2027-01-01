@@ -294,7 +294,7 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::HTTP tools: a turn dispatched with Full access loses writes and commands at its next call once access is narrowed`
 - Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
 - Known gaps: Calls the executor with a live-access callback rather than a full HTTP turn; the service wiring of that callback is covered by MUS-SPEC-05-1275C. The Workspace edit's write needs the native workspace-write helper, so only its admission is asserted.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275b"></a>
 #### MUS-SPEC-05-1275B: On an HTTP route, widening access waits for the next turn
@@ -305,7 +305,7 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::HTTP tools: widening mid-turn does not widen the running turn`
 - Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275c"></a>
 #### MUS-SPEC-05-1275C: Narrowing access declines or asks about the running turn's next approval request
@@ -316,7 +316,7 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
 - Known gaps: A route that does not ask Muster before each tool call keeps its dispatch access until the turn ends: Claude Code in Full access runs with its own bypass mode, and Codex in Full access does not ask before file changes. The provider is not told the reason for a decline.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275d"></a>
 #### MUS-SPEC-05-1275D: Widening access mid-turn still asks, and the next turn gets the wider access
@@ -327,7 +327,7 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: widening mid-turn waits for the next turn`
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275e"></a>
 #### MUS-SPEC-05-1275E: Changing access mid-turn never ends the run or its background work
@@ -338,4 +338,4 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::changing access mid-turn never ends the turn or its background work`
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
 - Known gaps: No access change ends running work today, so there is nothing to refuse; this case guards that. Starting a new background process already checks the chat's current access (MUS-SPEC-05-473F).
-- Evidence: UNVERIFIED
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
