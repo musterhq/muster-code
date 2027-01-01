@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import {startActiveInterval} from '../../windowActivity';
 import type { ServerBridge } from '../../webHost.ts';
 import { StateChip } from '../HubParts';
 
@@ -28,7 +29,7 @@ export function AlwaysOnPanel({ server, projects }: { server: ServerBridge; proj
       .then(all => { setRows(all.flat()); setError(''); },
         e => { const code = (e as { code?: unknown } | null)?.code; if (code === 'unsupported' || /PostgreSQL task storage/.test(String(e instanceof Error ? e.message : e))) setHidden(true); else setError(e instanceof Error ? e.message : String(e)); });
   }, [server, ids]);
-  useEffect(() => { load(); const timer = setInterval(load, 20_000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { load(); return startActiveInterval(load, 20_000); }, [load]);
   if (hidden || projects === null) return null;
   const project = (id: string) => projects.find(p => p.id === id)?.name ?? id;
   return <section aria-label="Always-on agents" id="server-always-on" tabIndex={-1}>
