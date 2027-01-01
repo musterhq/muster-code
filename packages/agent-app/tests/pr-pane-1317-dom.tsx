@@ -1,6 +1,8 @@
 /** Run with npm run test:renderer (suite pr-pane-1317-dom): the PR pane against a fake GitHub (#1317). A push by someone
  *  else shows "New commits were pushed" and keeps the reviewed head (Merge sends it, or waits); the CI banner and the segment
- *  dot follow the newest check results after a repair; on your own PR the review box offers only Comment. */
+ *  dot follow the newest check results after a repair; on your own PR the review box offers only Comment.
+ *  #1331 moved the pane into one detail view: Refresh is in the ⋯ menu, a blocked Merge is aria-disabled with its reason,
+ *  Merge confirms in place, and a refusal is a toast on the panel. */
 import {check} from './dom-check.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -28,6 +30,8 @@ const gitStatus={branch:'feature/widget',detached:false,unborn:false,revision:'r
 (window as any).muster={subscribe(listener:(event:any)=>void){listeners.add(listener);return()=>listeners.delete(listener);},async invoke(command:string,input:any){
   calls.push({command,input});
   if(command==='github.pr.get')return pull();
+  if(command==='github.pr.mergeRules')return {requiresConversationResolution:false,unresolvedThreads:0,unresolvedThreadsBlockMerge:false};
+  if(command==='clipboard.write')return undefined;
   if(command==='github.repo')return {nameWithOwner:'acme/widgets',url:'',defaultBranch:'main',mergeMethods:['squash'],viewerCanPush:true,...(input.viewer?{viewerLogin:viewer}:{})};
   if(command==='github.pr.checks')return checks;
   if(command==='github.pr.files')return {headSha:input.headSha??head,items:[],truncated:false};
@@ -53,35 +57,48 @@ const host=document.getElementById('root')!;
 const until=async(test:()=>unknown,what:string)=>{for(let i=0;i<80;i++){if(test())return;await delay(25);}assert.fail(`timed out waiting for ${what}`);};
 const button=(label:string|RegExp)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>typeof label==='string'?b.textContent?.trim()===label:label.test(b.textContent??''));
 const prTab:any={id:'git:f',kind:'git',title:'widgets',folderId:'f',prNumber:7,gitView:'pullRequest'};
+const menuItem=(label:string)=>Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item=>item.textContent?.trim()===label);
 
 // Spec: MUS-SPEC-08-1317D (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1317d)
-await check('#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits', async () => {
+await check('#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits (aria-disabled, never armed)', async () => {
   const root=createRoot(host);
   root.render(<PullRequestTab tab={prTab}/>);
-  await until(()=>host.querySelector('.pr-view'),'the PR view');
+  await until(()=>host.querySelector('.prd-files'),'the PR view');
+  const files=()=>host.querySelector('.prd-header-body .prd-files')?.getAttribute('aria-label');
+  const merge=()=>host.querySelector<HTMLButtonElement>('button[data-action="merge"]')!;
   assert.equal(host.querySelector('[data-testid="pr-new-commits"]'),null,'no notice before anything is pushed');
-  assert.match(host.textContent??'',/wants to merge 1 commit/);
+  assert.equal(files(),'1 changed file');
   head='bbb2222';
-  (host.querySelector('button[aria-label="Refresh pull request"]') as HTMLButtonElement).click();
+  // #1331: Refresh lives in the ⋯ menu.
+  (host.querySelector('button[aria-label="More pull request actions"]') as HTMLButtonElement).click();
+  await until(()=>menuItem('Refresh'),'the actions menu');
+  menuItem('Refresh')!.click();
   await until(()=>host.querySelector('[data-testid="pr-new-commits"]'),'the new commits notice');
   const notice=host.querySelector('[data-testid="pr-new-commits"]')!;
-  assert.match(notice.textContent??'',/New commits were pushed/);
-  assert.match(host.textContent??'',/wants to merge 1 commit/,'the pane still shows the commits the user loaded');
-  const merge=button('Merge')!;
-  assert.equal(merge.disabled,true,'Merge waits until the new commits are loaded');
-  assert.equal(merge.getAttribute('title'),'Load the new commits first');
+  assert.match(notice.textContent??'',/New commits were pushed\. A merge or review still applies to aaa1111/);
+  assert.equal(files(),'1 changed file','the pane still shows the commits the user loaded');
+  // #1331: a blocked merge stays focusable and says why, and a click never arms it.
+  assert.equal(merge().disabled,false);
+  assert.equal(merge().getAttribute('aria-disabled'),'true','Merge waits until the new commits are loaded');
+  assert.equal(merge().getAttribute('aria-description'),'Load the new commits first');
+  assert.equal(merge().getAttribute('data-tip'),'Load the new commits first');
+  merge().click();
+  await delay(30);
+  assert.equal(merge().getAttribute('aria-label'),'Squash and merge','a blocked merge never arms');
+  assert.equal(calls.filter(call=>call.command==='github.pr.merge').length,0);
   (Array.from(notice.querySelectorAll('button')).find(b=>b.textContent==='Load new commits') as HTMLButtonElement).click();
   await until(()=>!host.querySelector('[data-testid="pr-new-commits"]'),'the notice to clear');
-  assert.match(host.textContent??'',/wants to merge 2 commits/,'loading shows the new head');
-  assert.equal(button('Merge')!.disabled,false);
+  assert.equal(files(),'2 changed files','loading shows the new head');
+  assert.equal(merge().getAttribute('aria-disabled'),null);
   // Someone pushes again between the last read and the click: GitHub refuses the old head and the pane says why.
   head='ccc3333';
-  button('Merge')!.click();
-  await delay(30);
-  (Array.from(document.querySelectorAll<HTMLButtonElement>('button')).filter(b=>b.textContent==='Merge').at(-1))!.click();
-  await until(()=>host.querySelector('.pr-actions .pr-error'),'the merge refusal');
+  merge().click();
+  await until(()=>merge().getAttribute('aria-label')==='Confirm merge?','the merge to arm');
+  merge().click();
+  await until(()=>host.querySelector('[data-testid="pr-toast"]'),'the merge refusal');
   assert.equal(calls.filter(call=>call.command==='github.pr.merge').at(-1)!.input.expectedHeadSha,'bbb2222','Merge sends the head the user loaded');
-  assert.equal(host.querySelector('.pr-actions .pr-error')!.textContent,'New commits were pushed to this pull request since you loaded it. Load the new commits and review them before you merge.');
+  assert.equal(host.querySelector('[data-testid="pr-toast"] .prd-toast-title')!.textContent,'Could not merge this pull request');
+  assert.equal(host.querySelector('[data-testid="pr-toast"] .prd-toast-detail')!.textContent,'New commits were pushed to this pull request since you loaded it. Load the new commits and review them before you merge.');
   root.unmount();
 });
 

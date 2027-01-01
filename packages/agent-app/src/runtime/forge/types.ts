@@ -6,7 +6,7 @@
  */
 import type {CiCheckLog} from '../../shared/domains/ci-protocol.ts';
 import type {
-  GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeResult, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReviewThread,
+  GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeResult, GitHubMergeRules, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReviewThread,
   PullRequestSearchInput, PullRequestSearchResult,
 } from '../../shared/domains/github-protocol.ts';
 import type {ForgeKind} from '../../shared/forge.ts';
@@ -27,7 +27,8 @@ export interface Forge {
   draft(root: string, base?: unknown): Promise<GitHubCreateDraft>;
   create(root: string, input: CreateInput): Promise<GitHubPullRequest>;
   get(root: string, number: number, refresh?: boolean): Promise<GitHubPullRequest>;
-  checks(root: string, number: number, refresh?: boolean): Promise<GitHubChecks>;
+  /** `headSha`: the checks of that head (#1331 pins them to the head the pane shows); hosts may ignore it. */
+  checks(root: string, number: number, refresh?: boolean, headSha?: unknown): Promise<GitHubChecks>;
   checkLog(root: string, number: number, checkId: unknown, refresh?: boolean): Promise<CiCheckLog>;
   /** `headSha`: the head the pane shows; an earlier read of that head's files may serve it (#1317). */
   files(root: string, number: number, refresh?: boolean, headSha?: unknown): Promise<GitHubPullFiles>;
@@ -42,4 +43,16 @@ export interface Forge {
   ready(root: string, number: number): Promise<GitHubPullRequest>;
   requestReviewers(root: string, number: number, reviewers: unknown): Promise<GitHubPullRequest>;
   review(root: string, number: number, event: unknown, body: unknown): Promise<{ok: true}>;
+  // #1331: the detail panel. Optional: a host without one answers `unsupported` naming the host.
+  /** The PR plus `behindBy`, `viewerPermissions` and `capabilities`. */
+  detail?(root: string, number: number, refresh?: boolean): Promise<GitHubPullRequest>;
+  mergeRules?(root: string, number: number, refresh?: boolean): Promise<GitHubMergeRules>;
+  update?(root: string, number: number, input: {title?: unknown; body?: unknown; state?: unknown; base?: unknown}): Promise<GitHubPullRequest>;
+  convertToDraft?(root: string, number: number): Promise<GitHubPullRequest>;
+  updateBranch?(root: string, number: number, method: unknown, expectedHeadSha: unknown): Promise<{ok: true}>;
+  deleteBranch?(root: string, number: number): Promise<{ok: true}>;
+  autoMerge?(root: string, number: number, enable: boolean, method?: unknown, expectedHeadSha?: unknown): Promise<{ok: true}>;
+  /** Fetch the head and name its local branch (`exists`: that branch is already here). */
+  fetchHead?(root: string, number: number): Promise<{sha: string; branch: string; exists: boolean}>;
+  checkoutHere?(root: string, number: number): Promise<{branch: string}>;
 }

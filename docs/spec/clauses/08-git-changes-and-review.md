@@ -40,9 +40,21 @@ Boundaries:
 | [MUS-SPEC-08-1317A](08-git-changes-and-review.md#mus-spec-08-1317a) | The pane keeps head `aaa` with its counts, reports `bbb`, and the 409 merge on `aaa` reads "New commits were pushed…"; the merge on `bbb` succeeds. | [`#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317B](08-git-changes-and-review.md#mus-spec-08-1317b) | Each ordering picks the expected summary and the five titles match. | [`#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317C](08-git-changes-and-review.md#mus-spec-08-1317c) | Only Comment is offered to the author, the login is read only when asked, and each refusal reads as the plain sentence. | [`#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
-| [MUS-SPEC-08-1317D](08-git-changes-and-review.md#mus-spec-08-1317d) | The notice shows, Merge is disabled until Load new commits, and the stale merge shows the plain refusal. | [`#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
+| [MUS-SPEC-08-1317D](08-git-changes-and-review.md#mus-spec-08-1317d) | The notice shows, Merge is blocked (aria-disabled, never armed) until Load new commits, and the stale merge shows the plain refusal. | [`#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits (aria-disabled, never armed)`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
 | [MUS-SPEC-08-1317E](08-git-changes-and-review.md#mus-spec-08-1317e) | The title, tone and dot move from failure to success while the body says Fixed. | [`#1317 after a repair fixes CI the banner title, colour and the segment dot say passing, not the old failure`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
 | [MUS-SPEC-08-1317F](08-git-changes-and-review.md#mus-spec-08-1317f) | Only Comment is offered on your own PR and the error is plain. | [`#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
+| [MUS-SPEC-08-1332A](08-git-changes-and-review.md#mus-spec-08-1332a) | Each state and viewer maps to the expected control or none. | [`#1331 the primary control follows the original order for every state, for your own PR and someone else’s`](../../../packages/agent-app/tests/pr-primary-control.test.ts) |
+| [MUS-SPEC-08-1332B](08-git-changes-and-review.md#mus-spec-08-1332b) | The reason order, the checks sentence, the mergeability and checks words and the remembered merge method match. | [`#1331 a blocked merge names its reason: the stale head first, then unresolved threads; other controls are never blocked`](../../../packages/agent-app/tests/pr-primary-control.test.ts) |
+| [MUS-SPEC-08-1332C](08-git-changes-and-review.md#mus-spec-08-1332c) | The detail read carries behind-by 3, permissions, capabilities, avatar and head repository with GETs only, and each write sends its exact PATCH body. | [`#1331 rename, close and reopen send PATCH bodies; the detail read adds behind-by, permissions and capabilities with GETs only`](../../../packages/agent-app/tests/pr-detail-actions.test.ts) |
+| [MUS-SPEC-08-1332D](08-git-changes-and-review.md#mus-spec-08-1332d) | The PUT and GraphQL bodies carry the head, and each refusal maps to its sentence. | [`#1331 update branch sends the head shown as expected_head_sha and its 409 and 422 refusals read in plain words`](../../../packages/agent-app/tests/pr-detail-actions.test.ts) |
+| [MUS-SPEC-08-1332E](08-git-changes-and-review.md#mus-spec-08-1332e) | No DELETE while open; after merge the head ref is deleted; draft and auto-merge use their GraphQL mutations. | [`#1331 delete branch refuses an open pull request and deletes the head ref in the head repository once merged`](../../../packages/agent-app/tests/pr-detail-actions.test.ts) |
+| [MUS-SPEC-08-1332F](08-git-changes-and-review.md#mus-spec-08-1332f) | The merge rules follow the branch rule, and pinned checks read the reviewed head. | [`#1331 unresolved threads block a merge only where the base branch requires resolution, and checks can stay on the reviewed head`](../../../packages/agent-app/tests/pr-detail-actions.test.ts) |
+| [MUS-SPEC-08-1332G](08-git-changes-and-review.md#mus-spec-08-1332g) | The armed label, tooltip and description, the two disarms, and the merge body after the second click. | [`#1331 Merge arms Confirm merge? in place, then disarms after 3 seconds and on Esc; the armed tip says what is failing`](../../../packages/agent-app/tests/pr-detail-dom.tsx) |
+| [MUS-SPEC-08-1332H](08-git-changes-and-review.md#mus-spec-08-1332h) | aria-disabled with the reason, no arming, the pinned checks and the unblock after Load new commits. | [`#1331 a blocked merge shows its reason as a tooltip and never arms; #1317 New commits were pushed still blocks it`](../../../packages/agent-app/tests/pr-detail-dom.tsx) |
+| [MUS-SPEC-08-1332I](08-git-changes-and-review.md#mus-spec-08-1332i) | Esc saves nothing; Enter sends the new title; a refusal shows the toast and keeps the draft. | [`#1331 the title renames on Enter and cancels on Esc; a refusal keeps the typed title and shows a toast`](../../../packages/agent-app/tests/pr-detail-dom.tsx) |
+| [MUS-SPEC-08-1332J](08-git-changes-and-review.md#mus-spec-08-1332j) | Menu items and Approve per viewer, and the popover’s title, rows and Show all. | [`#1331 the ⋯ menu and Approve follow the viewer’s permissions, and the checks popover counts`](../../../packages/agent-app/tests/pr-detail-dom.tsx) |
+| [MUS-SPEC-08-1332K](08-git-changes-and-review.md#mus-spec-08-1332k) | The page chrome, the condense threshold and unfold, and the pane rendering without chrome. | [`#1331 the header condenses after scrolling past the title, and the same view renders on a page and in a pane`](../../../packages/agent-app/tests/pr-detail-dom.tsx) |
+| [MUS-SPEC-08-1332L](08-git-changes-and-review.md#mus-spec-08-1332l) | The slot mounts the detail view in page context with its title, tabs and chrome; maximize hides the list; close removes it. | [`#1332 opening a row on the Pull requests screen mounts the detail view on the page, with maximize and close`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-1333A](08-git-changes-and-review.md#mus-spec-08-1333a) | The add, the case-insensitive duplicate (which keeps the first source), the issue and the other repository are listed in order and in the snapshot; removes report true then false; four chatLinksChanged events; bad URL, source and chat are refused. | [`#1331 a chat keeps many links: add once, dedupe case-insensitively, remove, and emit chatLinksChanged`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
 | [MUS-SPEC-08-1333B](08-git-changes-and-review.md#mus-spec-08-1333b) | The two live chats come back with their sources and title; the archived one, issue #7 and the deleted chat are left out. | [`#1331 the reverse lookup names every unarchived chat linking to a pull request or issue`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
 | [MUS-SPEC-08-1333C](08-git-changes-and-review.md#mus-spec-08-1333c) | The list, the snapshot and the reverse lookup after the restart equal what was saved. | [`#1331 links persist across a runtime restart`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
@@ -1209,11 +1221,11 @@ Boundaries:
 #### MUS-SPEC-08-1317D: The PR pane shows "New commits were pushed" and Merge waits for Load new commits
 
 - Precondition: The Git tab's PR pane on open PR #7 at head `aaa1111` with one commit, against a fake GitHub bridge.
-- Action: Change the fake head to `bbb2222` and press Refresh; press Load new commits; change the head to `ccc3333` and confirm a merge.
-- Expected result: After Refresh the notice "New commits were pushed" shows, the pane still says 1 commit and Merge is disabled with the title "Load the new commits first". Load new commits clears the notice, shows 2 commits and enables Merge. The merge sends `bbb2222` and the pane shows the plain refusal.
-- Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits`
+- Action: Change the fake head to `bbb2222` and press Refresh in the ⋯ menu; press the blocked Merge; press Load new commits; change the head to `ccc3333`, press Merge and then Confirm merge?.
+- Expected result: After Refresh the notice "New commits were pushed. A merge or review still applies to aaa1111." shows and the pane still says 1 changed file. Merge stays focusable with `aria-disabled` and the reason "Load the new commits first", and pressing it neither arms it nor merges. Load new commits clears the notice, shows 2 changed files and unblocks Merge. The merge sends `bbb2222` and the panel's toast says "Could not merge this pull request" with the plain refusal.
+- Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits (aria-disabled, never armed)`
 - Environment: Renderer suite (linkedom) with the production PullRequestTab and a fake window.muster bridge; no network.
-- Known gaps: The Checks section lists the latest head's checks while the older head is pinned.
+- Known gaps: None; since #1331 the checks stay on the pinned head too.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-08-1317e"></a>
@@ -1235,6 +1247,138 @@ Boundaries:
 - Expected result: Only Comment is offered and selected, with the note "You opened this pull request, so GitHub only takes a comment from you."; the submission sends COMMENT and the error reads without a "GitHubError:" prefix. Someone else's PR offers all three outcomes.
 - Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`
 - Environment: Renderer suite (linkedom) with the production PullRequestTab and a fake window.muster bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332a"></a>
+#### MUS-SPEC-08-1332A: The header leads with the right control for every pull request state
+
+- Precondition: A truth table of PR states (merged, closed, conflicting, draft with and without Ready permission, auto-merge armed, no merge method, checks failing or running with and without auto-merge, no checks, clean) for someone else’s PR with write access and for your own PR without it.
+- Action: Resolve each row with the primary-control rule.
+- Expected result: Merged and closed give their badge; conflicts give Resolve conflicts before draft and auto-merge; a draft gives Ready for review only with permission; armed auto-merge shows its badge; no merge method gives nothing; failing or running checks give Auto-merge only when the repository allows it and the viewer may merge; otherwise Merge for a viewer who may merge and nothing for one who may not.
+- Test: `packages/agent-app/tests/pr-primary-control.test.ts::#1331 the primary control follows the original order for every state, for your own PR and someone else’s`
+- Environment: Node test runner; the pure renderer rules in pulls/pullRequestDetail.logic.ts.
+- Known gaps: Merge queues and stacks are not modelled.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332b"></a>
+#### MUS-SPEC-08-1332B: A blocked merge names its reason, stale head first
+
+- Precondition: Merge or Auto-merge as the primary control, with a stale head and/or unresolved threads that the base branch requires resolved.
+- Action: Resolve the blocked reason; summarise checks; pick the merge method.
+- Expected result: "Load the new commits first" wins over "Resolve all threads before merging"; Auto-merge is not blocked by threads; other controls never are. The armed sentence says "2 checks are failing." or "1 check is still running."; checks read as "1 of 5 failing", "1 check awaiting action" or "All checks passed"; a remembered method the repository no longer allows falls back to its first.
+- Test: `packages/agent-app/tests/pr-primary-control.test.ts::#1331 a blocked merge names its reason: the stale head first, then unresolved threads; other controls are never blocked`
+- Environment: Node test runner; pure renderer rules.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332c"></a>
+#### MUS-SPEC-08-1332C: Rename, close and reopen send PATCH, and the detail read stays GET-only
+
+- Precondition: A repository whose origin reads as github.com/acme/widgets and a mocked GitHub transport with PR #7 behind its base by 3.
+- Action: Read the PR for the detail panel; rename it; close it; reopen it with a new body; send an empty, invalid or blank change.
+- Expected result: The read returns behindBy 3, merge/write/triage permissions, the merge methods and auto-merge capability, and sends only GETs. Rename sends `{title}` trimmed, close `{state: closed}`, reopen `{body, state: open}`; an empty patch, state "merged" and a blank title are refused in words.
+- Test: `packages/agent-app/tests/pr-detail-actions.test.ts::#1331 rename, close and reopen send PATCH bodies; the detail read adds behind-by, permissions and capabilities with GETs only`
+- Environment: Node test runner; production runtime/github.ts with a mocked transport; no network.
+- Known gaps: GitLab and Bitbucket answer unsupported and are not covered here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332d"></a>
+#### MUS-SPEC-08-1332D: Update branch is pinned to the head shown and its refusals read plainly
+
+- Precondition: PR #7 at head `abc1234` on a mocked GitHub transport.
+- Action: Update with a merge; update with a rebase; then let GitHub refuse with a moved head (422), a conflict (422), an empty 409 and a 403.
+- Expected result: The merge update sends `PUT update-branch {expected_head_sha: abc1234}`; the rebase sends the GraphQL mutation with `expectedHeadOid` and `REBASE`. The refusals read "New commits were pushed… then update the branch.", "The base branch can’t be merged into this branch cleanly…", "GitHub couldn’t update this branch…" and the 403’s own words.
+- Test: `packages/agent-app/tests/pr-detail-actions.test.ts::#1331 update branch sends the head shown as expected_head_sha and its 409 and 422 refusals read in plain words`
+- Environment: Node test runner; mocked GitHub transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332e"></a>
+#### MUS-SPEC-08-1332E: A branch is deleted only after its pull request is merged or closed
+
+- Precondition: PR #7 with head `feature/widget` in acme/widgets on a mocked transport.
+- Action: Delete the branch while open; merge and delete again; convert to draft; enable and disable auto-merge.
+- Expected result: The open PR is refused with "Merge or close the pull request before deleting its branch." and nothing is deleted; once merged `DELETE repos/acme/widgets/git/refs/heads/feature/widget` is sent. Convert to draft sends `convertPullRequestToDraft`; auto-merge sends the node, `SQUASH` and the head, then `disablePullRequestAutoMerge`.
+- Test: `packages/agent-app/tests/pr-detail-actions.test.ts::#1331 delete branch refuses an open pull request and deletes the head ref in the head repository once merged`
+- Environment: Node test runner; mocked GitHub transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332f"></a>
+#### MUS-SPEC-08-1332F: Unresolved threads block only where required; checks can stay on the reviewed head
+
+- Precondition: PR #7 with one unresolved thread; the latest head is `bbb2222`.
+- Action: Read the merge rules with and without the conversation-resolution rule; read checks pinned to `aaa1111`, then unpinned.
+- Expected result: With the rule, one unresolved thread blocks the merge; without it, it does not. Pinned checks report head `aaa1111` and read its check runs; unpinned checks report `bbb2222`.
+- Test: `packages/agent-app/tests/pr-detail-actions.test.ts::#1331 unresolved threads block a merge only where the base branch requires resolution, and checks can stay on the reviewed head`
+- Environment: Node test runner; mocked GitHub transport.
+- Known gaps: Rulesets that are not classic branch protection are not read.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332g"></a>
+#### MUS-SPEC-08-1332G: Merge confirms in place and disarms after 3 seconds and on Esc
+
+- Precondition: The detail view on open PR #7 with 2 of 4 checks failing, against a fake GitHub bridge.
+- Action: Press Merge; wait 3 seconds; press Merge and then Esc; press Merge twice.
+- Expected result: The first press shows "Confirm merge?" with "2 checks are failing." in its tooltip; it returns to "Merge" after 3 seconds and on Esc without merging; two presses merge with the head shown.
+- Test: `packages/agent-app/tests/pr-detail-dom.tsx::#1331 Merge arms Confirm merge? in place, then disarms after 3 seconds and on Esc; the armed tip says what is failing`
+- Environment: Renderer suite (linkedom) with the production PullRequestDetail and a fake window.muster bridge; synthetic data only.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332h"></a>
+#### MUS-SPEC-08-1332H: A blocked merge explains itself and never arms; a stale head still blocks it
+
+- Precondition: The detail view on PR #7 whose base requires resolved threads, then a second view where the head moves to `bbb2222`.
+- Action: Press the blocked Merge twice; refresh after the push from the ⋯ menu; press Load new commits.
+- Expected result: Merge stays focusable with `aria-disabled` and "Resolve all threads before merging" and never arms or merges. After the push the notice names `aaa1111`, Merge says "Load the new commits first", the checks stay on `aaa1111`, and Load new commits unblocks Merge.
+- Test: `packages/agent-app/tests/pr-detail-dom.tsx::#1331 a blocked merge shows its reason as a tooltip and never arms; #1317 New commits were pushed still blocks it`
+- Environment: Renderer suite (linkedom) with a fake bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332i"></a>
+#### MUS-SPEC-08-1332I: The title renames on Enter and cancels on Esc
+
+- Precondition: The detail view on PR #7 with write access.
+- Action: Edit the title and press Esc; edit it and press Enter; edit it while the host refuses and press Enter.
+- Expected result: Esc closes the editor without a call; Enter sends `github.pr.update {title}` and the header shows the new title; a refusal shows the toast "The title could not be saved" with the host’s reason and reopens the editor with the typed title.
+- Test: `packages/agent-app/tests/pr-detail-dom.tsx::#1331 the title renames on Enter and cancels on Esc; a refusal keeps the typed title and shows a toast`
+- Environment: Renderer suite (linkedom) with a fake bridge.
+- Known gaps: IME composition is not simulated.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332j"></a>
+#### MUS-SPEC-08-1332J: The ⋯ menu and Approve follow permissions; the checks popover counts
+
+- Precondition: PR #7 as someone else with write access, as its author without write access, and closed with and without write access.
+- Action: Open the ⋯ menu for each viewer; open the checks popover and press Show all.
+- Expected result: With write access the menu offers Convert to draft, the three merge methods, Open on GitHub and Close, and Approve shows; without it the author gets Convert to draft and Close but no Merge or merge methods, and no Approve. A closed PR offers Reopen and Delete branch only with write access. The trigger reads "Open checks: 2 of 4 failing"; the popover lists the failing checks first and all four after Show all.
+- Test: `packages/agent-app/tests/pr-detail-dom.tsx::#1331 the ⋯ menu and Approve follow the viewer’s permissions, and the checks popover counts`
+- Environment: Renderer suite (linkedom) with Base UI menus and popovers and a fake bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332k"></a>
+#### MUS-SPEC-08-1332K: The header condenses on scroll, and the view renders on a page and in a pane
+
+- Precondition: The detail view on a page with maximize and close, then the resource pane’s pull request tab.
+- Action: Press Maximize and Close; scroll to 100, 200 and back to 2; open the pane tab and its Code tab.
+- Expected result: The page shows `#7`, Maximize and Close; the header stays at 100, condenses past the fold plus 32px (crumbs swap to `#N` and the title, the one-line header shows the branches) and unfolds at the top. The pane tab renders the same view without page chrome and its Code tab reads the files.
+- Test: `packages/agent-app/tests/pr-detail-dom.tsx::#1331 the header condenses after scrolling past the title, and the same view renders on a page and in a pane`
+- Environment: Renderer suite (linkedom) with measured heights stubbed (no layout engine).
+- Known gaps: The animation timing is not measured.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1332l"></a>
+#### MUS-SPEC-08-1332L: A row on the Pull requests screen opens the detail view beside the list
+
+- Precondition: The Pull requests screen with one open row, #12 "Open me", against a fake GitHub bridge.
+- Action: Click the row; press Maximize panel, then Restore panel; press Close pull request.
+- Expected result: The pull request detail view mounts beside the list in page context, titled "Pull request 12" with `#12` in its chrome and the Summary tab selected, after a detail read of #12. Maximize hides the list and Restore brings it back; Close removes the detail view.
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::#1332 opening a row on the Pull requests screen mounts the detail view on the page, with maximize and close`
+- Environment: Renderer suite (linkedom) with the production PullRequestsScreen, PullRequestDetailSlot and PullRequestDetail and a fake window.muster bridge; synthetic data only.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 

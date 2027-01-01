@@ -107,7 +107,7 @@ for(const [label,node] of [['reply',<MessageBody text={markdown}/>],['file viewe
   assert.ok(rendered!.textContent!.includes(longCode)&&rendered!.textContent!.includes(longWord),`${label}: full values are in the DOM`);
 }
 // The other Markdown renderers (PR descriptions, memory answers) map tables to the same component.
-for(const file of ['PullRequestTab.tsx','HindsightPanel.tsx']){
+for(const file of ['pulls/PullRequestSections.tsx','HindsightPanel.tsx']){
   const source=readFileSync(join(renderer,'components',file),'utf8');
   assert.match(source,/table: \(\{node: _node, \.\.\.props\}\) => <MarkdownTable/,`${file} renders tables through MarkdownTable`);
 }

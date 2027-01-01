@@ -57,11 +57,13 @@ await check('a GitLab remote is labelled merge request with ! numbers, and its P
   assert.ok(Array.from(host.querySelectorAll('.summary-pr-open-link')).some(node=>/Review merge request/.test(node.textContent??'')));
   root.render(<PullRequestTab tab={{id:'git:f',kind:'git',folderId:'f',prNumber:5,title:'Add widget'} as any}/>);
   await delay(300);
-  assert.equal(host.querySelector('.pr-title .pr-muted')?.textContent,'!5');
-  const buttons=Array.from(host.querySelectorAll('.pr-action-row button')).map(node=>node.textContent??'');
-  assert.equal(buttons.some(text=>/Request review|^Review/.test(text)),false,`no GitHub-only review buttons: ${buttons.join(' | ')}`);
-  assert.ok(buttons.includes('Merge'),'Merge stays');
-  assert.match(host.querySelector('.pr-actions [role="note"]')?.textContent??'',/GitHub-only.*Open on GitLab/);
+  // #1331: the detail view's #N crumb uses the host's sigil.
+  assert.match(host.querySelector('.prd-number')?.textContent??'',/^!5/);
+  const buttons=Array.from(host.querySelectorAll('.prd-controls button')).map(node=>node.getAttribute('aria-label')??node.textContent??'');
+  assert.equal(buttons.some(text=>/Request review|^Review|^Approve/.test(text)),false,`no GitHub-only review buttons: ${buttons.join(' | ')}`);
+  assert.ok(host.querySelector('.prd-controls button[data-action="merge"]'),'Merge stays');
+  assert.equal(host.querySelector('.prd-controls [aria-label^="Check out"]'),null,'Check out is GitHub-only for now');
+  assert.match(host.querySelector('.prd [role="note"]')?.textContent??'',/GitHub-only.*Open on GitLab/);
 });
 root.unmount();
 process.exit(0);
