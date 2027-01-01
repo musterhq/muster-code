@@ -1,7 +1,7 @@
 /** Hook registry behind DomainContext.hooks, plus the bounded runners the service calls. */
 import { isAbsolute } from 'node:path';
 import type { AgentEvent, Chat, Folder, ProviderInfo } from '../../shared/protocol.ts';
-import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedApproved, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
+import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, TakeoverChange, TakeoverControl, PromptContributor, UnattendedApproved, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
 
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
@@ -36,6 +36,8 @@ export function createDomainHooks() {
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
   const unattendedApprovals = new Set<(event: UnattendedApproved) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
+  let takeover: TakeoverControl | undefined;
+  const takeoverObservers = new Set<(event: TakeoverChange) => void>();
   const agentEvents = new Set<(event: AgentEvent) => void>();
   let defaults: ChatDefaultsResolver | undefined, environment: RunEnvironmentResolver | undefined, toolPolicy: ToolPolicyResolver | undefined, commitIdentity: ((folderId: string) => { name: string; email: string } | null) | undefined, worktreeRecorder: ((projectId: string, taskId: string, folderId: string) => void) | undefined;
   let automated: AutomatedWorktreeResolver | undefined;
@@ -82,6 +84,9 @@ export function createDomainHooks() {
     setUnattendedResolver(fn) { unattendedResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
     onUnattendedApproved: fn => add(unattendedApprovals, fn),
+    takeover: () => takeover,
+    setTakeover(control) { takeover = control; },
+    onTakeover: fn => add(takeoverObservers, fn),
     setSendData(fn) { sendData = fn; },
     onAgentEvent: fn => add(agentEvents, fn),
   };
@@ -171,6 +176,8 @@ export function createDomainHooks() {
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
     unattendedApproved(event: UnattendedApproved): void { for (const fn of [...unattendedApprovals]) try { fn(event); } catch { /* observers must not throw */ } },
+    /** #906: synchronous fan-out of takeover pauses; a throwing observer is skipped. */
+    takeoverChanged(event: TakeoverChange): void { for (const fn of [...takeoverObservers]) try { fn(event); } catch { /* observers must not throw */ } },
     chatDefaults(input: { folderId?: string; projectId?: string }): ChatDefaults {
       try { return defaults?.(input) ?? {}; } catch { return {}; }
     },
