@@ -111,6 +111,16 @@ test('run context keeps the newest of near-duplicate or contradicting notes; lex
   // Different subjects share too little: both ride.
   const apart = compileRunContext({ lists: [[record('x', 'The API server runs on port 3000 in development.', 1), record('y', 'Feature flags are read from config/flags.yaml at startup.', 2)]], now })!;
   assert.deepEqual(apart.selected.map(r => r.id), ['x', 'y']);
+  // Short notes that differ in their key word are different facts: both ride.
+  const paths = compileRunContext({ lists: [[record('app', 'Tests: run npm test in packages/agent-app', 5), record('srv', 'Tests: run npm test in packages/server', 1)]], now })!;
+  assert.deepEqual(paths.selected.map(r => r.id).sort(), ['app', 'srv']);
+  assert.deepEqual([paths.dropped.duplicates, paths.dropped.contradictions], [0, 0]);
+  // Another subject and another number is not a contradiction: both ride, neither is marked.
+  const subjects = compileRunContext({ lists: [[record('api', 'The API runs on port 3000', 5), record('docs', 'The docs run on port 4000', 1)]], now })!;
+  assert.deepEqual(subjects.selected.map(r => r.id).sort(), ['api', 'docs']);
+  assert.doesNotMatch(subjects.text, /replaces an older note/);
+  assert.equal(noteConflict('Tests use port 3000', 'Tests use port 4000'), 'contradiction', 'the same note but for its number');
+  assert.equal(noteConflict('The API server runs on port 3000 in development.', 'The docs server runs on port 4000 in development.'), undefined, 'a longer pair with another subject still is not');
   assert.equal(noteOverlap('Saving the same text', 'Saving the same text'), 1);
   assert.equal(noteConflict('The build uses webpack for bundling', 'The cache lives in .cache'), undefined);
   // Stemming and weighting.

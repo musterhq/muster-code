@@ -238,26 +238,34 @@ export function supersededIds(records: readonly MemoryRecord[]): Set<string> {
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Word overlap of two notes (shared terms over all terms, stemmed, stop words left out): 1 for the same text. */
-export function noteOverlap(a: string, b: string): number {
-  const left = terms(a), right = terms(b);
-  if (!left.size || !right.size) return 0;
-  let shared = 0; for (const word of left) if (right.has(word)) shared++;
-  return shared / (left.size + right.size - shared);
-}
+export function noteOverlap(a: string, b: string): number { return jaccard(terms(a), terms(b)); }
 /** Saving text whose overlap with a note in the same scope reaches this returns that note as `duplicateOf` instead. */
 export const SAVE_DUPLICATE_OVERLAP = 0.8;
-/** At compile time: notes this alike are one note (the newest is kept)… */
-export const COMPILE_DUPLICATE_OVERLAP = 0.6;
-/** …and notes sharing this much that differ in a number or a negation contradict each other (the newest is kept and marked). */
-export const CONTRADICTION_OVERLAP = 0.5;
+/** At compile time two notes are one note (the newest is kept) only at the save bar, and when each has at most one word the
+ *  other lacks: short notes that differ in their key word (a path, a service, a branch) are different facts. */
+export const COMPILE_DUPLICATE_OVERLAP = SAVE_DUPLICATE_OVERLAP;
+/** Two notes contradict each other (the newest is kept and marked) when, numbers and negations aside, they share this much and
+ *  differ in nothing else, and they differ in a number or a negation: "Tests use port 3000" and "Tests use port 4000". */
+export const CONTRADICTION_OVERLAP = 0.8;
 const NEGATION = /\b(?:not|no|never|none|without|cannot|\w+n't)\b/i;
+/** Negation words as terms() leaves them ("not" and "no" are already dropped; "don't" becomes "don"). */
+const NEGATION_TERMS = new Set(['never', 'none', 'nothing', 'nobody', 'without', 'cannot', 'don', 'doesn', 'didn', 'isn', 'aren', 'wasn', 'weren', 'won', 'can', 'couldn', 'shouldn', 'wouldn', 'hasn', 'haven', 'hadn', 'mustn']);
 const numbersOf = (text: string) => [...new Set(text.match(/\d+(?:[.,]\d+)*/g) ?? [])].sort().join(' ');
-/** 'contradiction' when two notes about the same thing differ in a number or a negation, 'duplicate' when they say the same. */
+const jaccard = (left: ReadonlySet<string>, right: ReadonlySet<string>) => { if (!left.size || !right.size) return 0; let shared = 0; for (const word of left) if (right.has(word)) shared++; return shared / (left.size + right.size - shared); };
+const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>) => left.size === right.size && [...left].every(word => right.has(word));
+/** 'contradiction' when two notes say the same thing but for a number or a negation, 'duplicate' when they say the same. */
 export function noteConflict(a: string, b: string): 'duplicate' | 'contradiction' | undefined {
-  const overlap = noteOverlap(a, b);
-  if (overlap < CONTRADICTION_OVERLAP) return undefined;
-  if (numbersOf(a) !== numbersOf(b) || NEGATION.test(a) !== NEGATION.test(b)) return 'contradiction';
-  return overlap >= COMPILE_DUPLICATE_OVERLAP ? 'duplicate' : undefined;
+  const left = terms(a), right = terms(b);
+  const plain = (words: ReadonlySet<string>) => new Set([...words].filter(word => !/\d/.test(word)));
+  const leftPlain = plain(left), rightPlain = plain(right);
+  const differs = numbersOf(a) !== numbersOf(b) || NEGATION.test(a) !== NEGATION.test(b);
+  if (differs) {
+    const words = (set: ReadonlySet<string>) => new Set([...set].filter(word => !NEGATION_TERMS.has(word)));
+    return jaccard(leftPlain, rightPlain) >= CONTRADICTION_OVERLAP && sameSet(words(leftPlain), words(rightPlain)) ? 'contradiction' : undefined;
+  }
+  if (jaccard(left, right) < COMPILE_DUPLICATE_OVERLAP) return undefined;
+  const only = (from: ReadonlySet<string>, other: ReadonlySet<string>) => [...from].filter(word => !other.has(word)).length;
+  return only(left, right) <= 1 && only(right, left) <= 1 ? 'duplicate' : undefined;
 }
 const newer = (a: MemoryRecord, b: MemoryRecord): boolean => (a.observedAt ?? '') > (b.observedAt ?? '');
 
