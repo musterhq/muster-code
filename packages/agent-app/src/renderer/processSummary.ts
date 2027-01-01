@@ -159,7 +159,7 @@ function pollPorts(chatId:string):()=>void {
   const schedule=()=>{if(stopped)return;timer=setTimeout(tick,delay);};
   const tick=()=>{
     if(stopped)return;
-    if(!isWindowActive()){schedule();return;}
+    if(!isWindowActive())return; // no timer while inactive: the activity listener below starts it again
     void refreshListeningPorts(chatId).then(changed=>{delay=changed?PORT_POLL_MS:Math.min(delay*2,PORT_POLL_MAX_MS);schedule();});
   };
   const off=onWindowActivity(active=>{if(!active||stopped)return;delay=PORT_POLL_MS;clearTimeout(timer);tick();});

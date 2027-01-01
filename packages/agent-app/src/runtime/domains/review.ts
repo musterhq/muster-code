@@ -85,6 +85,9 @@ export function createReviewDomain(context: DomainContext): DomainModule {
     pending.set(run.runId, { chatId: run.chat.id, promise: capture });
     capture.catch(() => undefined).finally(() => { if (pending.get(run.runId)?.promise === capture) pending.delete(run.runId); });
   });
+  // A local model can ask to write before the snapshot is done (it has no network round trip to lose): the service
+  // holds the run's tool requests until its baseline is recorded, so a file the turn creates is never in its own baseline.
+  const offChange = context.hooks.onBeforeChange?.(chatId => withChat(chatId));
   return {
     handlers: {
       'review.recordedFile':async input=>{
@@ -160,6 +163,6 @@ export function createReviewDomain(context: DomainContext): DomainModule {
       },
       'review.stageAll': async input => { const target = folder(input.folderId); await stageAll(target.path); changed(target); },
     },
-    dispose: off,
+    dispose: () => { off(); offChange?.(); },
   };
 }

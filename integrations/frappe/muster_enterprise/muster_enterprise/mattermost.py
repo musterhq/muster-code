@@ -33,6 +33,33 @@ def channels(site, row):
     return sorted(selected)
 
 
+def _mcp_read(host, headers, channel, root, before):
+    """Use the operator's same-origin Mattermost MCP endpoint with this employee's grant."""
+    import uuid
+    _require(host == origin() and host.startswith("https://"))
+    args = {"post_id":root,"per_page":100} if root else {"channel_id":channel,"per_page":PAGE}
+    if before:
+        args["before"] = before
+    rid = str(uuid.uuid4())
+    request = dict(jsonrpc="2.0",id=rid,method="tools/call",
+                   params={"name":"read_thread" if root else "read_channel_posts","arguments":args})
+    result = providers._call("POST",host + "/mcp",headers={**headers,
+        "Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2025-06-18"},json=request)
+    _require(isinstance(result,dict) and result.get("jsonrpc")=="2.0" and result.get("id")==rid
+             and "error" not in result and isinstance(result.get("result"),dict))
+    reply = result["result"]
+    data = reply.get("structuredContent")
+    _require(reply.get("isError") is False and isinstance(data,dict)
+             and isinstance(data.get("posts"),list) and len(data["posts"])<=args["per_page"])
+    posts = {}
+    for item in data["posts"]:
+        _require(isinstance(item,dict) and isinstance(item.get("id"),str) and ID.fullmatch(item["id"])
+                 and item["id"] not in posts and isinstance(item.get("create_at"),int)
+                 and isinstance(item.get("message"),str))
+        posts[item["id"]]=item
+    return {"posts":posts}
+
+
 def request(workspace, channel="", root="", body=None, before="", nonce=""):
     sending = body is not None
     _require(not root or ID.fullmatch(root))
@@ -94,7 +121,12 @@ def request(workspace, channel="", root="", body=None, before="", nonce=""):
         return dict(site_id=site.site_id, rows=[dict(id=posted["id"])])
 
     page = "/channels/" + channel + "/posts?per_page=" + str(PAGE) + ("&before=" + before if before else "")
-    result = call("/posts/" + root + "/thread" if root else page)
+    mcp_workspaces = frappe.conf.get("muster_mattermost_mcp_workspaces") or []
+    if isinstance(mcp_workspaces,list) and workspace in mcp_workspaces:
+        verify()
+        result = _mcp_read(host,headers,channel,root,before)
+    else:
+        result = call("/posts/" + root + "/thread" if root else page)
     posts = [post for key, post in result["posts"].items()
              if ID.fullmatch(key) and post.get("id") == key and post.get("channel_id") == channel
              and not post.get("delete_at") and ID.fullmatch(post.get("user_id", ""))
