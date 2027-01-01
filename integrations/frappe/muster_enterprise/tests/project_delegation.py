@@ -357,6 +357,23 @@ class Delegation(unittest.TestCase):
         self.assertEqual(self.store.work(root["name"])["events"], 3)
         self.assertTrue(all(len(e["event_key"]) == 64 for e in self.store.events()))
 
+    # Spec: MUS-SPEC-13-1212A
+    def test_admin_native_assignment(self):
+        frappe.session.user = "Administrator"
+        vars(self.row).update(erp_project=None, muster_project="native", team_configured=1,
+                        team_assignments=1, team_background=1, allow_admin_delegation=0)
+        self.store.tables["Muster Workspace"] = {"north": vars(self.row)}
+        with self.assertRaises(PermissionError):
+            flow._open("Administrator", "north", "T1", "Review", project="native")
+        self.row.allow_admin_delegation = 1
+        root = flow._open("Administrator", "north", "T1", "Review", project="native")
+        claim = flow.claim(root["name"], "asha")
+        with self.assertRaises(PermissionError):
+            flow.use_tool(root["name"], "asha", claim["lease_no"], "delegate")
+        self.row.allow_admin_delegation = 0
+        with self.assertRaises(PermissionError):
+            flow.complete(root["name"], "asha", claim["lease_no"], "Report")
+
     def test_boundary_refuses_web_guest_admin_and_disabled_site(self):
         frappe.local.request = object()
         with self.assertRaises(PermissionError):

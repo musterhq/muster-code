@@ -1,4 +1,5 @@
 import { diffLines, diffWordsWithSpace } from 'diff';
+import { computeHunks, splitLines } from '../shared/review-hunks.ts';
 
 /**
  * Full inline diff model: unchanged context with real old/new line numbers,
@@ -84,11 +85,31 @@ function lineChanges(before: string, after: string, ignoreWhitespace: boolean): 
   return out;
 }
 
+/**
+ * The editor review's own line hunks as line changes. When the preview's line diff gives up, the editor review may
+ * still have found every hunk (and sent the user here to see them): Changes then shows those same hunks rather than
+ * pointing back at the file. Whitespace is compared as written, as the review does.
+ */
+function reviewChanges(before: string, after: string): {value: string; added?: boolean; removed?: boolean}[] | undefined {
+  const hunks = computeHunks(before, after);
+  if (!hunks) return undefined;
+  const lines = splitLines(before), out: {value: string; added?: boolean; removed?: boolean}[] = [];
+  let at = 1;
+  for (const hunk of hunks) {
+    if (hunk.oldStart > at) out.push({value: lines.slice(at - 1, hunk.oldStart - 1).join('')});
+    if (hunk.oldLines) out.push({value: hunk.removed.join(''), removed: true});
+    if (hunk.newLines) out.push({value: hunk.added.join(''), added: true});
+    at = hunk.oldStart + hunk.oldLines;
+  }
+  if (at <= lines.length) out.push({value: lines.slice(at - 1).join('')});
+  return out;
+}
+
 export function buildDiff(before: string, after: string, ignoreWhitespace = false): DiffBuild {
   const rows: DiffRow[] = [];
   let oldNo = 1;
   let newNo = 1;
-  const changes = lineChanges(before, after, ignoreWhitespace);
+  const changes = lineChanges(before, after, ignoreWhitespace) ?? reviewChanges(before, after);
   if (!changes) throw new Error('This change is too complex for the inline preview. Open the file or use Git to review it.');
   let wordBudget = WORD_PAIR_BUDGET, wordLimited = false;
   for (let i = 0; i < changes.length; i++) {

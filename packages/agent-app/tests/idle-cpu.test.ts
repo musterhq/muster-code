@@ -61,7 +61,7 @@ test('the summary card keeps the previous git status reference when a poll retur
 
 // --- behaviour of the activity gate ------------------------------------------------------------------------------
 test('startActiveInterval skips ticks while inactive and catches up once when the window returns', async () => {
-  mock.timers.enable({apis: ['setInterval', 'Date']});
+  mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date']});
   let focused = true;
   const doc = Object.assign(new EventTarget(), {visibilityState: 'visible', hasFocus: () => focused, documentElement: {dataset: {} as Record<string, string>}});
   const win = new EventTarget();

@@ -6,17 +6,17 @@ from datetime import timedelta
 
 import frappe
 from frappe.utils import get_datetime, now_datetime
+from muster_enterprise import policy
 
 DOCTYPE = "Muster Flow Request"
 TTL = timedelta(minutes=15)
 FIELDS = ["name", "employee", "workspace", "request_id", "tool", "arguments", "arguments_hash", "status",
           "proposed_at", "expires_at", "result"]
-BLOCKED_USERS = {"", "Guest", "Administrator"}
 
 
 def _employee(user):
     session = getattr(getattr(frappe, "session", None), "user", None)
-    if not isinstance(user, str) or user in BLOCKED_USERS or user != session:
+    if not policy.can_review_flow(user) or user != session:
         frappe.throw("Not permitted", frappe.PermissionError)
     return user
 

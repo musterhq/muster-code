@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import { AgentAvatar } from './AgentAvatar';
 import { agentAvatarKey } from '../shared/agent-avatars';
 import './WorkspaceRoom.css';
@@ -176,8 +177,7 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
   const polling = roomShouldPoll({ canAssign, visible, sending, tasks: liveTicket && !tasks.some((row) => row.id === liveTicket.id) ? [...tasks, liveTicket] : tasks });
   useEffect(() => {
     if (!polling) return;
-    const timer = setInterval(() => void load.current(), pollEvery);
-    return () => clearInterval(timer);
+    return startActiveInterval(() => void load.current(), pollEvery, 'visible');
   }, [polling, workspace]);
   const pickable = tasks.filter(roomPickable);
   const focusId = focus || focusedTask;

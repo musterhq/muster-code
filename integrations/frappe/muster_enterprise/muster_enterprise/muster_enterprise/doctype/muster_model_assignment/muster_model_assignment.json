@@ -1,0 +1,54 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Model Assignment",
+  "module": "Muster Enterprise",
+  "autoname": "hash",
+  "title_field": "user",
+  "track_changes": 1,
+  "search_fields": "workspace,user,model",
+  "field_order": ["workspace", "user", "model", "enabled"],
+  "fields": [
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Link",
+      "options": "Muster Workspace",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "description": "The workspace must already allow agent chat. Its access rules and budget still apply."
+    },
+    {
+      "fieldname": "user",
+      "label": "User",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "description": "Use one assignment per user and workspace. An assignment never adds someone to a workspace."
+    },
+    {
+      "fieldname": "model",
+      "label": "Model",
+      "fieldtype": "Data",
+      "length": 140,
+      "reqd": 1,
+      "in_list_view": 1,
+      "description": "If the user loses access to this model, agent chat stops until you change or disable the assignment."
+    },
+    {
+      "fieldname": "enabled",
+      "label": "Enabled",
+      "fieldtype": "Check",
+      "default": "0",
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "description": "Disable to use the workspace model again."
+    }
+  ],
+  "permissions": [
+    {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}
+  ],
+  "modified": "2026-12-28 17:20:00.000000"
+}
