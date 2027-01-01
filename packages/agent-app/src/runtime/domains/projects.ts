@@ -42,6 +42,8 @@ const ordered = (folderIds: string[], primary: string | null) => primary && fold
 const ACTIVE = new Set(['running', 'stopping']);
 const HEAD_TTL_MS = 5_000, TICK_MS = 30_000;
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
+/** The shared goal's share of the 8 KB Project context block: rules, decisions and sources keep the rest (#1301). */
+export const GOAL_MAX_CHARS = 2000;
 /** How long a lead's turn waits for the server's board; below the contributor limit, so a slow board is said out loud instead of dropping the whole context. */
 const LEAD_BRIEF_MS = 1_500;
 /** #157: a task's thread in the run packet. Rows read from the store, bytes the thread may take of the packet, and the clip per message. */
@@ -205,13 +207,15 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const goalVersion = store.goalVersion(projectId), rules = store.instructions(projectId);
     const decisions = store.listDecisions(projectId).items.filter(d => d.status === 'active');
     const sha = await head(folderId ?? details.primaryFolderId);
-    const lines = [`Shared goal version: v${goalVersion}`];
+    // #1301: the goal rides here, inside the capped <context> block, masked and bounded; an archived Project adds none.
+    const goal = details.archived ? '' : clip(redactSecrets(details.goal).replace(/\s+/g, ' ').trim(), GOAL_MAX_CHARS);
+    const lines = [`Project: ${clip(redactSecrets(details.name).replace(/\s+/g, ' ').trim(), 200)}`, ...(details.archived ? ['This Project is archived.'] : [`Shared goal: ${goal || '(not set)'}`]), `Shared goal version: v${goalVersion}`];
     if (rules.text.trim()) lines.push('', `Project instructions (v${rules.version}) — follow these:`, clip(rules.text.trim(), 3000));
     if (decisions.length) lines.push('', 'Active decisions — treat as constraints; ask before contradicting one:', ...decisions.slice(0, 30).map(d => `- ${d.title}${d.scope ? ` [${d.scope}]` : ''}${d.rationale ? `: ${clip(d.rationale.replace(/\s+/g, ' '), 240)}` : ''}${d.relatedTaskIds.length ? ` (tasks: ${d.relatedTaskIds.map(t => titles.get(t) ?? t).join(', ')})` : ''}`));
     if (sha) lines.push('', `Repository HEAD at dispatch: ${sha}`);
     const sources = listSources(projectId).filter(source => source.enabled), refs = sources.map(sourceRef);
     if (sources.length) lines.push(...sourceLines(sources));
-    const version = store.packetVersion(projectId, JSON.stringify({ goalVersion, rules: rules.version, decisions: decisions.map(d => [d.id, d.updatedAt]), sha, ...(refs.length ? { sources: refs.map(r => [r.id, r.version]) } : {}) }));
+    const version = store.packetVersion(projectId, JSON.stringify({ goalVersion, ...(details.archived ? { archived: true } : {}), rules: rules.version, decisions: decisions.map(d => [d.id, d.updatedAt]), sha, ...(refs.length ? { sources: refs.map(r => [r.id, r.version]) } : {}) }));
     const label = `goal v${goalVersion}, ${plural(decisions.length, 'decision')}${rules.version ? `, rules v${rules.version}` : ''}${refs.length ? `, ${plural(refs.length, 'source')}` : ''}`;
     return { lines, summary: { version, goalVersion, instructionsVersion: rules.version, decisions: decisions.length, headSha: sha, label, ...(refs.length ? { sources: refs } : {}) } };
   }
@@ -373,7 +377,7 @@ export function createProjectsDomain(ctx: DomainContext): DomainModule {
     const seen = new Set<string>(), out: HandoffMemoryRef[] = [];
     for (const { record } of scored) {
       const key = record.text.replace(/\s+/g, ' ').trim().toLowerCase(); if (!key || seen.has(key)) continue; seen.add(key);
-      out.push({ id: record.id, kind: record.kind, text: clip(redactSecrets(record.text.replace(/\s+/g, ' ').trim()), HANDOFF_NOTE), scope: record.scope.label, source: record.source, ...(record.observedAt ? { observedAt: record.observedAt } : {}) });
+      out.push({ id: record.id, kind: record.kind, text: clip(redactSecrets(record.text.replace(/\s+/g, ' ').trim()), HANDOFF_NOTE), scope: record.scope.label, source: record.source === 'both' ? 'local' : record.source, ...(record.observedAt ? { observedAt: record.observedAt } : {}) });
       if (out.length >= HANDOFF_MEMORY) break;
     }
     return out;
