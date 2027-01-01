@@ -100,7 +100,10 @@ Boundaries:
 | [MUS-SPEC-08-1245A](08-git-changes-and-review.md#mus-spec-08-1245a) | Its top is the lowest of the header and any visible notice above the transcript, plus a small gap, so the pill never covers notice text. | [`the summary card sits below a notice between the header and the transcript, not on its text`](../../../packages/agent-app/tests/summary-top-banner-1245.test.ts) |
 | [MUS-SPEC-08-1278A](08-git-changes-and-review.md#mus-spec-08-1278a) | The pill totals equal the lines added and removed, the diff has one hunk per edit, every removed line is shown, and every kept line of the file is in the model. | [`an edited file of 64 KB to 512 KB and past: the pill, every hunk, every kept line and every removed line are all there`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
 | [MUS-SPEC-08-1278B](08-git-changes-and-review.md#mus-spec-08-1278b) | Up to the budget the whole file is shown as added and the pill counts every line. Past it the kept rows are the first whole lines of the file, the count equals the lines shown, and the change is flagged as cut. | [`a new file of more than 4,000 lines opens complete (it was "changed too much" before); past the 512 KB patch budget the cut is on a line and is flagged`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
-| [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list. | [`only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1278C](08-git-changes-and-review.md#mus-spec-08-1278c) | Add-only, remove-only, a block insert and a 256 KB file where every line differs are one hunk each with the right line counts; only past 40,000 changed lines does the editor review return no hunks and point to Changes, and the Changes view still shows every line. | [`only-added, only-removed, a block insert and a file rewritten line by line show inline; only past 40,000 changed lines does the editor fall back to Changes, which still shows every line`](../../../packages/agent-app/tests/big-files-512-1278.test.ts) |
+| [MUS-SPEC-08-1230A](08-git-changes-and-review.md#mus-spec-08-1230a) | The Changes view shows the whole file with every added and removed line once, in order, and the editor review decorates it with one Keep/Undo hunk per change; nothing falls back. | [`a file with 5,000 scattered changed lines shows every change in the Changes view and the editor review, with no fallback`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
+| [MUS-SPEC-08-1230B](08-git-changes-and-review.md#mus-spec-08-1230b) | The page's diff runs in many slices, none holding the thread for 50 ms of CPU, and gives exactly the hunks and model the worker and the host compute. | [`the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
+| [MUS-SPEC-08-1230C](08-git-changes-and-review.md#mus-spec-08-1230c) | The pill and the canvas history count every change in well under a second; on the page a big count goes to the background and the pill keeps the patch counts until it lands. | [`the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`](../../../packages/agent-app/tests/inline-diff-scattered-1230.test.ts) |
 | [MUS-SPEC-08-1265A](08-git-changes-and-review.md#mus-spec-08-1265a) | No code text rectangle meets the pill, which ends above the first changed line at its right edge. | [`the Keep/Undo pill floats above the change block and covers no line of code`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 | [MUS-SPEC-08-1263A](08-git-changes-and-review.md#mus-spec-08-1263a) | The recorded patch counts what Git counts (60 added, 60 removed, not the first 200 lines as added); only changed lines are marked added and an unchanged line is context at its own line number. | [`an HTTP-route rewrite of a file records only its changed lines, every one of them, and unchanged lines stay context`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
 | [MUS-SPEC-08-1263B](08-git-changes-and-review.md#mus-spec-08-1263b) | Changes lists the one removed line, all 2,500 added lines at the editor review's line numbers, and the 100 unchanged lines as context, where it used to say the change was too complex. | [`when the editor review has every hunk, Changes shows the same complete diff instead of sending the user back to the file`](../../../packages/agent-app/tests/diff-correctness-1263.test.ts) |
@@ -940,15 +943,50 @@ Boundaries:
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
 
 <a id="mus-spec-08-1278c"></a>
-#### MUS-SPEC-08-1278C: Only-added, only-removed and a block inserted into a big file are one hunk each; a rewrite line by line still falls back to Changes
+#### MUS-SPEC-08-1278C: Only-added, only-removed, a block insert and a rewrite line by line are one hunk each; only past 40,000 changed lines does the editor fall back to Changes
 
-- Precondition: A 256 KB file, plus a block of roughly 4,500 lines inserted into it, and a file where every line differs.
-- Action: Compute the hunks.
-- Expected result: Add-only, remove-only and a block insert are one hunk each with the right line counts; the file where every line differs returns no hunks so the viewer falls back to the Changes list.
-- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::only-added, only-removed and a block inserted into a big file are one hunk each however long; a file rewritten line by line still falls back to Changes`
-- Environment: Node 24 on macOS, real worker and real pipeline, no mocked engine.
-- Known gaps: Measured: the 5,000-line insert takes 4 ms. The fallback for a full rewrite stays by design and is not a complete inline diff.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/big-files-512-1278.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 291b33fc04487b48aafee2147238ea6d0d252840
+- Precondition: A 256 KB file, plus a block of roughly 4,500 lines inserted into it, the same file with every line different, and a file of 20,001 lines with every line different (40,002 changed lines).
+- Action: Compute the hunks, the editor review model and the Changes model.
+- Expected result: Add-only, remove-only, the block insert and the 256 KB rewrite are one hunk each with the right line counts. Past 40,000 changed lines the editor review returns no hunks, says so and points to Changes, and the Changes view shows every line of that diff.
+- Test: `packages/agent-app/tests/big-files-512-1278.test.ts::only-added, only-removed, a block insert and a file rewritten line by line show inline; only past 40,000 changed lines does the editor fall back to Changes, which still shows every line`
+- Environment: Node 24, the real diff engine and pipeline, no mocked engine.
+- Known gaps: The cap moved from "every line differs" (about 4,000 replaced lines in this file, and about 1,200 scattered ones before #1230) to 40,000 changed lines, because the shared engine has no edit-length limit. The cap stays as a guard for the editor, which draws every line of the file; the Changes view pages through any size up to 50,000 lines per side.
+- Evidence: UNVERIFIED
+
+### Big scattered edits (1230)
+
+<a id="mus-spec-08-1230a"></a>
+#### MUS-SPEC-08-1230A: A file with 5,000 scattered changed lines shows every change inline
+
+- Precondition: A 12,000-line code file with 5,000 lines rewritten in place, spread evenly, and a 20,000-line file with 3,000 such lines.
+- Action: Build the Changes model and the editor review model for each.
+- Expected result: The Changes view is not a partial preview, counts every added and removed line, and lists each once, in order, at its line number. The editor review is decorated, not "changed too much": one Keep/Undo hunk per changed line, every removed line back in place and every added line tinted.
+- Test: `packages/agent-app/tests/inline-diff-scattered-1230.test.ts::a file with 5,000 scattered changed lines shows every change in the Changes view and the editor review, with no fallback`
+- Environment: Node 24, the real diff engine (shared/line-diff.ts) and models, no mocked engine.
+- Known gaps: Calls the models the views draw; the rendered panes are covered by the existing DOM suites and the screenshots in #1230. Before #1230 the Changes view gave up at 1,001 scattered changes and the editor review at about 1,235, or sooner on a slow machine.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1230b"></a>
+#### MUS-SPEC-08-1230B: The page never blocks for more than 50 ms while a big diff runs
+
+- Precondition: The 12,000-line file with 5,000 scattered changes, and no diff worker (the page's fallback path).
+- Action: Compute the review hunks and the Changes model in slices, measuring each slice in the thread's CPU time (and recording wall time and the event loop delay).
+- Expected result: The work is split into more than 20 slices and none holds the thread for 50 ms. The results equal the hunks and the model the worker and the review host compute in one go, so Keep/Undo ids match.
+- Test: `packages/agent-app/tests/inline-diff-scattered-1230.test.ts::the heavy diff runs in short chunks: the page is never blocked for more than 50 ms while 5,000 changed lines are diffed`
+- Environment: Node 24 event loop; perf_hooks.monitorEventLoopDelay.
+- Known gaps: Inside the app the diff worker does this work on its own thread; the slices are the fallback. CPU time is asserted, not wall time, because a busy machine deschedules the process and garbage collection pauses it; on a shared host at load 40 the longest slice measured 23 to 28 ms of CPU and 32 to 92 ms of wall time.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1230c"></a>
+#### MUS-SPEC-08-1230C: The "N files changed" pill counts big scattered edits exactly without stalling the page
+
+- Precondition: A 20,000-line file with 3,000 scattered changes reported as one edit with its full texts, and the same file as a canvas version.
+- Action: Count the turn's net changes and the canvas history diff; then register a background counter as the page does and count another big pair.
+- Expected result: The pill counts 3,000 added and 3,000 removed lines (it fell back to the patch before, or to 0 when the patch was empty) and the canvas history counts the same; neither takes a second. With a background counter the big pair goes to it, the pill returns the patch counts at once, and the real count once it lands. A small pair is still counted in place.
+- Test: `packages/agent-app/tests/inline-diff-scattered-1230.test.ts::the "N files changed" pill and the canvas history count 3,000 scattered changes exactly; on the page a big count runs in the background`
+- Environment: Node 24, the real engine; the background counter is a stub standing in for the diff worker.
+- Known gaps: The worker round trip itself is not run in Node. The canvas history diff stays on the page; it is now bounded (about 40 ms for 20,000 lines on a quiet machine, 24 s before).
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-08-1265a"></a>
 #### MUS-SPEC-08-1265A: The Keep/Undo pill never covers a line of code

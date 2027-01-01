@@ -10,6 +10,18 @@ import {test} from 'node:test';
 import {chromePath, launchChrome} from '../scripts/html-harness/cdp.mjs';
 import {ReportRegistry} from '../src/main/report-origin.ts';
 
+// #1291: every wait below has a deadline, so a slow or stuck Chrome fails the test with the step that failed, and the
+// test's server and Chrome are closed even then (t.after runs on failure and timeout), so the process always exits.
+const STARTUP_MS = 20_000;
+/** What the tests use of scripts/html-harness/cdp.mjs (a plain .mjs, so untyped). */
+interface Chrome {navigate(url: string, ready: string): Promise<void>; evaluate(expression: string): Promise<any>; close(): Promise<void>}
+/** Runs one step of a test; its error says which step (and which page) failed. */
+async function step<T>(label: string, run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`, {cause: error}); }
+}
+/** Closes a test server now: its open keep-alive sockets too, which server.close() alone waits for. */
+function closeServer(server: import('node:http').Server) { server.closeAllConnections(); server.close(); }
+
 const ATTACK = `<!doctype html><html><head><title>probe</title></head><body><h1 style="color:var(--foreground)">probe</h1><form id="f" action="/form-hit" method="post"><input name="x" value="1"></form><script>
 (async () => {
   const results = {};
@@ -37,7 +49,7 @@ const ATTACK = `<!doctype html><html><head><title>probe</title></head><body><h1 
 })();
 </script></body></html>`;
 
-test('an agent page in Muster\'s sandbox cannot reach the app, IPC, storage, file: or the network', {skip: !chromePath() && 'no Chrome installed'}, async () => {
+test('an agent page in Muster\'s sandbox cannot reach the app, IPC, storage, file: or the network', {skip: !chromePath() && 'no Chrome installed', timeout: 32_000}, async t => {
   const registry = new ReportRegistry();
   const hits: string[] = [];
   let port = 0;
@@ -64,27 +76,24 @@ test('an agent page in Muster\'s sandbox cannot reach the app, IPC, storage, fil
     if (url.pathname !== '/favicon.ico') hits.push(url.pathname);
     response.writeHead(200, {'content-type': 'text/html', 'access-control-allow-origin': '*'}); response.end('<title>leak</title>');
   });
+  t.after(() => closeServer(server));
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as {port: number}).port;
   pages.set('local', {html: ATTACK, network: false});
   pages.set('net', {html: ATTACK, network: true});
-  const chrome = await launchChrome();
-  try {
-    for (const name of ['local', 'net']) {
-      hits.length = 0;
-      await chrome.navigate(`http://127.0.0.1:${port}/?page=${name}`, 'Boolean(document.body && document.body.dataset.results)');
-      const results = JSON.parse(await chrome.evaluate('document.body.dataset.results')) as Record<string, string>;
-      await new Promise(resolve => setTimeout(resolve, 400));
-      // form.submit() returns quietly in a sandbox without allow-forms; that it went nowhere is checked below (no /form-hit request).
-      for (const [attempt, outcome] of Object.entries(results)) if (attempt !== 'form') assert.match(outcome, /^blocked:/, `${name}: ${attempt} must be blocked, was ${outcome}`);
-      assert.equal(Object.keys(results).length, 19, 'every attempt ran');
-      assert.equal(await chrome.evaluate('Boolean(window.__bridgeCalled)'), false, `${name}: the app bridge was never called`);
-      assert.equal(await chrome.evaluate('location.pathname'), '/', `${name}: the app window was not navigated`);
-      assert.deepEqual(hits, [], `${name}: the server saw no request from the page (even with network allowed, http: and ws: stay blocked)`);
-    }
-  } finally {
-    chrome.close();
-    server.close();
+  const chrome = await step<Chrome>('launch Chrome', () => launchChrome({startupMs: STARTUP_MS}));
+  t.after(() => chrome.close());
+  for (const name of ['local', 'net']) {
+    hits.length = 0;
+    await step(`${name} page: load the app window and wait for the page's results`, () => chrome.navigate(`http://127.0.0.1:${port}/?page=${name}`, 'Boolean(document.body && document.body.dataset.results)'));
+    const results = JSON.parse(await step(`${name} page: read the results`, () => chrome.evaluate('document.body.dataset.results'))) as Record<string, string>;
+    await new Promise(resolve => setTimeout(resolve, 400));
+    // form.submit() returns quietly in a sandbox without allow-forms; that it went nowhere is checked below (no /form-hit request).
+    for (const [attempt, outcome] of Object.entries(results)) if (attempt !== 'form') assert.match(outcome, /^blocked:/, `${name}: ${attempt} must be blocked, was ${outcome}`);
+    assert.equal(Object.keys(results).length, 19, `${name}: every attempt ran (got ${Object.keys(results).join(', ')})`);
+    assert.equal(await step(`${name} page: read the bridge flag`, () => chrome.evaluate('Boolean(window.__bridgeCalled)')), false, `${name}: the app bridge was never called`);
+    assert.equal(await step(`${name} page: read the app window's path`, () => chrome.evaluate('location.pathname')), '/', `${name}: the app window was not navigated`);
+    assert.deepEqual(hits, [], `${name}: the server saw no request from the page (even with network allowed, http: and ws: stay blocked)`);
   }
 });
 
@@ -98,7 +107,7 @@ const OUTPUT = (height: number) => `<table><tr><td>42</td></tr></table><div styl
   + `<iframe style="position:absolute;width:0;height:0;border:0" srcdoc="<script>parent.parent.postMessage({muster:'probe-ran',via:'nested frame'},'*')</script>"></iframe>`;
 
 // Spec: MUS-SPEC-21-786G (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-786g)
-test('a notebook HTML output fits its frame to its content while none of its own scripts run', {skip: !chromePath() && 'no Chrome installed'}, async () => {
+test('a notebook HTML output fits its frame to its content while none of its own scripts run', {skip: !chromePath() && 'no Chrome installed', timeout: 25_000}, async t => {
   const {notebookOutputDocument} = await import('../src/shared/notebook.ts');
   const registry = new ReportRegistry();
   const theme = {appearance: 'dark' as const, variables: {'--background': '#1b1c1f', '--foreground': '#e6e7ea'}};
@@ -120,25 +129,22 @@ test('a notebook HTML output fits its frame to its content while none of its own
     }
     response.writeHead(404); response.end();
   });
+  t.after(() => closeServer(server));
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as {port: number}).port;
-  const chrome = await launchChrome();
-  try {
-    const measured: number[] = [];
-    for (const height of [300, 640]) {
-      await chrome.navigate(`http://127.0.0.1:${port}/?h=${height}`, 'window.heights && window.heights.length > 0');
-      await new Promise(resolve => setTimeout(resolve, 500));
-      const heights = await chrome.evaluate('window.heights') as number[];
-      const last = heights.at(-1)!;
-      // The content: a table row (about 30px) and the tall block, inside the body's 10px top and bottom padding.
-      assert.ok(last >= height + 20 && last <= height + 80, `the reported height ${last} fits ${height}px of content`);
-      assert.equal(await chrome.evaluate(`document.getElementById('frame').getBoundingClientRect().height`), last, 'the frame is exactly that tall');
-      assert.deepEqual(await chrome.evaluate('window.ran'), [], 'no inline script, event handler, data: script or nested frame of the output ran');
-      measured.push(last);
-    }
-    assert.ok(measured[1]! - measured[0]! >= 300, 'taller content reports a taller frame');
-  } finally {
-    chrome.close();
-    server.close();
+  const chrome = await step<Chrome>('launch Chrome', () => launchChrome({startupMs: STARTUP_MS}));
+  t.after(() => chrome.close());
+  const measured: number[] = [];
+  for (const height of [300, 640]) {
+    await step(`${height}px output: load the frame and wait for its first height`, () => chrome.navigate(`http://127.0.0.1:${port}/?h=${height}`, 'window.heights && window.heights.length > 0'));
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const heights = await step(`${height}px output: read the reported heights`, () => chrome.evaluate('window.heights')) as number[];
+    const last = heights.at(-1)!;
+    // The content: a table row (about 30px) and the tall block, inside the body's 10px top and bottom padding.
+    assert.ok(last >= height + 20 && last <= height + 80, `the reported height ${last} fits ${height}px of content`);
+    assert.equal(await step(`${height}px output: read the frame height`, () => chrome.evaluate(`document.getElementById('frame').getBoundingClientRect().height`)), last, 'the frame is exactly that tall');
+    assert.deepEqual(await step(`${height}px output: read which scripts ran`, () => chrome.evaluate('window.ran')), [], 'no inline script, event handler, data: script or nested frame of the output ran');
+    measured.push(last);
   }
+  assert.ok(measured[1]! - measured[0]! >= 300, 'taller content reports a taller frame');
 });

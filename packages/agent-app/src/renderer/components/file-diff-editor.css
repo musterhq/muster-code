@@ -29,7 +29,9 @@ button.fde-path { cursor: pointer; }
 .fde-head-actions > button:disabled, .fde-hunk-actions > button:disabled { opacity: .45; cursor: default; }
 .fde-icon { width: 26px; padding: 0 !important; justify-content: center; }
 
-.fde-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Vertical scrolling chains on: in the transcript the box is capped (maxHeight), and once it reaches its top or end the wheel
+   must carry on scrolling the conversation instead of being swallowed (#1265 D23). Sideways stays contained. */
+.fde-scroll { overflow: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .fde-body { width: max-content; min-width: 100%; padding: 4px 0; font: var(--fs-13)/1.68 var(--mono); font-variant-ligatures: none; tab-size: 4; color: color-mix(in srgb, var(--text) 88%, transparent); }
 .fde .inline-diff-row { position: relative; display: grid; grid-template-columns: var(--fde-gutter) var(--fde-mark) minmax(max-content, 1fr); white-space: pre; }
 .fde-num { position: sticky; left: 0; z-index: 1; padding: 0 10px 0 4px; background: var(--fde-bg); color: color-mix(in srgb, var(--text-faint) 72%, transparent); text-align: right; font-variant-numeric: tabular-nums; user-select: none; }

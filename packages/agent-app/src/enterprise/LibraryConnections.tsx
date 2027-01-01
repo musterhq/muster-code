@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import {CheckCircle2,DraftingCompass,ExternalLink,FolderClosed,GitPullRequest,LockKeyhole,Mail,MessageCircle,RefreshCw} from 'lucide-react';
 import type {Result,Space} from '../main/enterprise/session';
 
@@ -111,10 +112,10 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
         if(live&&next?.some(r=>match(r)&&r.connected==='yes')){setProblem('');setPhase('idle');}
       }finally{pending=false;}
     };
-    const interval=setInterval(check,3500);
+    const stopInterval=startActiveInterval(check,3500,'visible');
     const end=setTimeout(()=>{if(live){setProblem('failed');setPhase('idle');}},120000);
     window.addEventListener('focus',check);
-    return ()=>{live=false;clearInterval(interval);clearTimeout(end);window.removeEventListener('focus',check);};
+    return ()=>{live=false;stopInterval();clearTimeout(end);window.removeEventListener('focus',check);};
   },[phase,connected,app]);
   async function change(method:'connect'|'disconnect'){
     setProblem('');

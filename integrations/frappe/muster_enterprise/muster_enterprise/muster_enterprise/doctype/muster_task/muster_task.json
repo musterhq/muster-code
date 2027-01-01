@@ -1,0 +1,78 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Task",
+  "module": "Muster Enterprise",
+  "autoname": "format:MT-{#####}",
+  "title_field": "subject",
+  "track_changes": 1,
+  "fields": [
+    {
+      "fieldname": "subject",
+      "label": "Task",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "options": "Muster Project",
+      "reqd": 1,
+      "set_only_once": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "options": "Open\nWorking\nBlocked\nReady for review\nCompleted\nCancelled",
+      "default": "Open",
+      "reqd": 1
+    },
+    {
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "options": "Low\nMedium\nHigh\nUrgent",
+      "default": "Medium"
+    },
+    {
+      "fieldname": "due_date",
+      "label": "Due date",
+      "fieldtype": "Date",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "Small Text",
+      "label": "Brief"
+    },
+    {
+      "fieldname": "evidence",
+      "fieldtype": "Small Text",
+      "label": "Evidence visible to workspace members"
+    }
+  ],
+  "field_order": [
+    "subject",
+    "project",
+    "status",
+    "priority",
+    "due_date",
+    "description",
+    "evidence"
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "create": 1,
+      "write": 1,
+      "report": 1
+    }
+  ]
+}

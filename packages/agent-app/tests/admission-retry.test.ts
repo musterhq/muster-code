@@ -7,12 +7,15 @@ import {createAgentService} from '../src/runtime/service.ts';
 import {createProviderAdapter,type ProviderAdapter,type ProviderResult} from '../src/runtime/provider.ts';
 import {ADMISSION_RETRY_MAX,RETRY_AFTER_CAP_MS,admissionRetryDelay,admissionRetryText,asSentence,isSafeAdmissionRejection,withAdmissionRetry} from '../src/runtime/admission-retry.ts';
 import {retryAfterMs} from '../src/runtime/adapters/shared.ts';
+import {limitClass} from '../src/runtime/auto-resume.ts';
 
 import {openAICompatibleAdapter} from '../src/runtime/adapters/http-chat.ts';
 
 const info:ProviderAdapter['info']=()=>[{id:'hybrow',name:'Fixture',available:true,identityMasked:'fixture',models:[{id:'claude/claude-fable-5',name:'Fixture'}]}];
 const rejected=(retryAfterMs?:number):ProviderResult=>({status:'failed',finalMessage:'',dispatchState:'not-dispatched',errorMessage:'503',recovery:{kind:'admission-rejected',retryable:true,reason:'Provider admission is temporarily unavailable.'},...(retryAfterMs?{failure:{kind:'rpc-rejected',statusCode:503,retryAfterMs}}:{})});
 const flush=async(rounds=20)=>{for(let i=0;i<rounds;i++)await new Promise(resolve=>setImmediate(resolve));};
+/** Advances mocked time in small steps until `read` finds what it looks for (the HTTP adapter waits between its own tries too). */
+async function settled<T>(read:()=>Promise<T|undefined>):Promise<T>{for(let i=0;i<400;i++){await flush();const value=await read();if(value!==undefined)return value;mock.timers.tick(250);}throw new Error('Timed out waiting for the service.');}
 async function directory(t:TestContext){const path=await mkdtemp(join(tmpdir(),'muster-admission-'));t.after(()=>rm(path,{recursive:true,force:true}));return path;}
 
 test('schedule: 5/10/20/40/60s with ±20% jitter; Retry-After wins without shortening the requested wait',()=>{
@@ -194,5 +197,67 @@ test('service: an HTTP 429 asking for an hour ends the run now and says when to 
   assert.match(final.recovery!.reason,/^Rate limited by Fixture \(429\): Rate limit reached for mock-model\. The request was not accepted\./);
   assert.match(final.recovery!.reason,/The provider asked to wait until /);
   assert.equal((await service.invoke('chat.timeline',{id:chat.id})).items.filter(item=>item.data?.kind==='admission-retry').length,0);
+  mock.timers.tick(100);
+});
+
+// Spec: MUS-SPEC-02-1264A (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1264a)
+test('an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit',async t=>{
+  const dataDir=await directory(t);
+  mock.timers.enable({apis:['setTimeout','Date'],now:Date.parse('2026-10-18T00:00:00Z')});t.after(()=>mock.timers.reset());
+  let calls=0;
+  const adapter=openAICompatibleAdapter({endpoint:'https://fixture.example/v1',apiKey:()=>undefined,label:'Fixture',tools:false,fetch:async()=>{calls++;return new Response(JSON.stringify({error:{message:'Synthetic upstream failure: model overloaded'}}),{status:500,headers:{'retry-after':'30'}});}});
+  // Retry-After 30 s keeps the adapter's own quick in-turn tries (real timers) out of the way; only the service retries here.
+  const provider=createProviderAdapter({instances:()=>[{info:info()[0]!,command:'',env:{},sessionsRoot:'',adapter}]});
+  const service=createAgentService({dataDir,provider,onEvent(){}});t.after(()=>service.dispose());
+  const chat=await service.invoke('chat.create',{});
+  await service.invoke('chat.send',{id:chat.id,text:'hello',requestId:'server-error'});
+  const schedule=[1000,2000,4000,8000,16000];
+  for(let i=0;i<schedule.length;i++){
+    const notice=await settled(async()=>(await service.invoke('chat.timeline',{id:chat.id})).items.find(item=>item.data?.kind==='admission-retry'&&item.data?.attempt===i+1));
+    assert.equal(notice.text,`Fixture returned HTTP 500: Synthetic upstream failure: model overloaded. Retrying in ${schedule[i]!/1000}s (attempt ${i+1}/5)`);
+  }
+  const final=await settled(async()=>(await service.invoke('app.snapshot',undefined)).chats.find(item=>item.id===chat.id&&item.status==='failed'));
+  assert.equal(calls,6);
+  assert.equal(final.autoResume,undefined,'a server error does not arm the rate-limit resume');
+  assert.match(final.recovery!.reason,/^The provider attempt failed: Fixture returned HTTP 500: Synthetic upstream failure: model overloaded \(after 5 automatic retries\)$/);
+  const items=(await service.invoke('chat.timeline',{id:chat.id})).items;
+  assert.equal(items.find(item=>item.data?.kind==='admission-retry')!.text,'Fixture returned HTTP 500: Synthetic upstream failure: model overloaded. Gave up after 5 automatic retries.');
+  for(const copy of [final.error!,...items.filter(item=>item.kind==='notice').map(item=>item.text)])assert.doesNotMatch(copy,/did not start|Rate limited|Limited/);
+  // A 503 or 529 is still an outage that clears by itself, and a 500 that says it is a rate limit still is one.
+  assert.equal(limitClass('Fixture returned HTTP 500: model overloaded',500),undefined);
+  assert.equal(limitClass('Fixture returned HTTP 500: model overloaded'),undefined);
+  assert.equal(limitClass('Fixture returned HTTP 503: model overloaded',503),'rate');
+  assert.equal(limitClass('overloaded_error: Overloaded',529),'rate');
+  assert.equal(limitClass('upstream 503: model overloaded'),'rate');
+  assert.equal(limitClass('Fixture returned HTTP 500: upstream answered 429 Too Many Requests',500),'rate');
+  assert.equal(limitClass('Fixture returned HTTP 500: insufficient_quota',500),'quota');
+  mock.timers.tick(100);
+});
+
+// Spec: MUS-SPEC-02-1264B (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-1264b)
+test('a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back',async t=>{
+  const dataDir=await directory(t);
+  mock.timers.enable({apis:['setTimeout','Date'],now:Date.parse('2026-10-18T00:00:00Z')});t.after(()=>mock.timers.reset());
+  const prompts:string[]=[];
+  const failed:ProviderResult={status:'failed',finalMessage:'',dispatchState:'not-dispatched',errorMessage:'Could not reach Fixture: connection reset.',recovery:{kind:'failed',retryable:true,reason:'The provider attempt failed: Could not reach Fixture: connection reset.'}};
+  // No provider turn is live between attempts, so a steer has nothing to join (as on every route).
+  const provider:ProviderAdapter={info,run:async input=>{prompts.push(input.prompt);return prompts.length===1?failed:{status:'completed',finalMessage:`answer ${prompts.length}`};},steer:async()=>false,stop:async()=>false,dispose(){}};
+  const service=createAgentService({dataDir,provider,onEvent(){}});t.after(()=>service.dispose());
+  const chat=await service.invoke('chat.create',{});
+  await service.invoke('chat.send',{id:chat.id,text:'hello',requestId:'first'});
+  await flush();
+  assert.equal((await service.invoke('chat.timeline',{id:chat.id})).items.find(item=>item.data?.kind==='admission-retry')?.status,'running');
+  // A caller that does not ask for the queue still gets the plain answer.
+  assert.deepEqual(await service.invoke('chat.steer',{id:chat.id,text:'plain',requestId:'plain'}),{steered:false});
+  const sent=await service.invoke('chat.steer',{id:chat.id,text:'and also this',requestId:'steer',queue:true});
+  assert.equal(sent.steered,false);assert.equal(sent.reason,undefined);
+  assert.equal(sent.queued?.text,'and also this');
+  assert.deepEqual((await service.invoke('app.snapshot',undefined)).chats[0]!.queue?.map(item=>item.text),['and also this']);
+  mock.timers.tick(1000);
+  for(let i=0;i<20&&prompts.length<3;i++)await flush();
+  assert.equal(prompts.length,3,'the retried turn, then the queued message');
+  assert.match(prompts[2]!,/and also this/);
+  const users=(await service.invoke('chat.timeline',{id:chat.id})).items.filter(item=>item.kind==='user').map(item=>item.text);
+  assert.deepEqual(users,['hello','and also this']);
   mock.timers.tick(100);
 });

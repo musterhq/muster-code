@@ -49,10 +49,13 @@ class ProjectRuns(unittest.TestCase):
 
     def test_whitelisted_endpoint_delegates(self):
         project_runs.run = Mock(return_value={"site_id": "S1", "rows": []})
+        granted, api._granted = api._granted, Mock()
         try:
             self.assertEqual(api.project_run("north", "T1"), {"site_id": "S1", "rows": []})
             project_runs.run.assert_called_once_with("north", "T1")
+            api._granted.assert_called_once_with("north", "project_orchestration")
         finally:
+            api._granted = granted
             del project_runs.run
             import importlib
             importlib.reload(project_runs)

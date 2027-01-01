@@ -14,11 +14,11 @@ import { ModelPicker } from './ModelPicker';
 import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
-import { createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
+import { chatHistory, createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
 import { ADD_CONTEXT_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
 import { setTerminalDock, setTerminalPaneView, terminalDock } from '../processSummary';
 import { ChipMirror, ContextStrip, TokenCard } from './ComposerTokens';
-import { useStoreSelector, useStoreSlice } from '../useStore';
+import { useStoreSelector, useStoreSlice, useTimelineDigest } from '../useStore';
 import { AttachmentStrip, type ComposerAttachment } from './AttachmentStrip';
 import { CaptureSourcePicker, type CaptureResult } from './CaptureSourcePicker';
 import { accessibilityAttachment, utf8Base64 } from '../captureRegion';
@@ -124,7 +124,12 @@ function insideFence(text: string, caret: number): boolean {
   return Boolean(fence);
 }
 
+/** #1262: Chromium grows the composer to its text in CSS (`field-sizing: content` in composer.css, within its min and max height).
+ *  Measuring it in script (height 0, then scrollHeight) forced a style and layout pass over the whole window on every key, which
+ *  took hundreds of milliseconds in a long chat. The script measure only runs where CSS can't size the field. */
+const CSS_SIZED = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
 function resizeComposer(field: HTMLTextAreaElement): void {
+  if (CSS_SIZED) return;
   const style = getComputedStyle(field);
   const maxHeight = parseFloat(style.maxHeight) || 200;
   const minHeight = parseFloat(style.minHeight) || 26;
@@ -197,7 +202,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const mirror = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   const programmatic = useRef(false);
-  const recall = useRef<{ values: string[]; index: number } | null>(null);
+  const recall = useRef<{ values: string[]; index: number; complete: boolean } | null>(null);
+  // #1245: up-arrow recalls every message you sent, also those above a long chat's loaded page.
+  useTimelineDigest(chat.id);
   const recoveryNeeded = chat.recovery?.kind === 'recovery-needed';
   const running = chat.status === 'running' || chat.status === 'stopping';
   const stopping = chat.status === 'stopping';
@@ -681,13 +688,19 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       setSteerNotice({message:'Files can’t join a running turn. Remove them to steer.'});
       return;
     }
-    const value = text, extras = chipExtras();
+    const value = text, extras = chipExtras(), revision = snapshotRevision();
     queuePending.current = true; setQueueing(true); setQueueError(''); setSteerNotice(null);
     try {
-      const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), ...extras });
+      // #1264: when no provider turn can take it (a retry is pending), the runtime queues it, as Queue would.
+      const result = await invoke('chat.steer', { id: chat.id, text: outgoing(value), requestId: crypto.randomUUID(), queue: true, ...extras });
       if (currentDraft.current.chatId !== chat.id || currentDraft.current.text !== value) return;
       if (result?.steered) {
         recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []); flash('Sent to the running agent');
+      } else if (result?.queued) {
+        const item = result.queued;
+        recall.current = null; clearIfUnchanged(value); setChips(() => []); setContext(() => []);
+        if (typeof item.id === 'string' && snapshotRevision() === revision) setOptimisticQueue(current => [...current, item]);
+        flash('Queued · sends when this turn finishes');
       } else if (result?.steered === false) {
         setSteerNotice({message:result.reason || 'The agent couldn’t take this message. Try again.'});
       } else {
@@ -788,8 +801,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     }
     if (source.path) { const folder = typeof source.folderId === 'string' ? source.folderId : chat.folderId; if (folder) void openFile(folder, source.path, source.line); }
   };
-  /** A quote whose message is gone from the loaded timeline (edited or forked away) is marked stale. */
-  const staleQuotes = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return loaded ? contextChips.filter(chip => chip.type === 'quote' && chip.source.itemId && (chip.source.chatId ?? chat.id) === chat.id && !loaded.some(item => item.id === chip.source.itemId)).map(chip => chip.id).join('\0') : ''; });
+  /** A quote whose message is gone from the loaded timeline (edited or forked away) is marked stale. While older rows of a
+   *  long chat are not loaded yet, a missing quote may simply be further up, so nothing is marked. */
+  const staleQuotes = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return loaded && !current.timelineEarlier[chat.id] ? contextChips.filter(chip => chip.type === 'quote' && chip.source.itemId && (chip.source.chatId ?? chat.id) === chat.id && !loaded.some(item => item.id === chip.source.itemId)).map(chip => chip.id).join('\0') : ''; });
   const shownContext = contextChips.map(chip => staleQuotes && staleQuotes.split('\0').includes(chip.id) ? { ...chip, stale: true } : chip);
 
   const updateAttachment = (localId: string, patch: Partial<ComposerAttachment>) => setAttachments(current => current.map(item => item.localId === localId ? { ...item, ...patch } : item));
@@ -986,8 +1000,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   };
   const projects = state.snapshot?.projects ?? [];
   /** Only a chat without messages moves; otherwise a new chat opens in the chosen project. */
-  const hasUserMessage = useStoreSelector(current => Boolean(current.timelines[chat.id]?.value?.some(item => item.kind === 'user')));
-  const movesToProject = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return !running && Boolean(loaded) && !loaded!.some(item => item.kind === 'user'); });
+  // A long chat holding only its latest rows has history even when no message of yours is among them.
+  const hasUserMessage = useStoreSelector(current => Boolean(current.timelineEarlier[chat.id]) || Boolean(current.timelines[chat.id]?.value?.some(item => item.kind === 'user')));
+  const movesToProject = useStoreSelector(current => { const loaded = current.timelines[chat.id]?.value; return !running && Boolean(loaded) && !current.timelineEarlier[chat.id] && !loaded!.some(item => item.kind === 'user'); });
   const chooseProject = async (next: Project | null) => {
     setMenu(null);
     if ((next?.id ?? undefined) === chat.projectId) { restoreCaret(); return; }
@@ -1232,12 +1247,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const style = getComputedStyle(field);
     const oneLine = field.scrollHeight <= parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + 1;
     if (text && !(oneLine || (up ? field.selectionStart === 0 : field.selectionEnd === text.length))) return;
+    const sent = () => {
+      const current = getState();
+      return { values: chatHistory(current, chat.id).filter(item => item.kind === 'user').map(item => item.text).reverse(), complete: !current.timelineEarlier[chat.id] || Boolean(current.timelineDigests[chat.id]) };
+    };
     if (!recall.current) {
       if (!up || text !== '') return;
-      const values = (getState().timelines[chat.id]?.value ?? []).filter(item => item.kind === 'user').map(item => item.text).reverse();
-      if (!values.length) return;
-      recall.current = { values, index: -1 };
-    }
+      const found = sent();
+      if (!found.values.length) return;
+      recall.current = { ...found, index: -1 };
+    } else if (!recall.current.complete) recall.current = { ...recall.current, ...sent() }; // older messages arrived: newest first, so the index holds
     const history = recall.current;
     const index = Math.max(-1, Math.min(history.values.length - 1, history.index + (up ? 1 : -1)));
     event.preventDefault();

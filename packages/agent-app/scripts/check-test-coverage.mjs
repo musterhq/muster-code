@@ -18,6 +18,7 @@ const support = {
   'tests/reading.browser.tsx': 'driven by tests/run-reading.mjs',
   'tests/finishing-919.browser.tsx': 'driven by tests/run-finishing-919.mjs',
   'tests/fast-920.browser.tsx': 'driven by tests/run-fast-920.mjs',
+  'tests/long-chat-layout-1262.browser.tsx': 'driven by tests/run-long-chat-layout-1262.mjs',
   'tests/existing-ui-1265.browser.tsx': 'driven by tests/run-existing-ui-1265.mjs',
   'tests/virtual-file-source.browser.tsx': 'driven by tests/run-virtual-file-source.mjs',
   'tests/sidebar-chrome-403.browser.tsx': 'browser review fixture served by tests/serve-sidebar-chrome-403.mjs',
