@@ -26,6 +26,9 @@ Boundaries:
 | [MUS-SPEC-18-1287E](18-updates-release-and-packaging.md#mus-spec-18-1287e) | Simulated, KNOWN GAP pinned: a signed release that does not start is installed and nothing rolls it back. | [`Simulated signed update, KNOWN GAP pinned: a correctly signed release that does not start is installed and nothing rolls it back`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 | [MUS-SPEC-18-1239C](18-updates-release-and-packaging.md#mus-spec-18-1239c) | A turn ended by an update says "Muster updated while this was working", and the next launch continues it once on the same thread. | [`an update that interrupts a turn says the update did it, and the turn continues once at launch as after any quit`](../../../packages/agent-app/tests/update-interrupt-1239.test.ts) |
 | [MUS-SPEC-18-1239D](18-updates-release-and-packaging.md#mus-spec-18-1239d) | With automatic continuation off, interrupted chats wait as resumable; the runtime's Resume continues once on the same thread; a new message clears it. | [`with automatic continuation off, a chat interrupted by an update stays resumable, chat.resumeInterrupted continues it once, and a new message clears it`](../../../packages/agent-app/tests/update-interrupt-1239.test.ts) |
+| [MUS-SPEC-18-1308A](18-updates-release-and-packaging.md#mus-spec-18-1308a) | GPL, AGPL, LGPL-with-exception and MIT-AND-GPL production packages each fail with their name, version and lockfile path; an allowlist entry needs a reason, covers its pinned version only, and an unused entry is reported. | [`a copyleft production package fails the licence check until the allowlist records a reason for it`](../../../packages/agent-app/tests/check-licences-1308.test.ts) |
+| [MUS-SPEC-18-1308B](18-updates-release-and-packaging.md#mus-spec-18-1308b) | "(MIT OR GPL)" and "(MIT OR EUPL)" pass, EPL-or-GPL is a weak-copyleft warning, SSPL and OSL fail, dev-only packages are skipped, optional ones are checked, a missing licence warns. | [`a dual licence with a permissive option passes, dev-only packages are skipped, and a missing licence only warns`](../../../packages/agent-app/tests/check-licences-1308.test.ts) |
+| [MUS-SPEC-18-1308C](18-updates-release-and-packaging.md#mus-spec-18-1308c) | The real script reads both shipped lockfiles and exits 0 with "check-licences: OK". | [`the shipped desktop app and Muster Server lockfiles pass the copyleft licence check`](../../../packages/agent-app/tests/check-licences-1308.test.ts) |
 
 ### Updates wait for running work
 
@@ -167,4 +170,39 @@ These cases run the real updater with a real `codesign` and a throwaway self-sig
 - Test: `packages/agent-app/tests/update-interrupt-1239.test.ts::with automatic continuation off, a chat interrupted by an update stays resumable, chat.resumeInterrupted continues it once, and a new message clears it`
 - Environment: Node test runner; the real agent service with a fake provider and short timers; no network.
 - Known gaps: No button calls `chat.resumeInterrupted` yet (UI change held for founder approval); today the person continues by sending a message. A chat that was waiting on an approval or question when Muster closed is never resumable, as before.
+- Evidence: UNVERIFIED
+
+### No copyleft code ships (decision F09b, #1308)
+
+<a id="mus-spec-18-1308a"></a>
+#### MUS-SPEC-18-1308A: A copyleft production dependency fails CI unless the allowlist says why
+
+- Precondition: A shipped npm lockfile lists production packages licensed GPL-3.0, AGPL-3.0, LGPL-2.1 with an exception, and MIT AND GPL-2.0, next to an MIT package.
+- Action: Run the licence check with an empty allowlist, with an entry that has no reason, then with a reasoned entry for each package plus one unused entry and one entry pinned to another version.
+- Expected result: With no allowlist the check fails and names each copyleft package with its version, licence and lockfile path, and points at `scripts/licence-allowlist.txt`. An entry with no reason is an error. With reasoned entries the check passes, counts 4 allowlisted packages and warns about the unused entry. An entry pinned to another version does not cover the package.
+- Test: `packages/agent-app/tests/check-licences-1308.test.ts::a copyleft production package fails the licence check until the allowlist records a reason for it`
+- Environment: Node test runner; in-memory lockfile objects; no install and no network.
+- Known gaps: The check reads the `license` field npm records in the lockfile, which comes from each package's `package.json`; a package whose field is wrong is not caught. Vendored code under `packages/agent-app/vendor` and bundled extensions are not in the lockfile and are not checked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-18-1308b"></a>
+#### MUS-SPEC-18-1308B: A permissive choice passes, dev-only packages are skipped, and a missing licence only warns
+
+- Precondition: Licence fields that offer a permissive choice, weak copyleft, SSPL and OSL, a legacy licence array, none at all, and "SEE LICENSE IN"; a lockfile with a dual-licensed package, a dev-only GPL package, an optional GPL package and one with no licence.
+- Action: Classify each licence and run the check on the lockfile.
+- Expected result: "(MIT OR GPL-3.0-or-later)", "(MIT OR EUPL-1.1+)", "MIT/X11" and a legacy MIT-or-GPL array are acceptable. "EPL-2.0 OR GPL-3.0-or-later" is weak copyleft (a warning). SSPL-1.0 and OSL-3.0 are copyleft. A missing or "SEE LICENSE IN" licence is unknown. The check fails only on the optional GPL package (it still ships), skips the dev-only one, and warns about the package with no licence.
+- Test: `packages/agent-app/tests/check-licences-1308.test.ts::a dual licence with a permissive option passes, dev-only packages are skipped, and a missing licence only warns`
+- Environment: Node test runner; in-memory lockfile objects; no install and no network.
+- Known gaps: Only the listed copyleft families fail (AGPL, GPL, LGPL, SSPL, EUPL, OSL); MPL, EPL and CDDL only warn. Licence ids are matched by prefix, not against the full SPDX list.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-18-1308c"></a>
+#### MUS-SPEC-18-1308C: The shipped lockfiles pass the licence check
+
+- Precondition: The repository's `packages/agent-app/package-lock.json` and `packages/server/package-lock.json` as committed.
+- Action: Run `node scripts/check-licences.mjs`, as the CI workflow's Copyleft licences step does.
+- Expected result: It reads both lockfiles, prints its counts and "check-licences: OK", and exits 0.
+- Test: `packages/agent-app/tests/check-licences-1308.test.ts::the shipped desktop app and Muster Server lockfiles pass the copyleft licence check`
+- Environment: Node test runner; reads the committed lockfiles; no install and no network.
+- Known gaps: The IDE extension (pnpm workspace) is not checked. A dependency change that adds a copyleft package makes this test and the CI step fail until the package is replaced or allowlisted.
 - Evidence: UNVERIFIED
