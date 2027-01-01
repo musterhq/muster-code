@@ -73,7 +73,7 @@ const textOf = (result: {content: Array<{type: string; text?: string}>}) => resu
 type Kind = typeof MUSTER_OFFICE_SKILLS[number];
 const OUTPUT: Record<Kind, string> = {documents: 'report.docx', spreadsheets: 'budget.xlsx', presentations: 'deck.pptx', pdf: 'report.pdf'};
 
-interface AgentTurn { instructions: string; skill: string; setup: string; render: ReturnType<typeof mcpClient>['call'] extends (...a: never[]) => Promise<infer R> ? R : never; output: string; events: Array<Record<string, unknown>>; toolNames: string[]; overrides: Record<string, unknown> }
+interface AgentTurn { instructions: string; skill: string; setup: string; render: ReturnType<typeof mcpClient>['call'] extends (...a: never[]) => Promise<infer R> ? R : never; output: string; events: Array<Record<string, unknown>>; toolNames: string[]; overrides: Record<string, unknown>; verify?: string; verifyFailed?: boolean }
 
 /**
  * One agent turn for a file type, with another app's home absent (HOME is an empty folder) and a fake soffice:
@@ -109,7 +109,9 @@ async function agentTurn(t: TestContext, kind: Kind): Promise<AgentTurn> {
         await copyFile(join(skill.replace(/SKILL\.md$/, ''), 'example.mjs'), join(input.cwd, 'make.mjs'));
         execFileSync(node, ['make.mjs', OUTPUT[kind], 'picture.png'], {cwd: input.cwd, env: {...process.env, NODE_PATH: ''}, stdio: 'pipe'});
         const render = await client.call('office_render', {path: OUTPUT[kind], inline_pages: 2});
-        turn = {instructions, skill, setup, render: render as never, output: join(input.cwd, OUTPUT[kind]), events, toolNames: tools, overrides};
+        // #1228: the documents and spreadsheets skills verify the saved file before saying done.
+        const verified = kind === 'documents' || kind === 'spreadsheets' ? await client.call('office_verify', {path: OUTPUT[kind]}) : undefined;
+        turn = {instructions, skill, setup, render: render as never, output: join(input.cwd, OUTPUT[kind]), events, toolNames: tools, overrides, ...(verified ? {verify: textOf(verified), verifyFailed: !!verified.isError} : {})};
         return {status: 'completed', finalMessage: `Made ${OUTPUT[kind]}`};
       } catch (error) { failure = error; return {status: 'failed', finalMessage: '', errorMessage: String(error)}; }
     },
@@ -143,7 +145,8 @@ test('an agent makes a .docx with Muster\'s documents skill and sees its pages, 
   const turn = await agentTurn(t, 'documents');
   assert.ok(turn.skill.startsWith(skillsSource), 'the skill is Muster\'s own copy');
   assert.match(readFileSync(turn.skill, 'utf8'), /^name: documents$/m);
-  assert.deepEqual(turn.toolNames, ['office_setup', 'office_render']);
+  assert.deepEqual(turn.toolNames, ['office_setup', 'office_render', 'office_verify']);
+  assert.equal(turn.verifyFailed, false, turn.verify ?? ''); assert.match(turn.verify!, /office_verify PASSED: report\.docx/);
   assert.match(turn.setup, /docx 9\.\d+\.\d+/);
   const zip = await JSZip.loadAsync(await readFile(turn.output));
   const xml = await zip.file('word/document.xml')!.async('string');
@@ -184,6 +187,10 @@ test('an agent makes an .xlsx with live formulas using Muster\'s spreadsheets sk
   assert.match(chartXml, /<c:val><c:numRef><c:f>Sales!\$D\$2:\$D\$4<\/c:f>/, 'the series reads the Revenue cells');
   assert.match(await zip.file('[Content_Types].xml')!.async('string'), /drawingml\.chart\+xml/);
   assertRendered(turn, 2);
+  // #1228: every formula the example writes carries its cached value, so office_verify passes.
+  assert.equal(turn.verifyFailed, false, turn.verify ?? ''); assert.match(turn.verify!, /office_verify PASSED: budget\.xlsx/);
+  assert.match(turn.verify!, /11 formula cells, all with cached values/);
+  assert.equal(summary.getCell('B3').result, 'Mar');
   // Editing keeps formats and formulas.
   sales.getCell('B2').value = 999;
   await workbook.xlsx.writeFile(turn.output + '.edited.xlsx');

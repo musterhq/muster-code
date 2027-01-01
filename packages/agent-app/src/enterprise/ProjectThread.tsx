@@ -1,5 +1,6 @@
 import {ChatBubble,mentionedAgent} from '../project-studio/ChatBubble';
 import React,{useEffect,useRef,useState} from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import {ArrowUp,AtSign,LockKeyhole,UsersRound,RefreshCw,MessagesSquare} from 'lucide-react';
 import type {Result} from '../main/enterprise/session';
 import './project-thread.css';
@@ -44,8 +45,8 @@ export function ProjectThread({workspace,project,name,user,privateRoom,agent,ros
  }
  useEffect(()=>{
   void refresh();const check=()=>{if(!document.hidden)void refresh()};
-  const timer=setInterval(check,5000);window.addEventListener('focus',check);
-  return()=>{seq.current++;clearInterval(timer);window.removeEventListener('focus',check)}
+  const stopTimer=startActiveInterval(check,5000,'visible');window.addEventListener('focus',check);
+  return()=>{seq.current++;stopTimer();window.removeEventListener('focus',check)}
  },[workspace,project]);
  useEffect(()=>{if(follow.current&&log.current)log.current.scrollTop=log.current.scrollHeight},[rows,busy]);
  async function send(){

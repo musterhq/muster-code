@@ -13,6 +13,7 @@
 //   human            {app, at}: the person's last click or key went to `app` at `at` (epoch ms)
 //   dieOn            {cmd}: exit without answering when this command arrives (once per control file)
 //   exitAfter        {cmd}: answer this command, then exit (once per control file)
+//   needsForeground  the app's window is behind another window: a drag posts nothing and answers needs_foreground
 import fs from 'node:fs';
 import readline from 'node:readline';
 
@@ -47,6 +48,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
     result = {state, app, windows: Array.from({length: windows}, () => ({title: 'Fixture', frame: [0, 380, 420, 290]})), lines: now.lines ?? DEFAULT_LINES, truncated: false, busy: false};
     if (now.offSpaceWindows) { result.offSpaceWindows = now.offSpaceWindows; result.lines = (now.lines ?? DEFAULT_LINES).filter(row => row.includes('MenuBarItem')); result.screenshot = {png: PNG, width: 1, height: 1}; }
   } else if (cmd === 'screenshot') result = {png: PNG, width: 1, height: 1};
+  else if (cmd === 'drag' && now.needsForeground) result = {refused: 'needs_foreground', app: app.name, why: 'covered'};
   else if (['click', 'perform_action', 'select_text', 'drag'].includes(cmd)) result = {via: cmd === 'click' ? 'press' : cmd};
   else if (['type_text', 'set_value', 'paste'].includes(cmd)) result = {via: cmd === 'paste' ? 'pasted' : 'inserted'};
   else if (['press_key', 'scroll'].includes(cmd)) result = {via: 'event'};

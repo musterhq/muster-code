@@ -1,5 +1,5 @@
 import {computerAction,parseArguments,type ComputerAction} from '../../shared/computer-use.ts';
-import {htmlRenderIdOf,htmlRenderTitle,htmlRenderUpdateOf,isHtmlRenderTool} from '../../shared/html-render.ts';
+import {htmlRenderIdOf,htmlRenderTitle,htmlRenderUpdateOf,isHtmlPreviewTool,isHtmlRenderTool} from '../../shared/html-render.ts';
 import {countPatch,itemPatches} from '../patchModel.ts';
 export type ToolKind = 'read' | 'edit' | 'search' | 'list' | 'command' | 'subagent' | 'mcp' | 'computer' | 'skill' | 'generic';
 export interface FileStat {path:string;adds:number;dels:number}
@@ -46,6 +46,11 @@ export function classifyTool(data:Record<string,unknown>|undefined):ToolPresenta
   const updating=htmlRenderUpdateOf(data)!==undefined||(!id&&typeof args.replaces==='string'&&args.replaces.trim()!=='');
   if(updating)return {kind:'mcp',verb:'Updated',runningVerb:'Updating',subject:title,htmlRender:{title}};
   return {kind:'mcp',verb:'Showed',runningVerb:'Rendering',subject:title,htmlRender:{title,...(id?{id}:{})}};
+ }
+ // #1249: the check step before a page is shown; nothing is drawn or opened for it.
+ if((type==='mcpToolCall'||type==='dynamicToolCall'||!type)&&isHtmlPreviewTool(data)){
+  const args=parseArguments(data?.arguments),width=typeof args.width==='number'&&Number.isFinite(args.width)?Math.round(args.width):undefined;
+  return {kind:'mcp',verb:'Checked',runningVerb:'Checking',subject:`page${width?` at ${width}px`:''}${args.appearance==='light'||args.appearance==='dark'?` (${args.appearance})`:''}`};
  }
  // CUA-04: computer and browser use read as actions ("Clicked “Send” in Mail"), never as a generic MCP call.
  const action=type==='mcpToolCall'||type==='dynamicToolCall'?computerAction(data):undefined;

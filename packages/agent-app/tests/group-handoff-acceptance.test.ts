@@ -34,7 +34,7 @@ test('group parent hands to a child, a reviewer corrects it, and the lead report
   });
   const {id:chatId}=await h.s.invoke('chat.create',{projectId,folderId:h.folder.id});
   const {id:otherChat}=await h.s.invoke('chat.create',{folderId:h.folder.id});
-  const sent=await h.s.invoke('project.team.message',{projectId,chatId,memberIds:[],requestId:'handoff-1',text:'Ship the importer.'});
+  const sent=await h.s.invoke('project.team.message',{projectId,chatId,memberIds:[],toLead:true,requestId:'handoff-1',text:'Ship the importer.'});
   const timeline=async()=>(await h.s.invoke('chat.timeline',{id:chatId})).items as Row[];
   await until(async()=>(await timeline()).some(row=>row.data?.groupStage==='summary'),'lead summary',20000);
   const rows=await timeline();
@@ -61,7 +61,7 @@ test('group parent hands to a child, a reviewer corrects it, and the lead report
   assert.ok(reviews>=3);
   assert.deepEqual((await h.s.invoke('chat.timeline',{id:otherChat})).items,[],'a chat outside the project hears nothing');
   assert.doesNotMatch(JSON.stringify(notices),/scripted|codex|claude/i,'no engine name in employee-facing notices');
-  assert.deepEqual(await h.s.invoke('project.team.message',{projectId,chatId,memberIds:[],requestId:'handoff-1',text:'Ship the importer.'}),sent,'a replayed request does not redispatch');
+  assert.deepEqual(await h.s.invoke('project.team.message',{projectId,chatId,memberIds:[],toLead:true,requestId:'handoff-1',text:'Ship the importer.'}),sent,'a replayed request does not redispatch');
 });
 
 // Spec: MUS-SPEC-12-1064H (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-1064h)

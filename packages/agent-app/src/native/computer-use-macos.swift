@@ -243,9 +243,105 @@ func walk(_ element: AXUIElement, role: String, depth: Int, path: String, into s
   }
 }
 
+// MARK: - The full tree of Chromium and Electron apps
+
+// BEGIN tree-enabler. Foundation only: tests/computer-use-tree-enabler.test.ts compiles this block on its own, with a
+// stand-in accessibility layer.
+
+/** What the enabler needs from accessibility, so a test can stand in for it. `set` answers whether the app took the
+ *  value; `get` is nil when the app has no such attribute; `count` is the number of elements under the app's windows. */
+struct TreeAccess {
+  var set: (_ pid: Int32, _ name: String, _ on: Bool) -> Bool
+  var get: (_ pid: Int32, _ name: String) -> Bool?
+  var count: (_ pid: Int32) -> Int
+  var chromium: (_ pid: Int32) -> Bool
+  var pause: (_ ms: Int) -> Void
+}
+
+/** Chromium and Electron apps build their accessibility tree only once something asks for it; until then a read finds a
+ *  few bare groups. A screen reader asks by setting AXManualAccessibility on the app, and older Chromium listens only to
+ *  AXEnhancedUserInterface. `prepare` runs before every read and acts once per process: it sets AXManualAccessibility
+ *  (an app without it, such as any AppKit app, refuses and nothing else happens); a Chromium-based app that refuses it
+ *  gets AXEnhancedUserInterface instead, unless that is on already. After a change it waits up to `waitMs` for the tree
+ *  to fill in. AXManualAccessibility stays on, as screen readers leave it: it only keeps the tree built.
+ *  AXEnhancedUserInterface also changes how some apps animate and place windows, so `restoreAll` turns off what this
+ *  helper turned on when it ends. */
+final class TreeEnabler {
+  static let manual = "AXManualAccessibility", enhanced = "AXEnhancedUserInterface"
+  /** Fewer elements than this under an app's windows is a tree that never filled in. */
+  static let thin = 12
+  let access: TreeAccess, waitMs: Int, stepMs: Int
+  private var asked = Set<Int32>()
+  private(set) var enhancedBy = Set<Int32>()
+  /** Chromium-based apps whose tree was still thin after the wait. */
+  private(set) var stillThin = Set<Int32>()
+  init(_ access: TreeAccess, waitMs: Int = 1000, stepMs: Int = 100) { self.access = access; self.waitMs = waitMs; self.stepMs = stepMs }
+
+  func prepare(_ pid: Int32) {
+    guard asked.insert(pid).inserted else { return }
+    var changed = access.set(pid, TreeEnabler.manual, true)
+    let chromium = access.chromium(pid)
+    if !changed && chromium && access.get(pid, TreeEnabler.enhanced) != true && access.set(pid, TreeEnabler.enhanced, true) {
+      enhancedBy.insert(pid); changed = true
+    }
+    guard changed || chromium else { return }
+    // Two equal counts in a row with enough elements is a tree that has filled in.
+    var last = access.count(pid), waited = 0
+    while changed && waited < waitMs && last < TreeEnabler.thin * 4 {
+      access.pause(stepMs); waited += stepMs
+      let now = access.count(pid)
+      if now == last && now >= TreeEnabler.thin { break }
+      last = now
+    }
+    if chromium && last < TreeEnabler.thin { stillThin.insert(pid) }
+  }
+
+  /** Whether a Chromium-based app's tree is still thin now, for a note in the answer. A tree that filled in later is
+   *  not counted again. */
+  func thin(_ pid: Int32) -> Bool {
+    guard stillThin.contains(pid) else { return false }
+    if access.count(pid) < TreeEnabler.thin { return true }
+    stillThin.remove(pid); return false
+  }
+
+  func restoreAll() {
+    for pid in enhancedBy { _ = access.set(pid, TreeEnabler.enhanced, false) }
+    enhancedBy.removeAll()
+  }
+}
+
+// END tree-enabler
+
+/** A Chromium-based app ships Chromium as a framework: Electron's, the embedded one, or a browser's own
+ *  "<Name> Framework" with its helper apps inside. */
+func isChromium(_ app: NSRunningApplication) -> Bool {
+  guard let frameworks = app.bundleURL?.appendingPathComponent("Contents/Frameworks"),
+        let names = try? FileManager.default.contentsOfDirectory(atPath: frameworks.path) else { return false }
+  return names.contains { name in
+    if name == "Electron Framework.framework" || name == "Chromium Embedded Framework.framework" { return true }
+    return name.hasSuffix(" Framework.framework") && FileManager.default.fileExists(atPath: frameworks.appendingPathComponent(name).appendingPathComponent("Versions/Current/Helpers").path)
+  }
+}
+
+/** The app's element with the same 2 s limit as a read, so an app that hangs does not hold the helper. */
+func appElement(_ pid: pid_t) -> AXUIElement { let root = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(root, 2.0); return root }
+
+let treeEnabler = TreeEnabler(TreeAccess(
+  set: { pid, name, on in AXUIElementSetAttributeValue(appElement(pid), name as CFString, NSNumber(value: on)) == .success },
+  get: { pid, name in bool(appElement(pid), name) },
+  count: { pid in
+    var state = Walk()
+    for window in windows(appElement(pid)) { walk(window, role: str(window, kAXRoleAttribute) ?? "AXWindow", depth: 0, path: "w", into: &state, collect: false, limit: 400) }
+    return state.count
+  },
+  chromium: { pid in NSRunningApplication(processIdentifier: pid).map(isChromium) ?? false },
+  pause: { ms in RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000)) }
+))
+
 /** The app's windows (the focused one first) and, with a registry, its numbered lines. Without a registry it only
  *  fingerprints the tree, for settling. */
 func snapshot(_ app: AppRef, limit: Int, registry: Registry?) -> (Walk, [[String: Any]], [String]) {
+  treeEnabler.prepare(app.pid)
   let root = AXUIElementCreateApplication(app.pid)
   AXUIElementSetMessagingTimeout(root, 2.0)
   var state = Walk(), list: [[String: Any]] = []
@@ -503,6 +599,24 @@ func drag(_ app: AppRef, from: CGPoint, to: CGPoint, steps: Int) -> ScreenWindow
   usleep(20000)
   mouse(app, .leftMouseUp, at: to, source: source, window: window)
   return window
+}
+/** The app that owns the top normal window under a screen point (top-left origin); the helper's own windows don't count. */
+func topWindowOwner(at point: CGPoint) -> pid_t? {
+  let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+  for row in list where (row[kCGWindowLayer as String] as? Int) == 0 {
+    guard let owner = (row[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) }), owner != getpid(), (row[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+          let bounds = row[kCGWindowBounds as String] as? NSDictionary, let box = CGRect(dictionaryRepresentation: bounds), box.contains(point) else { continue }
+    return owner
+  }
+  return nil
+}
+/** #1232: why a drag can't reach the app in the background, or nil when it can. A drag is posted to the app; when the
+ *  app has no window under its start, or another app's window is on top where it starts or ends, the app doesn't get it.
+ *  The helper then posts nothing and says so. Muster never brings the window forward by itself: only the person does. */
+func dragBlocked(_ app: AppRef, from: CGPoint, to: CGPoint) -> String? {
+  if windowAt(from, pid: app.pid) == nil { return "no window" }
+  for point in [from, to] { if let owner = topWindowOwner(at: point), owner != app.pid { return "covered" } }
+  return nil
 }
 func scroll(_ app: AppRef, at point: CGPoint?, dx: Int32, dy: Int32, pixels: Bool) {
   guard let event = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: pixels ? .pixel : .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else { return }
@@ -1013,6 +1127,7 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     var row: [String: Any] = ["state": known.state, "app": describe(app.app), "windows": list, "lines": lines, "truncated": state.count >= limit, "busy": state.busy]
     let away = list.isEmpty ? offSpaceWindows(app.pid) : 0
     if away > 0 { row["offSpaceWindows"] = away }
+    else if !list.isEmpty && treeEnabler.thin(app.pid) { row["hint"] = "\(app.app.localizedName ?? "This app") shows only a few of its controls to accessibility, even after Muster asked for its full controls. Use the menu bar, keys and a screenshot, and click by point only where you must." }
     if let focused = focusedElement(app.pid), let index = known.byElement[focused] { row["focused"] = index }
     // A window on another Space cannot be read, but it can be seen: its picture comes with the state.
     if (args["screenshot"] as? Bool) == true || away > 0 { do { row["screenshot"] = try capture(app, maxWidth: int(args["maxWidth"]) ?? 1280) } catch { row["screenshotError"] = (error as? Failure)?.message ?? error.localizedDescription } }
@@ -1098,6 +1213,8 @@ func handle(_ cmd: String, _ args: [String: Any]) throws -> Any {
     guard let fromX = number(args["from_x"]), let fromY = number(args["from_y"]), let toX = number(args["to_x"]), let toY = number(args["to_y"]) else { throw Failure("Give from_x, from_y, to_x and to_y in screen points.") }
     let from = CGPoint(x: fromX, y: fromY), to = CGPoint(x: toX, y: toY)
     let grabbed = sliderTarget(from: from, to: to, pid: app.pid)
+    // A slider is set through accessibility below, which works in the background; any other drag needs the window in front.
+    if grabbed == nil, let why = dragBlocked(app, from: from, to: to) { return ["refused": "needs_foreground", "app": app.app.localizedName ?? "", "why": why] }
     showCursor(app, at: from, element: nil, args: args); agentCursor?.press(double: false)
     let window = drag(app, from: from, to: to, steps: max(2, min(int(args["steps"]) ?? 16, 60)))
     if let cursor = agentCursor, cursor.visible { cursor.show(at: to, above: cursor.above) }
@@ -1167,6 +1284,12 @@ Thread.detachNewThread {
     }
     turn.wait()
   }
+  DispatchQueue.main.sync { treeEnabler.restoreAll() }
   exit(0)
 }
+// Muster stops the helper with SIGTERM; settings it changed in other apps go back first.
+signal(SIGTERM, SIG_IGN)
+let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+terminate.setEventHandler { treeEnabler.restoreAll(); exit(0) }
+terminate.resume()
 application.run()

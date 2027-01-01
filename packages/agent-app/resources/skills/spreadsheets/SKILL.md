@@ -17,6 +17,7 @@ reply, or a .csv the person asked for, you do not need a workbook.
   `npm install` anything into the person's project.
 - `muster_office` `office_render`: renders the workbook to page images (each sheet as it would print) and shows you
   the first pages. The first render may download LibreOffice; wait for it.
+- `muster_office` `office_verify`: reopens a saved .xlsx and checks it (see "Verify before you say it is done").
 - Library: `exceljs` reads and writes .xlsx, including styles, number formats, formulas, merged cells, data
   validation, conditional formatting and pictures.
 
@@ -30,14 +31,19 @@ frozen header, a total row, a native chart, a picture, print setup). Copy it int
 3. Run it with the command from `office_setup`.
 4. Call `office_render` and look at every page: headers, widths, number formats, totals.
 5. Read the workbook back with exceljs and check that every formula cell still has its formula (see below).
-6. Fix, run and render again until the checks pass. Reply with the path and what each sheet holds.
+6. Fix, run and render again until the checks pass.
+7. Call `office_verify` on the .xlsx; it must pass. Reply with the path and what each sheet holds.
 
 ## Formulas stay formulas
 
 - Write calculations as formulas, never as numbers you computed in the script: `{ formula: 'SUM(B2:B13)' }` (no
   leading `=`). Totals, ratios, lookups and cross-sheet references (`Sales!D5`) are all formulas.
 - Set `workbook.calcProperties = { fullCalcOnLoad: true }` so Excel and LibreOffice recalculate everything when the
-  file opens. Add `result` to a formula cell only when you know the exact value.
+  file opens.
+- Give every formula cell its `result` too, computed in the script from the same data:
+  `{ formula: 'SUM(B2:B13)', result: total }`. Previews and other apps show that cached value; a formula cell without
+  one shows empty there, and `office_verify` fails it. exceljs keeps the results of formulas it read, so after an
+  edit give a result only to the formula cells you wrote or whose inputs you changed.
 - Use only functions Excel has. Absolute references (`$D$14`) for fixed cells; check ranges cover every data row.
 - Check after writing:
 
@@ -99,12 +105,27 @@ const workbook = new ExcelJS.Workbook();
 await workbook.xlsx.readFile('budget.xlsx');
 const sheet = workbook.getWorksheet('Budget');
 sheet.getCell('C7').value = 4200;                     // an input
-sheet.getCell('C20').value = { formula: 'SUM(C2:C19)' };
+sheet.getCell('C20').value = { formula: 'SUM(C2:C19)', result: total };   // total: computed in the script
 workbook.calcProperties = { fullCalcOnLoad: true };
 await workbook.xlsx.writeFile('budget-updated.xlsx');
 ```
 
-Render the original and the new file and compare them before you reply.
+Render the original and the new file and compare them, then call `office_verify` with the pre-edit copy as
+`before`.
+
+## Verify before you say it is done
+
+A render does not show everything a save can lose. Before you say the work is done, call `muster_office`
+`office_verify` on every .xlsx you saved. It reopens the file and checks that it opens and that every formula cell
+has a cached value, naming each cell that has none; with `before` it also lists the cells that changed.
+
+- Before your first edit of an existing workbook, copy it into a temporary folder outside the person's
+  folder (one from `mktemp -d`, for example) and pass that copy as `before`. Leave `before` out for a file you
+  created.
+- If it fails, fix the script, save and verify again. Do not say the work is done while it fails.
+- If a cell cannot be fixed (you do not know its value), tell the person exactly which cells are flagged, by sheet and
+  cell (`Budget!C13`), and that they show a value once Excel or LibreOffice recalculates.
+- In your reply, summarise the changes it listed.
 
 ## Reading a workbook
 

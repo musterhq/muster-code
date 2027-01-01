@@ -109,7 +109,8 @@ test('#39 a quiet running chat is checked by revision, and its history is downlo
   await until(async () => (await service.invoke('app.snapshot', undefined)).chats.find(c => c.id === chat.id)?.status === 'completed');
   calls.length = 0;
   assert.equal(await probeTimeline(chat.id), 'resynced', 'a newer revision still brings the missed rows');
-  assert.deepEqual(calls, ['chat.timelineRevision', 'chat.timeline']);
+  // #1239: and only those rows: the replay from the revision log, never the history again.
+  assert.deepEqual(calls, ['chat.timelineRevision', 'chat.timelineSince']);
 });
 
 // Spec: MUS-SPEC-20-1075A (docs/spec/clauses/20-performance.md#mus-spec-20-1075a)

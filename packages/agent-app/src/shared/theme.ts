@@ -43,7 +43,7 @@ export const BASE_TOKENS: Record<ThemeBase, Record<TokenKey, string>> = {
   light: {
     'bg': '#fbfbfb', 'bg-raised': '#ffffff', 'bg-hover': 'rgb(0 0 0 / 4.5%)', 'bg-active': 'rgb(0 0 0 / 7%)',
     'hairline': 'rgb(0 0 0 / 9%)', 'nav-material': 'rgb(244 244 244 / 55%)', 'nav-solid': '#f2f2f2',
-    'text': '#1d1d1f', 'text-strong': '#000000', 'text-dim': 'rgb(29 29 31 / 74%)', 'text-faint': 'rgb(29 29 31 / 52%)',
+    'text': '#1d1d1f', 'text-strong': '#000000', 'text-dim': 'rgb(29 29 31 / 74%)', 'text-faint': 'rgb(29 29 31 / 64%)',
     'accent': '#3b6a93', 'link': '#0a64d6',
     'file-blue': '#1f6feb', 'file-yellow': '#a07800', 'file-green': '#2f8a18', 'file-red': '#c2412d', 'file-purple': '#8a4fd0', 'file-teal': '#13837f',
     'danger': '#c4314b', 'ok': '#2c7a4f', 'warn': '#9a5b07',
