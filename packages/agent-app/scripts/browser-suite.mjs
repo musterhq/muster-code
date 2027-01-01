@@ -29,7 +29,8 @@ try {
   console.log(name,theme,reduce?'reduced':'normal','starting');
   const endpoint = await new Promise((resolve, reject) => {
     let stderr = '';
-    const timeout = setTimeout(() => reject(new Error('Chrome startup timed out')), 15_000);
+    // #1291: a cold CI runner can take well over 15 s to start Chrome; give it 30 s and show the end of its stderr.
+    const timeout = setTimeout(() => reject(new Error(`Chrome startup timed out after 30 s${stderr.trim() ? `\nChrome stderr:\n${stderr.trim().split('\n').slice(-5).join('\n')}` : ''}`)), 30_000);
     chrome.once('error', error=>{clearTimeout(timeout);reject(error);});
     chrome.once('exit',(code,signal)=>{clearTimeout(timeout);reject(new Error(`${name}: browser exited before startup (${signal??code})`));});
     chrome.stderr.on('data', chunk => {stderr += chunk; const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/); if (match) {clearTimeout(timeout); resolve(match[1]);}});
