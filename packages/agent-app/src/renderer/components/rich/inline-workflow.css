@@ -6,7 +6,9 @@
 .inline-workflow .workflow-edge-label { font:500 var(--fs-12) var(--ui); fill:var(--text-dim); }
 .rich-block[data-variant='inline']:has(.inline-workflow) { background:transparent; border:0; border-radius:0; }
 .rich-block[data-variant='inline']:has(.inline-workflow) .rich-head { order:1; justify-content:center; border:0; padding:0; }
-.rich-block[data-variant='inline']:has(.inline-workflow) .rich-head > :not(.rich-actions) { display:none; }
+/* #1262: the head's other children by name. A bare :not() after a :has() makes every :has() change in the window restyle the whole
+   subtree, which cost a full restyle of a long chat on every key. */
+.rich-block[data-variant='inline']:has(.inline-workflow) .rich-head > :is(.rich-icon,.rich-title,.rich-kind) { display:none; }
 @media (hover:hover) {
   .rich-block[data-variant='inline']:has(.inline-workflow):not(:hover,:focus-within) .rich-head { opacity:0; }
 }
