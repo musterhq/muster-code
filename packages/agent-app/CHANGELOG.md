@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
 - A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
 - File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.

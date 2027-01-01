@@ -1,4 +1,5 @@
 import type {DiffModel} from './diffModel';
+import type {ReviewHunk} from '../shared/review-hunks';
 
 /**
  * A small shared pool of diff workers (PER-15), used by every DiffView. Workers are created lazily, one
@@ -18,8 +19,8 @@ export class DiffWorkerError extends Error {
 }
 
 export interface DiffRequest { before: string; after: string; ignoreWhitespace?: boolean }
-export interface DiffHandle { promise: Promise<DiffModel>; cancel: () => void }
-type Pending = {resolve: (model: DiffModel) => void; reject: (error: Error) => void; slot: Slot};
+export interface DiffHandle<T = DiffModel> { promise: Promise<T>; cancel: () => void }
+type Pending = {resolve: (value: unknown) => void; reject: (error: Error) => void; slot: Slot; kind: 'model' | 'hunks' | 'counts'};
 type Slot = {worker: Worker; load: number; idleTimer?: ReturnType<typeof setTimeout>};
 
 const slots: Slot[] = [];
@@ -61,12 +62,14 @@ function createSlot(): Slot {
   // Bundled beside renderer/main.js; esbuild flattens the source directory.
   const worker = new Worker(new URL('./diff-worker.js', document.baseURI), {type: 'module', name: DIFF_WORKER_NAME});
   const slot: Slot = {worker, load: 0};
-  worker.onmessage = (event: MessageEvent<{id: number; error?: string} & Partial<DiffModel>>) => {
+  worker.onmessage = (event: MessageEvent<{id: number; error?: string; hunks?: ReviewHunk[] | null; counts?: {adds: number; dels: number} | null} & Partial<DiffModel>>) => {
     const task = pending.get(event.data.id);
     if (!task) return;
     pending.delete(event.data.id);
     task.slot.load = Math.max(0, task.slot.load - 1);
     if (event.data.error !== undefined) task.reject(new Error(event.data.error));
+    else if (task.kind === 'hunks') task.resolve(event.data.hunks ?? null);
+    else if (task.kind === 'counts') task.resolve(event.data.counts ?? null);
     else { const {id: _id, error: _error, ...model} = event.data; task.resolve(model as DiffModel); }
     scheduleIdleRelease(task.slot);
   };
@@ -93,16 +96,30 @@ export function diffWorkerCount(): number { return slots.length; }
 export function pendingDiffRequests(): number { return pending.size; }
 
 export function requestDiff(input: DiffRequest): DiffHandle {
+  return post<DiffModel>('model', {before: input.before, after: input.after, ignoreWhitespace: input.ignoreWhitespace});
+}
+
+/** The editor review's Keep/Undo hunks (null past its limits), computed in the worker so a big file never blocks the page. */
+export function requestHunks(before: string, after: string): DiffHandle<ReviewHunk[] | null> {
+  return post<ReviewHunk[] | null>('hunks', {kind: 'hunks', before, after});
+}
+
+/** Net added/removed lines of two texts (null past the line limit), for the "N files changed" pill. */
+export function requestCounts(before: string, after: string): DiffHandle<{adds: number; dels: number} | null> {
+  return post<{adds: number; dels: number} | null>('counts', {kind: 'counts', before, after});
+}
+
+function post<T>(kind: Pending['kind'], message: Record<string, unknown>): DiffHandle<T> {
   const id = ++nextId;
   let settled = false;
   let slot: Slot | undefined;
-  const promise = new Promise<DiffModel>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     try {
       slot = pickSlot();
       if (slot.idleTimer) { clearTimeout(slot.idleTimer); slot.idleTimer = undefined; }
-      pending.set(id, {slot, resolve: model => {settled = true; resolve(model);}, reject: error => {settled = true; reject(error);}});
+      pending.set(id, {slot, kind, resolve: value => {settled = true; resolve(value as T);}, reject: error => {settled = true; reject(error);}});
       slot.load++;
-      slot.worker.postMessage({id, before: input.before, after: input.after, ignoreWhitespace: input.ignoreWhitespace});
+      slot.worker.postMessage({id, ...message});
     } catch (error) {
       pending.delete(id);
       settled = true;
