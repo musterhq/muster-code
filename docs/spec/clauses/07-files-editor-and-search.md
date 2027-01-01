@@ -16,6 +16,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-07-1275A](07-files-editor-and-search.md#mus-spec-07-1275a) | write_file is refused with a "changed on disk since you last read it" error that names read_file; the outside line stays; after a new read the write goes through. | [`write_file refuses to overwrite a file that changed on disk after the agent read it, and the outside edit stays`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
+| [MUS-SPEC-07-1275B](07-files-editor-and-search.md#mus-spec-07-1275b) | write_file over an unread existing file is refused and the file is unchanged; new files, the agent's own rewrites and writes after a read in the same chat go through; another chat's read does not count. | [`write_file refuses to overwrite an existing file the agent never read, but creates new files and rewrites its own`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
+| [MUS-SPEC-07-1275C](07-files-editor-and-search.md#mus-spec-07-1275c) | edit_file is refused with the "changed on disk" error and the outside change stays; after a new read the edit applies on top of it. | [`edit_file refuses when the file changed on disk after the agent read it`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
 | [MUS-SPEC-07-954A](07-files-editor-and-search.md#mus-spec-07-954a) | The address field resolves local file matches and URLs. Escape clears the query. Git opens the current folder directly in review and existing launches remain available. | [`a new workspace searches files and URLs and exposes Git before opening a tab`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-07-959B](07-files-editor-and-search.md#mus-spec-07-959b) | Copy feedback reports the actual clipboard outcome. | [`the document copy glyph confirms only a successful clipboard write`](../../../packages/agent-app/tests/file-viewer-parity.tsx) |
 | [MUS-SPEC-07-630A](07-files-editor-and-search.md#mus-spec-07-630a) | After "Load full file" on a 21,184-line file, fewer than 100 rows and 500 elements are on the page, rows keep their height, the table reports every row to assistive tech, a scrollbar jump paints rows in the same frame, and no task runs longer than 50ms. | [`a 21,184-line file loads in full with bounded rows, and selection, copy and find still work`](../../../packages/agent-app/tests/virtual-file-source.browser.tsx) |
@@ -694,3 +697,36 @@ Boundaries:
 - Environment: Node test runner with the real anchoring code and synthetic text.
 - Known gaps: Approximate matching needs 8 or more characters and at least 70% of the passage unchanged.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/file-anchor-1231.test.ts (Linux, uncommitted working tree); exit 0; 4 passed, 0 failed, 0 skipped; commit b6890a706eb884b9e041528bbff71fed44ac813b
+
+<a id="mus-spec-07-1275a"></a>
+#### MUS-SPEC-07-1275A: An outside edit made after the agent read a file is not overwritten
+
+- Precondition: An agent chat on a route that uses Muster's file tools (an HTTP route). The agent has read a file in the chat folder.
+- Action: Append a line to the file from outside. Then the agent calls write_file on it. Then it reads the file again and writes again.
+- Expected result: The first write is refused with a tool error that says the file changed on disk since it was last read and tells the model to read it again with read_file. The file still has the appended line. After the new read, the write succeeds.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::write_file refuses to overwrite a file that changed on disk after the agent read it, and the outside edit stays`
+- Environment: Node test runner; the real tool executor on real files in a temp folder, with the native write helper built.
+- Known gaps: CLI agents that bring their own file tools are not covered; this covers Muster's own tools (HTTP routes and the Messages lane). What was read is kept in memory, so after a restart the agent must read a file again before overwriting it. A change within the same file-system time stamp and size is not seen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-07-1275b"></a>
+#### MUS-SPEC-07-1275B: write_file does not overwrite an existing file the agent never read
+
+- Precondition: An agent chat on an HTTP route. A file exists in the chat folder that the agent has not read.
+- Action: The agent calls write_file on that file. Then it writes a new file twice. Then it reads the first file, and a second chat tries to write it.
+- Expected result: The write over the unread file is refused with an "already exists and you have not read it" tool error, and the file is unchanged. The new file is created and rewritten. The second chat is refused; the first chat's write after its read succeeds.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::write_file refuses to overwrite an existing file the agent never read, but creates new files and rewrites its own`
+- Environment: Node test runner; the real tool executor on real files in a temp folder.
+- Known gaps: edit_file on a file the agent never read is still allowed: it changes only the matched text of the file as it is now.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-07-1275c"></a>
+#### MUS-SPEC-07-1275C: edit_file is refused after an outside edit
+
+- Precondition: An agent chat on an HTTP route. The agent has read a file.
+- Action: Change the file from outside. The agent calls edit_file. Then it reads the file again and edits again.
+- Expected result: The first edit is refused with the "changed on disk since you last read it" tool error and the file keeps the outside change. After the new read, the edit applies on top of the outside change.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::edit_file refuses when the file changed on disk after the agent read it`
+- Environment: Node test runner; the real tool executor on real files in a temp folder.
+- Known gaps: Same as MUS-SPEC-07-1275A.
+- Evidence: UNVERIFIED

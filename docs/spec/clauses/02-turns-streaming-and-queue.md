@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-02-1275A](02-turns-streaming-and-queue.md#mus-spec-02-1275a) | With automatic continuation on, the first notice after launch says the chat continues by itself, never "send a new message", and the continuation is sent; with it off, the notice asks for a new message and nothing is sent. | [`after a crash, the notice says the chat continues by itself when automatic continuation is on, and asks for a message when it is off`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
 | [MUS-SPEC-02-1156U](02-turns-streaming-and-queue.md#mus-spec-02-1156u) | The first wait ends with a retryable refusal. No write reaches the agent and the update stays unconfirmed. | [`a delayed input channel rechecks team access before writing`](../../../packages/agent-app/tests/steering-433.test.ts) |
 | [MUS-SPEC-02-1156T](02-turns-streaming-and-queue.md#mus-spec-02-1156t) | The closed turn receives no input. The continuation uses the newest instructions once on the original route without resending the initial task. | [`a brief revised during recovery reaches only the continuation`](../../../packages/agent-app/tests/brief-recovery.test.ts) |
 | [MUS-SPEC-02-1156S](02-turns-streaming-and-queue.md#mus-spec-02-1156s) | Surface unknown delivery without trying another writer. Only a definite pre-write refusal allows another attempt. | [`a lost acknowledgment never confirms or repeats a team steer`](../../../packages/agent-app/tests/codex-lifecycle-380.test.ts) |
@@ -1166,6 +1167,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/brief-recovery.test.ts::a brief revised during recovery reaches only the continuation`
 - Environment: Local desktop runtime with scripted provider responses.
 - Known gaps: No live provider account.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1275a"></a>
+#### MUS-SPEC-02-1275A: The crash notice says what happens next
+
+- Precondition: A chat on a route that runs inside Muster was working when the process was killed, so nothing settled it.
+- Action: Start Muster again with "Continue interrupted chats after a restart" on, and read the chat. Do the same with the setting off.
+- Expected result: Setting on: the notice and the chat's error say "Muster closed while this was running. It continues by itself now that Muster has started again; check the folder for partial changes." and do not ask for a new message; Muster then sends its continuation once. Setting off: the notice keeps "Nothing is still running; check the folder for partial changes, then send a new message." and nothing is sent.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::after a crash, the notice says the chat continues by itself when automatic continuation is on, and asks for a message when it is off`
+- Environment: Node test runner; the real agent service and SQLite store in a temp folder, with a fake provider.
+- Known gaps: Chats that need a provider status check keep their own notice. If the continuation later fails, the existing "could not continue" notice follows.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-02-1156u"></a>

@@ -35,6 +35,12 @@ async function fileChange(cwd: string, name: string, args: object): Promise<Reco
   assert.equal(finished?.type, 'fileChange');
   return finished!;
 }
+/** Reads a file in the same chat first, as an agent must before it overwrites an existing file (#1275). */
+async function readFirst(cwd: string, path: string): Promise<void> {
+  const ctx: ToolContext = {cwd, access: 'workspace', signal: new AbortController().signal, threadId: 't', turnId: 'u', authorize: async () => 'allow', emit: () => {}};
+  const result = await executeTool({id: randomUUID(), name: 'read_file', arguments: JSON.stringify({path})}, ctx);
+  assert.equal(result.ok, true, result.content);
+}
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], {encoding: 'utf8'});
 /** Git's own count for one path in the working tree, the number Changes shows. */
 const numstat = (cwd: string, path: string) => { git(cwd, 'add', '-N', path); const [adds, dels] = git(cwd, 'diff', '--numstat', '--', path).split('\t'); return {adds: Number(adds), dels: Number(dels)}; };
@@ -48,6 +54,7 @@ test('an HTTP-route rewrite of a file records only its changed lines, every one 
   repo(root);
   await writeFile(join(root, 'generated.ts'), constants(false));
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init');
+  await readFirst(root, 'generated.ts');
   const item = await fileChange(root, 'write_file', {path: 'generated.ts', content: constants(true)});
   assert.equal(await readFile(join(root, 'generated.ts'), 'utf8'), constants(true));
   const [change] = itemPatches(item);
@@ -96,6 +103,7 @@ test('a created file and a large rewrite count the same in the tool row, the tur
   await writeFile(join(root, 'generated.ts'), constants(false));
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init');
   const created = await fileChange(root, 'write_file', {path: 'notes.ts', content: NOTES});
+  await readFirst(root, 'generated.ts');
   const rewrite = await fileChange(root, 'write_file', {path: 'generated.ts', content: constants(true)});
   const [notes] = itemPatches(created);
   assert.equal(notes.kind, 'add');

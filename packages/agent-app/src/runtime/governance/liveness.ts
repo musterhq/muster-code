@@ -32,7 +32,28 @@ export function classifyRun(f: RunFacts): Liveness {
   if (endsWithPromise(text)) return worked ? 'advanced' : 'plan_only';
   return 'completed';
 }
-export type FailureKind = 'transient' | 'limit' | 'permanent';
+/** A run's tool row, as the timeline stores it. */
+interface ToolRow { kind: string; text: string; status?: string; data?: Record<string, unknown> }
+/** A write the access level refused before it reached a tool (HTTP routes show it as `write_file (blocked)`). */
+const BLOCKED_WRITE = /^(?:write_file|edit_file) \(blocked\)$/;
+/**
+ * #1275 (I-7): the file changes a run tried and what became of them, from the tool rows the runtime recorded (never from
+ * the model's own words). `refusedAll` is true when it tried at least one and none of them saved anything.
+ */
+export function writeOutcome(items: readonly ToolRow[]): { attempts: number; saved: number; refusedAll: boolean; reason?: string } {
+  let attempts = 0, saved = 0, reason: string | undefined;
+  for (const item of items) {
+    if (item.kind !== 'tool') continue;
+    const type = String(item.data?.type ?? ''), label = [item.data?.command, item.data?.name, item.text.split('\n')[0]].find(value => typeof value === 'string' && value.trim()) as string | undefined;
+    if (type !== 'fileChange' && !(type === 'commandExecution' && BLOCKED_WRITE.test((label ?? '').trim()))) continue;
+    attempts++;
+    if (type === 'fileChange' && item.status === 'completed') { saved++; continue; }
+    const why = [item.data?.error, item.data?.output, item.data?.aggregatedOutput].find(value => typeof value === 'string' && value.trim()) as string | undefined;
+    reason ??= why?.trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').slice(0, 300) || undefined;
+  }
+  return { attempts, saved, refusedAll: attempts > 0 && saved === 0, ...(reason ? { reason } : {}) };
+}
+export type FailureKind ='transient' | 'limit' | 'permanent';
 /** Temporary failures retry with backoff; a usage window waits for its reset instead of being retried every minute. */
 export function failureKind(error?: string): FailureKind {
   const e = (error ?? '').toLowerCase();

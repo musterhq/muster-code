@@ -109,6 +109,9 @@ import { ASK_MCP, ASK_USER_METHOD, ASK_USER_SPEC, ASK_QUESTION_ID, askUserAnswer
 import { plural } from '../shared/wording.ts';
 import { device } from '../shared/device-noun.ts';
 import type { RemoteAgentRun, TakeoverPause } from './domains/types.ts';
+import { writeOutcome } from './governance/liveness.ts';
+/** #1275 (H-10): the crash notice of a chat that Muster continues by itself after launch. */
+const LOCAL_INTERRUPTED_CONTINUES = 'Muster closed while this was running. It continues by itself now that Muster has started again; check the folder for partial changes.';
 /** #147: the commands that touch a folder's files or repository. */
 const REMOTE_ROUTED = /^(?:files|git|review|github|ci)\./;
 
@@ -445,7 +448,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if(!task.runChatId){projectTasks.failTaskStart({projectId:task.projectId,id:task.id,requestId:task.runRequestId,chatId:'',reason:'The saved Project task run has no linked chat. Reopen it before starting new work.'});continue;}
     const linked=store.chat(task.runChatId);
     if(!linked){projectTasks.failTaskStart({projectId:task.projectId,id:task.id,requestId:task.runRequestId,chatId:task.runChatId,reason:'The linked agent chat is missing. Reopen the task and inspect Project activity before retrying.'});continue;}
-    if(linked.status==='completed'||linked.status==='failed'||linked.status==='interrupted')projectTasks.settleRunForChat(linked.id,linked.status,linked.error,finalAssistantText(linked.id));
+    if(linked.status==='completed'||linked.status==='failed'||linked.status==='interrupted')projectTasks.settleRunForChat(linked.id,linked.status,linked.error,finalAssistantText(linked.id),writeOutcome(store.lastTurnItems(linked.id)));
     else if(linked.status==='idle')projectTasks.failTaskStart({projectId:task.projectId,id:task.id,requestId:task.runRequestId,chatId:task.runChatId,reason:'The app stopped before the linked agent chat accepted its request. Open the chat to review the saved draft.'});
   }
   // Recover only the delivery. A completed run must never be submitted a second time.
@@ -1707,7 +1710,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           if(finalChat?.status==='completed'&&store.settleTitle(chatId))finalChat=store.chat(chatId);
           // CHAT-15: "until new activity" wakes when a run settles (one transition, unread + one notification).
           if(finalChat?.snoozeUntilActivity&&wake(chatId,'activity'))finalChat=store.chat(chatId);
-          if(finalChat&&(finalChat.status==='completed'||finalChat.status==='failed'||finalChat.status==='interrupted')){const task=projectTasks.settleRunForChat(chatId,finalChat.status,finalChat.error,finalAssistantText(chatId));if(task)emit({type:'projectChanged',projectId:task.projectId,taskId:task.id});}state();
+          if(finalChat&&(finalChat.status==='completed'||finalChat.status==='failed'||finalChat.status==='interrupted')){const task=projectTasks.settleRunForChat(chatId,finalChat.status,finalChat.error,finalAssistantText(chatId),writeOutcome(store.lastTurnItems(chatId)));if(task)emit({type:'projectChanged',projectId:task.projectId,taskId:task.id});}state();
           if (finalChat) { domainHooks.runSettled({chat:finalChat,runId:accepted.runId,status:finalChat.status,...(run.quit ? {quit:true} : {})}); settleAutoResume(chatId, run, finalChat); afterRun(chatId, finalChat.status); }
           // A turn the app-server started itself (native goal or queue) while this run settled is adopted now.
           nativeTurns.drain(chatId); }
@@ -3152,6 +3155,21 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     emit({type:'notice', message:`Archived ${plural(archived.length, 'chat')} idle for over ${days} days. Find ${archived.length === 1 ? 'it' : 'them'} under Archived.`});
   }
   scheduleSnoozes();
+  /** #1275 (H-10): a chat a crash cut off on a route inside Muster got "send a new message" at recovery, before the settings
+   *  could be read. When bootAutoResume is going to continue it by itself, its notice says that instead, before anyone reads it. */
+  function announceRestartContinuations(): void {
+    if (!restartCandidates.length || !settingOn('chats.resumeAfterRestart')) return;
+    for (const chatId of restartCandidates) {
+      const chat = store.chat(chatId), prior = autoResume.get(chatId);
+      // The same skips bootAutoResume applies: those chats are not continued, so their notice stays as it is.
+      if (!chat || chat.archived || !orphaned.includes(chatId) || chat.recovery?.kind === 'recovery-needed' || (prior && prior.state !== 'shutdown')) continue;
+      const notice = store.lastTurnItems(chatId).findLast(item => item.kind === 'notice' && item.data?.kind === 'local-interrupted');
+      if (!notice) continue;
+      store.updateItem(notice.id, LOCAL_INTERRUPTED_CONTINUES, notice.status, notice.data);
+      if (chat.error === notice.text) store.updateChat(chatId, {error: LOCAL_INTERRUPTED_CONTINUES});
+    }
+  }
+  announceRestartContinuations();
   queueMicrotask(() => { void sweepIdleChats(); });
   queueMicrotask(() => { void bootAutoResume().catch(() => undefined); });
   archiveTimer = setInterval(() => { void sweepIdleChats(); }, 60 * 60_000); archiveTimer.unref?.();

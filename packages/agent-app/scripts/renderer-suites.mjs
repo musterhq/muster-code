@@ -44,6 +44,7 @@ export const split = new Set([
   'composer-components',
   'composer-s3a-components',
   'claude-skills-729-components',
+  'new-chat-agents-1275-dom',
   'existing-ui-1265-dom',
   'git-components',
   'git-history-components',

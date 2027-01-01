@@ -4,7 +4,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {constants as fsc, promises as fs} from 'node:fs';
 import {basename, dirname, extname, isAbsolute, join, matchesGlob, relative, sep} from 'node:path';
 import {headAndTail} from './shared.ts';
-import {isInsidePath, normalizeFsPath} from '../../shared/path-normalize.ts';
+import {isInsidePath, normalizeFsPath, pathKey} from '../../shared/path-normalize.ts';
 import {agentCommandEnvironment} from '../command-environment.ts';
 import {worktreeEnvironment} from '../worktree-setup.ts';
 import {killTreeAndEscapees, WINDOWS} from '../process-tree.ts';
@@ -67,7 +67,7 @@ export function toolSpecs(access: ToolAccess, browser = false, ask = false, secr
     spec('search_files', 'Find file paths by glob and optionally lines containing literal text. Searches at most 10000 entries and returns at most 200 matches; links are skipped.', {path: string('Folder to search; defaults to the working folder'), glob: string('File glob relative to that folder; defaults to **/*'), query: string('Optional literal text to find in text files (first 256 KB of each)')}, []),
   ];
   if (access !== 'read-only') tools.push(
-    spec('write_file', 'Create or overwrite a text file (parent folders are created).', {path: string('File path'), content: string('Complete new file content')}, ['path', 'content']),
+    spec('write_file', 'Create or overwrite a text file (parent folders are created). Read an existing file with read_file before overwriting it; a file that changed since you read it is not overwritten.',{path: string('File path'), content: string('Complete new file content')}, ['path', 'content']),
     spec('edit_file', 'Replace one exact occurrence of old_string with new_string in a file.', {path: string('File path'), old_string: string('Exact text to replace; must occur once'), new_string: string('Replacement text')}, ['path', 'old_string', 'new_string']),
   );
   if (browser) tools.push(...browserToolSpecs(access));
@@ -146,8 +146,47 @@ export async function writeConfined(resolved: Resolved, content: string): Promis
   await writeWorkspaceFile(base, parts, content);
 }
 
+/* ---- what the agent has seen (#1275, H-6) -------------------------------------------------------------------------- */
+/** A file as the agent last saw it: when it read it, or when it wrote it itself. */
+interface SeenFile { mtimeMs: number; size: number; ino: number }
+const MAX_SEEN_CHATS = 200, MAX_SEEN_FILES = 2000;
+/** chat → file → what was seen. Kept in memory: after a restart the agent reads a file again before it overwrites it. */
+const seenFiles = new Map<string, Map<string, SeenFile>>();
+const seenKey = (ctx: Pick<ToolContext, 'chatId' | 'threadId'>) => ctx.chatId ?? ctx.threadId;
+function seenFor(ctx: Pick<ToolContext, 'chatId' | 'threadId'>): Map<string, SeenFile> {
+  const key = seenKey(ctx);
+  let files = seenFiles.get(key);
+  if (files) seenFiles.delete(key); else files = new Map();
+  seenFiles.set(key, files);
+  if (seenFiles.size > MAX_SEEN_CHATS) seenFiles.delete(seenFiles.keys().next().value!);
+  return files;
+}
+function rememberSeen(ctx: Pick<ToolContext, 'chatId' | 'threadId'>, path: string, info: {mtimeMs: number; size: number; ino: number}): void {
+  const files = seenFor(ctx), key = pathKey(path);
+  files.delete(key);
+  files.set(key, {mtimeMs: info.mtimeMs, size: info.size, ino: info.ino});
+  if (files.size > MAX_SEEN_FILES) files.delete(files.keys().next().value!);
+}
+async function rememberWritten(ctx: Pick<ToolContext, 'chatId' | 'threadId'>, path: string): Promise<void> {
+  const info = await fs.stat(path).catch(() => undefined);
+  if (info) rememberSeen(ctx, path, info);
+}
+/**
+ * Why a write must not go ahead, or undefined. A file that changed since the agent last read it (someone else edited it)
+ * is never overwritten; neither is an existing file it never read, when `unread` is refused (write_file replaces the whole
+ * file, so it would drop content the agent never saw). The model is told to read the file again.
+ */
+async function staleWrite(ctx: Pick<ToolContext, 'chatId' | 'threadId'>, path: string, unread: 'refuse' | 'allow'): Promise<string | undefined> {
+  const info = await fs.stat(path).catch(error => { if (missing(error)) return undefined; throw error; });
+  if (!info) return undefined;
+  const seen = seenFiles.get(seenKey(ctx))?.get(pathKey(path));
+  if (!seen) return unread === 'refuse' ? `${path} already exists and you have not read it in this chat, so it was not overwritten. Read it with read_file first, then write it (or use edit_file for a targeted change).` : undefined;
+  if (seen.mtimeMs === info.mtimeMs && seen.size === info.size && seen.ino === info.ino) return undefined;
+  return `${path} changed on disk since you last read it (someone or something else edited it), so it was not changed. Read it again with read_file, then make your change on top of what is there now.`;
+}
+
 /** At most `limit` bytes of a regular file, never the whole thing. */
-export async function readLimited(path: string, limit: number, refuseHardLinked = false, offset = 0): Promise<{text: string; size: number; bytesRead: number}> {
+export async function readLimited(path: string, limit: number, refuseHardLinked = false, offset = 0): Promise<{text: string; size: number; bytesRead: number; mtimeMs: number; ino: number}> {
   // stat first: opening a FIFO or device for reading can block forever.
   if (!(await fs.stat(path)).isFile()) throw new Error(`${path} is not a regular file.`);
   const handle = await fs.open(path, fsc.O_RDONLY);
@@ -160,7 +199,7 @@ export async function readLimited(path: string, limit: number, refuseHardLinked 
     const {bytesRead} = await handle.read(buffer, 0, buffer.length, offset);
     // A cut at the limit can fall inside a character: the decoder holds back that partial character instead of emitting U+FFFD.
     const text = offset + bytesRead < info.size ? new StringDecoder('utf8').write(buffer.subarray(0, bytesRead)) : buffer.subarray(0, bytesRead).toString('utf8');
-    return {text, size: info.size, bytesRead: Buffer.byteLength(text)};
+    return {text, size: info.size, bytesRead: Buffer.byteLength(text), mtimeMs: info.mtimeMs, ino: info.ino};
   } finally { await handle.close(); }
 }
 
@@ -375,7 +414,8 @@ export async function executeTool(call: ToolCall, dispatched: ToolContext): Prom
       }
       const offset = args.offset === undefined ? 0 : args.offset, limit = args.limit === undefined ? MAX_FILE_READ : args.limit;
       if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FILE_READ) throw new Error(`offset must be a non-negative byte offset and limit must be 1–${MAX_FILE_READ} bytes.`);
-      const {text, size, bytesRead} = await readLimited(path, limit, resolved.confined, offset);
+      const {text, size, bytesRead, mtimeMs, ino} = await readLimited(path, limit, resolved.confined, offset);
+      rememberSeen(ctx, path, {mtimeMs, size, ino});
       const range = offset === 0 ? `the first ${bytesRead} are shown` : `bytes ${offset}–${offset + bytesRead} are shown`;
       const content = (text || '(empty file range)') + (offset + bytesRead < size ? `\n[file is ${size} bytes; ${range}; continue with offset ${offset + bytesRead}]` : '');
       // The timeline row shows that the file was read, not its body.
@@ -398,11 +438,17 @@ export async function executeTool(call: ToolCall, dispatched: ToolContext): Prom
       const started = await change();
       item = {type: 'fileChange', changes: [started]};
       emit('item/started', {...base, item: {...item, id}});
+      // #1275 (H-6): checked before asking and again just before writing, since the file can change while the person decides.
+      const stale = await staleWrite(ctx, path, 'refuse');
+      if (stale) return finish(item, {content: stale, ok: false});
       if (!await approved('item/fileChange/requestApproval', {changes: [{path, kind: started.kind}]})) return finish(item, declined);
+      const staleNow = await staleWrite(ctx, path, 'refuse');
+      if (staleNow) return finish(item, {content: staleNow, ok: false});
       // The file can change while the card waits: the finished row shows what this write actually replaced.
       const written = await change();
       if (written.kind !== started.kind || written.diff !== started.diff) item = {type: 'fileChange', changes: [written]};
       await writeConfined(resolved, content);
+      await rememberWritten(ctx, path);
       return finish(item, {content: `Wrote ${path}`, ok: true});
     }
     if (call.name === 'edit_file') {
@@ -413,7 +459,12 @@ export async function executeTool(call: ToolCall, dispatched: ToolContext): Prom
       const asked = oldText.split('\n').map(line => '-' + line).concat(newText.split('\n').map(line => '+' + line)).join('\n');
       item = {type: 'fileChange', changes: [{path, kind: 'update', diff: readable !== undefined && planned !== undefined ? unifiedPatch(readable, planned) : asked}]};
       emit('item/started', {...base, item: {...item, id}});
+      // #1275 (H-6): an edit applies to the file as it is now, so an unread file is fine; one that changed since it was read is not.
+      const stale = await staleWrite(ctx, path, 'allow');
+      if (stale) return finish(item, {content: stale, ok: false});
       if (!await approved('item/fileChange/requestApproval', {changes: [{path, kind: 'update'}]})) return finish(item, declined);
+      const staleNow = await staleWrite(ctx, path, 'allow');
+      if (staleNow) return finish(item, {content: staleNow, ok: false});
       const info = await fs.stat(path);
       if (!info.isFile() || info.size > MAX_EDIT_FILE) return finish(item, {content: `${path} is not a regular file under ${MAX_EDIT_FILE / 1024 / 1024} MB.`, ok: false});
       const bytes = await fs.readFile(path), current = bytes.toString('utf8');
@@ -426,6 +477,7 @@ export async function executeTool(call: ToolCall, dispatched: ToolContext): Prom
       // The file can change while the card waits: the finished row shows the edit as it was made.
       if (readable !== undefined && current !== readable) item = {type: 'fileChange', changes: [{path, kind: 'update', diff: unifiedPatch(current, next)}]};
       await writeConfined(resolved, next);
+      await rememberWritten(ctx, path);
       return finish(item, {content: `Edited ${path}`, ok: true});
     }
     return {content: `Unknown tool ${call.name}.`, ok: false};

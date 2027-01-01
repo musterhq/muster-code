@@ -16,6 +16,7 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-12-1275A](12-projects-orgs-and-tasks.md#mus-spec-12-1275a) | The task ends blocked with a reason that says every file change was refused and quotes the refusal; nothing is saved. A run with one saved write still ends implemented. | [`a task run whose every write was refused is blocked, not implemented, even when the agent says it saved the file`](../../../packages/agent-app/tests/live-benchmark-1275.test.ts) |
 | [MUS-SPEC-12-1241C](12-projects-orgs-and-tasks.md#mus-spec-12-1241c) | Two of three racing draws start, the third waits while others run and is out of budget once none runs; held money shrinks with spend and is released when the request ends. | [`parallel draws on a reservation for two: two start, the third waits, and money held is not free for other starts`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
 | [MUS-SPEC-12-1241B](12-projects-orgs-and-tasks.md#mus-spec-12-1241b) | All agents run when the person chooses to run anyway, and the reservation is recorded. | [`run anyway reserves for every agent, all of them run, and the choice is recorded`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
 | [MUS-SPEC-12-1241A](12-projects-orgs-and-tasks.md#mus-spec-12-1241a) | Without a choice the request is refused with the estimate and nothing starts; within budget only two of three run, the third is blocked with the reason, and spend stays inside the budget. | [`three parallel agents with a budget for two: the request asks first, and within budget the third waits and never overspends`](../../../packages/agent-app/tests/budget-reservation.test.ts) |
@@ -1907,6 +1908,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/question-answer.browser.tsx::edit text checks and inspect a hosted request before the first reply`
 - Environment: Local desktop runtime or Chromium with synthetic fixtures.
 - Known gaps: No external account or provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1275a"></a>
+#### MUS-SPEC-12-1275A: A task whose writes were all refused is not marked implemented
+
+- Precondition: A project task with a folder. Its run uses Muster's file tools at read-only access.
+- Action: Start the task. The agent tries write_file twice, both refused, and ends with "Done. I saved the report". Then run a second task where one write is refused and the next one saves.
+- Expected result: The first task ends blocked, not implemented. Its reason says every file change the agent tried was refused, so nothing was saved, and quotes "read-only access". No file was written. The second task ends implemented and its file is there.
+- Test: `packages/agent-app/tests/live-benchmark-1275.test.ts::a task run whose every write was refused is blocked, not implemented, even when the agent says it saved the file`
+- Environment: Node test runner; the real agent service and task store in a temp folder, with a fake provider that calls the real tool executor.
+- Known gaps: The status comes from the tool rows of the run's last turn. A run that tried no file change at all is judged as before. Writes refused inside a CLI agent's own sandbox count only when the CLI reports them as failed or declined file changes.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-12-1265a"></a>

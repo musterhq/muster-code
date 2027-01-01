@@ -181,6 +181,42 @@ export function useMentionEntries(folderId: string | undefined, query: string, e
   return empty ? { entries: root && root.folderId === folderId ? root.entries : null, loading: false, error: '' } : search;
 }
 
+/* #1275 (I-10): the @ menu's project agents, shared with the new-chat draft so both list them the same way. */
+/** The project whose agents @ lists: an active project whose primary folder is the chat's folder. */
+export function mentionProjectFor(project: Project | undefined, folderId: string | null | undefined): string | null {
+  return project && !project.archived && (project.primaryFolderId ?? project.folderIds[0]) === folderId ? project.id : null;
+}
+/** The project's active agents (not the built-in one), read when the @ menu opens for that project. */
+export function useProjectAgents(projectId: string | null): ProjectMember[] {
+  const [roster, setRoster] = useState<ProjectMember[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (projectId) void invoke('project.members.list', { projectId }).then(result => {
+      if (live) setRoster((result?.members ?? []).filter(m => m.kind === 'agent' && m.id !== DEFAULT_AGENT_ID && !m.pendingAt && !m.revokedAt && !m.pausedAt));
+    }, () => { if (live) setRoster([]); });
+    return () => { live = false; };
+  }, [projectId]);
+  return roster;
+}
+/** The "Project agents" rows for a query; picking one runs `pick`. */
+export function projectAgentRows(roster: ProjectMember[], projectId: string | null, query: string, pick: (member: ProjectMember) => void): MenuRow[] {
+  return !projectId ? [] : roster.filter(m => m.projectId === projectId && m.name.toLowerCase().includes(query.toLowerCase())).slice(0, 8).map(member => ({
+    key: 'agent:' + member.id, section: 'Project agents', label: member.name, description: member.title || 'Agent', icon: <AgentPortrait name={member.name} avatar={member.avatar} size={22}/>, score: 0,
+    run: () => pick(member),
+  }));
+}
+/** The picked agents whose `@Name` is still in the text as a word of its own. */
+export function taggedRecipients<T extends { member: ProjectMember }>(tags: T[], text: string, projectId: string | undefined): T[] {
+  return tags.filter(t => {
+    if (t.member.projectId !== projectId) return false;
+    const token = '@' + t.member.name;
+    for (let at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length)) {
+      if ((at === 0 || /\s/.test(text[at - 1])) && (!text[at + token.length] || /[\s,.:!?]/.test(text[at + token.length]))) return true;
+    }
+    return false;
+  });
+}
+
 export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const state = useStoreSlice('composerDrafts','followUpMode','plugins','providers','screen','sendErrors','sending','settings','skills','snapshot');
   // The transcript streams several patches a second: read only the narrow facts the composer renders (see tests/chat-render-bounds-dom.tsx).
@@ -364,25 +400,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const slash = popoverBlocked ? null : readSlashQuery(text, caret);
   const mention = popoverBlocked || slash || chipAtCaret ? null : readMentionQuery(text, caret);
   const mentionQuery = mention?.query ?? '';
-  const [roster,setRoster]=useState<ProjectMember[]>([]);
   const [tags,setTags]=useState<{chatId:string;member:ProjectMember}[]>([]);
   const groupSending=useRef(false);
-  const mentionProject=mention&&project&&!project.archived&&(project.primaryFolderId??project.folderIds[0])===chat.folderId?project.id:null;
-  useEffect(()=>{
-    let live=true;
-    if(mentionProject)void invoke('project.members.list',{projectId:mentionProject}).then(result=>{
-      if(live)setRoster((result?.members??[]).filter(m=>m.kind==='agent'&&m.id!==DEFAULT_AGENT_ID&&!m.pendingAt&&!m.revokedAt&&!m.pausedAt));
-    },()=>{if(live)setRoster([]);});
-    return ()=>{live=false;};
-  },[mentionProject]);
-  const recipients=tags.filter(t=>{
-    if(t.chatId!==chat.id||t.member.projectId!==project?.id)return false;
-    const token='@'+t.member.name;
-    for(let at=text.indexOf(token);at>=0;at=text.indexOf(token,at+token.length)){
-      if((at===0||/\s/.test(text[at-1]))&&(!text[at+token.length]||/[\s,.:!?]/.test(text[at+token.length])))return true;
-    }
-    return false;
-  });
+  const mentionProject=mention?mentionProjectFor(project,chat.folderId):null;
+  const roster=useProjectAgents(mentionProject);
+  const recipients=taggedRecipients(tags.filter(t=>t.chatId===chat.id),text,project?.id);
   const [workTurn,setWorkTurn]=useState<string|null>(null);
   const canWork=chat.mode==='agent'&&(chat.permissionMode==='workspace'||chat.permissionMode==='full')&&!chat.archived;
   const allowEdits=canWork&&workTurn===chat.id;
@@ -1123,13 +1145,10 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     const sketchScore = q ? scoreItem('sketch', 'draw drawing', q) : null;
     const tools: MenuRow[] = sketchScore === null || chat.archived ? [] : [{ key: 'tool:sketch', section: 'Tools', label: 'Sketch', description: 'Draw a sketch', icon: <PenLine size={15} />, score: sketchScore,
       run: () => { if (mentionRange) replaceRange(mentionRange.start, mentionRange.end, ''); openSketch(); } }];
-    const agents:MenuRow[]=!mentionProject?[]:roster.filter(m=>m.projectId===mentionProject&&m.name.toLowerCase().includes(q.toLowerCase())).slice(0,8).map(member=>({
-      key:'agent:'+member.id,section:'Project agents',label:member.name,description:member.title||'Agent',icon:<AgentPortrait name={member.name} avatar={member.avatar} size={22}/>,score:0,
-      run:()=>{if(!mentionRange)return;
-        setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
-        replaceRange(mentionRange.start,mentionRange.end,'@'+member.name+' ');
-      }
-    }));
+    const agents=projectAgentRows(roster,mentionProject,q,member=>{if(!mentionRange)return;
+      setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
+      replaceRange(mentionRange.start,mentionRange.end,'@'+member.name+' ');
+    });
     return [...agents,...buildMentionRows({
       query: q, files: mentionEntries.entries ?? [], plugins,
       onFile: entry => insertChip({ token: chipToken(entry.kind === 'directory' ? 'folder' : 'file', entry.path), kind: entry.kind === 'directory' ? 'folder' : 'file', id: entry.path, label: baseFileName(entry.path) }, mentionRange),
