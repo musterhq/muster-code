@@ -35,6 +35,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 - Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
+- Automations: an automation with no turn limit of its own gets room for every run its schedule makes, and a catch-up run after Muster was closed no longer uses up the hour, so it no longer drops the next scheduled run. Limits you set stay as you set them. An approval an unattended run was waiting on comes back after a restart, and approving it runs the event once. Approval requests before a run now expire after the same wait as other unattended approvals, and approving one too late runs nothing. (#1294)
 
 ## 0.3.26
 

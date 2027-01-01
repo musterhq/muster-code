@@ -1,7 +1,7 @@
 /** Hook registry behind DomainContext.hooks, plus the bounded runners the service calls. */
 import { isAbsolute } from 'node:path';
 import type { AgentEvent, Chat, Folder, ProviderInfo } from '../../shared/protocol.ts';
-import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
+import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedApproved, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
 
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
@@ -34,6 +34,7 @@ export function createDomainHooks() {
   const removals = new Set<(event: ChatRemoval) => Promise<void> | void>();
   const attentionObservers = new Set<(event: AttentionChange) => void>();
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
+  const unattendedApprovals = new Set<(event: UnattendedApproved) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
   const agentEvents = new Set<(event: AgentEvent) => void>();
   let defaults: ChatDefaultsResolver | undefined, environment: RunEnvironmentResolver | undefined, toolPolicy: ToolPolicyResolver | undefined, commitIdentity: ((folderId: string) => { name: string; email: string } | null) | undefined, worktreeRecorder: ((projectId: string, taskId: string, folderId: string) => void) | undefined;
@@ -80,6 +81,7 @@ export function createDomainHooks() {
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
+    onUnattendedApproved: fn => add(unattendedApprovals, fn),
     setSendData(fn) { sendData = fn; },
     onAgentEvent: fn => add(agentEvents, fn),
   };
@@ -168,6 +170,7 @@ export function createDomainHooks() {
     /** The unattended run working in this chat, or null. A resolver that throws says nothing is unattended, so the ordinary (attended) rules apply. */
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
+    unattendedApproved(event: UnattendedApproved): void { for (const fn of [...unattendedApprovals]) try { fn(event); } catch { /* observers must not throw */ } },
     chatDefaults(input: { folderId?: string; projectId?: string }): ChatDefaults {
       try { return defaults?.(input) ?? {}; } catch { return {}; }
     },
