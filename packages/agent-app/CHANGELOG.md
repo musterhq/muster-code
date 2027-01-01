@@ -33,6 +33,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - The bundled Frappe app copy now matches muster_enterprise main, and a test fails if the desktop calls a Frappe method the pinned copy lacks.
 - A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
+- Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
 
 ## 0.3.26
 
