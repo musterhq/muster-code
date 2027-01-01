@@ -12,7 +12,7 @@ import { hubRoute, openHub, undoInbox, useWorkspace } from '../hubStore';
 import { notifyError, notifySuccess } from '../store';
 import { runMenuAction } from '../menuActions';
 import { CHEATSHEET, IDLE, resolveShortcut, setShortcutsEnabled, shortcutsApplyOn, shortcutsEnabled, stepRow, subscribeShortcutsPref, type ChordState, type ShortcutAction } from '../shortcuts';
-import { getState, openProjectsScreen } from '../store';
+import { getState, openProjectsScreen, openPullsScreen } from '../store';
 import { useStore } from '../useStore';
 import './work-shortcuts.css';
 
@@ -55,6 +55,7 @@ function run(action: ShortcutAction): void {
     case 'go-outputs': openHub('outputs'); return;
     case 'go-ledger': openHub('ledger'); return;
     case 'go-projects': openProjectsScreen(); return;
+    case 'go-pulls': openPullsScreen(); return;
     case 'focus-comment': document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment"], textarea[aria-label^="Message "]')?.focus(); return;
     case 'next-row': case 'prev-row': moveRow(action); return;
     case 'toggle-properties': window.dispatchEvent(new CustomEvent('muster:toggle-properties')); return;

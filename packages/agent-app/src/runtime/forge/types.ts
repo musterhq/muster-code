@@ -7,6 +7,7 @@
 import type {CiCheckLog} from '../../shared/domains/ci-protocol.ts';
 import type {
   GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeResult, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReviewThread,
+  PullRequestSearchInput, PullRequestSearchResult,
 } from '../../shared/domains/github-protocol.ts';
 import type {ForgeKind} from '../../shared/forge.ts';
 import type {GitCompareUrl, GitPullRequestList} from '../../shared/protocol.ts';
@@ -19,6 +20,9 @@ export interface Forge {
   repo(root: string, refresh?: boolean, viewer?: boolean): Promise<GitHubRepo>;
   /** Open PRs/MRs for the summary card and Git tab; unavailable (not an error) when signed out or unreachable. */
   list(root: string): Promise<GitPullRequestList>;
+  /** #1331: the Pull requests screen's search over many folders of this host. A host without it falls back to `list`:
+   *  open requests only, the repository reported in `openOnly`. */
+  search?(targets: Array<{root: string; folderId: string}>, input: PullRequestSearchInput): Promise<PullRequestSearchResult>;
   compareUrl(root: string): Promise<GitCompareUrl>;
   draft(root: string, base?: unknown): Promise<GitHubCreateDraft>;
   create(root: string, input: CreateInput): Promise<GitHubPullRequest>;

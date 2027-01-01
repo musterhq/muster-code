@@ -7,6 +7,7 @@ What the user can do:
 - pick what to compare against, discard changes (untracked files go to Trash after a confirm), resolve conflicts and see blame and history;
 - act on a commit in the history graph: copy it, check it out, branch from it, cherry-pick or revert it;
 - create branches and worktrees, commit, push, open a pull request and follow its CI checks.
+- browse the pull requests of every folder on one screen: search the host, filter, sort, save views, watch some, and open one beside the list.
 
 Boundaries:
 - Nothing is discarded, reset or force-pushed without a confirm.
@@ -23,6 +24,19 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-08-1331A](08-git-changes-and-review.md#mus-spec-08-1331a) | Every state and involvement gives its terms, filters are quoted, and scope qualifiers are dropped from the words. | [`#1331 the search query names the repository, each state, each involvement and the filters, and drops scope qualifiers from the words`](../../../packages/agent-app/tests/pr-list-search.test.ts) |
+| [MUS-SPEC-08-1331B](08-git-changes-and-review.md#mus-spec-08-1331b) | Each field maps as GitHub reports it; no checks is not “passing”; a non-PR node is dropped. | [`#1331 a search row maps state, checks, conflicts, review, labels, author and your review request`](../../../packages/agent-app/tests/pr-list-search.test.ts) |
+| [MUS-SPEC-08-1331C](08-git-changes-and-review.md#mus-spec-08-1331c) | One request with one alias per repository, a per-repository error, and Load more reading only the repository with more rows. | [`#1331 several repositories share one request with an alias each; one failing alias leaves the others and load more follows cursors`](../../../packages/agent-app/tests/pr-list-search.test.ts) |
+| [MUS-SPEC-08-1331D](08-git-changes-and-review.md#mus-spec-08-1331d) | The list-only host gives open rows filtered by the words, nothing for merged, and is named in `openOnly`. | [`#1331 a GitLab folder falls back to its open list and is reported as open only, beside a GitHub folder`](../../../packages/agent-app/tests/pr-list-search.test.ts) |
+| [MUS-SPEC-08-1331E](08-git-changes-and-review.md#mus-spec-08-1331e) | Requests counted per read: a failed read is not cached, 30 s reuse, asked again after 30 s and on refresh. | [`#1331 a search is kept for 30 seconds, asked again after that or on refresh, and a failed read is not kept`](../../../packages/agent-app/tests/pr-list-search.test.ts) |
+| [MUS-SPEC-08-1331F](08-git-changes-and-review.md#mus-spec-08-1331f) | Every branch and the ties of the priority order; no word for closed and merged. | [`#1331 the status word follows the priority: failing checks, conflicts, changes requested, draft, your review, running, review required, ready, passing`](../../../packages/agent-app/tests/pr-list-logic.test.ts) |
+| [MUS-SPEC-08-1331G](08-git-changes-and-review.md#mus-spec-08-1331g) | The group order and labels, and the order each sort gives. | [`#1331 rows group as Authored, Review requested and Others; each sort orders within its group`](../../../packages/agent-app/tests/pr-list-logic.test.ts) |
+| [MUS-SPEC-08-1331H](08-git-changes-and-review.md#mus-spec-08-1331h) | The local filter checks, the cleaned settings and the saved-view comparisons. | [`#1331 the loaded rows are checked against the filters, and saved views compare and validate by their settings`](../../../packages/agent-app/tests/pr-list-logic.test.ts) |
+| [MUS-SPEC-08-1331I](08-git-changes-and-review.md#mus-spec-08-1331i) | The search input, group headers with counts, status words, label chips and the conflict mark. | [`#1331 the screen lists every folder’s pull requests in groups with counts, status words and labels`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
+| [MUS-SPEC-08-1331J](08-git-changes-and-review.md#mus-spec-08-1331j) | Each state’s copy and buttons, Clear search, Retry and the ghost caption. | [`#1331 the empty, searching, error and partial states say what happened and offer Clear search, Check again, Retry and Open settings`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
+| [MUS-SPEC-08-1331K](08-git-changes-and-review.md#mus-spec-08-1331k) | The read count during and after typing, and the words sent. | [`#1331 typing a search reads once after the pause, not on every keystroke`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
+| [MUS-SPEC-08-1331L](08-git-changes-and-review.md#mus-spec-08-1331l) | The prefetch timing, the opened pane and the current row. | [`#1331 resting on a row prefetches its pull request, and a click opens it beside the list`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
+| [MUS-SPEC-08-1331M](08-git-changes-and-review.md#mus-spec-08-1331m) | The screen, the folder it opens on and the unchanged tabs. | [`#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-1317A](08-git-changes-and-review.md#mus-spec-08-1317a) | The pane keeps head `aaa` with its counts, reports `bbb`, and the 409 merge on `aaa` reads "New commits were pushed…"; the merge on `bbb` succeeds. | [`#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317B](08-git-changes-and-review.md#mus-spec-08-1317b) | Each ordering picks the expected summary and the five titles match. | [`#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317C](08-git-changes-and-review.md#mus-spec-08-1317c) | Only Comment is offered to the author, the login is read only when asked, and each refusal reads as the plain sentence. | [`#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
@@ -34,7 +48,7 @@ Boundaries:
 | [MUS-SPEC-08-1227C](08-git-changes-and-review.md#mus-spec-08-1227c) | `../secret`, `/etc/passwd` and port 80 are refused and not saved; a removed worktree's block 3010 is given to the next one. | [`the copy list cannot reach outside the repository and a removed worktree frees its port block`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-960A](08-git-changes-and-review.md#mus-spec-08-960a) | An unstable PR with running checks does not claim a failure. | [`pending checks do not imply a failed pull request`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-958A](08-git-changes-and-review.md#mus-spec-08-958a) | A reply opens a verified PR in a dedicated review tab. | [`a linked pull request opens beside chat with summary changes and copy feedback`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
-| [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
+| [MUS-SPEC-08-957B](08-git-changes-and-review.md#mus-spec-08-957b) | On the Pull requests screen, watch a request, then read Watching: it lists watched requests (one the search did not list), keeps the earlier failure, records the new check state once, and stops watching on request. | [`watch a pull request and retain observed check changes across closing the log`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-957A](08-git-changes-and-review.md#mus-spec-08-957a) | The read uses the repository remote, returns titles, branches and lifecycle state including merged, omits bodies, and does not write. | [`the repository pull log reads updated open merged and closed requests without bodies`](../../../packages/agent-app/tests/github-pr.test.ts) |
 | [MUS-SPEC-08-955A](08-git-changes-and-review.md#mus-spec-08-955a) | The review tree groups changed paths, filters by current or former path, and switches the single diff without losing the Git tab. Leaving review restores the staging controls. | [`a Git review filters folders and changes the active diff without adding tabs`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-570A](08-git-changes-and-review.md#mus-spec-08-570a) | With a tag and a branch both called "release", the current branch and the branch list say "release". | [`branch list names a branch correctly when a tag has the same name`](../../../packages/agent-app/tests/git-bughunt.test.ts) |
@@ -886,11 +900,11 @@ Boundaries:
 <a id="mus-spec-08-957b"></a>
 #### MUS-SPEC-08-957B: watch a pull request and retain observed check changes across closing the log
 
-- Precondition: A repository with pull requests across multiple branches.
-- Action: Read repository activity, inspect watched check results and refresh.
-- Expected result: Open the repository list independent of the branch, watch a request, refresh, then close and reopen. The log retains previous failures, reports the new check state once, and stops watching on request.
-- Test: `packages/agent-app/tests/resource-pane-components.tsx::watch a pull request and retain observed check changes across closing the log`
-- Environment: Git fixture and controlled provider transport, or renderer harness with desktop bridge.
+- Precondition: A repository with pull requests, one already watched that the search does not list (merged).
+- Action: On the Pull requests screen, watch a request with the bell, leave and open the Watching list, refresh after its checks pass, then stop watching.
+- Expected result: Watching lists only watched requests, including the merged one from its own read, under "Watching 2". The history keeps the earlier failure and records the new check state once. Stop watching removes it from the list and from storage, and an empty Watching list says "Use the bell beside a pull request to follow it."
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::watch a pull request and retain observed check changes across closing the log`
+- Environment: Renderer suite (linkedom) with the production Pull requests screen and a fake desktop bridge.
 - Known gaps: Observations are sampled, so changes between checks may be missed.
 - Evidence: UNVERIFIED
 
@@ -1212,4 +1226,149 @@ Boundaries:
 - Test: `packages/agent-app/tests/pr-pane-1317-dom.tsx::#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`
 - Environment: Renderer suite (linkedom) with the production PullRequestTab and a fake window.muster bridge.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### Pull requests screen (#1331)
+
+<a id="mus-spec-08-1331a"></a>
+#### MUS-SPEC-08-1331A: The search query names the repository, the state, the involvement and the filters, and words cannot leave the repository
+
+- Precondition: One repository, each state (open, closed, merged, all), each involvement (all, reviewing, authored, watching) and a full set of filters; words carrying `repo:`, `org:`, `is:` and `sort:` qualifiers.
+- Action: Build the search query for each combination and clean the words.
+- Expected result: Each query starts `is:pr repo:acme/widgets`, adds `is:open`, `is:closed is:unmerged` or `is:merged`, then `review-requested:@me` or `author:@me` (none for Watching), quoted `label:` and `author:`, `draft:`, `review:` and `status:` terms, `sort:updated-desc` and the words. Scope qualifiers are dropped from the words, and a repository name with a space is refused.
+- Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 the search query names the repository, each state, each involvement and the filters, and drops scope qualifiers from the words`
+- Environment: Node test runner; the production query builder in runtime/github.ts.
+- Known gaps: The query is checked as text; GitHub’s own reading of it is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331b"></a>
+#### MUS-SPEC-08-1331B: A search row maps state, checks, conflicts, review, labels, author and your review request
+
+- Precondition: GraphQL search nodes: an open PR with failing checks, changes requested, two labels and review requests (one for the viewer in another case, one for a team); a merged conflicting one with no checks, no review and no author; a closed one with running checks; a non-PR node.
+- Action: Map each node to a list row for viewer `rev`.
+- Expected result: The open row has state open, mergeable, changes-requested, failing, both labels with colour and description, the author with avatar and name, and `viewerReviewRequested` true; the team request is skipped. The merged row is merged and conflicting with no review decision, no checks state and a null author. The closed row’s checks are pending. The non-PR node is dropped.
+- Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 a search row maps state, checks, conflicts, review, labels, author and your review request`
+- Environment: Node test runner; production runtime/github.ts mapping.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331c"></a>
+#### MUS-SPEC-08-1331C: Several repositories share one request with an alias each; a failing alias leaves the others; Load more follows cursors
+
+- Precondition: Three folders: acme/widgets, acme/gadgets and a second folder on acme/widgets. GitHub (a mocked transport) answers widgets with a next cursor and reports gadgets as NOT_FOUND.
+- Action: Search all three, then search again with the returned cursors after gadgets recovers.
+- Expected result: One GraphQL request carries `r0` and `r1` (gadgets, widgets) with 99 rows each and no third alias. The rows come from widgets through the first folder, gadgets is named in `errors` with "Not found on GitHub, or this account can’t see it.", and the cursors name widgets only. Load more reads only widgets, with its cursor. The three commands are registered.
+- Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 several repositories share one request with an alias each; one failing alias leaves the others and load more follows cursors`
+- Environment: Node test runner; production runtime/github.ts with a mocked GitHub transport and temporary Git repositories; no network.
+- Known gaps: Account routing with several accounts (one request per owner) is not exercised here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331d"></a>
+#### MUS-SPEC-08-1331D: A GitLab folder falls back to its open list and is reported as open only
+
+- Precondition: A GitHub folder (mocked transport) and a GitLab folder whose forge has no search and lists two open merge requests, one a draft.
+- Action: Search open, search with words, and search merged.
+- Expected result: Open lists the GitHub row and both merge requests with host gitlab.com, and `openOnly` is `["group/app"]`. The words keep only the matching merge request and ignore a qualifier. Merged lists no GitLab rows and still reports the repository as open only.
+- Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 a GitLab folder falls back to its open list and is reported as open only, beside a GitHub folder`
+- Environment: Node test runner; production runtime/pull-request-search.ts with the GitHub forge on a mocked transport and a stand-in GitLab forge.
+- Known gaps: The real GitLab list is covered by MUS-SPEC-08-329B; here it is a stand-in.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331e"></a>
+#### MUS-SPEC-08-1331E: A search is kept for 30 seconds, and a failed one is not kept
+
+- Precondition: One GitHub folder; the first answer is a rate-limit error, later answers succeed; the clock is controlled.
+- Action: Read, read again, read at 29 s, at 31 s, and with refresh.
+- Expected result: The rate-limit read says "GitHub rate limit reached. Try again in a few minutes." and the next read asks GitHub again. After a good read, reads at 0 s and 29 s are served from the cache; at 31 s and on refresh GitHub is asked again.
+- Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 a search is kept for 30 seconds, asked again after that or on refresh, and a failed read is not kept`
+- Environment: Node test runner; production runtime/github.ts with a mocked transport and a mocked clock.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331f"></a>
+#### MUS-SPEC-08-1331F: The status word follows the priority order
+
+- Precondition: Open list rows with each status alone and with ties between neighbours; closed and merged rows.
+- Action: Read the status word of each row.
+- Expected result: One word per branch in this order: Checks failing, Conflicts with main (or Has conflicts), Changes requested, Draft, Your review, Checks running, Review required, Ready to merge (Approved when no checks are reported), Checks passing; nothing when there is nothing to say. In each tie the earlier word wins, a draft’s conflict outranks the draft, and closed or merged rows have no word.
+- Test: `packages/agent-app/tests/pr-list-logic.test.ts::#1331 the status word follows the priority: failing checks, conflicts, changes requested, draft, your review, running, review required, ready, passing`
+- Environment: Node test runner; the pure renderer logic.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331g"></a>
+#### MUS-SPEC-08-1331G: Rows group by involvement and each sort orders within its group
+
+- Precondition: Rows you authored (by flag and by login), one asking for your review, others; five rows with different readiness, sizes and dates.
+- Action: Group the rows, then sort by each option.
+- Expected result: Groups read Authored, Review requested, Others with empty ones left out, and a single named group for the other involvements. Merge readiness, Blocked on me (as author and as reviewer), Recently updated, Newest, Oldest, Largest and Smallest give the expected orders; searching keeps the host’s order; a number match ranks first.
+- Test: `packages/agent-app/tests/pr-list-logic.test.ts::#1331 rows group as Authored, Review requested and Others; each sort orders within its group`
+- Environment: Node test runner; the pure renderer logic.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331h"></a>
+#### MUS-SPEC-08-1331H: The loaded rows are checked against the filters, and saved views compare by their settings
+
+- Precondition: Rows with labels, review decision and checks; list settings with unknown values; a saved view.
+- Action: Match the filters, clean the settings, compare and name views.
+- Expected result: Labels must all be present, draft, review, checks and author filter as named, and a row without checks is not hidden by the checks filter. Unknown values and the default sort are dropped. A view matches whatever the label order, is marked modified after a change, and names are checked for blank and duplicates (its own name allowed). ⌘F is the search shortcut, ⇧⌘F is not.
+- Test: `packages/agent-app/tests/pr-list-logic.test.ts::#1331 the loaded rows are checked against the filters, and saved views compare and validate by their settings`
+- Environment: Node test runner; the pure renderer logic and list settings.
+- Known gaps: The saved-view dialog itself is not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331i"></a>
+#### MUS-SPEC-08-1331I: The screen lists every folder’s pull requests in groups with counts
+
+- Precondition: One folder; the search answers four rows: yours (approved, passing, one label), one asking for your review (conflicting), a draft by the viewer’s login and one with failing checks and three labels.
+- Action: Open the Pull requests screen.
+- Expected result: The search is sent for open pull requests in every folder. The groups read Authored 2, Review requested 1, Others 1; the status words read Ready to merge, Draft, Conflicts with main and Checks failing; two label chips then +1; the conflict mark is on the glyph; numbers and repository show.
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::#1331 the screen lists every folder’s pull requests in groups with counts, status words and labels`
+- Environment: Renderer suite (linkedom) with the production screen and a fake window.muster bridge.
+- Known gaps: Avatars load from the host and are not checked.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331j"></a>
+#### MUS-SPEC-08-1331J: The empty, searching, error and partial states say what happened and offer the right buttons
+
+- Precondition: Search answers: nothing for words, nothing at all, nothing for merged, a failed read signed out, every repository failing a search, one folder failing beside rows, and a slow search.
+- Action: Open the screen in each case; press Clear search and Retry.
+- Expected result: "Nothing matches “label:wontfix”" with Clear search and Check again; Clear search empties the field and reads without words. "Nothing under these filters" and "No pull requests" with their explanations. A signed-out failure shows "Could not load pull requests", the reason without the command label, Retry and Open settings, and Retry lists the rows. A failed search reads "Could not finish searching for “label:docs”" with the repository and reason. A partial failure keeps the rows with a banner naming the repository and Retry. A slow search shows five ghost rows captioned "Searching every host for “spinner”".
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::#1331 the empty, searching, error and partial states say what happened and offer Clear search, Check again, Retry and Open settings`
+- Environment: Renderer suite (linkedom) with the production screen and a fake bridge.
+- Known gaps: The first-load ghost (no words) and Load more are not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331k"></a>
+#### MUS-SPEC-08-1331K: Typing a search reads once after the pause
+
+- Precondition: The screen open with rows listed.
+- Action: Type c, cr, cra, cras, crash with 40 ms between keys.
+- Expected result: No read is sent while typing; one read follows with the words "crash", its row is listed, and the words are kept for the next visit.
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::#1331 typing a search reads once after the pause, not on every keystroke`
+- Environment: Renderer suite (linkedom) with the production screen and a fake bridge.
+- Known gaps: Enter (which reads at once) is not driven here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331l"></a>
+#### MUS-SPEC-08-1331L: Resting on a row prefetches its pull request, and a click opens it beside the list
+
+- Precondition: One row listed.
+- Action: Rest the pointer on the row, then click it, then close the pane.
+- Expected result: No detail read before 150 ms, one `github.pr.get` after it; the click opens the pull request beside the list and marks the row current; Close pull request closes it.
+- Test: `packages/agent-app/tests/pr-list-screen-dom.tsx::#1331 resting on a row prefetches its pull request, and a click opens it beside the list`
+- Environment: Renderer suite (linkedom) with the production screen and a fake bridge.
+- Known gaps: The pane content is the existing pull request view, covered by its own cases.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331m"></a>
+#### MUS-SPEC-08-1331M: The Git tab’s Pull requests button opens the Pull requests screen on its folder
+
+- Precondition: A Git tab for folder `f`.
+- Action: Press Pull requests in the Git tab.
+- Expected result: The button no longer toggles the tab body; the Pull requests screen opens scoped to `f`, and the resource tabs stay as they were.
+- Test: `packages/agent-app/tests/resource-pane-components.tsx::#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`
+- Environment: Renderer suite (linkedom) with the production Git tab and store.
+- Known gaps: The sidebar item and the palette entry are not driven here.
 - Evidence: UNVERIFIED

@@ -72,7 +72,75 @@ export interface GitHubMergeResult {merged:boolean; sha:string; message:string}
 export type PullLogItem = Pick<GitHubPullRequest, 'number'|'title'|'state'|'draft'|'author'|'headRef'|'headSha'|'baseRef'|'url'|'updatedAt'>;
 export interface PullLogPage {repo:string; items:PullLogItem[]; more:boolean; openOnly?:boolean}
 
+// ---------------------------------------------------------------------------
+// #1331 Pull requests screen: one search across every folder's repository. The row shape is ported from an
+// MIT-licensed upstream (see THIRD_PARTY_NOTICES.md).
+
+export interface PullRequestActor {login:string; avatarUrl:string|null; name?:string|null}
+export interface PullRequestLabel {name:string; color:string|null; description?:string|null}
+export type PullRequestListState = 'open'|'closed'|'merged'|'all';
+/** Who the list is about. `watching` is kept in the app: it lists the pull requests you follow with the bell. */
+export type PullRequestInvolvement = 'all'|'reviewing'|'authored'|'watching';
+export type PullRequestReviewDecision = 'approved'|'changes-requested'|'review-required';
+export type PullRequestChecksState = 'passing'|'failing'|'pending';
+export type PullRequestMergeability = 'mergeable'|'conflicting'|'unknown';
+export interface PullRequestListFilters {
+  draft?:'only'|'hide';
+  review?:PullRequestReviewDecision|'none';
+  checks?:'passing'|'failing';
+  author?:string;
+  labels?:string[];
+}
+/** One pull request in the list. The description is never sent. */
+export interface PullRequestRow {
+  /** The folder the row was read through: the detail pane and the checks open through it. */
+  folderId:string;
+  host:string; repository:string; number:number; title:string; url:string;
+  state:'open'|'closed'|'merged'; isDraft:boolean;
+  mergeability?:PullRequestMergeability;
+  reviewDecision?:PullRequestReviewDecision;
+  checksState?:PullRequestChecksState;
+  createdAt:string; updatedAt:string;
+  additions:number; deletions:number;
+  author:PullRequestActor|null;
+  labels:PullRequestLabel[];
+  viewerReviewRequested:boolean;
+  viewerDidAuthor:boolean;
+  headBranch:string; baseBranch:string;
+}
+export interface PullRequestSearchInput {
+  folderIds:string[];
+  /** The person's search words. Qualifiers that would reach past these repositories are dropped. */
+  q?:string;
+  state:PullRequestListState;
+  involvement:PullRequestInvolvement;
+  filters?:PullRequestListFilters;
+  /** Load more: the cursor each repository gave last time. Only the repositories named here are read. */
+  cursors?:Record<string, string>;
+  /** Rows per repository, 1 to 99. */
+  first?:number;
+  refresh?:boolean;
+}
+export interface PullRequestSearchError {folderId?:string; repository?:string; message:string}
+export interface PullRequestSearchResult {
+  rows:PullRequestRow[];
+  /** Repository → the cursor of its next page, for each repository with more rows. */
+  cursors:Record<string, string>;
+  /** Repositories (or folders) that could not be read. The others still answer. */
+  errors:PullRequestSearchError[];
+  /** Repositories on a host that lists open requests only (GitLab, Bitbucket): no search, no closed or merged rows. */
+  openOnly:string[];
+  /** Host → the signed-in login, where the host said. */
+  viewers:Record<string, string>;
+}
+
 export interface GitHubCommands {
+  /** #1331: pull requests across the named folders, one GraphQL search per account with one alias per repository. */
+  'github.pr.search': {input:PullRequestSearchInput; output:PullRequestSearchResult};
+  /** #1331: the labels of the folders' repositories, for the list's Labels filter. */
+  'github.repo.labels': {input:{folderIds:string[]; refresh?:boolean}; output:{labels:PullRequestLabel[]; error?:string}};
+  /** #1331: people who can author pull requests in the folders' repositories, for the list's Author filter. */
+  'github.repo.authors': {input:{folderIds:string[]; query?:string}; output:{authors:PullRequestActor[]; error?:string}};
   'github.pr.log': {input:{folderId:string; page:number; refresh?:boolean}; output:PullLogPage};
   /** `viewer`: also name the signed-in account (`viewerLogin`, #1317). */
   'github.repo': {input:{folderId:string; refresh?:boolean; viewer?:boolean}; output:GitHubRepo};
@@ -95,6 +163,7 @@ export interface GitHubCommands {
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
+  'github.pr.search': true, 'github.repo.labels': true, 'github.repo.authors': true,
   'github.pr.log': true, 'github.repo': true, 'github.pr.draft': true, 'github.pr.create': true, 'github.pr.get': true, 'github.pr.checks': true,
   'github.pr.files': true, 'github.pr.threads': true, 'github.pr.conversation': true, 'github.pr.comment': true,
   'github.pr.reviewComment': true, 'github.pr.reply': true, 'github.pr.resolve': true, 'github.pr.ready': true,

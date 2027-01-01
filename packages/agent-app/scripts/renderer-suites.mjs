@@ -14,6 +14,7 @@ export function discoverRenderer(cwd = root) {
 /** Suites that open Base UI menus/portals get a split build: their `await import()` of UI code stays a separate
  * chunk, so Base UI is evaluated after the suite installs its linkedom globals (not on its SSR no-op paths). */
 export const split = new Set([
+  'pr-list-screen-dom',
   'orgs-dom',
   'compare-agents-175-dom',
   'org-sidebar-pages-dom',

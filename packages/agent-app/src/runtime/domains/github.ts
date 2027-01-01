@@ -1,5 +1,7 @@
 import type {Folder} from '../../shared/protocol.ts';
-import {pullRequestLog} from '../github.ts';
+import {pullRequestLog, repoAuthors, repoLabels} from '../github.ts';
+import {searchAcrossForges} from '../pull-request-search.ts';
+import type {PullRequestActor, PullRequestLabel} from '../../shared/domains/github-protocol.ts';
 import {forgeFor} from '../forge/index.ts';
 import {resetPullRequestCache} from '../git-local.ts';
 import type {DomainContext, DomainModule} from './types.ts';
@@ -18,7 +20,43 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
   const changed = (target: Folder) => { resetPullRequestCache(); context.emit({type: 'workspaceChanged', folderId: target.id}); };
   /** The folder and its forge. */
   const at = async (input: Record<string, unknown>) => { const target = folder(input.folderId); return {target, path: target.path, forge: await forgeFor(target.path)}; };
+  /** #1331: many folders at once. Unknown ids are skipped: a folder removed while the screen was open is not an error. */
+  const many = async (value: unknown) => {
+    const ids = (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string' && !!id && id.length <= 128).slice(0, 200);
+    const out: Array<{folderId: string; path: string; forge: Awaited<ReturnType<typeof forgeFor>>}> = [];
+    for (const id of [...new Set(ids)]) {
+      let target: Folder;
+      try { target = context.folderFor(id); } catch { continue; }
+      out.push({folderId: target.id, path: target.path, forge: await forgeFor(target.path)});
+    }
+    return out;
+  };
+  /** The first answer per name across the GitHub folders; the first failure, when nothing answered. */
+  const gather = async <T>(folders: Awaited<ReturnType<typeof many>>, read: (path: string) => Promise<T[]>, key: (item: T) => string) => {
+    const seen = new Map<string, T>(); let error: string | undefined;
+    await Promise.all(folders.filter(folder => folder.forge.kind === 'github').map(folder => read(folder.path).then(items => {
+      for (const item of items) if (!seen.has(key(item).toLowerCase())) seen.set(key(item).toLowerCase(), item);
+    }, cause => { error ??= cause instanceof Error ? cause.message : String(cause); })));
+    return {items: [...seen.values()], ...(seen.size === 0 && error ? {error} : {})};
+  };
   return {handlers: {
+    'github.pr.search': async input => searchAcrossForges(await many(input.folderIds), {
+      folderIds: [], state: input.state === 'closed' || input.state === 'merged' || input.state === 'all' ? input.state : 'open',
+      involvement: input.involvement === 'reviewing' || input.involvement === 'authored' ? input.involvement : 'all',
+      ...(typeof input.q === 'string' ? {q: input.q} : {}),
+      ...(input.filters && typeof input.filters === 'object' ? {filters: input.filters} : {}),
+      ...(input.cursors && typeof input.cursors === 'object' ? {cursors: Object.fromEntries(Object.entries(input.cursors as Record<string, unknown>).filter(([, cursor]) => typeof cursor === 'string')) as Record<string, string>} : {}),
+      ...(typeof input.first === 'number' ? {first: input.first} : {}),
+      refresh: refresh(input),
+    }),
+    'github.repo.labels': async input => {
+      const {items, error} = await gather<PullRequestLabel>(await many(input.folderIds), path => repoLabels(path, refresh(input)), label => label.name);
+      return {labels: items.sort((a, b) => a.name.localeCompare(b.name)), ...(error ? {error} : {})};
+    },
+    'github.repo.authors': async input => {
+      const {items, error} = await gather<PullRequestActor>(await many(input.folderIds), path => repoAuthors(path, input.query), author => author.login);
+      return {authors: items.slice(0, 30), ...(error ? {error} : {})};
+    },
     'github.pr.log': async input => {
       const {path,forge}=await at(input);
       if(forge.kind==='github') return pullRequestLog(path,Number(input.page),refresh(input));

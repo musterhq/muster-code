@@ -16,6 +16,7 @@ export const LazyMemoryScreen = lazyNamed(screenLoaders.memory, 'MemoryScreen');
 export const LazyAutomationsScreen = lazyNamed(screenLoaders.automations, 'AutomationsScreen');
 export const LazyHubScreen = lazyNamed(screenLoaders.hub, 'HubScreen');
 export const LazyCompareScreen = lazyNamed(screenLoaders.compare, 'CompareScreen');
+export const LazyPullRequestsScreen = lazyNamed(screenLoaders.pulls, 'PullRequestsScreen');
 export const LazyPreferencesScreen = lazyNamed(screenLoaders.settings, 'PreferencesScreen');
 export const LazyPullRequestTab = lazyNamed(screenLoaders.pullRequest, 'PullRequestTab');
 export const LazyGitHistoryTab = lazyNamed(screenLoaders.history, 'GitHistoryTab');

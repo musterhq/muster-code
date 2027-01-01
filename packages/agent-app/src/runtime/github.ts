@@ -12,6 +12,8 @@ import {githubWebUrl, gitStatus, pushGit, redactGitText} from './git-local.ts';
 import type {
   PullLogPage, GitHubChecks, GitHubCheck, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeMethod, GitHubMergeResult,
   GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread,
+  PullRequestActor, PullRequestChecksState, PullRequestInvolvement, PullRequestLabel, PullRequestListFilters, PullRequestListState,
+  PullRequestMergeability, PullRequestReviewDecision, PullRequestRow, PullRequestSearchInput, PullRequestSearchResult,
 } from '../shared/domains/github-protocol.ts';
 
 export interface GitHubRequest {method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE'; path:string; body?:unknown}
@@ -692,6 +694,204 @@ export async function createPullRequest(root:string, input:{base:unknown; title:
   const raw = await request<Record<string, unknown>>(real, {method: 'POST', path: `${repoPath(s)}/pulls`, body: {title, head: pullHead(s, remoteBranch(status)), base, body, draft: input.draft === true}});
   invalidate(real);
   return toPullRequest(raw);
+}
+
+// ---------------------------------------------------------------------------
+// Pull request search (#1331): the Pull requests screen reads every folder's repository at once. The query terms, the
+// row fields and their mapping are ported from an MIT-licensed upstream (see THIRD_PARTY_NOTICES.md).
+
+export interface PullRequestSearchTarget {root:string; folderId:string}
+/** Rows per repository: GitHub serves a hundred per request, so asking for ninety-nine costs one round trip. */
+export const PULL_SEARCH_PAGE = 99;
+const SEARCH_TTL = 30_000;
+const SEARCH_REPOSITORY = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const REVIEW_QUALIFIERS = {approved: 'approved', 'changes-requested': 'changes_requested', 'review-required': 'required', none: 'none'} as const;
+/** Labels and logins cannot hold quotes; strip them so a value never injects a qualifier. */
+const qualifierValue = (value:string) => `"${value.replaceAll('"', '').trim()}"`;
+/** Qualifiers that would widen a search past the listed repositories, or away from pull requests. */
+const SCOPE_QUALIFIER = /^-?(?:repo|org|user|owner|is|type|in:\w*repo|archived|fork|sort):/i;
+
+/** The person's words with every qualifier that would reach past the listed repositories dropped. */
+export function searchTerms(q:unknown):string {
+  const raw = typeof q === 'string' ? q.slice(0, 200) : '';
+  // Keep `is:draft` and the like out too: state and draft come from the menus, so the words only narrow.
+  return raw.split(/\s+/).filter(term => term && !SCOPE_QUALIFIER.test(term)).join(' ');
+}
+
+/** `is:pr repo:o/r [state] [involvement] [filters] sort:updated-desc` + the person's words. */
+export function buildPullRequestQuery(input:{repository:string; q?:unknown; state:PullRequestListState; involvement:PullRequestInvolvement; filters?:PullRequestListFilters}):string {
+  if (!SEARCH_REPOSITORY.test(input.repository)) throw new GitHubError('validation', 'This repository name can’t be searched.');
+  const filters = input.filters ?? {};
+  const words = searchTerms(input.q);
+  return [
+    'is:pr',
+    `repo:${input.repository}`,
+    ...(input.state === 'open' ? ['is:open'] : []),
+    ...(input.state === 'closed' ? ['is:closed', 'is:unmerged'] : []),
+    ...(input.state === 'merged' ? ['is:merged'] : []),
+    ...(input.involvement === 'authored' ? ['author:@me'] : []),
+    ...(input.involvement === 'reviewing' ? ['review-requested:@me'] : []),
+    ...(filters.labels ?? []).filter(label => typeof label === 'string' && label.trim()).slice(0, 10).map(label => `label:${qualifierValue(label)}`),
+    ...(typeof filters.author === 'string' && filters.author.trim() ? [`author:${qualifierValue(filters.author.replace(/^@/, ''))}`] : []),
+    ...(filters.draft === 'only' || filters.draft === 'hide' ? [`draft:${filters.draft === 'only'}`] : []),
+    ...(filters.review && filters.review in REVIEW_QUALIFIERS ? [`review:${REVIEW_QUALIFIERS[filters.review]}`] : []),
+    ...(filters.checks === 'passing' || filters.checks === 'failing' ? [`status:${filters.checks === 'passing' ? 'success' : 'failure'}`] : []),
+    'sort:updated-desc',
+    ...(words ? [words] : []),
+  ].join(' ');
+}
+
+const ROW_FIELDS = `number title url state isDraft mergeable reviewDecision createdAt updatedAt additions deletions viewerDidAuthor headRefName baseRefName
+  author{login avatarUrl ... on User{name}} labels(first:10){nodes{name color description}}
+  reviewRequests(first:10){nodes{requestedReviewer{... on User{login}}}}
+  commits(last:1){nodes{commit{statusCheckRollup{state}}}} repository{nameWithOwner}`;
+
+/** One GraphQL request for a group of repositories: an aliased `search` per repository, so each pages and fails on its own. */
+export function pullRequestSearchQuery(count:number):string {
+  const vars = Array.from({length: count}, (_, i) => `$q${i}:String!,$a${i}:String`).join(',');
+  const fields = Array.from({length: count}, (_, i) => `r${i}:search(query:$q${i},type:ISSUE,first:$first,after:$a${i}){pageInfo{hasNextPage endCursor} nodes{...Row}}`).join(' ');
+  return `query($first:Int!,${vars}){viewer{login} ${fields}} fragment Row on PullRequest{${ROW_FIELDS}}`;
+}
+
+const enumOf = <T extends string>(value:unknown, map:Record<string, T>):T|undefined => typeof value === 'string' ? map[value] : undefined;
+const CHECKS:Record<string, PullRequestChecksState> = {SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', PENDING: 'pending', EXPECTED: 'pending'};
+const MERGEABLE:Record<string, PullRequestMergeability> = {MERGEABLE: 'mergeable', CONFLICTING: 'conflicting', UNKNOWN: 'unknown'};
+const DECISION:Record<string, PullRequestReviewDecision> = {APPROVED: 'approved', CHANGES_REQUESTED: 'changes-requested', REVIEW_REQUIRED: 'review-required'};
+const nodesOf = (value:unknown):Record<string, unknown>[] => ((value as {nodes?:unknown} | null)?.nodes as unknown[] | undefined ?? []).filter((node):node is Record<string, unknown> => !!node && typeof node === 'object');
+
+/** A GraphQL search node as a list row. Null for anything that is not a pull request. */
+export function toPullRequestRow(node:Record<string, unknown>, folderId:string, viewer:string, host = 'github.com'):PullRequestRow|null {
+  if (typeof node.number !== 'number' || typeof node.url !== 'string') return null;
+  const author = node.author && typeof node.author === 'object' ? node.author as Record<string, unknown> : null;
+  const rollup = (nodesOf(node.commits)[0]?.commit as {statusCheckRollup?:{state?:unknown}} | undefined)?.statusCheckRollup?.state;
+  const requested = nodesOf(node.reviewRequests).map(request => str((request.requestedReviewer as {login?:unknown} | null)?.login).toLowerCase()).filter(Boolean);
+  const mergeability = enumOf(node.mergeable, MERGEABLE), reviewDecision = enumOf(node.reviewDecision, DECISION), checksState = enumOf(rollup, CHECKS);
+  return {
+    folderId, host, repository: str((node.repository as {nameWithOwner?:unknown} | null)?.nameWithOwner), number: node.number, title: str(node.title), url: node.url,
+    state: node.state === 'MERGED' ? 'merged' : node.state === 'CLOSED' ? 'closed' : 'open', isDraft: node.isDraft === true,
+    ...(mergeability ? {mergeability} : {}), ...(reviewDecision ? {reviewDecision} : {}), ...(checksState ? {checksState} : {}),
+    createdAt: str(node.createdAt), updatedAt: str(node.updatedAt), additions: num(node.additions), deletions: num(node.deletions),
+    author: author ? {login: str(author.login, 'ghost'), avatarUrl: str(author.avatarUrl) || null, ...(typeof author.name === 'string' ? {name: author.name} : {})} : null,
+    labels: nodesOf(node.labels).map(label => ({name: str(label.name), color: str(label.color) || null, ...(typeof label.description === 'string' ? {description: label.description} : {})})).filter(label => label.name),
+    viewerReviewRequested: !!viewer && requested.includes(viewer.toLowerCase()),
+    viewerDidAuthor: node.viewerDidAuthor === true,
+    headBranch: str(node.headRefName), baseBranch: str(node.baseRefName),
+  };
+}
+
+/** Repositories of one search request: the account `gh` routes a GraphQL call by is the owner of the cwd's repository. */
+interface SearchRepo {repository:string; folderId:string; root:string}
+
+async function searchGroup(group:SearchRepo[], input:PullRequestSearchInput, first:number):Promise<PullRequestSearchResult> {
+  const cwd = group[0]!.root;
+  const variables:Record<string, unknown> = {first};
+  group.forEach((repo, i) => {
+    variables[`q${i}`] = buildPullRequestQuery({repository: repo.repository, q: input.q, state: input.state, involvement: input.involvement, ...(input.filters ? {filters: input.filters} : {})});
+    const after = input.cursors?.[repo.repository];
+    variables[`a${i}`] = typeof after === 'string' && after ? after : null;
+  });
+  const result:PullRequestSearchResult = {rows: [], cursors: {}, errors: [], openOnly: [], viewers: {}};
+  let body:{data?:Record<string, unknown> | null; errors?:Array<{message?:string; type?:string; path?:unknown[]}>};
+  try {
+    body = await request(cwd, {method: 'POST', path: 'graphql', body: {query: pullRequestSearchQuery(group.length), variables}});
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    for (const repo of group) result.errors.push({folderId: repo.folderId, repository: repo.repository, message});
+    return result;
+  }
+  const data = body?.data ?? {};
+  const failed = new Map<number, string>();
+  for (const error of body?.errors ?? []) {
+    const alias = typeof error.path?.[0] === 'string' ? /^r(\d+)$/.exec(error.path[0] as string) : null;
+    const message = error.type === 'RATE_LIMITED' || /rate limit/i.test(error.message ?? '') ? 'GitHub rate limit reached. Try again in a few minutes.'
+      : error.type === 'NOT_FOUND' ? 'Not found on GitHub, or this account can’t see it.' : redactGitText(error.message ?? 'GitHub rejected the search.').slice(0, 300);
+    if (alias) failed.set(Number(alias[1]), message);
+    else group.forEach((_, i) => { if (!data[`r${i}`]) failed.set(i, message); });
+  }
+  const viewer = str((data.viewer as {login?:unknown} | null)?.login);
+  if (viewer) result.viewers['github.com'] = viewer;
+  group.forEach((repo, i) => {
+    const page = data[`r${i}`] as Page | null | undefined;
+    if (failed.has(i) || !page) { result.errors.push({folderId: repo.folderId, repository: repo.repository, message: failed.get(i) ?? 'GitHub didn’t answer for this repository.'}); return; }
+    for (const node of page.nodes ?? []) { const row = node && toPullRequestRow(node, repo.folderId, viewer); if (row) result.rows.push(row); }
+    const next = nextCursor(page);
+    if (next) result.cursors[repo.repository] = next;
+  });
+  return result;
+}
+
+/** Pull requests across many folders. Folders on one repository are read once; one request per account, cached 30 s. */
+export async function searchPullRequests(targets:PullRequestSearchTarget[], input:PullRequestSearchInput):Promise<PullRequestSearchResult> {
+  const result:PullRequestSearchResult = {rows: [], cursors: {}, errors: [], openOnly: [], viewers: {}};
+  const first = Math.min(PULL_SEARCH_PAGE, Math.max(1, Number.isInteger(input.first) ? input.first! : PULL_SEARCH_PAGE));
+  const repos = new Map<string, SearchRepo>();
+  const read = await Promise.all(targets.map(async target => {
+    try {
+      const real = await fs.realpath(target.root);
+      const s = await slug(real);
+      return {target, real, repository: `${s.owner}/${s.name}`};
+    } catch (error) {
+      return {target, error: error instanceof Error ? error.message : String(error)};
+    }
+  }));
+  // The first folder on a repository (in the order given) is the one its rows open through.
+  for (const entry of read) {
+    if ('error' in entry) {
+      // A folder that is no repository, or has no GitHub remote, simply has no pull requests.
+      if (!/no GitHub remote|not a git repository/i.test(entry.error!)) result.errors.push({folderId: entry.target.folderId, message: entry.error!});
+      continue;
+    }
+    const key = entry.repository.toLowerCase();
+    if (!repos.has(key)) repos.set(key, {repository: entry.repository, folderId: entry.target.folderId, root: entry.real});
+  }
+  // Load more reads only the repositories that said they had more.
+  const wanted = [...repos.values()].filter(repo => !input.cursors || Object.keys(input.cursors).length === 0 || typeof input.cursors[repo.repository] === 'string')
+    .sort((a, b) => a.repository.localeCompare(b.repository));
+  const groups = new Map<string, SearchRepo[]>();
+  for (const repo of wanted) {
+    // Accounts are chosen per owner, so repositories of one owner share a request.
+    const key = routingEnabled() ? repo.repository.split('/')[0]!.toLowerCase() : '';
+    groups.set(key, [...(groups.get(key) ?? []), repo]);
+  }
+  const answers = await Promise.all([...groups.values()].map(async group => {
+    const root = group[0]!.root;
+    const key = `pr-search:${JSON.stringify({repos: group.map(repo => repo.repository), q: searchTerms(input.q), state: input.state, involvement: input.involvement, filters: input.filters ?? {}, cursors: group.map(repo => input.cursors?.[repo.repository] ?? ''), first})}`;
+    const hit = cache.get(root)?.get(key);
+    if (input.refresh !== true && hit && Date.now() - hit.at < SEARCH_TTL) return hit.value as PullRequestSearchResult;
+    const answer = await searchGroup(group, input, first);
+    // A failed repository is not kept: the next read asks again.
+    if (!answer.errors.length) await cached(root, key, SEARCH_TTL, true, async () => answer);
+    return answer;
+  }));
+  for (const answer of answers) {
+    result.rows.push(...answer.rows);
+    Object.assign(result.cursors, answer.cursors);
+    result.errors.push(...answer.errors);
+    Object.assign(result.viewers, answer.viewers);
+  }
+  return result;
+}
+
+const LABELS_QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name color description}}}}`;
+const AUTHORS_QUERY = `query($owner:String!,$name:String!,$q:String){repository(owner:$owner,name:$name){mentionableUsers(first:30,query:$q){nodes{login name avatarUrl}}}}`;
+/** The repository's labels for the list's Labels filter. Cached 5 minutes. */
+export async function repoLabels(root:string, refresh = false):Promise<PullRequestLabel[]> {
+  const real = await fs.realpath(root);
+  return cached(real, 'labels', 5 * 60_000, refresh, async () => {
+    const s = await slug(real);
+    const data = await graphql<{repository?:{labels?:unknown}}>(real, LABELS_QUERY, {owner: s.owner, name: s.name});
+    return nodesOf(data?.repository?.labels).map(label => ({name: str(label.name), color: str(label.color) || null, ...(typeof label.description === 'string' ? {description: label.description} : {})})).filter(label => label.name);
+  });
+}
+/** People who can be named as an author in the repository, matching `q`. Cached 5 minutes per search. */
+export async function repoAuthors(root:string, q?:unknown, refresh = false):Promise<PullRequestActor[]> {
+  const real = await fs.realpath(root);
+  const query = typeof q === 'string' ? q.trim().slice(0, 100) : '';
+  return cached(real, `authors:${query}`, 5 * 60_000, refresh, async () => {
+    const s = await slug(real);
+    const data = await graphql<{repository?:{mentionableUsers?:unknown}}>(real, AUTHORS_QUERY, {owner: s.owner, name: s.name, q: query || null});
+    return nodesOf(data?.repository?.mentionableUsers).map(user => ({login: str(user.login), avatarUrl: str(user.avatarUrl) || null, name: typeof user.name === 'string' ? user.name : null})).filter(user => user.login);
+  });
 }
 
 /** Shared plumbing for sibling GitHub modules (github-ci.ts: CI logs, the repair loop, repository triggers):

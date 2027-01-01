@@ -10,6 +10,7 @@ export const screenLoaders = {
   automations: () => import('./components/AutomationsScreen'),
   hub: () => import('./components/HubScreen'),
   compare: () => import('./components/CompareScreen'),
+  pulls: () => import('./components/pulls/PullRequestsPage'),
   settings: () => import('./components/PreferencesScreen'),
   pullRequest: () => import('./components/PullRequestTab'),
   history: () => import('./components/GitHistoryTab'),
