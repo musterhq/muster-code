@@ -8,7 +8,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {AgentStore} from '../src/runtime/store.ts';
 import {createAgentService} from '../src/runtime/service.ts';
 import type {ProviderAdapter,ProviderInput,ProviderResult} from '../src/runtime/provider.ts';
-import {LIMIT_MAX_ATTEMPTS,NATIVE_CONTINUATION,RESTART_CONTINUATION,autoResumeTiming,blockingReset,hasNativeSession,isUsageLimit,limitClass,limitResumeAt,resetFromText} from '../src/runtime/auto-resume.ts';
+import {LIMIT_MAX_ATTEMPTS,NATIVE_CONTINUATION,RESTART_CONTINUATION,RESTART_NATIVE_CONTINUATION,autoResumeTiming,blockingReset,hasNativeSession,isUsageLimit,limitClass,limitResumeAt,resetFromText} from '../src/runtime/auto-resume.ts';
 import {displayStatus} from '../src/renderer/components/runStatus.ts';
 import {createUpdateGate,UPDATE_DEFERRED_NOTE} from '../src/main/update-gate.ts';
 
@@ -223,7 +223,7 @@ test('chats working when Muster crashed continue: native sessions resume, HTTP r
   await until(()=>calls.length===2);await settle();
   assert.equal(calls.length,2,'the chat waiting on an approval and the one being stopped are not continued');
   const byThread=new Map(calls.map(call=>[call.threadId??call.providerId,call]));
-  assert.equal(byThread.get('session-1')?.prompt,NATIVE_CONTINUATION,'Claude Code resumes the same session');
+  assert.equal(byThread.get('session-1')?.prompt,RESTART_NATIVE_CONTINUATION,'Claude Code resumes the same session');
   assert.equal(byThread.get('local-llm')?.prompt,RESTART_CONTINUATION);
   for(const id of [cli,http])await until(async()=>(await snapshotChat(service,id)).status==='completed');
   assert.equal((await snapshotChat(service,asking)).status,'interrupted');
@@ -253,7 +253,7 @@ test('a quit keeps the live turn and continues it after launch, once; the settin
   const two=scripted((_,input)=>hold(input));
   const again=createAgentService({dataDir,provider:stopOnDispose(two.provider),onEvent(){}});
   await until(()=>two.calls.length===1&&!!gate);
-  assert.equal(two.calls[0]!.prompt,NATIVE_CONTINUATION);assert.equal(two.calls[0]!.threadId,'thread-q');
+  assert.equal(two.calls[0]!.prompt,RESTART_NATIVE_CONTINUATION);assert.equal(two.calls[0]!.threadId,'thread-q');
   await again.dispose();
   const three=scripted(()=>undefined);
   const third=createAgentService({dataDir,provider:three.provider,onEvent(){}});

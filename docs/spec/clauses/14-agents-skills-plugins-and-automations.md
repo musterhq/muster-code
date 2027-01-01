@@ -177,7 +177,7 @@ Boundaries:
 | [MUS-SPEC-14-1236A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236a) | The first two wakes run; the next is held with a reason naming the cap, the reset time and the fix; no model call is made; the owner gets one notice however many wakes are dropped; the hold is visible on the automation; the window resets after an hour. | [`an agent over its hourly turn cap is held: no model call, a visible reason with the fix, one notice, and the window resets`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236b) | The fourth wake and its retries are held with the daily reason; only the owner raising the cap lets the next wake run before the window rolls over. | [`the daily turn cap holds across hours, and only the owner raising the cap continues early`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236c) | Cost is read from the existing turn ledger by run id; the third wake is held with a reason naming the cap; the owner is told once; the window resets after a day. | [`the daily dollar cap counts real ledger cost, and a held agent asks its owner instead of silently dropping work`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
-| [MUS-SPEC-14-1236D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236d) | The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored. | [`defaults are conservative, bad values fall back, and only non-default limits are stored`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
+| [MUS-SPEC-14-1236D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236d) | The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored, except a turn cap the owner set, whose default follows the schedule (#1294). | [`defaults are conservative, bad values fall back, and only non-default limits are stored`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236e) | The card expires, the provider is answered with a decline (never an approval), the run ends as interrupted with an "approval expired" reason naming the minutes, and the late approve is refused with a clear message. An ordinary chat keeps its two hour window. | [`a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236f) | The third failure pauses the wake path (no model call, a reason with the fix), the owner is told once, time passing does not lift it, Resume does; failures outside the window and manual runs do not trip it. | [`three failed wake runs in the window pause the wake path and alert the owner once; only an explicit resume continues`](../../../packages/agent-app/tests/unattended-safety-1236.test.ts) |
 | [MUS-SPEC-14-1236G](14-agents-skills-plugins-and-automations.md#mus-spec-14-1236g) | Reads and edits inside the folder pass; sends, spends, deletes and credential reads are named; a command that cannot be shown to be read-only is "unverified" and treated as risky (fail closed). | [`the classifier names send, spend, delete and credential calls and lets read-only calls through`](../../../packages/agent-app/tests/unattended-taint-1236.test.ts) |
@@ -192,11 +192,20 @@ Boundaries:
 | [MUS-SPEC-14-1241C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241c) | The hold lifts, the next wake runs, and only failures after the resume count toward a new pause (two failures do not pause it again). | [`resume lifts the fatigue pause and failures before it no longer count`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
 | [MUS-SPEC-14-1241D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241d) | The third create and the enabling resume are refused with a message that names the cap and how to fix it; automations already over the cap keep running; pausing one makes room; a cap outside 1 to 50 is rejected; the default is 20. | [`creating or resuming past the enabled cap is refused with a clear message, existing ones are left alone, and the cap is configurable`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
 | [MUS-SPEC-14-1241E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1241e) | Before the end it runs; after it the webhook is skipped with an "ended" reason, Run now is refused, the view says ended and an ended automation does not count toward the cap; the invalid and past values are refused with a clear message; the end time survives an edit and a restart of the service. | [`after its end time an automation never fires, shows as ended, and bad end times are refused`](../../../packages/agent-app/tests/automation-fatigue-1241.test.ts) |
+| [MUS-SPEC-14-1294A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1294a) | Unset turn caps leave room for the schedule: 7 an hour for every 10 minutes and the cron, 13 for every 5 minutes, and at least 24 times that a day; rarely firing schedules keep 6. The owner’s 3 and 6 stay 3 and 6. Six scheduled turns of a 10-minute automation in an hour are not held. | [`turn caps the owner never set follow the schedule, and explicit limits are kept exactly as set`](../../../packages/agent-app/tests/automation-limits-approvals-1294.test.ts) |
+| [MUS-SPEC-14-1294B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1294b) | One catch-up run covers the missed firing; the hourly usage still reads 4; the next scheduled run goes, nothing is skipped or held, and the catch-up still counts toward the day. | [`a catch-up run after a restart does not use up the hourly window, so the next scheduled run still goes`](../../../packages/agent-app/tests/automation-limits-approvals-1294.test.ts) |
+| [MUS-SPEC-14-1294C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1294c) | After the restart the card is pending (not unavailable) and counts as a live request; nothing ran meanwhile. Approving it runs the same event once with its own values; the approved action goes through without a second card. A second answer is refused and a second restart runs nothing more. | [`a pending approval of an unattended run survives a restart, and approving it runs its webhook event once`](../../../packages/agent-app/tests/automation-limits-approvals-1294.test.ts) |
+| [MUS-SPEC-14-1294D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1294d) | The restored card expires on its stored deadline, the late approve is refused naming the 10 minutes, and the event never runs again; a card whose deadline passed while closed comes back expired. | [`a restored approval still expires on its stored deadline, resolves to "don't act", and a late yes runs nothing`](../../../packages/agent-app/tests/automation-limits-approvals-1294.test.ts) |
+| [MUS-SPEC-14-1294E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1294e) | The expired gate is no longer offered, its run is skipped as "approval expired" naming the minutes with nothing approved or run, a late approve is refused and a late decline is accepted; a new event is not blocked behind it; a gate stored before the restart expires at start; no gated run ever reaches the model. | [`a pre-run approval gate expires on the approval window, also across a restart, and approving it late runs nothing`](../../../packages/agent-app/tests/automation-limits-approvals-1294.test.ts) |
 | [MUS-SPEC-14-1290A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290a) | A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack). | [`SIMULATED Slack Events API: only a correctly signed, fresh request wakes the routed agent; the reply goes back to the thread with the bot token`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290b) | A redelivered Slack event, a message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe survives a restart (simulated Slack). | [`SIMULATED Slack: a redelivered event, the message-plus-mention pair and a re-sent signed body each run one turn, and the dedupe holds across a stop and start`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290c) | A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack). | [`SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290d) | Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack). | [`SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290e) | No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack). | [`SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1255A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1255a) | An automation run working when Muster quits is failed with "Interrupted by a restart." at the next start, and its chat gets no new turn. | [`an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289a) | Eight counted read failures stop a repository watch once; a rate limit is not counted, a success resets, a stopped watch reads nothing, and restart reads again. | [`a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289c) | A repository automation whose reads all fail gets one skipped history entry saying it stopped watching, starts no run, stops reading, and reads again after Resume. | [`service: a repository automation whose reads keep failing says so once in its history and stops polling`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289b) | An Inbox watcher ignores rate limits, resets on success and stops after 8 failed reads; the stop heartbeat adds one notice to the chat and no question, approval or run. | [`an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1996,11 +2005,11 @@ An agent can hand a task to a child chat on any provider and model the user has 
 
 - Precondition: A new automation with no limits set.
 - Action: Read its safety view; pass negative, text and NaN limits to the parser.
-- Expected result: The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored.
+- Expected result: The defaults are 6 turns an hour, 40 a day, $5 a day, a 30 minute approval expiry and a breaker of 3 failures in 60 minutes; bad values fall back to the defaults; a value equal to the default is not stored, except a turn cap the owner set, whose default follows the schedule (#1294).
 - Test: `packages/agent-app/tests/unattended-safety-1236.test.ts::defaults are conservative, bad values fall back, and only non-default limits are stored`
 - Environment: Local test harness, loopback webhook, in-memory secret store and scripted provider; no accounts or network.
 - Known gaps: The defaults are a judgement, not measured from real use; the owner can change each limit. Synthetic fakes only: a scripted provider, loopback webhook and in-memory secret store. Not proof against a real connector, a real model price list or a real device.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 5f82c67aff25b33dee680f008959aa837598e529
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/unattended-safety-1236.test.ts; exit 0; 8 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
 
 <a id="mus-spec-14-1236e"></a>
 #### MUS-SPEC-14-1236E: a pending approval from an unattended run expires after the configured minutes, cancels the run as "approval expired" and a late click is refused
@@ -2156,6 +2165,61 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Known gaps: Time is the runtime clock; a machine asleep past the end time simply never fires it on wake. Extending the end time to a later moment makes it live again. Synthetic fakes only.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-fatigue-1241.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit adc4cb92f6851ada693c2d1cc742e357b9f7825f
 
+<a id="mus-spec-14-1294a"></a>
+#### MUS-SPEC-14-1294A: turn caps the owner never set follow the schedule, and explicit limits are kept exactly as set
+
+- Precondition: Automations every 10 minutes, every 5 minutes and on a */10 cron with no limits, and two with a turn cap the owner set (3, and 6).
+- Action: Save them and read each safety view; evaluate the hourly cap over six scheduled turns in the last hour.
+- Expected result: Unset turn caps leave room for the schedule: 7 an hour for every 10 minutes and the cron, 13 for every 5 minutes, and at least 24 times that a day; rarely firing schedules keep 6. The owner’s 3 and 6 stay 3 and 6. Six scheduled turns of a 10-minute automation in an hour are not held.
+- Test: `packages/agent-app/tests/automation-limits-approvals-1294.test.ts::turn caps the owner never set follow the schedule, and explicit limits are kept exactly as set`
+- Environment: Local test harness: the real service on a scratch data directory, closed and opened again on the same directory for each restart; loopback webhook, in-memory secret store and a scripted provider; no accounts, network or model.
+- Known gaps: Only interval and cron schedules have a firing rate; daily, once, watch, repository and webhook automations keep the plain defaults. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-limits-approvals-1294.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
+
+<a id="mus-spec-14-1294b"></a>
+#### MUS-SPEC-14-1294B: a catch-up run after a restart does not use up the hourly window, so the next scheduled run still goes
+
+- Precondition: An automation every 10 minutes with an hourly cap of 5 the owner set, four scheduled runs done.
+- Action: Close the service across the next firing, open it again five minutes later, then let the next scheduled firing come.
+- Expected result: One catch-up run covers the missed firing; the hourly usage still reads 4; the next scheduled run goes, nothing is skipped or held, and the catch-up still counts toward the day.
+- Test: `packages/agent-app/tests/automation-limits-approvals-1294.test.ts::a catch-up run after a restart does not use up the hourly window, so the next scheduled run still goes`
+- Environment: Local test harness: the real service on a scratch data directory, closed and opened again on the same directory for each restart; loopback webhook, in-memory secret store and a scripted provider; no accounts, network or model.
+- Known gaps: The clock is the scheduler clock, moved by the test; a real sleep or crash was not exercised. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-limits-approvals-1294.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
+
+<a id="mus-spec-14-1294c"></a>
+#### MUS-SPEC-14-1294C: a pending approval of an unattended run survives a restart, and approving it runs its webhook event once
+
+- Precondition: A webhook routine (new chat per event, workspace access) whose run asks to delete a file and waits on its approval card.
+- Action: Quit gracefully while the card waits, start again, approve the card, then answer it again and restart a second time.
+- Expected result: After the restart the card is pending (not unavailable) and counts as a live request; nothing ran meanwhile. Approving it runs the same event once with its own values; the approved action goes through without a second card. A second answer is refused and a second restart runs nothing more.
+- Test: `packages/agent-app/tests/automation-limits-approvals-1294.test.ts::a pending approval of an unattended run survives a restart, and approving it runs its webhook event once`
+- Environment: Local test harness: the real service on a scratch data directory, closed and opened again on the same directory for each restart; loopback webhook, in-memory secret store and a scripted provider; no accounts, network or model.
+- Known gaps: Only command, file-change and tool-call cards of unattended runs are restored; app-tool and elicitation cards still come back unavailable. The re-run goes through the automation’s overlap rule: if its chat still needs a provider status check after the restart, the re-run is queued behind it (or skipped when overlap is skip). Only a new-chat target was exercised. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-limits-approvals-1294.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
+
+<a id="mus-spec-14-1294d"></a>
+#### MUS-SPEC-14-1294D: a restored approval still expires on its stored deadline, resolves to "don't act", and a late yes runs nothing
+
+- Precondition: A webhook routine with a 10 minute approval window whose run waits on an approval card.
+- Action: Restart, move the clock past the deadline and sweep; approve late. Then raise a second card and restart after its deadline has passed.
+- Expected result: The restored card expires on its stored deadline, the late approve is refused naming the 10 minutes, and the event never runs again; a card whose deadline passed while closed comes back expired.
+- Test: `packages/agent-app/tests/automation-limits-approvals-1294.test.ts::a restored approval still expires on its stored deadline, resolves to "don't act", and a late yes runs nothing`
+- Environment: Local test harness: the real service on a scratch data directory, closed and opened again on the same directory for each restart; loopback webhook, in-memory secret store and a scripted provider; no accounts, network or model.
+- Known gaps: Expiry is checked by the same timer and sweep as other approvals; a machine asleep past the deadline expires it on wake. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-limits-approvals-1294.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
+
+<a id="mus-spec-14-1294e"></a>
+#### MUS-SPEC-14-1294E: a pre-run approval gate expires on the approval window, also across a restart, and approving it late runs nothing
+
+- Precondition: A webhook routine with the pre-run approval gate on and a 10 minute approval window.
+- Action: Let a gate wait past the window, list the gates, approve and decline it; raise another gate, quit, and start again after its window.
+- Expected result: The expired gate is no longer offered, its run is skipped as "approval expired" naming the minutes with nothing approved or run, a late approve is refused and a late decline is accepted; a new event is not blocked behind it; a gate stored before the restart expires at start; no gated run ever reaches the model.
+- Test: `packages/agent-app/tests/automation-limits-approvals-1294.test.ts::a pre-run approval gate expires on the approval window, also across a restart, and approving it late runs nothing`
+- Environment: Local test harness: the real service on a scratch data directory, closed and opened again on the same directory for each restart; loopback webhook, in-memory secret store and a scripted provider; no accounts, network or model.
+- Known gaps: The gate window is the automation’s unattended approval window (30 minutes by default), so an inbox event nobody approves in that time is dropped, not kept. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-limits-approvals-1294.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 1c0259f6dafce5bb1de97300c48a6bfabd12b32f
+
 <a id="mus-spec-14-1290a"></a>
 #### MUS-SPEC-14-1290A: A correctly signed, fresh Slack event wakes the routed agent once, and an unsigned, stale or wrongly signed one wakes nothing (simulated Slack)
 
@@ -2221,3 +2285,49 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local isolated component or workflow test.
 - Known gaps: No live employee account or physical phone in this test.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/{agent-files-1178,assistant-readiness,mobile-326,assistant-monitoring,scoped-computers}.test.ts; exit 0; 88 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+### Restart and polling safeguards for automations (#1255, #1289)
+
+<a id="mus-spec-14-1255a"></a>
+#### MUS-SPEC-14-1255A: An automation run cut short by a restart is failed, never replayed
+
+- Precondition: An automation run is working in its chat when Muster quits.
+- Action: Start Muster again.
+- Expected result: The run is recorded as failed with the reason "Interrupted by a restart." Its chat is not continued automatically and the provider receives no new turn.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`
+- Environment: Node test runner; the real agent service with a fake provider held open until the quit; no network.
+- Known gaps: Covered through a quit; a crash reaches the same startup path (the chat is interrupted at launch) but is not run here. Catch-up of a missed scheduled slot is unchanged and covered by the existing automation tests, not this one.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289a"></a>
+#### MUS-SPEC-14-1289A: A repository trigger stops after 8 failed reads in a row
+
+- Precondition: A repository watch with a scripted reader.
+- Action: Fail 7 reads, succeed once, then fail 4, get a rate limit, fail 4 more; then restart the watch.
+- Expected result: Seven failures then a success do not stop it. Eight counted failures stop it once, with the rate limit between them not counted. A stopped watch reads nothing and schedules nothing. After restart it reads again.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`
+- Environment: Node test runner; the poller with fake timers; no network.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289c"></a>
+#### MUS-SPEC-14-1289C: A repository automation that keeps failing says so once and stops polling until resumed
+
+- Precondition: A repository-triggered automation on a folder whose GitHub reads all fail with HTTP 500.
+- Action: Let it poll, then resume the automation.
+- Expected result: After 8 failed reads the automation history has one skipped entry "Stopped watching the repository after 8 failed reads in a row. Edit or resume this automation to watch again." No run starts and nothing asks. Reads stop, and start again after Resume.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::service: a repository automation whose reads keep failing says so once in its history and stops polling`
+- Environment: Node test runner; the real agent service with a mocked GitHub transport and short poll timers; no network.
+- Known gaps: Editing the automation restarts the watch through the same call as Resume but is not run here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289b"></a>
+#### MUS-SPEC-14-1289B: An Inbox watcher stops reading an account after 8 failed reads, with one notice and no question
+
+- Precondition: An assistant with a watcher webhook, and a watcher read loop for one account.
+- Action: Fail 7 reads, get a rate limit, fail once more. Send the watcher's stop heartbeat to Muster.
+- Expected result: Rate limits (429, or 403 with rate-limit headers) are not counted and a success resets the count. The 8th counted failure reports the stop and ends the reads. Muster adds one notice to the assistant's chat, "Stopped checking <source> (work) after 8 failed reads in a row. Resume this agent or reconnect the account to check again.", and no question, approval or run.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`
+- Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
+- Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68

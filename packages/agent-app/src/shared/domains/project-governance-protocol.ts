@@ -180,6 +180,22 @@ export const DEFAULT_GOVERNANCE: GovernanceSettings = { runComment: 'require', m
 /** Projects that existed before the update keep how runs behaved before it: nothing is asked, continued, retried or stopped until you opt in. */
 export const LEGACY_GOVERNANCE: GovernanceSettings = { ...DEFAULT_GOVERNANCE, runComment: 'off', maxContinuations: 0, maxRetries: 0, budgetHardStop: false };
 
+// ── Team-request budget reservation (F05 c, #1241) ───────────────────────────
+export type BudgetUnit = 'usd' | 'tokens';
+/** A team request whose estimate does not fit in the free budget. Amounts are in `unit`. */
+export interface BudgetAsk {
+  unit: BudgetUnit;
+  /** One agent run, from the project's recent runs (`estimated`: no history yet, a default). */
+  perRun: number; estimated: boolean;
+  runs: number; need: number;
+  /** Budget minus spend minus what other open requests hold. */
+  free: number; spent: number; limit: number; held: number;
+  /** Runs the free budget covers (fewer than `runs`). */
+  fits: number;
+}
+/** `smaller`: reserve for the runs that fit; the rest wait for what is left. `anyway`: reserve for all and accept going over. */
+export type BudgetChoice = 'smaller' | 'anyway';
+
 // ── Watchdogs, monitors, breakers (C17) ──────────────────────────────────────
 export type WatchdogState = 'open' | 'reviewing' | 'accepted' | 'reopened' | 'reassigned' | 'dismissed';
 export interface Watchdog { id: string; projectId: string; taskId: string; key: string; title: string; fingerprint: string; state: WatchdogState; summary: string; leaves: { id: string; key: string; title: string; state: TaskState }[]; verdictBy: string | null; note: string | null; createdAt: string; resolvedAt: string | null; reviewChatId: string | null }
@@ -264,6 +280,8 @@ export interface ProjectGovernanceCommands {
   /** Approve with a value (a new secret), approve without one (grant a secret that already exists), or approve with a value and `replace: true` (rotate an existing secret for everyone who holds it). */
   'project.secrets.decide': { input: { projectId: string; id: string; approve: boolean; value?: string; replace?: boolean }; output: SecretProposal };
   'project.secrets.audit': { input: { projectId: string; name?: string; limit?: number }; output: { events: SecretEvent[] } };
+  /** Before a team request: would `runs` agent runs fit in the free budget? `ask` is null when they fit or no budget stop applies. */
+  'project.budget.check': { input: { projectId: string; runs: number }; output: { ask: BudgetAsk | null } };
 }
 export const PROJECT_GOVERNANCE_COMMANDS = {
   'project.gov.state': true, 'project.gov.task': true, 'project.gov.summary': true, 'project.gov.settings.set': true, 'project.agent.gov.get': true, 'project.agent.gov.set': true, 'project.agent.wake': true,
@@ -271,6 +289,7 @@ export const PROJECT_GOVERNANCE_COMMANDS = {
   'project.tasks.policy.set': true, 'project.tasks.decide': true, 'project.holds.create': true, 'project.holds.release': true, 'project.tasks.hide': true, 'project.tasks.stop': true,
   'project.watchdogs.resolve': true, 'project.watchdogs.review': true, 'project.monitors.set': true, 'project.monitors.clear': true, 'project.breakers.resolve': true, 'project.recovery.resolve': true,
   'project.secrets.list': true, 'project.secrets.save': true, 'project.secrets.rollback': true, 'project.secrets.remove': true, 'project.secrets.grant': true, 'project.secrets.decide': true, 'project.secrets.audit': true,
+  'project.budget.check': true,
 } as const satisfies Record<keyof ProjectGovernanceCommands, true>;
 
 /** A glob over text: `*` matches any run of characters, `?` one. Anchored, case-insensitive. */

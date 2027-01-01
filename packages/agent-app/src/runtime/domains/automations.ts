@@ -8,10 +8,10 @@ import { activeSecretStore, SecretStore } from '../secret-store.ts';
 import { WEBHOOK_LIMITS, WebhookListener, newWebhookSecret } from '../automations/webhook.ts';
 import { pruneRuns } from '../automations/prune.ts';
 import { RepeatGuard, stepOf } from '../automations/repeat-breaker.ts';
-import { approvalExpiredReason, approvalWindowMs, breakerHold, breakerState, capUsage, clearBreaker, ensureSafetyTables, evaluateCaps, holdKey, limitsOf, noteOnce, recordTurn, storedLimits, tripBreaker, type SafetyHold } from '../automations/unattended-safety.ts';
+import { approvalExpiredReason, approvalWindowMs, lateApprovalMessage, breakerHold, breakerState, capUsage, clearBreaker, ensureSafetyTables, evaluateCaps, holdKey, limitsOf, noteOnce, recordTurn, storedLimits, tripBreaker, type SafetyHold } from '../automations/unattended-safety.ts';
 import { activityFingerprint } from '../automations/activity.ts';
 import { lastAssistantText } from '../work/agent-run.ts';
-import { describeSchedule, dueBetween, nextOccurrence, onceLabel, upcoming, validTimeZone, validateSchedule } from '../automation-schedule.ts';
+import { describeSchedule, dueBetween, nextOccurrence, onceLabel, parseCron, upcoming, validTimeZone, validateSchedule } from '../automation-schedule.ts';
 import { WorkspaceWatchService } from '../workspace-watch.ts';
 import { readRepoSnapshot, RepoPoller, repoWatchKey, type RepoEvent, type RepoWatch } from '../repo-triggers.ts';
 import type { DomainContext, DomainModule } from './types.ts';
@@ -74,6 +74,8 @@ function timeZoneOf(value: unknown): string {
   return value;
 }
 const ENDED = 'This automation has ended, so it no longer runs.';
+/** A run Muster was working on when it closed or crashed: failed at the next start, never replayed. */
+export const RESTART_INTERRUPTED = 'Interrupted by a restart.';
 const END_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 /** The end time as a normalized ISO string, or undefined when there is none or it is not a date (stored values are re-read through here, so this never throws). */
 function endsAtOf(value: unknown): string | undefined {
@@ -124,6 +126,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     CREATE TABLE IF NOT EXISTS automation_run_ext (run_id TEXT PRIMARY KEY, vars TEXT, task_id TEXT, fp TEXT);
     CREATE TABLE IF NOT EXISTS automation_gates (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, trigger TEXT NOT NULL, vars TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT);
     CREATE TABLE IF NOT EXISTS automation_webhook_seen (sig TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS automation_resumed (item_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, new_run_id TEXT, at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS assistant_monitoring (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
     CREATE TABLE IF NOT EXISTS assistant_agent (chat_id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS assistant_revoked (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
@@ -143,7 +146,16 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const activeRuns = (automationId: string) => db.prepare(`SELECT * FROM automation_runs WHERE automation_id = ? AND status IN ('queued','awaiting','running') ORDER BY scheduled_for`).all(automationId) as unknown as RunRow[];
   const iso = (ms = automationTiming.now()) => new Date(ms).toISOString();
   // ── Handoff 1222: unattended-run safety (caps, crash-loop breaker, owner alerts) ──────────────────────────────
-  const limitsFor = (id: string) => limitsOf(extFor(id).limits);
+  /** #1294: how many times an hour this automation's own schedule fires (interval and cron only), so the default turn caps leave room for it. */
+  const firingsPerHour = (id: string): number | undefined => {
+    try {
+      const schedule = JSON.parse(row(id)?.schedule ?? 'null') as AutomationSchedule | null;
+      if (schedule?.kind === 'interval') return 60 / schedule.minutes;
+      if (schedule?.kind === 'cron') return parseCron(schedule.expr).minutes.length;
+    } catch { /* an unreadable schedule keeps the plain defaults */ }
+    return undefined;
+  };
+  const limitsFor = (id: string) => limitsOf(extFor(id).limits, firingsPerHour(id));
   // ── Automation fatigue: an end time, and a cap on how many automations are enabled at once ──────────────────
   const endedExt = (ext: AutomationExt) => { const at = ext.endsAt ? Date.parse(ext.endsAt) : NaN; return Number.isFinite(at) && at <= automationTiming.now(); };
   const isEnded = (id: string) => endedExt(extFor(id));
@@ -160,9 +172,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     if (n >= cap) throw new Error(`You already have ${n} enabled automation${n === 1 ? '' : 's'} (the limit is ${cap}). Pause or delete one, or raise the limit, before enabling another.`);
   };
   /** What stops automatic work for this automation right now: the crash-loop breaker first, then the turn and spend caps. */
-  const safetyHold = (automation: AutomationRow): SafetyHold | undefined => {
+  const safetyHold = (automation: AutomationRow, trigger?: string): SafetyHold | undefined => {
     const tripped = breakerState(db, automation.id);
-    return tripped ? breakerHold(tripped) : evaluateCaps(db, automation.id, limitsFor(automation.id), automationTiming.now());
+    return tripped ? breakerHold(tripped) : evaluateCaps(db, automation.id, limitsFor(automation.id), automationTiming.now(), trigger === 'catch-up');
   };
   const holdText = (hold: SafetyHold) => `${hold.reason} ${hold.fix}`;
   /** Tells the owner once per distinct hold (a notice in the agent's chat, the inbox badge, the automation's status). Returns true the first time. */
@@ -254,6 +266,11 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       db.prepare(`INSERT INTO assistant_monitoring(chat_id,source,account,state,success_at,failure_at,queue_depth,error,checked_at) VALUES(?,?,?,?,?,?,?,?,?)
         ON CONFLICT(chat_id,source,account) DO UPDATE SET state=excluded.state,success_at=COALESCE(excluded.success_at,assistant_monitoring.success_at),failure_at=COALESCE(excluded.failure_at,assistant_monitoring.failure_at),queue_depth=excluded.queue_depth,error=excluded.error,checked_at=excluded.checked_at`)
         .run(chat.id,source,account.slice(0,80),state,stamp(variables.last_success_at),stamp(variables.last_failure_at),Math.max(0,Math.min(9999,Number(variables.queue_depth)||0)),safeError,iso());
+      // #1289: the watcher stopped reading this account after repeated failures. It says so once, as a notice; never a question.
+      if (state === 'error' && variables.stopped === 'true' && !chat.archived) {
+        const failures = Math.max(1, Math.min(999, Number(variables.failures) || 0));
+        ctx.store.appendItem(chat.id, 'notice', `Stopped checking ${assistantSourceLabel(source)} (${account.slice(0,80)}) after ${failures} failed reads in a row. Resume this agent or reconnect the account to check again.`, 'completed', { kind: 'assistant-poll-stopped', automationId: automation.id, source, account: account.slice(0,80) });
+      }
       // Only a change reaches an open profile; a steady heartbeat is silent, so an idle screen does no work.
       if (!before || before.state !== state || before.queue_depth !== Math.max(0,Math.min(9999,Number(variables.queue_depth)||0))) broadcast();
       return {status:'skipped',reason:'Monitoring heartbeat recorded.'};
@@ -301,7 +318,25 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   }
   const gateRow = (id: string) => db.prepare(`SELECT * FROM automation_gates WHERE id = ? AND status = 'pending'`).get(id) as { id: string; automation_id: string; run_id: string; trigger: string; vars: string; created_at: string } | undefined;
   const TRIGGER_WORDS: Record<string, string> = { schedule: 'On schedule', manual: 'Run now', 'catch-up': 'Catch-up', watch: 'Files changed', repo: 'Repository event', webhook: 'Webhook' };
+  type GateRow = NonNullable<ReturnType<typeof gateRow>>;
+  /** #1294: a pre-run gate waits no longer than an approval raised inside an unattended run (the automation's approval window). */
+  const gateWindowMinutes = (g: GateRow) => Math.max(1, Math.round(approvalWindowMs(limitsFor(g.automation_id)) / 60_000));
+  const gateExpired = (g: GateRow, now = automationTiming.now()) => { const at = Date.parse(g.created_at); return Number.isFinite(at) && now >= at + gateWindowMinutes(g) * 60_000; };
+  /** An expired gate resolves to "don't act": the gate closes, its run is skipped with the reason, and nothing it would have started runs. */
+  function expireGate(g: GateRow): void {
+    if (!db.prepare(`UPDATE automation_gates SET status = 'expired', decided_at = ? WHERE id = ? AND status = 'pending'`).run(iso(), g.id).changes) return;
+    finish(g.run_id, 'skipped', approvalExpiredReason(gateWindowMinutes(g)));
+    ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+    drainQueue(g.automation_id);
+  }
+  /** Closes every pending gate past its window, including gates stored before a restart. Runs at start, on every tick and before gates are read. */
+  function expireGates(): number {
+    let n = 0;
+    for (const g of db.prepare(`SELECT * FROM automation_gates WHERE status = 'pending'`).all() as unknown as GateRow[]) if (gateExpired(g)) { expireGate(g); n++; }
+    return n;
+  }
   function gates(): AutomationGate[] {
+    expireGates();
     const out: AutomationGate[] = [];
     for (const g of db.prepare(`SELECT * FROM automation_gates WHERE status = 'pending' ORDER BY created_at`).all() as unknown as NonNullable<ReturnType<typeof gateRow>>[]) {
       const a = row(g.automation_id); if (!a) continue;
@@ -326,7 +361,14 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   }
   async function decideGate(gateId: string, approve: boolean): Promise<{ ok: true; run?: AutomationRun }> {
     const g = gateRow(gateId);
-    if (!g) throw new Error('That approval was already decided.');
+    if (!g) {
+      const closed = db.prepare(`SELECT * FROM automation_gates WHERE id = ? AND status = 'expired'`).get(gateId) as GateRow | undefined;
+      if (closed && approve) throw new Error(lateApprovalMessage(gateWindowMinutes(closed)));
+      if (closed) return { ok: true };
+      throw new Error('That approval was already decided.');
+    }
+    // A click that lands after the window (or after a sleep or restart) is never consent: the gate expires here and the stale run never starts.
+    if (gateExpired(g)) { expireGate(g); if (!approve) return { ok: true }; throw new Error(lateApprovalMessage(gateWindowMinutes(g))); }
     const automation = row(g.automation_id), run = runRow(g.run_id);
     if(automation && run && run.version!==automation.version){
       retireChangedRuns(automation.id);
@@ -477,7 +519,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const { values, missing } = resolveVariables(ext.variables, provided, builtins);
       if (missing.length) { finish(run.id, 'failed', `This run needs a value for ${missing.join(', ')}. Use Run now and fill it in, or give it a default.`); return; }
       // A run the owner is not present for stops here when a cap or the breaker says so: no model call, and the reason says why and how to fix it.
-      if (run.trigger !== 'manual') { const hold = safetyHold(automation); if (hold) { noticeHold(automation, hold); finish(run.id, 'skipped', holdText(hold)); return; } }
+      if (run.trigger !== 'manual') { const hold = safetyHold(automation, run.trigger); if (hold) { noticeHold(automation, hold); finish(run.id, 'skipped', holdText(hold)); return; } }
       saveRunExt(run.id, { vars: values });
       const prompt = renderTemplate(value.prompt, values);
       db.prepare(`UPDATE automation_runs SET status = 'running', started_at = ? WHERE id = ?`).run(iso(), run.id);
@@ -487,7 +529,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         if (target.mode === 'standup') { await runStandup(automation, run, target, prompt, values, value.permissionMode); broadcast(); return; }
         const created = await createCapped({ title: renderTemplate(target.titleTemplate ?? '{{automation}} · {{date}}', values).slice(0, 200), description: `${prompt}${trigger}`.slice(0, 4000), projectId: target.projectId, assigneeId: target.assigneeId ?? null, ...(target.priority ? { priority: target.priority } : {}), start: target.start }, value.permissionMode);
         saveRunExt(run.id, { taskId: created.id });
-        if (created.started) { db.prepare('UPDATE automation_runs SET chat_id = ?, run_id = ?, reason = ? WHERE id = ?').run(created.started.chatId, created.started.runId, `Created ${created.key}.`, run.id); recordTurn(db, automation.id, created.started.runId, automationTiming.now()); }
+        if (created.started) { db.prepare('UPDATE automation_runs SET chat_id = ?, run_id = ?, reason = ? WHERE id = ?').run(created.started.chatId, created.started.runId, `Created ${created.key}.`, run.id); recordTurn(db, automation.id, created.started.runId, automationTiming.now(), run.trigger === 'catch-up'); }
         else if (created.startError) finish(run.id, 'failed', `Created ${created.key}, but it did not start: ${created.startError}`);
         else finish(run.id, 'completed', `Created ${created.key}.`);
         broadcast();
@@ -512,14 +554,15 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const text = `${prompt}${trigger}`;
       const sent = await ctx.invoke('chat.send', { id: chatId, text, requestId: requestIdFor(value.id, run.scheduled_for) });
       db.prepare(`UPDATE automation_runs SET run_id = ? WHERE id = ? AND status = 'running'`).run(sent.runId, run.id);
-      recordTurn(db, automation.id, sent.runId, automationTiming.now());
+      recordTurn(db, automation.id, sent.runId, automationTiming.now(), run.trigger === 'catch-up');
       broadcast();
     } catch (error) {
       finish(run.id, 'failed', error instanceof Error ? error.message : String(error));
     } finally { dispatching.delete(run.id); }
   }
 
-  interface RunExtra { vars?: Record<string, string>; fp?: string | null }
+  /** `approved`: the owner already said yes to this firing (a restored card, #1294), so the pre-run gate does not ask again. */
+  interface RunExtra { vars?: Record<string, string>; fp?: string | null; approved?: boolean }
   /** Store the run and its decision together, including when the same queued
    * occurrence is promoted after a restart. Never create a second occurrence. */
   function holdForApproval(automation:AutomationRow, create:()=>RunRow|undefined):RunRow|undefined {
@@ -545,7 +588,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   function start(automation: AutomationRow, scheduledFor: number, trigger: AutomationTrigger, reason?: string, extra?: RunExtra): RunRow | undefined {
     const value = toAutomation(automation), active = activeRuns(automation.id);
     if (trigger !== 'manual' && isEnded(automation.id)) return insertRun(automation, scheduledFor, trigger, 'skipped', ENDED);
-    if (trigger !== 'manual') { const hold = safetyHold(automation); if (hold) return holdRun(automation, scheduledFor, trigger, hold); }
+    if (trigger !== 'manual') { const hold = safetyHold(automation, trigger); if (hold) return holdRun(automation, scheduledFor, trigger, hold); }
     const running = active.find(run => run.status === 'running'), queued = active.find(run => run.status === 'queued'), awaiting = active.find(run => run.status === 'awaiting');
     const chatBusy = value.target.kind === 'chat' && busy(value.target.chatId);
     const keep = (run: RunRow | undefined) => { if (run && extra) saveRunExt(run.id, { ...(extra.vars ? { vars: extra.vars } : {}), ...(extra.fp !== undefined ? { fp: extra.fp } : {}) }); return run; };
@@ -557,7 +600,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       return keep(insertRun(automation, scheduledFor, trigger, 'queued', reason));
     }
     // The approval gate holds every automatic firing; Run now is you, so it needs no approval.
-    if (trigger !== 'manual' && extFor(automation.id).approval) {
+    if (trigger !== 'manual' && extFor(automation.id).approval && !extra?.approved) {
       return holdForApproval(automation,()=>keep(insertRun(automation,scheduledFor,trigger,'awaiting',reason??'Waiting for your approval.')));
     }
     const run = keep(insertRun(automation, scheduledFor, trigger, 'running', reason));
@@ -611,12 +654,18 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const chat = run.chat_id ? ctx.store.chat(run.chat_id) : undefined;
       if (!run.run_id || !chat) { finish(run.id, 'failed', run.run_id ? 'The run’s chat was deleted.' : 'Muster closed before this run started.'); continue; }
       if (chat.status === 'running' || chat.status === 'stopping') continue;
-      finish(run.id, chat.status === 'completed' ? 'completed' : chat.status === 'interrupted' ? 'interrupted' : 'failed', chat.status === 'failed' ? chat.error ?? 'The run failed.' : undefined);
+      // A run the quit (or a crash) cut short is failed here, once, and its chat is held from the automatic restart continuation.
+      if (chat.status === 'interrupted') { finish(run.id, 'failed', RESTART_INTERRUPTED); restartHeld.add(chat.id); continue; }
+      finish(run.id, chat.status === 'completed' ? 'completed' : 'failed', chat.status === 'failed' ? chat.error ?? 'The run failed.' : undefined);
     }
   }
+  /** Chats whose automation run a restart cut short this launch: never continued automatically (the run is recorded as failed instead). */
+  const restartHeld = new Set<string>();
+  ctx.hooks.setRestartHoldResolver?.(chatId => restartHeld.has(chatId));
 
   function tick(): void {
     if (disposed || suspended) return;
+    expireGates();
     const now = automationTiming.now();
     const automations = rows();
     if (!automations.length) return;
@@ -656,6 +705,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   // Leftovers of a previous process are settled once, here, before the first tick: never by a tick that could see a live run.
   for(const a of rows())retireChangedRuns(a.id);
   reconcile();
+  expireGates();
   loop(automationTiming.firstTickMs);
 
   // File-watch triggers: at most one run per cooldown; changes while its own run works (or just after) never retrigger it.
@@ -710,6 +760,26 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       void fireRun(automation, automationTiming.now(), 'repo', reason.slice(0, 1000)).catch(() => undefined);
     }
   }
+  /** #1289: a repository trigger that failed to read too many times in a row stops; each automation on it says so once (a
+   *  skipped entry in its history and, for a chat target, a notice there). Never a question or an approval. */
+  function onRepoStopped(watch: RepoWatch, _error: unknown, failures: number): void {
+    if (disposed) return;
+    const text = `Stopped watching the repository after ${failures} failed reads in a row. Edit or resume this automation to watch again.`;
+    for (const { automation, schedule } of repoAutomations()) {
+      if (repoWatchKey(schedule) !== repoWatchKey(watch)) continue;
+      insertRun(automation, automationTiming.now(), 'repo', 'skipped', text);
+      const target = toAutomation(automation).target, chat = target.kind === 'chat' ? ctx.store.chat(target.chatId) : undefined;
+      if (chat && !chat.archived) ctx.store.appendItem(chat.id, 'notice', `${toAutomation(automation).name}. ${text}`, 'completed', { kind: 'automation-poll-stopped', automationId: automation.id });
+    }
+    broadcast();
+  }
+  /** Editing or resuming a repository automation starts its stopped watch again. */
+  function restartRepoWatch(automationId: string): void {
+    const current = row(automationId);
+    if (!current || current.paused || !repoPoller) return;
+    const schedule = JSON.parse(current.schedule) as AutomationSchedule;
+    if (schedule.kind === 'repo') repoPoller.restart(repoWatchKey(schedule));
+  }
   function syncRepoWatches(): void {
     const wanted = new Map<string, RepoWatch>();
     for (const { schedule } of repoAutomations()) {
@@ -722,6 +792,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       read: watch => { const folder = ctx.store.folder(watch.folderId); if (!folder) throw new Error('The watched folder was removed.'); return readRepoSnapshot(folder.path, { ...(watch.branch ? { branch: watch.branch } : {}), checks: watch.checks }); },
       onEvents: onRepoEvents,
       onError: (watch, error, retryInMs) => console.warn(`automations: repository poll for ${watch.folderId} failed; retrying in ${Math.round(retryInMs / 1000)}s`, error instanceof Error ? error.message : error),
+      onStopped: onRepoStopped,
       baseMs: automationTiming.repoPollMs, maxMs: automationTiming.repoMaxBackoffMs,
     });
     for (const key of repoPoller.keys()) if (!wanted.has(key)) repoPoller.unwatch(key);
@@ -737,7 +808,21 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const run = db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND trigger != 'manual' ORDER BY scheduled_for DESC LIMIT 1`).get(chatId) as RunRow | undefined;
     const automation = run ? row(run.automation_id) : undefined;
     if (!run || !automation) return null;
-    return { automationId: automation.id, automationRunId: run.id, outsideText: run.trigger === 'webhook' || run.trigger === 'repo', approvalMs: approvalWindowMs(limitsFor(automation.id)) };
+    const resumed = db.prepare('SELECT run_id FROM automation_resumed WHERE new_run_id = ?').get(run.id) as { run_id: string } | undefined;
+    return { automationId: automation.id, automationRunId: run.id, outsideText: run.trigger === 'webhook' || run.trigger === 'repo', approvalMs: approvalWindowMs(limitsFor(automation.id)), ...(resumed ? { resumedFrom: resumed.run_id } : {}) };
+  });
+  // #1294: the owner approved a card that an unattended run raised before Muster restarted. That run ended with the old process, so
+  // its event runs again now, with the same values, exactly once per card (the row below is the receipt, so a second restart or a
+  // repeated answer never runs it twice). An automation that was edited, paused, ended or deleted since does not run it.
+  ctx.hooks.onUnattendedApproved?.(({ itemId, automationRunId }) => {
+    if (disposed) return;
+    const original = runRow(automationRunId), automation = original ? row(original.automation_id) : undefined;
+    if (!original || !automation || automation.paused || isEnded(automation.id) || original.version !== automation.version) return;
+    if (!db.prepare('INSERT OR IGNORE INTO automation_resumed (item_id, run_id, new_run_id, at) VALUES (?, ?, NULL, ?)').run(itemId, original.id, iso()).changes) return;
+    let vars: Record<string, string> | undefined; try { const v = runExtOf(original.id)?.vars; vars = v ? JSON.parse(v) as Record<string, string> : undefined; } catch { vars = undefined; }
+    const at = Math.max(automationTiming.now(), original.scheduled_for + 1, (lastHook.get(automation.id) ?? 0) + 1); lastHook.set(automation.id, at);
+    const run = start(automation, at, original.trigger as AutomationTrigger, 'Approved by you.', { ...(vars ? { vars } : {}), approved: true });
+    if (run) db.prepare('UPDATE automation_resumed SET new_run_id = ? WHERE item_id = ?').run(run.id, itemId);
   });
   // An approval or question of an unattended run timed out: the run ends here with the explicit reason (the service cancels the turn itself).
   ctx.hooks.onUnattendedExpired?.(({ chatId, minutes }) => {
@@ -793,6 +878,8 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   ctx.hooks.onRunStarted(({ chat, runId }) => { db.prepare(`UPDATE automation_runs SET run_id = ? WHERE chat_id = ? AND status = 'running' AND run_id IS NULL AND reason = ?`).run(runId, chat.id, TAKEOVER_RESUMED); });
 
   ctx.hooks.onRunSettled(async settled => {
+    // Muster is closing under this run: it stays running here and the next start records it as interrupted by the restart.
+    if (settled.quit) return;
     if (await standupSettled(settled.chat).catch(() => false)) return;
     const run = (db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND (run_id = ? OR run_id IS NULL) ORDER BY scheduled_for LIMIT 1`).get(settled.chat.id, settled.runId) as RunRow | undefined);
     if (run) repeatGuards.delete(run.id);
@@ -823,7 +910,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     db.prepare('INSERT OR REPLACE INTO automation_versions (automation_id, version, config, created_at) VALUES (?, ?, ?, ?)').run(automation.id, version, JSON.stringify(input), now);
     saveExt(automation.id, input.ext ?? DEFAULT_EXT);
     if (!(input.ext ?? DEFAULT_EXT).webhook && extRow(automation.id)?.has_secret) { db.prepare('UPDATE automation_ext SET has_secret = 0 WHERE automation_id = ?').run(automation.id); try { secrets().clear(`awh_${automation.id}`); } catch { /* nothing stored */ } }
-    watchesSynced = false; ensureWatches(); broadcast();
+    watchesSynced = false; ensureWatches(); restartRepoWatch(automation.id); broadcast();
   }
   /** A chat target is capped at the access the chat has when the automation is saved (never raised by the automation). */
   function checkedInput(raw: Record<string, unknown>, current?: AutomationRow): AutomationInput {
@@ -1035,7 +1122,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         if (schedule.kind === 'once') { const due = dueBetween(schedule, current.timezone, current.cursor, now); if (due.latest !== null) insertRun(current, due.latest, 'schedule', 'missed', `It did not run: it was due ${onceLabel(schedule.at)} (${current.timezone}) while the automation was paused.`); }
         db.prepare('UPDATE automations SET paused = 0, cursor = ?, updated_at = ? WHERE id = ?').run(Math.max(current.cursor, now), iso(now), current.id);
         clearBreaker(db, current.id, now); // the owner's explicit resume is the only thing that lifts a crash-loop pause
-        watchesSynced = false; ensureWatches(); broadcast();
+        watchesSynced = false; ensureWatches(); restartRepoWatch(current.id); broadcast();
         return view(row(current.id)!);
       },
       'automations.runNow': async raw => {
