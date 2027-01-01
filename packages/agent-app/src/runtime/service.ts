@@ -3339,6 +3339,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       // tracked callbacks settle, even if main times out and keeps the app open.
       hindsight?.dispose();
       await Promise.allSettled([...invocations,...[...runs.values()].flatMap(run => run.promise ? [run.promise] : [])]);
+      // A settled run's observers (the turn ledger's work tree snapshot) still run Git in the chat's folder: wait for them.
+      await domainHooks.drainSettled();
       await domains.dispose();
       await toolOutputLog.flush().catch(() => {});
       disposed = true; snapshots.dispose(); for (const timer of timers.values()) clearTimeout(timer); timers.clear(); customProviders.close(); acpAgents.close(); annotations.close(); projectTasks.close(); store.close();

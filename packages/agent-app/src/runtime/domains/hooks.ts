@@ -6,6 +6,8 @@ import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolv
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
 export const RUN_STARTED_TIMEOUT_MS = 5_000;
+/** How long dispose waits for run-settled observers still working. */
+export const RUN_SETTLED_DRAIN_MS = 15_000;
 /** Stopping an archived chat's sandbox waits at most this long (docker stop takes up to ~10 s). */
 export const CHAT_ARCHIVE_TIMEOUT_MS = 30_000;
 const EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh'];
@@ -28,6 +30,8 @@ function capBytes(text: string, max: number): string {
 export function createDomainHooks() {
   const prompts = new Set<PromptContributor>(), runOptions = new Set<RunOptionsContributor>();
   const started = new Set<(run: RunStarted) => Promise<void> | void>(), settled = new Set<(run: RunSettled) => Promise<void> | void>();
+  /** Run-settled observers still working (the turn ledger snapshots the work tree into the repository's objects). */
+  const settling = new Set<Promise<unknown>>();
   const beforeChange = new Set<(chatId: string) => Promise<void> | void>();
   const providerEvents = new Set<(event: ProviderEventInfo) => void>();
   const commands = new Set<(event: CommandCompleted) => void>();
@@ -150,7 +154,14 @@ export function createDomainHooks() {
       for (const fn of providerEvents) { try { fn(event); } catch { /* observers never break a run */ } }
     },
     runSettled(run: RunSettled): void {
-      for (const fn of settled) void bounded(() => fn(run), 60_000);
+      for (const fn of settled) {
+        const work = bounded(() => fn(run), 60_000);
+        settling.add(work); void work.finally(() => settling.delete(work));
+      }
+    },
+    /** Waits (at most `ms`) for run-settled observers still working, so none runs Git or writes after the runtime stops. */
+    async drainSettled(ms = RUN_SETTLED_DRAIN_MS): Promise<void> {
+      if (settling.size) await bounded(() => Promise.allSettled([...settling]), ms);
     },
     /** #44: extra data for a sent message's transcript row; a resolver that throws adds nothing. */
     sendData(chatId: string, requestId: string): Record<string, unknown> {
