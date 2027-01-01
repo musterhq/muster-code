@@ -20,7 +20,7 @@ import { MessageBody } from './MessageBody';
 import { ActivityGroup } from './ActivityGroup';
 import './subagents-tab.css';
 import {Tip} from './Tooltip';
-import {startActiveInterval} from '../windowActivity';
+import {startActiveInterval, startActiveTimeout} from '../windowActivity';
 
 export function SubagentStatus({state}: {state?: string}) {
   const {kind, label} = subagentState(state);
@@ -201,18 +201,19 @@ function useTranscript(chatId: string, threadId: string, reportKey: string, expe
   const [load, setLoad] = useState<Load>({phase:'loading'});
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let live = true, timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true, stopNext: (() => void) | undefined;
     const run = () => invoke('subagents.transcript', {chatId, threadId}).then(value => {
       if (!live) return;
       setLoad({phase:'ready', value});
       // A just-spawned child has no turn yet ('unknown'); keep polling while the parent still reports it active.
-      if (value.status === 'running' || value.status === 'unknown' && expectActive) timer = setTimeout(run, POLL_MS);
+      // The next read waits while the window is hidden or in the background, and happens at once when it is back.
+      if (value.status === 'running' || value.status === 'unknown' && expectActive) stopNext = startActiveTimeout(() => void run(), POLL_MS);
     }, cause => {
       if (!live) return;
       setLoad(previous => ({...previous, phase:'error', error:cause instanceof Error ? cause.message : String(cause)}));
     });
     void run();
-    return () => { live = false; if (timer) clearTimeout(timer); };
+    return () => { live = false; stopNext?.(); };
   }, [chatId, threadId, reportKey, attempt, expectActive]);
   return [load, () => { setLoad(previous => ({...previous, phase:'loading'})); setAttempt(value => value + 1); }];
 }

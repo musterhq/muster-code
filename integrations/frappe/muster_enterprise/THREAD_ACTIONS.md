@@ -2,7 +2,7 @@
 
 `muster_enterprise/thread_actions.py` exposes `execute(user, workspace, text, guard)` for enterprise Mattermost thread workers. It returns a plain string, or `None` when the text is not a tool command so the worker carries on as usual.
 
-Related spec: [13 Muster server](../../../docs/spec/clauses/13-muster-server.md) (scheduled runs act only as their owner, MUS-SPEC-13-1226C). Tests: [`tests/thread_actions.py`](tests/thread_actions.py).
+Related spec: [13 Muster server](https://github.com/musterhq/muster-code/blob/agent-v0.3.22/docs/spec/clauses/13-muster-server.md) (scheduled runs act only as their owner, MUS-SPEC-13-1226C). Tests: [`tests/thread_actions.py`](tests/thread_actions.py).
 
 ## Commands
 
