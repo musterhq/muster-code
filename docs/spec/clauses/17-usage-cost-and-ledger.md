@@ -331,4 +331,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a three-round HTTP turn records the input, cached input and output of every round in the ledger`
 - Environment: Node test runner with a fake fetch, a temp folder for the directory tool and an in-memory ledger database; no provider or network.
 - Known gaps: The Anthropic Messages lane (claude-messages.ts) still reports one summary per turn and is not covered here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94

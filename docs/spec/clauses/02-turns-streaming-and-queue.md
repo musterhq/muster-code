@@ -1234,7 +1234,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a run whose provider always fails stops at one cap on failed provider calls across both retry layers, and says why`
 - Environment: Node test runner with mocked timers and a fake fetch; the agent service with a temp data folder; no provider or network.
 - Known gaps: The continuation after a failure that started work (the third layer) counts against the same cap, but only its unit logic is covered, not a service run that reaches the cap there.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
 
 <a id="mus-spec-02-1293b"></a>
 #### MUS-SPEC-02-1293B: a route that does not count its own calls uses one slot of the cap per failed attempt
@@ -1245,4 +1245,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a route that does not count its own calls uses one slot of the cap per failed attempt`
 - Environment: Node test runner with mocked timers and a scripted attempt; no provider or network.
 - Known gaps: Codex and CLI routes are covered only through this shared retry helper, not through a service run.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
