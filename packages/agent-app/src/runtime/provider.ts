@@ -23,6 +23,7 @@ import {codexSubagentOverrides,subagentSupport} from './subagent-routes.ts';
 import {codexWindowOverrides, userCompactionKeys, withUserWindowEntry} from './codex-window-overrides.ts';
 import {unpackedPath} from './unpacked-path.ts';
 import {BROWSER_MCP, BROWSER_NOTE, browserToolStyle, routeBrowserNote} from '../shared/computer-use.ts';
+import {fullToolPacks, unwrapPackParams} from '../shared/tool-packs.ts';
 import {ASK_USER_METHOD, ASK_USER_RULE} from './ask-user.ts';
 import {REQUEST_SECRET_METHOD, SECRET_RULE} from './secret-requests.ts';
 import {DEVICE_MCP, DEVICE_NOTE} from '../shared/device-protocol.ts';
@@ -218,7 +219,9 @@ export const runInstructions = (mode: Chat['mode'], extra?: string, subagents = 
 /** #424: the instructions, Muster's MCP servers and the native browser flag for a non-Codex route. Each route names the
  *  browser tools exactly as its model sees them, or says plainly that it has none; the browser server goes only to routes
  *  that load it (Claude Code, OpenCode, Grok), and HTTP routes get native browser tools wired to the same bridge. */
-export function adapterBrowser(driver: string | undefined, mode: Chat['mode'], developerInstructions: string | undefined, overrides: ProviderInput['configOverrides'], subagents = true, permissionMode?: ChatPermissionMode): {instructions?: string; mcpServers?: Record<string, McpServerSpec>; browserTools?: true} {
+export function adapterBrowser(driver: string | undefined, mode: Chat['mode'], lazyInstructions: string | undefined, lazyOverrides: ProviderInput['configOverrides'], subagents = true, permissionMode?: ChatPermissionMode): {instructions?: string; mcpServers?: Record<string, McpServerSpec>; browserTools?: true} {
+  // F06: on-demand packs (a proxy tool per server) are a Codex measure; every other route gets the full tool lists.
+  const {instructions: developerInstructions, overrides} = fullToolPacks(lazyInstructions, lazyOverrides);
   const style = browserToolStyle(driver), offered = !!developerInstructions?.includes(BROWSER_NOTE);
   const servers = mcpServersFromOverrides(overrides);
   // Routes that load no MCP servers never hear about tools they cannot call: the browser (native routes get their own)
@@ -491,6 +494,11 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
       // process first so exactly one app-server owns the thread.
       const model0 = input.chat.model || route.info.models[0]?.id;
       if (!model0) throw new ProviderPreDispatchError('The selected provider reports no models.');
+      // F06: a model with tool search defers MCP schemas itself, so its chats keep the full browser and computer-use lists.
+      if (route.info.models.find(entry => entry.id === model0)?.toolSearch === true) {
+        const full = fullToolPacks(input.developerInstructions, input.configOverrides);
+        if (full.overrides !== input.configOverrides || full.instructions !== input.developerInstructions) input = {...input, developerInstructions: full.instructions, configOverrides: full.overrides};
+      }
       // Mirrors the core's scope key (instruction-only changes are already evicted by the core).
       if (input.connectorsRequested) { const named = connectorChats.get(input.chat.id) ?? new Set<string>(); for (const name of input.connectorNames ?? []) named.add(name); connectorChats.set(input.chat.id, named); }
       const connectorHome = route.env.CODEX_HOME ?? route.env.MUSTER_CODEX_SOURCE_HOME ?? (route.sessionsRoot ? dirname(route.sessionsRoot) : undefined);
@@ -580,7 +588,9 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         // Accepting a turn, or the user message coming back as an item, is not output: the router refuses after both (#716).
         let produced = false;
         const observers = {
-          onEvent(method:string,params:Record<string,unknown>){
+          onEvent(method:string,raw:Record<string,unknown>){
+            // F06: a proxy tool call (browser_tool, computer_tool) is the real tool call for everything downstream.
+            const params = unwrapPackParams(method, raw);
             const turn = params.turn as Record<string, unknown> | undefined;
             const thread = params.thread as Record<string, unknown> | undefined;
             // A parent-thread turn that starts after this run's own turn ended (or between runs) was started
@@ -625,9 +635,10 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
               if(commands.size<64)commands.set(item.id,{params,item,turnId:params.turnId,output:typeof item.aggregatedOutput==='string'?item.aggregatedOutput:''});
             }
           },
-          onRequest(method: string, params: Record<string, unknown>) {
+          onRequest(method: string, raw: Record<string, unknown>) {
             session.activity = true; produced = true;
             if (lateCancellation()) return Promise.resolve(undefined);
+            const params = unwrapPackParams(method, raw);
             return requestWhileOwned(session.controller.signal, () => input.onRequest(method, params)).then(answer => requestReply(answer, method));
           },
         };

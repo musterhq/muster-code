@@ -10,6 +10,7 @@
 import {spawn, type ChildProcessWithoutNullStreams} from 'node:child_process';
 import fs from 'node:fs';
 import type {McpToolResult} from './browser-tools.ts';
+import {COMPUTER_PACK, LAZY_TOOLS_ENV, proxySpec, resolveProxyCall} from '../../shared/tool-packs.ts';
 
 type Message = {jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown>};
 type Schema = Record<string, unknown>;
@@ -301,19 +302,28 @@ export class ComputerTools {
 }
 
 /** One JSON-RPC message in, zero or one response out (plus progress notifications while a step waits). Exported for tests. */
-export async function handleComputerMessage(message: Message, tools: ComputerTools, write: (line: string) => void): Promise<void> {
+/** `lazy` (F06): list only the computer_tool proxy; it runs the same tools, with the same read-only rule. */
+export async function handleComputerMessage(message: Message, tools: ComputerTools, write: (line: string) => void, lazy = false): Promise<void> {
   const respond = (body: Record<string, unknown>) => { if (message.id !== undefined && message.id !== null) write(JSON.stringify({jsonrpc: '2.0', id: message.id, ...body})); };
   switch (message.method) {
     case 'initialize': respond({result: {protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18', capabilities: {tools: {listChanged: false}}, serverInfo: {name: 'muster_computer', title: 'Muster computer use', version: '1.1.0'}, instructions: COMPUTER_INSTRUCTIONS}}); return;
     case 'ping': respond({result: {}}); return;
-    case 'tools/list': respond({result: {tools: tools.specs().map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
+    case 'tools/list': respond({result: {tools: (lazy ? [proxySpec(COMPUTER_PACK)] : tools.specs()).map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
     case 'tools/call': {
       const token = (message.params?._meta as Record<string, unknown> | undefined)?.progressToken;
       let step = 0;
       const progress = typeof token === 'string' || typeof token === 'number'
         ? (note: string) => write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/progress', params: {progressToken: token, progress: ++step, message: note}}))
         : undefined;
-      respond({result: await tools.call(typeof message.params?.name === 'string' ? message.params.name : '', message.params?.arguments ?? {}, progress)});
+      let name = typeof message.params?.name === 'string' ? message.params.name : '', args: unknown = message.params?.arguments ?? {};
+      if (lazy && name === COMPUTER_PACK.proxy) {
+        // The index lists what this chat may run; a named tool resolves against all, so a read-only chat hears why it cannot click.
+        const named = !!args && typeof args === 'object' && typeof (args as Record<string, unknown>).tool === 'string';
+        const resolved = resolveProxyCall(named ? COMPUTER_TOOL_SPECS : tools.specs(), args);
+        if ('answer' in resolved) { respond({result: text(resolved.answer, resolved.isError)}); return; }
+        name = resolved.run; args = resolved.arguments;
+      }
+      respond({result: await tools.call(name, args, progress)});
       return;
     }
     default:
@@ -430,7 +440,7 @@ function main(binary: string): void {
       if (!line) continue;
       let message: Message;
       try { message = JSON.parse(line); } catch { write(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}})); continue; }
-      void handleComputerMessage(message, tools, write);
+      void handleComputerMessage(message, tools, write, process.env[LAZY_TOOLS_ENV] === '1');
     }
   });
   process.stdin.on('end', () => { helper.close(); process.exit(0); });
