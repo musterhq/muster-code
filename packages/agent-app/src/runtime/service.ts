@@ -21,6 +21,7 @@ import type { AgentEvent, ApprovalData, ApprovalDecision, Chat, ChatRecovery, Co
 import { CONTEXT_OVERFLOW, REQUEST_TOO_LARGE, effectiveContextWindow, musterCompactAt, reportedWindowFor, withUserWindow } from '../shared/context-window.ts';
 import { modelKey } from '../shared/model-catalog.ts';
 import type { PendingAttentionSummary, AttentionRequest } from '../shared/attention-protocol.ts';
+import type { TerminalAttention } from './terminal-sessions.ts';
 import { discoverLocalProviders } from './provider-discovery.ts';
 import { homedir } from 'node:os';
 import { absentCliAgentRows } from './adapters/cli-agents.ts';
@@ -64,7 +65,7 @@ import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserPro
 import {reconcileProviderTurn, type ReconciliationInput, type ReconciliationResult} from './provider-reconciliation.ts';
 import { ProjectTaskStore, type TaskStatus } from './project-tasks.ts';
 import { ChatQueue, QueueChangedError, queueActionAfter } from './chat-queue.ts';
-import { AutoResumeStore, LIMIT_MAX_ATTEMPTS, limitClass, NATIVE_CONTINUATION, RESTART_CONTINUATION, autoResumeTiming, autoResumeView, hasNativeSession, isChatFallback, isUsageLimit, MAX_CHAT_FALLBACKS, limitResumeAt, resetClock, type AutoResumeRow } from './auto-resume.ts';
+import { AutoResumeStore, LIMIT_MAX_ATTEMPTS, limitClass, NATIVE_CONTINUATION, RESTART_CONTINUATION, RESTART_CONTINUATION_CAP, RESTART_NATIVE_CONTINUATION, autoResumeTiming, autoResumeView, hasNativeSession, isChatFallback, isUsageLimit, MAX_CHAT_FALLBACKS, limitResumeAt, resetClock, type AutoResumeRow } from './auto-resume.ts';
 import { liveProviderUsage } from './provider-usage.ts';
 import type { ProviderUsage } from '../shared/domains/providers-protocol.ts';
 import { PluginReloads, installedPlugin, lastTurn, pluginReloadNotice, turnAbout, turnMentions, type InstalledPlugin } from './plugin-reload.ts';
@@ -78,7 +79,7 @@ import { MODEL_SUBSTITUTED_EVENT } from './adapters/http-chat.ts';
 import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
 import { createDomainHooks } from './domains/hooks.ts';
 import { createDomains } from './domains/index.ts';
-import type { DomainFactory } from './domains/types.ts';
+import { CHAT_CREATE_ID, type DomainFactory } from './domains/types.ts';
 import { createPowerEvents, isPowerState, type PowerOutcome, type PowerState } from './power-events.ts';
 import { ARCHIVE_RUNNING_WARNING, MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES, MAX_QUEUED_MESSAGES, MAX_QUEUED_TEXT, REASONING_EFFORTS, type ReasoningEffort } from '../shared/protocol.ts';
 import type { ChatGoal } from '../shared/domains/goals-protocol.ts';
@@ -183,7 +184,8 @@ export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string
     ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${where(group)}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
-export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
+export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>;
+  /** #1243: terminals whose CLI agent said it waits for the user; they join the Needs-you summary. Call `attentionChanged()` when this changes. */ terminalAttention?: () => readonly TerminalAttention[]; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
   /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
   /** Hosted server only: what a project's lead is told when that project's tickets are on the server (null: they are this runtime's own). */ coordinatorBrief?: import('./domains/types.ts').CoordinatorBriefResolver;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
@@ -380,6 +382,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     for (const [itemId, pending] of approvals) add(pending.chatId, {itemId, kind:'approval', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider approval'});
     for (const [itemId, pending] of questions) add(pending.chatId, {itemId, kind:'question', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider question'});
     for (const request of secretRequests.pendingRequests()) add(request.chatId, {itemId:request.itemId, kind:'question', createdAt:request.createdAt, expiresAt:request.expiresAt, sourceLabel:'Secret request'});
+    let waitingTerminals: readonly TerminalAttention[] = [];
+    try { waitingTerminals = options.terminalAttention?.() ?? []; } catch { /* terminal registry unavailable */ }
+    for (const wait of waitingTerminals) add(wait.chatId, {itemId:wait.itemId, kind:'question', createdAt:wait.since, sourceLabel:'Terminal', terminalId:wait.terminalId, terminalTitle:wait.title.slice(0, 80)});
     const attention: PendingAttentionSummary = {totalRequests:0, chats:[]};
     for (const chat of current.chats) {
       const items = requests.get(chat.id); if (!items?.length) continue;
@@ -1140,7 +1145,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         /** HTTP routes: how many user turns Muster's trimmed history still holds after this turn. */
         let retainedTurns: number | undefined;
         const sentSources = contributed.blocks.filter(block => pendingBlocks.has(block)).map(block => block.label);
-        if (sentSources.length) { store.appendItem(chatId,'notice',`Context from ${sentSources.join(', ')}`,'completed',{kind:'context-sources',sources:sentSources}); scheduleTimeline(chatId); }
+        if (sentSources.length) {
+          // What joined the run (recalled note ids, short redacted texts, the scope) is recorded beside the source labels.
+          const sourceData = Object.assign({}, ...contributed.blocks.filter(block => pendingBlocks.has(block) && block.data).map(block => block.data)) as Record<string, unknown>;
+          store.appendItem(chatId,'notice',`Context from ${sentSources.join(', ')}`,'completed',{...sourceData,kind:'context-sources',sources:sentSources}); scheduleTimeline(chatId);
+        }
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
@@ -1675,7 +1684,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           // CHAT-15: "until new activity" wakes when a run settles (one transition, unread + one notification).
           if(finalChat?.snoozeUntilActivity&&wake(chatId,'activity'))finalChat=store.chat(chatId);
           if(finalChat&&(finalChat.status==='completed'||finalChat.status==='failed'||finalChat.status==='interrupted')){const task=projectTasks.settleRunForChat(chatId,finalChat.status,finalChat.error,finalAssistantText(chatId),writeOutcome(store.lastTurnItems(chatId)));if(task)emit({type:'projectChanged',projectId:task.projectId,taskId:task.id});}state();
-          if (finalChat) { domainHooks.runSettled({chat:finalChat,runId:accepted.runId,status:finalChat.status}); settleAutoResume(chatId, run, finalChat); afterRun(chatId, finalChat.status); }
+          if (finalChat) { domainHooks.runSettled({chat:finalChat,runId:accepted.runId,status:finalChat.status,...(run.quit ? {quit:true} : {})}); settleAutoResume(chatId, run, finalChat); afterRun(chatId, finalChat.status); }
           // A turn the app-server started itself (native goal or queue) while this run settled is adopted now.
           nativeTurns.drain(chatId); }
       }
@@ -1855,13 +1864,15 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (runs.has(chatId) || busy(chat) || dispatching.has(chatId) || compactions.has(chatId) || chat.recovery?.kind === 'recovery-needed') { if (row.kind === 'restart' || busy(chat)) clearAutoResume(chatId); state(); return; }
     if (!manual && !settingOn(row.kind === 'limit' ? 'chats.resumeAfterLimit' : 'chats.resumeAfterRestart')) { if (row.kind === 'limit') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId); state(); return; }
     autoResume.update(chatId, {state:'running'});
+    // Restart-loop guard: every automatic restart continuation is counted (kept across launches).
+    if (row.kind === 'restart' && !manual) autoResume.recordRestartContinuation(chatId);
     // Queued messages wait for this continuation, then send in order once it completes.
     if (queue.paused(chatId)) queue.resume(chatId);
     const draft = chat.draft, requestId = `auto-${row.kind}-${randomUUID()}`;
     const rerun = row.kind === 'limit' && row.reuseItemId && row.prompt && store.item(row.reuseItemId)?.chatId === chatId;
     const native = row.native && hasNativeSession(chat);
     // After a restart a route without a session is told what happened; after a limit the short line is enough.
-    const text = rerun ? row.prompt! : row.kind === 'restart' && !native ? RESTART_CONTINUATION : NATIVE_CONTINUATION;
+    const text = rerun ? row.prompt! : row.kind === 'restart' ? (native ? RESTART_NATIVE_CONTINUATION : RESTART_CONTINUATION) : NATIVE_CONTINUATION;
     try {
       await send(chatId, text, requestId, undefined, rerun ? row.attachmentIds : [], rerun ? {reuseUserItemId: row.reuseItemId!} : {userData: {autoResume: row.kind}});
       // The send took the composer's text with it; a draft the user was writing (not the limited prompt) is kept.
@@ -1895,6 +1906,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       for (const chatId of restartCandidates) {
         const row = autoResume.get(chatId), chat = store.chat(chatId);
         if (row?.kind !== 'restart') continue;
+        if (domainHooks.restartHeld(chatId)) { autoResume.delete(chatId); continue; }
         if (row.state === 'shutdown' && chat?.status === 'interrupted' && chat.recovery?.kind !== 'recovery-needed' && !chat.archived) autoResume.update(chatId, {state:'off'});
         else autoResume.delete(chatId);
       }
@@ -1908,6 +1920,15 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       const chat = store.chat(chatId);
       const prior = autoResume.get(chatId);
       if (!chat || chat.archived || busy(chat) || (prior && prior.state !== 'shutdown')) continue;
+      // An automation run the restart cut short is recorded as failed by its automation, never replayed here.
+      if (domainHooks.restartHeld(chatId)) { autoResume.delete(chatId); continue; }
+      // Restart-loop guard: a chat continued too often in a short window waits for the person instead.
+      if (autoResume.recentRestartContinuations(chatId) >= RESTART_CONTINUATION_CAP.max) {
+        if (prior?.state === 'shutdown' && chat.status === 'interrupted' && chat.recovery?.kind !== 'recovery-needed') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId);
+        store.appendItem(chatId, 'notice', 'Muster restarted several times in a few minutes, so this chat was not resumed automatically to avoid a restart loop. Send a message to continue.', 'completed', {kind:'auto-resume', reason:'restart-loop'});
+        timeline(chatId);
+        continue;
+      }
       const native = hasNativeSession(chat);
       const row = {chatId, kind:'restart' as const, attempts:0, prompt: prior?.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native};
       // A provider-side attempt is checked first (RecoveryNotice, "Continue anyway"); a check that finds it interrupted continues it.
@@ -2022,7 +2043,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     steered.set(requestId, chatId);
     if (disposed) return {steered:true};
     run.seal?.();
-    store.appendItem(chatId, 'user', message, undefined, {steered:true, requestId, ...(chips.skillIds?.length ? {skillIds:chips.skillIds} : {}), ...(chips.pluginIds?.length ? {pluginIds:chips.pluginIds} : {})});
+    store.appendItem(chatId, 'user', message, undefined, {...domainHooks.sendData(chatId, requestId), steered:true, requestId, ...(chips.skillIds?.length ? {skillIds:chips.skillIds} : {}), ...(chips.pluginIds?.length ? {pluginIds:chips.pluginIds} : {})});
     timeline(chatId);
     return {steered:true};
   }
@@ -2264,7 +2285,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const permissionMode = defaults.permissionMode && ['read-only','workspace','auto','full'].includes(defaults.permissionMode) ? defaults.permissionMode : legacyAsk ? 'read-only' : undefined;
         // Nothing chosen anywhere: the first ready provider. Nothing ready: an unbound chat that shows "Connect a model".
         const initial = defaults.providerId && defaults.model?.trim() ? {providerId: defaults.providerId, model: defaults.model.trim()} : firstReadyModel(provider.info());
-        let result = store.createChat({assistantName,...(assistantAvatar&&assistantName?{assistantAvatar}:{}),folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
+        // #1266: only in-process callers (a domain) can fix the new chat's id: a symbol key never survives IPC.
+        const fixedId = (p as Record<symbol, unknown>)[CHAT_CREATE_ID] === undefined ? undefined : id((p as Record<symbol, unknown>)[CHAT_CREATE_ID]);
+        let result = store.createChat({...(fixedId ? {id: fixedId} : {}),assistantName,...(assistantAvatar&&assistantName?{assistantAvatar}:{}),folderId, projectId, model: initial.model, ...(initial.providerId ? {providerId: initial.providerId} : {}), mode, ...(permissionMode ? {permissionMode} : {})});
         if (initial.providerId && /^[a-zA-Z0-9_-]{1,128}$/.test(initial.providerId)) {
           // Bind the default provider exactly as chat.selectProvider would, so the first send needs no reselection.
           let bindingId: string | undefined;
@@ -3108,6 +3131,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     return power.handle(input.state);
   }
   return {invoke, power: powerEvent,
+    /** #1243: a terminal started or stopped waiting; publish a fresh snapshot so badges and toasts follow. */
+    attentionChanged(): void { if (!disposed && !closing) state(); },
     // Server-only capability, never a caller-controlled ID on project.create.
     async createReservedProject(reservedId: string, input: Record<string, unknown>) {
       if (!options.memoryAccess || disposed || closing) throw new Error('Hosted project creation unavailable.');

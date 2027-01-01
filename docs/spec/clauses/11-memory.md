@@ -17,7 +17,7 @@ Boundaries:
 |---|---|---|
 | [MUS-SPEC-11-398A](11-memory.md#mus-spec-11-398a) | All 20 start compact with source and summary; only the selected suggestion opens its editor; remembering removes that suggestion. | [`memory suggestions start as compact source rows and expand for review`](../../../packages/agent-app/tests/ui-sweep-dom.tsx) |
 | [MUS-SPEC-11-471A](11-memory.md#mus-spec-11-471a) | A memory suggestion row is left out of the transcript rows while other notices stay. | [`memory offers stay out of the transcript (they live in the Memory inbox)`](../../../packages/agent-app/tests/activity.test.ts) |
-| [MUS-SPEC-11-471B](11-memory.md#mus-spec-11-471b) | Five finished runs in one chat leave one listed suggestion in the Memory inbox, all five are recorded, and a restart does not reset the limit. | [`many turns in one chat list at most one offer per day, the rest are held, and the throttle survives a restart`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-471B](11-memory.md#mus-spec-11-471b) | Five finished runs in one chat leave one listed suggestion in the Memory inbox (the newest), all five are recorded, and a restart does not reset the limit. | [`many turns in one chat list at most one offer per day, older ones are kept as replaced, and the throttle survives a restart`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-467A](11-memory.md#mus-spec-11-467a) | A Personal rule and a Personal note about the user both reach a chat in a folder. | [`folder chats still get Personal directives and Personal facts the user already gave`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-467B](11-memory.md#mus-spec-11-467b) | A bare "continue" searches memory with the first request and recent user messages, ends with "continue", stays within 1,600 characters, and recalls the matching note. | [`recall query uses the task and recent user messages, so a bare "continue" still recalls`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-467C](11-memory.md#mus-spec-11-467c) | The default recall wait is 4,000 ms instead of 1,800 ms. | [`the default recall timeout is raised to about four seconds`](../../../packages/agent-app/tests/memory-run.test.ts) |
@@ -53,6 +53,9 @@ Boundaries:
 | [MUS-SPEC-11-1301B](11-memory.md#mus-spec-11-1301b) | Run context keeps only the newest of near-duplicate notes, and of two notes that are the same but for a number or a negation keeps the newest marked "(replaces an older note)"; short notes that differ in their key word, or in their subject and number, are both kept; lexical recall stems words and counts the current message's words twice. | [`run context keeps the newest of near-duplicate or contradicting notes; lexical recall stems words and weighs the current message`](../../../packages/agent-app/tests/memory-completion.test.ts) |
 | [MUS-SPEC-11-1301C](11-memory.md#mus-spec-11-1301c) | A note recalled locally and from the engine (by its `local_id`) is one candidate, kept as the local record with source "both" and the engine score. | [`a note recalled locally and from the engine (its local_id) is one candidate, kept as the local record with the engine score`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1301D](11-memory.md#mus-spec-11-1301d) | A 20 KB Project goal holding a key reaches the run masked, cut to its bound and only inside the Project context block; an archived Project adds no goal text. | [`a 20 KB goal with a key reaches the run masked, within the block cap and inside <context>; an archived Project adds no goal`](../../../packages/agent-app/tests/project-goal-context.test.ts) |
+| [MUS-SPEC-11-1301E](11-memory.md#mus-spec-11-1301e) | Two finished edit runs in one chat on one day leave one listed suggestion, carrying the newer summary; the older one stays stored as replaced; after the day's suggestion is dismissed, a third run is held. | [`a second finished run in one chat on one day replaces the listed suggestion instead of being lost`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1301F](11-memory.md#mus-spec-11-1301f) | The memory block's data names every selected note id, at most 6 texts that are masked and at most 140 characters, and the scope label; the run's context-sources notice carries it. | [`the recalled notes that joined a run ride on its context-sources data: ids, short redacted texts and the scope`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1301G](11-memory.md#mus-spec-11-1301g) | `memory.counts` returns, for each scope asked (Personal as ''), the number of notes `memory.browse` lists there. | [`memory.counts gives each scope the number of notes browse lists`](../../../packages/agent-app/tests/memory-run.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -72,11 +75,11 @@ Boundaries:
 
 - Precondition: A chat in a folder with memory set to ask before saving. Five different runs finish in it, each with a file edit and a real answer.
 - Action: Let each run settle, then read the Memory inbox. Restart the memory domain and let a sixth run settle.
-- Expected result: One suggestion is listed in the inbox and the other four are recorded as held rows that are not listed. After the restart the sixth run is also held, so the chat still has one listed suggestion that day.
-- Test: `packages/agent-app/tests/memory-run.test.ts::many turns in one chat list at most one offer per day, the rest are held, and the throttle survives a restart`
+- Expected result: One suggestion is listed in the inbox and the other four are recorded as replaced rows that are not listed. After the restart the sixth run replaces the listed one, so the chat still has one listed suggestion that day and it is the sixth run's.
+- Test: `packages/agent-app/tests/memory-run.test.ts::many turns in one chat list at most one offer per day, older ones are kept as replaced, and the throttle survives a restart`
 - Environment: Node test runner; the memory domain on a temp database with a fake memory service; no network.
 - Known gaps: Uses the local clock for "today" and does not cross midnight. It reads the stored rows and the inbox list, not the rendered Memory screen.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
 
 ### Recall in every chat (#467)
 
@@ -481,3 +484,36 @@ Boundaries:
 - Environment: Node test runner; the agent service with a mocked provider adapter on a temp data folder; no provider CLI, no network.
 - Known gaps: The goal is cut at 2,000 characters; a longer goal's end never reaches a run. Only key shapes the secret masker knows are masked.
 - Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-goal-context.test.ts (Linux); exit 0; 1 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
+
+<a id="mus-spec-11-1301e"></a>
+#### MUS-SPEC-11-1301E: A newer suggestion in a chat replaces the day's listed one
+
+- Precondition: A chat in a folder with memory set to ask before saving. Two different runs finish in it on the same day, each with a file edit and a real answer ("Signing keys now rotate nightly…", then "Onboarding emails now ship in nine locales…").
+- Action: Let both runs settle and read the Memory inbox. Dismiss the listed suggestion, then let a third run settle and read the inbox again.
+- Expected result: The inbox lists one suggestion, for the second run, with the "Onboarding emails…" summary. The first run's suggestion is still stored with status replaced, its summary and `replacedBy` naming the second run. After the dismissal the third run's suggestion is held and the inbox is empty.
+- Test: `packages/agent-app/tests/memory-run.test.ts::a second finished run in one chat on one day replaces the listed suggestion instead of being lost`
+- Environment: Node test runner; the memory domain on a temp database with a fake memory service; runs are settled through the domain hook; no provider, no network.
+- Known gaps: A replaced suggestion is kept in the store but the Memory screen does not show it. Once the day's suggestion was saved or dismissed, later ones that day are held and not listed. Uses the local clock for "today".
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
+
+<a id="mus-spec-11-1301f"></a>
+#### MUS-SPEC-11-1301F: The context-sources notice records which notes joined a run
+
+- Precondition: A folder chat with two local notes that match "Run the staging pipeline"; one of them holds an API key and is over 140 characters.
+- Action: Preview the chat's recall for the prompt, then build the run's memory context for it. Separately, send a message through the agent service with a test contributor that returns data.
+- Expected result: The memory block's data has `notes` with the same ids as the previewed selection (same length), `texts` of the same count (never more than 6), each at most 140 characters with the key masked, and `scope` set to the folder name. The run's context-sources notice carries the contributor's data, and its `kind` stays context-sources.
+- Test: `packages/agent-app/tests/memory-run.test.ts::the recalled notes that joined a run ride on its context-sources data: ids, short redacted texts and the scope`
+- Environment: Node test runner; the memory domain's run contributor on a temp database with a stub engine client; the notice itself is checked in `tests/domain-seam.test.ts` with a mocked provider adapter; no provider CLI, no network.
+- Known gaps: Standing preferences that ride along are not listed in `notes`. The scope is the chat's own scope (folder or Personal), even when a note came from the Personal or Project bank. Data is recorded only on turns that send the memory block, not on turns where the provider thread already holds it. No screen shows the data yet.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
+
+<a id="mus-spec-11-1301g"></a>
+#### MUS-SPEC-11-1301G: memory.counts matches what browse lists per scope
+
+- Precondition: A folder with two local notes, one Personal note and a second folder with none.
+- Action: Call `memory.counts` with the first folder, '' (Personal) and the second folder, and call `memory.browse` for each. Call it with a non-list and with a missing Project bank.
+- Expected result: Each count equals the number of records `memory.browse` lists for that scope (2, 1 and 0). A non-list and a missing Project are rejected. On Muster Server, the counts pass the same workspace checks as `memory.browse` (`packages/server/tests/memory-policy.test.ts`).
+- Test: `packages/agent-app/tests/memory-run.test.ts::memory.counts gives each scope the number of notes browse lists`
+- Environment: Node test runner; the memory domain on a temp database with a fake memory service; no network.
+- Known gaps: Counts are of local notes, matching `memory.browse` without a search; engine-only notes are not counted. Nothing in the app calls the command yet.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d

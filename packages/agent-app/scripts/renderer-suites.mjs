@@ -50,6 +50,7 @@ export const split = new Set([
   'highlighted-code-streaming',
   'hindsight-panel-lifecycle',
   'pending-attention',
+  'terminal-attention-dom',
   'resource-pane-components',
   'sidebar-navigation',
   'spotlight-palette-dom',
