@@ -1,12 +1,13 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText, MessageSquarePlus, Minus, Plus, TriangleAlert, Undo2, SlidersHorizontal } from 'lucide-react';
-import {computeDiffModel, expandFolds, hashRevision, layerSpans, mergeExpansion, EXPAND_STEP, WORD_PAIR_BUDGET, type DiffModel, type DiffRow, type FoldExpansion, type FoldRow, type Token} from '../diffModel';
+import {computeDiffModelChunked, expandFolds, hashRevision, layerSpans, mergeExpansion, EXPAND_STEP, LINE_LIMIT, WORD_PAIR_BUDGET, type DiffModel, type DiffRow, type FoldExpansion, type FoldRow, type Token} from '../diffModel';
 import {DiffWorkerError, requestDiff} from '../diffWorkerClient';
 import type {ChangedFile} from '../../shared/protocol';
 import {closeTab, openTab, openDiff, openFile, type WorkspaceTab} from '../store';
 import {invoke} from '../bridge';
 import type {ReviewBaseline, ReviewFileDiff, ReviewWriteResult} from '../../shared/domains/review-protocol';
-import {computeHunks, type ReviewHunk} from '../../shared/review-hunks';
+import type {ReviewHunk} from '../../shared/review-hunks';
+import {useReviewHunks} from '../useReviewHunks';
 import {addReviewContext, baselineKey, baselineLabel, keepHunks, keptFor, onWorkspaceChanged, refreshRunMarks, useChatBaselines, reviewBaselineFor, useReviewChanges, useRunMarks} from '../reviewState';
 import {DiscardUntracked} from './DiscardUntracked';
 import {ReviewBaselineMenu} from './ReviewBaselineMenu';
@@ -169,13 +170,16 @@ export const DiffView = React.memo(function DiffView({tab,review}:{tab:Workspace
     let stopped = false, handle:ReturnType<typeof requestDiff>|undefined;
     const finish = (next:Model) => {if (stopped) return;clearTimeout(timeout);setComputing(false);setModel(next);};
     // The worker is the fast path; any failure (cannot load, crashed, too slow) degrades to a
-    // plain unified diff computed here under the same line and word budgets, never an error string.
+    // plain unified diff computed here in short slices that give the page a turn, never an error string.
+    let fellBack = false;
     const fallback = () => {
+      if (fellBack) return;
+      fellBack = true;
       handle?.cancel();
-      try {
-        const local = computeDiffModel(before,after,preferences.ignoreWhitespace);
-        void hashRevision(before,after).then(revision=>finish({...local,revision,fallback:true}));
-      } catch (cause) {if (!stopped) {clearTimeout(timeout);setComputing(false);setError(cause instanceof Error ? cause.message : 'Could not compute this diff.');}}
+      clearTimeout(timeout);
+      computeDiffModelChunked(before,after,preferences.ignoreWhitespace)
+        .then(async local => { const revision = await hashRevision(before,after); finish({...local,revision,fallback:true}); })
+        .catch(cause => {if (!stopped) {setComputing(false);setError(cause instanceof Error ? cause.message : 'Could not compute this diff.');}});
     };
     // Coalesce closely spaced workspace updates; only the active resource computes.
     const start = setTimeout(() => {
@@ -214,7 +218,10 @@ export const DiffView = React.memo(function DiffView({tab,review}:{tab:Workspace
   },[model,preferences.fullFile,expanded,split]);
   const pages = Math.max(1,Math.ceil(rows.length/PAGE_SIZE)), currentPage = Math.min(page,pages-1);
   // Hunks come from the exact text the host diffed, so an action names the hunk the host will find (DIF-07, GIT-02).
-  const hunks = useMemo(()=>reviewed && !reviewed.binary && !reviewed.truncated ? computeHunks(reviewed.before,reviewed.after,300) ?? [] : [],[reviewed]);
+  // Computed in the diff worker for a big file (or in short slices); no hunk actions until the current texts are diffed.
+  const diffable = reviewed && !reviewed.binary && !reviewed.truncated ? reviewed : undefined;
+  const reviewHunks = useReviewHunks(diffable?.before,diffable?.after);
+  const hunks = useMemo(()=>diffable && reviewHunks.value && !reviewHunks.pending ? reviewHunks.value.hunks ?? [] : [],[diffable,reviewHunks.value,reviewHunks.pending]);
   const actionable = hunks.length>0 && !preferences.ignoreWhitespace && !model?.limited;
   const {byOld,byNew,order} = useMemo(()=>{
     const byOld=new Map<number,ReviewHunk>(),byNew=new Map<number,ReviewHunk>();
@@ -380,7 +387,7 @@ export const DiffView = React.memo(function DiffView({tab,review}:{tab:Workspace
 
     {pages>1 && <nav className="diff-pagination" aria-label="Diff pages"><button className="icon-button" disabled={currentPage===0} aria-label="Previous diff page" onClick={()=>changePage(currentPage-1)}><ChevronLeft size={15}/></button><span>Page {currentPage+1} of {pages}</span><button className="icon-button" disabled={currentPage===pages-1} aria-label="Next diff page" onClick={()=>changePage(currentPage+1)}><ChevronRight size={15}/></button></nav>}
     {model.fallback && <div className="pane-truncated" role="status">The diff worker is unavailable, so this is a basic unified diff computed in the app thread.</div>}
-    {(model.limited || truncated) && <div className="pane-truncated">Partial preview: {model.limited ? 'first 10,000 lines per side' : 'first 512 KB per side'}. Counts cover only this preview.</div>}
+    {(model.limited || truncated) && <div className="pane-truncated">Partial preview: {model.limited ? `first ${LINE_LIMIT.toLocaleString('en-US')} lines per side` : 'first 512 KB per side'}. Counts cover only this preview.</div>}
     {preferences.ignoreWhitespace && <div className="pane-truncated">Whitespace differences are hidden for viewing only. Turn this off before marking the file viewed.</div>}
     {storageError && <div className="pane-truncated" role="status">{storageError}</div>}
   </div>;

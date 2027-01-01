@@ -30,6 +30,7 @@ function capBytes(text: string, max: number): string {
 export function createDomainHooks() {
   const prompts = new Set<PromptContributor>(), runOptions = new Set<RunOptionsContributor>();
   const started = new Set<(run: RunStarted) => Promise<void> | void>(), settled = new Set<(run: RunSettled) => Promise<void> | void>();
+  const beforeChange = new Set<(chatId: string) => Promise<void> | void>();
   const providerEvents = new Set<(event: ProviderEventInfo) => void>();
   const commands = new Set<(event: CommandCompleted) => void>();
   const removals = new Set<(event: ChatRemoval) => Promise<void> | void>();
@@ -54,6 +55,7 @@ export function createDomainHooks() {
     addRunOptionsContributor: fn => add(runOptions, fn),
     onRunStarted: fn => add(started, fn),
     onRunSettled: fn => add(settled, fn),
+    onBeforeChange: fn => add(beforeChange, fn),
     onProviderEvent: fn => add(providerEvents, fn),
     setChatDefaults(fn) { defaults = fn; },
     setRunEnvironmentResolver(fn) { environment = fn; },
@@ -127,6 +129,10 @@ export function createDomainHooks() {
     },
     async runStarted(run: RunStarted): Promise<void> {
       await Promise.all([...started].map(fn => bounded(() => fn(run), RUN_STARTED_TIMEOUT_MS)));
+    },
+    /** Before a run's tool request is answered: each gate gets RUN_STARTED_TIMEOUT_MS, and one that throws holds nothing up. */
+    async beforeChange(chatId: string): Promise<void> {
+      if (beforeChange.size) await Promise.all([...beforeChange].map(fn => bounded(() => fn(chatId), RUN_STARTED_TIMEOUT_MS)));
     },
     /** Synchronous fan-out; an observer that throws is skipped, never the run. */
     providerEvent(event: ProviderEventInfo): void {

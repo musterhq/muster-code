@@ -159,14 +159,18 @@ export function approvalData(method: string, params: Record<string, unknown>, ch
 
 /** A live process group the user owns (in-app terminal or Commands-tab command). */
 export interface UserProcessGroup { pgid: number; label: string; chatId: string; cwd?: string }
-/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50). */
-export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string): string {
-  // Ports are machine-wide, so every live user group matters; the ones in this folder come first.
-  const inFolder = (group: UserProcessGroup) => !!group.cwd && (group.cwd === cwd || group.cwd.startsWith(`${cwd}/`));
-  const relevant = [...groups].sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
+/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50).
+ *  #1261: the note rides in the provider message, so it names only this chat's own groups and those running in its
+ *  folder, with folder-relative paths. Other chats' and folders' processes stay protected by the kill guard alone. */
+export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string, chatId: string): string {
+  const root = cwd.replace(/\/+$/, '');
+  const inFolder = (group: UserProcessGroup) => !!root && !!group.cwd && (group.cwd === root || group.cwd.startsWith(`${root}/`));
+  const relevant = groups.filter(group => group.chatId === chatId || inFolder(group))
+    .sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
   if (!relevant.length) return '';
+  const where = (group: UserProcessGroup) => !inFolder(group) ? '' : group.cwd === root ? ' (in this folder)' : ` (in ${group.cwd!.slice(root.length + 1).replace(/[\x00-\x1f]/g, ' ').slice(0, 200)})`;
   return ['User-owned local processes (started by the user in Muster, not by you). Never signal, kill or restart the process groups listed below or their children, and do not free ports they hold; if a local port is taken, use another port or ask. This applies to nothing else: remote hosts (ssh, servers), systemd or launchd services, and anything the user explicitly asks for are allowed:',
-    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${group.cwd ? ` (cwd ${group.cwd.slice(0, 200)})` : ''}`)].join('\n');
+    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${where(group)}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
 export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
@@ -1040,7 +1044,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (hooked) await domainHooks.runStarted({chat, runId: accepted.runId, cwd});
         if (disposed) return;
         let ownership = '';
-        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd); } catch { /* process registry unavailable */ }
+        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd, chatId); } catch { /* process registry unavailable */ }
         // Static context (project packet, directives, recalled notes, the process note) rides in the user message, which
         // the provider keeps in its thread. Send each unchanged block once per provider thread, not on every turn.
         // Attached skills and a fork digest are per-request and always sent.
@@ -1347,6 +1351,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               return elicitationResult(decision !== 'decline');
             }
             if ((access.permissionMode !== 'workspace' && access.permissionMode !== 'auto' && access.permissionMode !== 'full') || !/^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method)) return undefined;
+            // A change this run is allowed to make goes ahead only once its run-start baseline is recorded (bounded): the card
+            // and the decision are never held or dropped, only the go-ahead, so late (background sub-agent) requests still get one.
+            const afterBaseline = async <T extends {decision: string}>(answer: T): Promise<T> => { if (answer.decision !== 'decline') await domainHooks.beforeChange(chatId); return answer; };
             // R5: a command that would signal the user's own processes always becomes a card. Full access asks the
             // provider about every non-trusted command (approvalPolicy 'untrusted') so it can be stopped here; the rest is accepted at once.
             const threat = method === 'item/commandExecution/requestApproval' ? await guardUserProcesses(params.command) : null;
@@ -1364,9 +1371,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               timeline(chatId);
               return {decision: 'decline'};
             }
-            if (toolPolicy?.effect === 'allow' && !threat && !taint) return {decision: 'accept'};
+            if (toolPolicy?.effect === 'allow' && !threat && !taint) return afterBaseline({decision: 'accept'});
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
+            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
             if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
@@ -1375,7 +1382,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
                 if (row) { store.updateItem(row.id, row.text, row.status, {...row.data, autoApproved: settled}); timeline(chatId); }
                 else if (typeof params.itemId === 'string' && params.itemId) autoSettled.set(params.itemId, settled);
-                return {decision: 'accept'};
+                return afterBaseline({decision: 'accept'});
               }
             }
             const data: ApprovalData = {...approvalData(method, params, change), ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
@@ -1396,7 +1403,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
-            return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
+            return afterBaseline({decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision});
           },
         }).finally(() => { run.providerAttempt = undefined; });
         };
@@ -1418,7 +1425,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         if (retryNotice && !disposed) {
           const sent = !retried.cancelled && result.recovery?.kind !== 'admission-rejected' && result.recovery?.kind !== 'failed';
-          const lead = retryReason === 'transient' ? 'Provider attempt did not start.' : retryDetail ? asSentence(retryDetail) : 'The provider is temporarily unavailable.';
+          const lead = retryDetail ? asSentence(retryDetail) : retryReason === 'transient' ? 'Provider attempt did not start.' : 'The provider is temporarily unavailable.';
           store.updateItem(retryNotice.id, retried.cancelled ? 'Stopped while waiting to retry the provider.' : sent ? `${lead} Sent after ${retried.retries} ${retried.retries === 1 ? 'retry' : 'retries'}.` : `${lead} Gave up after ${retried.retries} automatic ${retried.retries === 1 ? 'retry' : 'retries'}.`, retried.cancelled ? 'cancelled' : sent ? 'completed' : 'failed', {...store.item(retryNotice.id)?.data, retryAt: null});
         }
         if (retried.cancelled) result = {...result, recovery: {kind:'cancelled',retryable:false,reason:'Stopped while waiting to retry the provider. The request was not accepted.'}};
@@ -1511,7 +1518,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         // #448: a provider usage or rate limit. Its own refusal ended the turn, so it is settled (never "may still be running"),
         // and the chat waits for the reset to continue.
-        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`)) {
+        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);
@@ -1846,6 +1853,27 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     invocations.add(pending); void pending.finally(() => invocations.delete(pending));
   }
   /** Validates queued/steered chips now, so a stale chip fails while the user is still looking. */
+  /** Adds a follow-up to the chat's queue and sends it when the run (or a run that already settled) allows. */
+  function enqueue(chatId: string, input: Parameters<typeof queue.add>[1]) {
+    const result = queue.add(chatId, input);
+    state();
+    // A run that settled while the user was typing: send now rather than wait for a run that never comes.
+    const current = chatFor(chatId);
+    if (!busy(current)) {
+      if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
+      // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
+      else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
+    } else if (!queue.paused(chatId)) {
+      // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
+      void nativeQueue.mirror(chatId, result).then(mirrored => {
+        const latest = store.chat(chatId);
+        if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
+        if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
+        else dispatchQueued(chatId);
+      });
+    }
+    return result;
+  }
   async function queueChips(chat: Chat, p: Record<string, unknown>): Promise<{skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}> {
     const list = (value: unknown, field: string) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > 8) throw new Error(`Attach at most 8 ${field}s to one message.`); return [...new Set(value.map(entry => text(entry, `${field} id`, 4096)))]; };
     const skillIds = list(p.skillIds, 'skill'), pluginIds = list(p.pluginIds, 'plugin');
@@ -2151,6 +2179,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'chat.select': { const chatId = id(p.id); chatFor(chatId); store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); return store.timeline(chatId); }
       // #39: a stream-health probe compares revisions before it ever asks for the history.
       case 'chat.timelineRevision': return {revision: store.timelineRevision(chatFor(id(p.id)).id)};
+      // #1245: what whole-chat views need from the rows above a long chat's loaded page, in one read.
+      case 'chat.timelineDigest': {
+        const chatId = id(p.id); chatFor(chatId);
+        if (typeof p.beforeSeq !== 'number' || !Number.isSafeInteger(p.beforeSeq) || p.beforeSeq < 0) throw new Error('Invalid beforeSeq.');
+        return store.timelineDigest(chatId, p.beforeSeq);
+      }
       // #1239: reconnect replay from the chat's durable revision; a client that cannot replay is told to take a snapshot.
       case 'chat.timelineSince': {
         const chatId = chatFor(id(p.id)).id;
@@ -2158,11 +2192,28 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         segmentFlushes.get(chatId)?.();
         return store.timelineSince(chatId, p.after);
       }
+      // #1229: the window asks for one streaming message again when its appends did not fit; the history stays put.
+      case 'chat.timelineItem': {
+        const chatId = chatFor(id(p.id)).id, itemId = id(p.itemId);
+        segmentFlushes.get(chatId)?.();
+        const item = store.item(itemId);
+        return {item: item?.chatId === chatId ? item : null};
+      }
       case 'chat.timeline': {
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
         if (p.select) { store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); }
-        return store.timelineSnapshot(chatId, p.compact === true);
+        // A page of the history: the renderer opens a chat on its latest rows and asks for older ones as the reader scrolls.
+        const position = (field: 'limit' | 'fromSeq' | 'beforeSeq', min: number) => {
+          const value = p[field];
+          if (value === undefined) return undefined;
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) throw new Error(`Invalid ${field}.`);
+          return value;
+        };
+        const limit = position('limit', 1), fromSeq = position('fromSeq', 0), beforeSeq = position('beforeSeq', 0);
+        if (beforeSeq !== undefined && fromSeq !== undefined) throw new Error('Invalid timeline page.');
+        const window = limit !== undefined || fromSeq !== undefined || beforeSeq !== undefined ? {limit, fromSeq, beforeSeq} : undefined;
+        return store.timelineSnapshot(chatId, p.compact === true, window);
       }
       // NAV-11: titles are matched client-side already (the snapshot has them); this reaches message content through
       // the runtime full-text index, so remembering what was SAID finds the chat. Paged; unchanged chats are never re-read.
@@ -2342,24 +2393,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const owned = queue.attachmentIds(chatId);
         if (attachmentIds.some(value => owned.has(value))) throw new Error('A file is already attached to another queued message.');
         const chips = await queueChips(chat, p);
-        const result = queue.add(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
-        state();
-        // A run that settled while the user was typing: send now rather than wait for a run that never comes.
-        const current = chatFor(chatId);
-        if (!busy(current)) {
-          if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
-          // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
-          else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
-        } else if (!queue.paused(chatId)) {
-          // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
-          void nativeQueue.mirror(chatId, result).then(mirrored => {
-            const latest = store.chat(chatId);
-            if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
-            if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
-            else dispatchQueued(chatId);
-          });
-        }
-        return result;
+        return enqueue(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
       }
       case 'chat.queue.update': { const chatId = id(p.id); chatFor(chatId); const result = queue.update(chatId, id(p.queueId), text(p.text, 'message', MAX_QUEUED_TEXT)); await nativeQueue.update(chatId, result.id, result.text); state(); return result; }
       case 'chat.queue.remove': {
@@ -2382,7 +2416,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (previous) { if (previous !== chatId) throw new Error('Request identity conflicts with its original message.'); return {steered:true}; }
         // A live turn cannot take files; the composer offers an explicit Queue action.
         if (ids(p.attachmentIds, MAX_ATTACHMENTS_PER_MESSAGE).length) return {steered:false};
-        return steerRun(chat, message, requestId, await queueChips(chat, p));
+        const chips = await queueChips(chat, p), result = await steerRun(chat, message, requestId, chips);
+        // #1264: no provider turn could take it (the run waits to retry the provider, or just ended): with `queue`, it waits in
+        // the queue and follows in order, as Queue does, instead of being handed back. A refusal with a reason is still shown.
+        if (!result.steered && !result.reason && p.queue === true && !chatFor(chatId).archived && !steered.has(requestId)) return {steered:false, queued: enqueue(chatId, {text: message, requestId, attachmentIds: [], ...chips})};
+        return result;
       }
       case 'chat.queue.steer': {
         const chatId = id(p.id), chat = chatFor(chatId), queueId = id(p.queueId);

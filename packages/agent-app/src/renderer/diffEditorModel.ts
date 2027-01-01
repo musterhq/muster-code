@@ -183,10 +183,16 @@ export function createdFileModel(patches:readonly string[]):EditorModel|undefine
  * what is on disk now, so an earlier edit of a file edited again still opens whole.
  */
 export function fileEditorModel(after:string,patches:readonly string[],options:{later?:readonly string[]}={}):EditorModel|undefined {
+  const texts=fileEditorTexts(after,patches,options);
+  if(!texts)return undefined;
+  const cumulative=buildCumulativeFileDiff(texts.before,texts.after);
+  return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
+}
+
+/** The two texts `fileEditorModel` diffs (the file before and after this edit), or undefined when the patches no longer apply. */
+export function fileEditorTexts(after:string,patches:readonly string[],options:{later?:readonly string[]}={}):{before:string;after:string}|undefined {
   const left=options.later?.length?reconstructBefore(after,options.later):after;
   const before=left===undefined?undefined:reconstructBefore(left,patches);
-  if(left===undefined||before===undefined)return undefined;
-  const cumulative=buildCumulativeFileDiff(before,left);
-  return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
+  return left===undefined||before===undefined?undefined:{before,after:left};
 }
 

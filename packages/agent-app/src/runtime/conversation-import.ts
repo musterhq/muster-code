@@ -9,6 +9,7 @@
  * Every file is streamed line by line and discovery reads only a bounded head (and tail) of each
  * transcript, because a session store can hold tens of gigabytes. Nothing here writes to a source.
  */
+import { unwrapPackItem } from '../shared/tool-packs.ts';
 import { closeSync, createReadStream, openSync, readSync, readdirSync, statSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import { basename, join, sep } from 'node:path';
@@ -201,8 +202,10 @@ function codexToolItem(name: string, args: unknown, namespace: string | undefine
   }
   const mcp = /^mcp__([^_].*?)__(.+)$/.exec(name);
   if (mcp || namespace) {
-    const server = mcp ? mcp[1]! : namespace!, tool = mcp ? mcp[2]! : name;
-    return { kind: 'tool', text: `${server} / ${tool}`, status: 'running', createdAt, ref: callId, data: { type: 'mcpToolCall', name: `${server} / ${tool}`, server, tool, arguments: parsed } };
+    // F06: a Muster proxy call (browser_tool, computer_tool) imports as the tool it ran.
+    const call = unwrapPackItem({ type: 'mcpToolCall', server: mcp ? mcp[1]! : namespace!, tool: mcp ? mcp[2]! : name, arguments: parsed });
+    const server = call.server, tool = call.tool;
+    return { kind: 'tool', text: `${server} / ${tool}`, status: 'running', createdAt, ref: callId, data: { type: 'mcpToolCall', name: `${server} / ${tool}`, server, tool, arguments: call.arguments } };
   }
   return { kind: 'tool', text: name, status: 'running', createdAt, ref: callId, data: { type: 'functionCall', name, arguments: parsed } };
 }

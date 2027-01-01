@@ -15,8 +15,8 @@ test('tool output drops ANSI colour codes, including a sequence split across chu
 
 // Spec: MUS-SPEC-10-455A (docs/spec/clauses/10-terminal-and-processes.md#mus-spec-10-455a)
 test('the agent is told which live processes belong to the user', () => {
-  assert.equal(userProcessNote([], '/repo'), '');
-  const note = userProcessNote([{pgid: 4100, label: 'terminal zsh', chatId: 'c', cwd: '/elsewhere'}, {pgid: 4200, label: 'terminal zsh', chatId: 'c', cwd: '/repo/apps/web'}], '/repo');
+  assert.equal(userProcessNote([], '/repo', 'c'), '');
+  const note = userProcessNote([{pgid: 4100, label: 'terminal zsh', chatId: 'c', cwd: '/elsewhere'}, {pgid: 4200, label: 'terminal zsh', chatId: 'd', cwd: '/repo/apps/web'}], '/repo', 'c');
   assert.match(note, /Never signal, kill or restart the process groups listed below/);
   assert.match(note, /remote hosts \(ssh, servers\), systemd or launchd services, and anything the user explicitly asks for are allowed/);
   assert.ok(note.indexOf('4200') < note.indexOf('4100'), 'processes in this folder are listed first');

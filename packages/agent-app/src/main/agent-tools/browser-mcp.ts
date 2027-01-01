@@ -2,9 +2,11 @@
  * bridge. Codex spawns it per chat through the launcher main writes; it holds no browser state itself. */
 import fs from 'node:fs';
 import {BROWSER_TOOL_SPECS, textResult, type McpToolResult} from './browser-tools.ts';
+import {BROWSER_PACK, LAZY_TOOLS_ENV, proxySpec, resolveProxyCall} from '../../shared/tool-packs.ts';
 
 type Message = {jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown>};
-export interface McpServerOptions { call(tool: string, args: unknown): Promise<McpToolResult>; write(line: string): void }
+/** `lazy` (F06): list only the browser_tool proxy; it runs the same tools through `call`. */
+export interface McpServerOptions { call(tool: string, args: unknown): Promise<McpToolResult>; write(line: string): void; lazy?: boolean }
 
 /** One JSON-RPC message in, zero or one response out. Exported for tests. */
 export async function handleMcpMessage(message: Message, options: McpServerOptions): Promise<void> {
@@ -12,11 +14,16 @@ export async function handleMcpMessage(message: Message, options: McpServerOptio
   switch (message.method) {
     case 'initialize': respond({result: {protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18', capabilities: {tools: {listChanged: false}}, serverInfo: {name: 'muster_browser', title: 'Muster browser', version: '1.0.0'}, instructions: 'Drives the in-app browser the user watches in Muster’s right pane.'}}); return;
     case 'ping': respond({result: {}}); return;
-    case 'tools/list': respond({result: {tools: BROWSER_TOOL_SPECS.map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
+    case 'tools/list': respond({result: {tools: (options.lazy ? [proxySpec(BROWSER_PACK)] : BROWSER_TOOL_SPECS).map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
     case 'tools/call': {
-      const name = typeof message.params?.name === 'string' ? message.params.name : '';
+      let name = typeof message.params?.name === 'string' ? message.params.name : '', args: unknown = message.params?.arguments ?? {};
+      if (options.lazy && name === BROWSER_PACK.proxy) {
+        const resolved = resolveProxyCall(BROWSER_TOOL_SPECS, args);
+        if ('answer' in resolved) { respond({result: textResult(resolved.answer, resolved.isError)}); return; }
+        name = resolved.run; args = resolved.arguments;
+      }
       let result: McpToolResult;
-      try { result = await options.call(name, message.params?.arguments ?? {}); } catch (error) { result = textResult(`Muster’s browser is not reachable (${error instanceof Error ? error.message : String(error)}), even after a retry. Muster may be restarting or closed: try the browser tool again in a few seconds, and if it still fails, ask the user to check that Muster is open.`, true); }
+      try { result = await options.call(name, args); } catch (error) { result = textResult(`Muster’s browser is not reachable (${error instanceof Error ? error.message : String(error)}), even after a retry. Muster may be restarting or closed: try the browser tool again in a few seconds, and if it still fails, ask the user to check that Muster is open.`, true); }
       respond({result}); return;
     }
     default:
@@ -57,6 +64,7 @@ function main(): void {
   };
   const call = (tool: string, args: unknown) => callWithRetry(request, tool, args);
   const write = (line: string) => { process.stdout.write(line + '\n'); };
+  const lazy = process.env[LAZY_TOOLS_ENV] === '1';
   let buffer = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {
@@ -68,7 +76,7 @@ function main(): void {
       if (!line) continue;
       let message: Message;
       try { message = JSON.parse(line); } catch { write(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}})); continue; }
-      void handleMcpMessage(message, {call, write});
+      void handleMcpMessage(message, {call, write, lazy});
     }
   });
   process.stdin.on('end', () => process.exit(0));

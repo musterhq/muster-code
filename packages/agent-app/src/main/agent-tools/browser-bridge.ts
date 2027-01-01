@@ -10,7 +10,7 @@ import {launcherFile, nodeLauncherScript} from '../../runtime/launcher-script.ts
 import {runBrowserTool, type AgentBrowserHost, type AgentPage} from './browser-actions.ts';
 import {BROWSER_TOOL_NAMES, PREVIEW_TOOL_NAMES, textResult, type McpToolResult} from './browser-tools.ts';
 import type {HtmlRenderStore} from './html-render-store.ts';
-import {htmlRenderRef, htmlRenderRefId, htmlRenderUpdateRef, type HtmlRenderRecord} from '../../shared/html-render.ts';
+import {HTML_RENDER_COLUMN_WIDTH, HTML_RENDER_MAX_BYTES, htmlRenderPageProblem, htmlRenderRef, htmlRenderRefId, htmlRenderUpdateRef, type HtmlRenderAppearance, type HtmlRenderRecord} from '../../shared/html-render.ts';
 import type {ArtifactsCommands} from '../../shared/domains/artifacts-protocol.ts';
 import {previewFilePath, previewUrl, describeLoadError} from '../../shared/preview.ts';
 
@@ -44,6 +44,10 @@ export interface BridgeOptions {
   /** #829: render_html(replaces) appends the new page as the next version of the original page's canvas (the runtime's
    *  `artifacts.visual.agentUpdate`); without it an update says it is not available. */
   updateVisual?(input: ArtifactsCommands['artifacts.visual.agentUpdate']['input']): Promise<ArtifactsCommands['artifacts.visual.agentUpdate']['output']>;
+  /** #1249: the page's content height at each measured width (main: hidden, sandboxed windows); without it pages are shown without heights. */
+  measure?(page: HtmlRenderRecord): Promise<Array<[number, number]>>;
+  /** #1249: preview_html, the check step (main: a hidden, sandboxed window); without it preview_html says it is unavailable. */
+  preview?(html: string, options: {width?: number; appearance?: HtmlRenderAppearance; network: boolean}): Promise<{png: Buffer; width: number; contentHeight: number; capturedHeight: number; consoleMessages: Array<{level: string; text: string}>}>;
   /** Where those pictures are saved, one folder per chat (never the project folder). */
   imagesDir?: string;
   /** Reads an .html file for preview_open(file): absolute, already checked to be inside the chat's folder. */
@@ -141,7 +145,7 @@ export class BrowserBridge {
     const previous = this.queues.get(owner) ?? Promise.resolve();
     const deadline=Date.now()+timeoutMs;
     const next = previous.catch(() => {}).then(async () => {
-      while(!this.disposed && tool!=='render_html') {
+      while(!this.disposed && tool!=='render_html' && tool!=='preview_html') {
         const wait=this.options.browser.localInputDelay?.(owner)??0;
         if(wait<=0)break;
         if(Date.now()+wait>=deadline)return textResult('The user is still interacting with this browser tab. Wait before trying again.',true);
@@ -169,6 +173,7 @@ export class BrowserBridge {
     if (!chat) return textResult('This chat no longer exists in Muster.', true);
     // CUA-03/09: the user holding control revokes the agent's input lease.
     if (tool === 'render_html') return await this.renderHtml(chat, args);
+    if (tool === 'preview_html') return await this.previewHtml(chat, args);
     const lease = await this.options.lease(chatId);
     if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
@@ -254,22 +259,55 @@ export class BrowserBridge {
       if (typeof refused === 'string') return textResult(refused, true);
       root = refused;
     }
+    // #1249: a size that follows the frame is refused before anything is stored, as the reference does.
+    const problem = typeof input.html === 'string' ? htmlRenderPageProblem(input.html) : undefined;
+    if (problem) return textResult(problem, true);
     let page: HtmlRenderRecord;
     try {
       const full = chat.mode === 'agent' && chat.permissionMode === 'full';
-      page = store.create({chatId: chat.id, title: input.title, html: input.html, network: input.network, allowNetwork: full, ...(root ? {replaces: root.id} : {})});
+      page = store.create({chatId: chat.id, title: input.title, html: input.html, network: input.network, allowNetwork: full, height: input.height, ...(root ? {replaces: root.id} : {})});
     } catch (error) { return textResult(error instanceof Error ? error.message : String(error), true); }
+    // #1249: heights per width, so the frame opens at the right height for any window or phone width. A page that cannot be
+    // measured in time is still shown; its frame then fits the page once it reports.
+    if (this.options.measure) {
+      try {
+        const heights = await this.options.measure(page);
+        page = store.setHeights(page.id, heights, heights.find(([width]) => width === HTML_RENDER_COLUMN_WIDTH)?.[1]) ?? page;
+      } catch { /* shown without heights */ }
+    }
     const network = !page.networkRequested ? 'It has no network access.' : page.networkAllowed ? 'Network access (https only) is allowed for it.' : 'It asked for network access; the user is asked on the card and it shows without remote content until they allow it.';
-    let shown = `Shown to the user inline as “${page.title}” (${htmlRenderRef(page.id)}). ${network}`;
+    const reply = 'Don\'t mention or describe the page; reply with only what it doesn\'t already say.';
+    let shown = `Shown to the reader above your reply. ${reply} “${page.title}” is ${htmlRenderRef(page.id)}. ${network}`;
     if (root) {
       try {
         const {version} = await this.options.updateVisual!({chatId: chat.id, visual: {kind: 'page', key: `page:${root.id}`}, title: page.title, original: root.html, content: page.html, note: `Updated by the agent (${htmlRenderRef(page.id)})`});
-        shown = `Updated “${page.title}” in place (${htmlRenderUpdateRef(root.id)}): the card that showed it now shows this page as version ${version}, with the earlier versions behind its version switch. ${network} To change it again, pass replaces: "${htmlRenderRef(root.id)}".`;
+        shown = `Updated “${page.title}” in place (${htmlRenderUpdateRef(root.id)}): the card that showed it now shows this page as version ${version}, with the earlier versions behind its version switch. ${reply} ${network} To change it again, pass replaces: "${htmlRenderRef(root.id)}".`;
       } catch (error) { return textResult(`The page could not be updated: ${error instanceof Error ? error.message : String(error)}`, true); }
     }
-    const reply = 'Don\'t mention or describe the page; reply with only what it doesn\'t already say.';
-    if (input.image !== true) return textResult(`${shown} ${reply}`);
-    return textResult(`${shown} ${await this.pagePicture(page)} ${reply}`);
+    if (input.image !== true) return textResult(shown);
+    return textResult(`${shown} ${await this.pagePicture(page)}`);
+  }
+  /** #1249: preview_html, the check step before render_html: the page drawn off-screen at a width and theme, answered with
+   *  its PNG, content height and console messages. Nothing is stored or shown to the user. Network only where render_html
+   *  would get it up front (a Full access chat that asks for it). */
+  private async previewHtml(chat: Snapshot['chats'][number], args: unknown): Promise<McpToolResult> {
+    const preview = this.options.preview;
+    if (!preview) return textResult('Previewing pages is not available in this Muster window. Check the page by reading it, then call render_html.', true);
+    const input = args && typeof args === 'object' ? args as Record<string, unknown> : {};
+    if (typeof input.html !== 'string' || !input.html.trim()) return textResult('preview_html needs the page in `html`.', true);
+    const bytes = Buffer.byteLength(input.html);
+    if (bytes > HTML_RENDER_MAX_BYTES) return textResult(`This page is ${(bytes / 1000).toFixed(0)} KB; render_html takes at most ${HTML_RENDER_MAX_BYTES / 1000} KB. Write it to a file and use preview_open instead.`, true);
+    const problem = htmlRenderPageProblem(input.html);
+    if (problem) return textResult(problem, true);
+    const width = typeof input.width === 'number' && Number.isFinite(input.width) ? input.width : undefined;
+    const appearance = input.appearance === 'light' || input.appearance === 'dark' ? input.appearance : undefined;
+    const network = input.network === true && chat.mode === 'agent' && chat.permissionMode === 'full';
+    try {
+      const {png, ...result} = await preview(input.html, {...(width !== undefined ? {width} : {}), ...(appearance ? {appearance} : {}), network});
+      return {content: [{type: 'text', text: JSON.stringify({...result, screenshot: {mimeType: 'image/png', width: result.width, height: result.capturedHeight}})}, {type: 'image', data: png.toString('base64'), mimeType: 'image/png'}]};
+    } catch (error) {
+      return textResult(`Muster could not draw the page: ${error instanceof Error ? error.message : String(error)}.`, true);
+    }
   }
   /** #829: the first page of the chain `replaces` names, or why it cannot be updated from this chat. */
   private replaceable(chat: Snapshot['chats'][number], value: unknown): HtmlRenderRecord | string {

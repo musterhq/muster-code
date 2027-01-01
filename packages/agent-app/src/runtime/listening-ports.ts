@@ -61,9 +61,12 @@ function ancestors(pid:number,processes:Map<number,ProcessRow>):ProcessRow[] {
  */
 export function attributeListeners(scan:Pick<Scan,'listeners'|'processes'|'cwds'>,input:{root:number;groups:readonly OwnedGroup[];workspaces:ReadonlyMap<string,string>;exclude?:(row:ProcessRow)=>boolean}):AttributedListener[] {
   const byGroup=new Map(input.groups.map(group=>[group.pgid,group]));
+  // #1264: Muster's own ports (its debugging port, a helper's server) are never a chat's server, even when a child
+  // process holds an inherited copy of the listening socket.
+  const own=new Set(scan.listeners.filter(listener=>{const row=scan.processes.get(listener.pid);return listener.pid===input.root||(!!row&&row.ppid===input.root&&!!input.exclude?.(row));}).map(listener=>listener.port));
   const out:AttributedListener[]=[];
   for(const listener of scan.listeners){
-    if(listener.pid===input.root)continue;
+    if(listener.pid===input.root||own.has(listener.port))continue;
     const chain=ancestors(listener.pid,scan.processes),self=chain[0];
     const pgid=self?.pgid??listener.pid;
     const group=chain.map(row=>byGroup.get(row.pgid)??byGroup.get(row.pid)).find(Boolean);

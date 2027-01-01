@@ -10,7 +10,8 @@ import type {ReviewFileDiff} from '../../shared/domains/review-protocol';
 import {formatUsd} from '../../shared/model-catalog';
 import {invoke, subscribe} from '../bridge';
 import {editorFromFile} from '../diffEditorModel';
-import {buildCumulativeFileDiff} from '../inlineFileDiffModel';
+import {cumulativeFromHunks} from '../inlineFileDiffModel';
+import {useReviewHunks} from '../useReviewHunks';
 import {closeSettings, getState, notifyError, notifySuccess, openChangesTab, openConflictTab, selectChat} from '../store';
 import {DiffStat, formatCount} from './DiffStat';
 import {DiffEditorView} from './FileDiffEditor';
@@ -32,15 +33,17 @@ function RunDiff({id, run, path}: {id: string; run: CompareRunDetail; path: stri
     invoke('compare.fileDiff', {id, chatId: run.chatId, path}).then(value => { if (live) setDiff(value ?? null); }, cause => { if (live) setError(errorText(cause)); });
     return () => { live = false; };
   }, [id, run.chatId, path]);
+  const text = diff && !diff.binary && !diff.truncated ? diff : undefined;
+  const hunks = useReviewHunks(text?.before, text?.after);
   const model = useMemo(() => {
-    if (!diff || diff.binary || diff.truncated) return undefined;
-    const cumulative = buildCumulativeFileDiff(diff.before, diff.after);
+    if (!text || !hunks.value || hunks.pending) return undefined;
+    const cumulative = cumulativeFromHunks(hunks.value.after, hunks.value.hunks);
     return cumulative.state === 'unavailable' ? undefined : editorFromFile(cumulative.rows);
-  }, [diff]);
+  }, [text, hunks.value, hunks.pending]);
   return <section className="compare-diff" data-compare-diff={run.chatId} aria-label={`${path} in ${run.model}`}>
     <header className="compare-diff-head"><strong>{run.model}</strong><span>{run.branch}</span></header>
     {error ? <p className="compare-muted" role="alert">{error}</p>
-      : !diff ? <p className="compare-muted" role="status">Loading…</p>
+      : !diff || (text && hunks.pending) ? <p className="compare-muted" role="status">Loading…</p>
       : diff.binary ? <p className="compare-muted">Binary file</p>
       : !model ? <p className="compare-muted">This file changed too much to show here. Open the run’s chat to review it.</p>
       : <DiffEditorView model={model} path={path} folderId={run.folderId} maxHeight={360}/>}

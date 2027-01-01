@@ -20,6 +20,7 @@ import type { Chat, EditResendMode, TimelineItem } from '../../shared/protocol';
 import {
   activeChat,
   getState,
+  loadEarlierTimeline,
   openFile,
   retryTimeline,
   selectChat,
@@ -28,16 +29,16 @@ import {invoke} from '../bridge';
 import {editResend,forkChat,retryTarget,retryTurn,turnEnd} from '../messageActions';
 import {useEventLoad} from '../orgHooks';
 import {consumePendingJump,notifyError,notifySuccess} from '../store';
-import { useStoreSlice } from '../useStore';
+import { useChatHistory, useOlderHistory, useStoreSlice } from '../useStore';
 import {findMentionSpans} from '../mentionChips';
 import {resolveToolPath} from './toolPresentation';
 import {tokenStyle} from '../agentIdentity';
 import {captureAnchor,isAtBottom,recallPosition,rememberPosition,resolveAnchorIndex,type ReadingAnchor} from './chatContinuity';
-import {createTimelineProjection,findTranscriptMatches,turnAtRow,type TranscriptMatch} from './timeline-navigation-model';
+import {boundaryReply,createTimelineProjection,findTranscriptMatches,joinTurns,summarizeOlderTurns,turnAtRow,type TranscriptMatch,type TurnSummary} from './timeline-navigation-model';
 import {withoutMusterContext} from '../../shared/muster-context';
 import {TimelineNavigation} from './TimelineNavigation';
 import {ForkOrigin,MessageEditor,MessageMeta,type MessageActions} from './MessageMeta';
-import {ImportOrigin} from './ImportConversations';
+import {ImportOrigin,importedNotice} from './ImportConversations';
 import {DelegationReportRow, DelegationRow} from './DelegationRows';
 import './chat-continuity.css';
 import {TurnChanges} from './TurnChanges';
@@ -173,8 +174,14 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
 /** Row callbacks are rebuilt every render but only close over ids that are part of the row; compare what they expose. */
 const sameKeys=(a?:object,b?:object)=>a===b||(!!a&&!!b&&Object.keys(a).join()===Object.keys(b).join());
 const sameTurn=(a?:TurnHeaderProps|LiveTurnProps,b?:TurnHeaderProps|LiveTurnProps)=>a===b||(!!a&&!!b&&('live' in a?'live' in b&&a.live===b.live:!('live' in b)&&a.durationMs===b.durationMs&&a.open===b.open&&a.summary===b.summary&&a.failed===b.failed));
+type TimelineCardProps=Parameters<typeof TimelineCardImpl>[0];
+const sameCard=(a:TimelineCardProps,b:TimelineCardProps)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn);
 /** Finished rows skip re-rendering while the tail streams. */
-const TimelineCard=React.memo(TimelineCardImpl,(a,b)=>a.item===b.item&&a.nextAt===b.nextAt&&a.reveal===b.reveal&&a.tail===b.tail&&a.plan===b.plan&&a.meta===b.meta&&a.gallery===b.gallery&&sameKeys(a.actions,b.actions)&&!a.editing===!b.editing&&sameTurn(a.turn,b.turn));
+const TimelineCard=React.memo(TimelineCardImpl,sameCard);
+/** #1262: a row's error boundary and gallery coverage skip with its card, so a streamed chunk renders only the row that grew. */
+const TimelineRow=React.memo(function TimelineRow({coverage,...card}:TimelineCardProps&{coverage:ReadonlySet<string>}){
+  return <AreaBoundary area="this message" scope="item" resetKey={card.item}><GalleryCoverage.Provider value={coverage}><TimelineCard {...card}/></GalleryCoverage.Provider></AreaBoundary>;
+},(a,b)=>a.coverage===b.coverage&&sameCard(a,b));
 
 const turnDisclosures=new Map<string,boolean>();
 function rememberTurn(id:string,open:boolean){turnDisclosures.delete(id);turnDisclosures.set(id,open);if(turnDisclosures.size>300)turnDisclosures.delete(turnDisclosures.keys().next().value!);}
@@ -218,10 +225,21 @@ function rowImages(row:TranscriptEntry):string[] {
 interface TurnGalleryModel {key:string;paths:string[];covered:ReadonlySet<string>}
 const NO_COVERAGE:ReadonlySet<string>=new Set();
 const TAIL_HEIGHT=40;
+/** Start the next page up this far before the reader reaches the top, so it is usually there in time. */
+const EARLIER_PRELOAD_PX=800;
+type EarlierState='more'|'loading'|'error';
 
-export function Timeline({ items, chatId, onScrolled, running, planMode=false }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean }): React.ReactElement {
+export function Timeline({ items, chatId, onScrolled, running, planMode=false, earlier, onEarlier, olderTurns }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+  /** #1245: the turns above a long chat's loaded page, so the turn list still lists the whole chat. */
+  olderTurns?: readonly TurnSummary[];
+  /** A long chat holds only its latest rows: older ones exist ('more'), are loading, or failed to load. */
+  earlier?: EarlierState;
+  /** Load the next page up, or (`all`) every older row: Find and jumps need the whole history. */
+  onEarlier?: (all?:boolean)=>Promise<boolean> }): React.ReactElement {
   const project=useMemo(()=>createTimelineProjection(),[]);
-  const {rows,turns,rowIndexes}=useMemo(()=>project(items),[items,project]);
+  const {rows,turns:loadedTurns,rowIndexes}=useMemo(()=>project(items),[items,project]);
+  const olderReply=useMemo(()=>boundaryReply(olderTurns,rows),[olderTurns,rows]);
+  const turns=useMemo(()=>joinTurns(olderTurns,loadedTurns,olderReply),[olderTurns,loadedTurns,olderReply]);
   const dividers=useMemo(()=>dividerRows(rows),[rows]);
   const modelMarks=useMemo(()=>modelChangeRows(rows),[rows]);
   const live=running??items.some(item=>item.status==='running');
@@ -302,10 +320,16 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const searchMatches=useMemo(()=>findTranscriptMatches(rows,searchQuery),[rows,searchQuery]);
   const activeMatch:TranscriptMatch|undefined=searchIndex>=0?searchMatches[searchIndex]:undefined;
   useEffect(()=>{setSearchIndex(-1);if(!searchQuery.trim())searchOrigin.current=false;},[searchQuery]);
+  // Find covers the whole conversation: the first search in a long chat brings in the rows not loaded yet.
+  const earlierRef=useRef(earlier);earlierRef.current=earlier;
+  const onEarlierRef=useRef(onEarlier);onEarlierRef.current=onEarlier;
+  const searching=searchQuery.trim().length>0;
+  useEffect(()=>{if(searching&&earlier==='more')void onEarlierRef.current?.(true);},[searching,earlier]);
   const [backCount,setBackCount]=useState(0),[navigationNotice,setNavigationNotice]=useState('');
   const backPositions=useRef<ReadingAnchor[]>([]);
   const navigationFrame=useRef<number|undefined>(undefined);
-  const revision=`${items.length}:${items.at(-1)?.id}:${items.at(-1)?.status}:${items.at(-1)?.text.length}`;
+  // The newest row alone: older pages added above the reader are not new activity.
+  const revision=`${items.at(-1)?.id}:${items.at(-1)?.status}:${items.at(-1)?.text.length}`;
   const lastRevision=useRef(revision);
   const tail=live?TAIL_HEIGHT:0;
   const virtualizer = useVirtualizer({
@@ -344,7 +368,13 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
       navigationFrame.current=requestAnimationFrame(()=>{navigationFrame.current=undefined;restoring.current=false;updateCurrentTurn();after?.();});
     });
   },[chatId,virtualizer,updateCurrentTurn]);
-  const jumpToTurn=useCallback((id:string)=>{if(!rowIndexesRef.current.has(id))return;saveReadingPosition();goToAnchor({itemId:id,offset:0});},[saveReadingPosition,goToAnchor]);
+  // A turn above the loaded page brings in the rest of the history first, then opens there.
+  const pendingTurn=useRef<string|undefined>(undefined);
+  const jumpToTurn=useCallback((id:string)=>{
+    if(!rowIndexesRef.current.has(id)){if(earlierRef.current==='more'||earlierRef.current==='error'){pendingTurn.current=id;void onEarlierRef.current?.(true);}return;}
+    pendingTurn.current=undefined;saveReadingPosition();goToAnchor({itemId:id,offset:0});
+  },[saveReadingPosition,goToAnchor]);
+  useEffect(()=>{const id=pendingTurn.current;if(id&&rowIndexes.has(id)){pendingTurn.current=undefined;saveReadingPosition();goToAnchor({itemId:id,offset:0});}},[rowIndexes,saveReadingPosition,goToAnchor]);
   // Find: CSS Custom Highlight ranges over rendered text. No DOM is mutated, so
   // React-owned and streaming Markdown nodes stay intact.
   const highlight=useRef<()=>Range|undefined>(()=>undefined);
@@ -398,6 +428,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   const targetIndex=jump?rowIndexes.get(jump.itemId):undefined;
   const target=targetIndex===undefined?undefined:rows[targetIndex];
   const actionable=target&&(target.kind==='approval'||target.kind==='question')&&target.status==='pending';
+  // A jump to a row older than the loaded page brings in the rest of the history first.
+  useEffect(()=>{if(jump&&targetIndex===undefined&&earlier==='more')void onEarlierRef.current?.(true);},[jump,targetIndex,earlier]);
   useLayoutEffect(()=>{
     if(!jump||!actionable)return;
     saved.current=null;
@@ -426,6 +458,33 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
   },[chatId,virtualizer]);
   useEffect(()=>{if(revision!==lastRevision.current&&!atBottom.current)setUnread(true);lastRevision.current=revision;},[revision]);
 
+  // Older pages load silently: near the top, ask for the next one. The row the reader was looking at stays where it
+  // was on screen while rows are added above it. A failed page shows the usual error notice; scrolling again retries.
+  const pageAnchor=useRef<ReadingAnchor|null>(null);
+  // The first frames after opening scroll the view to its end; only a reader's own scroll asks for older rows.
+  const settled=useRef(false);
+  useEffect(()=>{let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{settled.current=true;});});return()=>cancelAnimationFrame(frame);},[]);
+  const requestEarlier=useCallback(()=>{
+    const el=scrollRef.current,state=earlierRef.current;
+    if(!el||!state||state==='loading'||!onEarlierRef.current)return;
+    pageAnchor.current=atBottom.current?null:captureAnchor(virtualizer.getVirtualItems(),el.scrollTop);
+    void onEarlierRef.current();
+  },[virtualizer]);
+  const firstRow=rows[0]?.id;
+  useLayoutEffect(()=>{
+    const anchor=pageAnchor.current;pageAnchor.current=null;
+    if(!anchor||atBottom.current)return;
+    const index=rowIndexesRef.current.get(anchor.itemId);
+    if(index===undefined)return;
+    const offset=virtualizer.getOffsetForIndex(index,'start')?.[0];
+    if(offset!=null){restoring.current=true;virtualizer.scrollToOffset(Math.max(0,offset+anchor.offset));restoring.current=false;}
+  },[firstRow,virtualizer]);
+  // A short first page that does not fill the view: keep loading until it does (or the history ends).
+  useEffect(()=>{
+    const el=scrollRef.current;
+    if(el&&earlier==='more'&&el.scrollHeight<=el.clientHeight+EARLIER_PRELOAD_PX&&el.scrollTop<EARLIER_PRELOAD_PX)requestEarlier();
+  },[earlier,totalSize,requestEarlier]);
+
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -437,14 +496,17 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
     if(atBottom.current)setUnread(false);
     updateCurrentTurn();
     rememberPosition(chatId,atBottom.current?null:captureAnchor(virtualizer.getVirtualItems(),el.scrollTop));
-  }, [chatId,virtualizer,updateCurrentTurn,onScrolled]);
+    if(settled.current&&(earlierRef.current==='more'||earlierRef.current==='error')&&el.scrollTop<EARLIER_PRELOAD_PX)requestEarlier();
+  }, [chatId,virtualizer,updateCurrentTurn,onScrolled,requestEarlier]);
 
   // Follow the tail only while the reader is at the bottom; a reader scrolled
   // up keeps their anchor as new items stream in. scrollPaddingEnd keeps the
   // live "Working for" tail in view.
+  // #1262: an offset past the end lands on the bottom with one height read. scrollToIndex(last,'end') re-read the window's height
+  // from its frame loop until the target held still, several forced layouts for each streamed chunk.
   useLayoutEffect(() => {
     if (atBottom.current && rows.length > 0) {
-      virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+      virtualizer.scrollToOffset(Number.MAX_SAFE_INTEGER);
       setCurrentTurn(turnsRef.current.at(-1)?.id);
     }
   }, [rows.length, totalSize, virtualizer]);
@@ -482,9 +544,9 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
           >
             {!hidden&&dividers.has(v.index)&&<DayDivider at={dividers.get(v.index)!}/>}
             {!hidden&&modelMarks.has(v.index)&&<ModelDivider ran={modelMarks.get(v.index)!}/>}
-            {!hidden&&<AreaBoundary area="this message" scope="item" resetKey={row}><GalleryCoverage.Provider value={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE}><TimelineCard gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
+            {!hidden&&<TimelineRow coverage={galleries.get(turnModel.rowTurn[v.index]??'')?.covered??NO_COVERAGE} gallery={galleryByReply.get(row.id)?.paths} item={row} meta={row.kind!=='assistant'||finalReplies.has(row.id)} plan={row.kind==='assistant'&&row.id===planId} actions={actionsFor(row)} editing={editingFor(row)} tail={live&&v.index===rows.length-1} nextAt={row.kind==='reasoning'?rowStart(rows[v.index+1]):undefined}
               reveal={activeMatch?.rowIndex===v.index?activeMatch.itemId:undefined}
-              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/></GalleryCoverage.Provider></AreaBoundary>}
+              turn={info&&info.complete&&info.work>0?{durationMs:info.durationMs,open:isTurnOpen(info.id),onToggle:()=>setTurn(info.id,!isTurnOpen(info.id)),summary:turnWork.get(info.id)?.summary,failed:turnWork.get(info.id)?.failed}:info&&!info.complete&&live&&info.id===turnModel.last?{live:rowStart(row)??''}:undefined}/>}
             {live && !hidden && v.index===rows.length-1 && <InlineSession chatId={chatId}/>}
             {(()=>{
               // Edits stay visible after a turn even when its work is folded (Codex/Cursor): one Edited row per file, full diffs.
@@ -504,8 +566,18 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false }:
 
 
 const NO_ITEMS:TimelineItem[]=[];
+/** #1262: `.center[data-conversation-title]` (work-controls.css) while a title is shown. `.center:has(.conversation-title)` made every key
+ *  typed in the composer restyle the whole conversation. */
+const titledCenters=new WeakMap<Element,number>();
+function markTitled(node:Element|null):(()=>void)|undefined {
+  const center=node?.closest('.center');if(!center)return;
+  titledCenters.set(center,(titledCenters.get(center)??0)+1);center.setAttribute('data-conversation-title','');
+  return()=>{const left=(titledCenters.get(center)??1)-1;titledCenters.set(center,left);if(!left)center.removeAttribute('data-conversation-title');};
+}
 function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
   const [open,setOpen]=useState(false);
+  const self=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>markTitled(self.current),[]);
   async function show(button:HTMLButtonElement) {
     if(open)return;
     const rect=button.getBoundingClientRect();
@@ -516,7 +588,7 @@ function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
       if(button.isConnected && document.activeElement===document.body)button.focus({preventScroll:true});
     }
   }
-  return <button type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
+  return <button ref={self} type="button" className="conversation-title" title={folderPath?`${chat.title} — ${folderPath}`:chat.title}
     aria-label={`Conversation actions for ${chat.title}`} aria-haspopup="menu" aria-expanded={open}
     onClick={event=>void show(event.currentTarget)}
     onKeyDown={event=>{if(event.key==='ArrowDown'){event.preventDefault();void show(event.currentTarget);}}}>
@@ -525,12 +597,17 @@ function ConversationTitle({chat,folderPath}:{chat:Chat;folderPath?:string}) {
 }
 
 export function ChatView(): React.ReactElement {
-  const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines');
+  const state = useStoreSlice('contextTelemetry','sending','showInlineFileDiffs','snapshot','timelines','timelineEarlier');
   const chat = activeChat();
   const newChat = useNewChatDraft();
   const [scrolled,setScrolled]=useState(false);
   useEffect(()=>setScrolled(false),[chat?.id]);
   const liveItems=(chat&&state.timelines[chat.id]?.value)||NO_ITEMS;
+  // #1245: a long chat holds its latest rows; the turn list and the import banner still read the whole chat.
+  const history=useChatHistory(chat?.id);
+  const older=useOlderHistory(chat?.id);
+  const replies=useStoreSelector(current=>chat?current.timelineDigests[chat.id]?.replies:undefined);
+  const olderTurns=useMemo(()=>older.length?summarizeOlderTurns(older,replies):undefined,[older,replies]);
   useEffect(()=>{
     if(!chat?.folderId || newChat.open || chat.status!=='completed')return;
     const reply=liveItems.findLast(item=>item.kind==='assistant');
@@ -563,7 +640,7 @@ export function ChatView(): React.ReactElement {
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}
       </header>
       {chat.originChatId&&(()=>{const origin=state.snapshot?.chats.find(c=>c.id===chat.originChatId);return <ForkOrigin title={origin?.title} onOpen={origin?()=>void selectChat(origin.id):undefined}/>;})()}
-      {timeline.phase==='ready'&&(()=>{const imported=timeline.value?.find(item=>item.kind==='notice'&&item.data?.kind==='imported');return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
+      {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
       <RecoveryNotice key={`${chat.id}:${chat.providerThreadId ?? ""}:${chat.providerTurnId ?? ""}:${chat.recovery?.kind ?? ""}`} chat={chat} onRetry={retryId?()=>retryTurn(chat.id,retryId):undefined}/>
       {timeline.phase === 'loading' || timeline.phase === 'idle' ? (
         <div className="chat-loading" role="status">
@@ -581,7 +658,8 @@ export function ChatView(): React.ReactElement {
           <h2 className="chat-empty-prompt">{chat.assistant?'Message '+chat.title:project?'What should the team work on?':<>What should we build{place?<> in <u title={placeTitle}>{place}</u></>:null}?</>}</h2>
         </div>
       ) : (
-        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'} />
+        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'}
+          earlier={state.timelineEarlier[chat.id]} onEarlier={all=>loadEarlierTimeline(chat.id,{all})} olderTurns={olderTurns} />
       )}
       {timeline.value&&<LiveAnnouncer key={`announce:${chat.id}`} status={chat.status} items={timeline.value}/>}
       <TurnChanges key={`changes:${chat.id}`} items={timeline.value??[]} inline={state.showInlineFileDiffs} folder={folder?{id:folder.id,name:folder.name}:undefined}/>

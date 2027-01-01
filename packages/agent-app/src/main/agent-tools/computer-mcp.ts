@@ -10,6 +10,7 @@
 import {spawn, type ChildProcessWithoutNullStreams} from 'node:child_process';
 import fs from 'node:fs';
 import type {McpToolResult} from './browser-tools.ts';
+import {COMPUTER_PACK, LAZY_TOOLS_ENV, proxySpec, resolveProxyCall} from '../../shared/tool-packs.ts';
 
 type Message = {jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown>};
 type Schema = Record<string, unknown>;
@@ -35,7 +36,7 @@ export const COMPUTER_TOOL_SPECS: ComputerToolSpec[] = [
 ];
 /** The tools that act on an app. Each waits while the person has control; reads never wait. */
 const ACTIONS = new Set(['click', 'type_text', 'paste', 'set_value', 'select_text', 'press_key', 'perform_action', 'scroll', 'drag']);
-export const COMPUTER_INSTRUCTIONS = 'Drives macOS apps through their accessibility tree; input goes to the target app, so the person keeps their pointer, focus and clipboard. Loop: get_app_state, act on [N] element numbers, read the changes each action returns. Element numbers belong to the latest state: after an action, use the numbers it returns. get_app_state lists only what changed since the last read; full:true gives the whole tree. Never sleep; actions already wait for the app to settle. A sheet or dialog shows up in the changes: handle it before going on. For long or formatted text use paste; to replace or extend part of a field, select_text and then type_text or paste; drag takes screen points from the window frames. When an answer says the person has control, they are using the app themselves: wait for them and never work around it. The step carries on with a fresh read once they hand it back.';
+export const COMPUTER_INSTRUCTIONS = 'Drives macOS apps through their accessibility tree; input goes to the target app, so the person keeps their pointer, focus and clipboard. Loop: get_app_state, act on [N] element numbers, read the changes each action returns. Element numbers belong to the latest state: after an action, use the numbers it returns. get_app_state lists only what changed since the last read; full:true gives the whole tree. Never sleep; actions already wait for the app to settle. A sheet or dialog shows up in the changes: handle it before going on. For long or formatted text use paste; to replace or extend part of a field, select_text and then type_text or paste; drag takes screen points from the window frames. When an answer says the person has control, they are using the app themselves: wait for them and never work around it. The step carries on with a fresh read once they hand it back. A drag that answers needs_foreground cannot reach the window: never bring the app forward yourself.';
 
 /** What the helper answers: a JSON object, or an error message. */
 export type HelperCall = ((cmd: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>) & {generation?(): number};
@@ -145,6 +146,8 @@ export class ComputerTools {
       if (paused) return paused;
       const target = this.describe(appName, args.element);
       const via = await this.run(name, name, args, 'action', started, progress);
+      // #1232: the helper posted nothing, because the drag can't reach the window in the background. Never "Done".
+      if (via.refused === 'needs_foreground') return this.needsForeground(String(via.app || this.label(appName)), via.why === 'no window');
       const done = `Done (${String(via.via ?? 'ok')})${target ? ` · ${target}` : ''}`;
       let result: McpToolResult;
       try { result = await this.state(name, appName, 'action', false, started, progress); } catch (error) { return text(`${done}\nThe app could not be read afterwards: ${messageOf(error)}`); }
@@ -153,6 +156,16 @@ export class ComputerTools {
     } catch (error) {
       return text(messageOf(error), true);
     }
+  }
+
+  /** #1232: an honest failure for a drag the app's window must be in front for. Muster never brings it forward by
+   *  itself, in Full access too: only the person does. */
+  private needsForeground(app: string, noWindow: boolean): McpToolResult {
+    const why = noWindow ? `${app} has no window where the drag starts (it may be hidden or minimized)` : `${app}'s window is behind other windows`;
+    return text([
+      `Couldn't drag: ${why}, and a drag only reaches the window in front. Nothing was moved (needs_foreground).`,
+      `Don't bring ${app} forward yourself. Do it another way that works in the background (a menu item, keys, perform_action or set_value), or ask the person to bring ${app} to the front and then drag again.`,
+    ].join('\n'), true);
   }
 
   /** `Button "Add one"` for an element number of the app's latest state; the transcript names the step with it. */
@@ -289,19 +302,28 @@ export class ComputerTools {
 }
 
 /** One JSON-RPC message in, zero or one response out (plus progress notifications while a step waits). Exported for tests. */
-export async function handleComputerMessage(message: Message, tools: ComputerTools, write: (line: string) => void): Promise<void> {
+/** `lazy` (F06): list only the computer_tool proxy; it runs the same tools, with the same read-only rule. */
+export async function handleComputerMessage(message: Message, tools: ComputerTools, write: (line: string) => void, lazy = false): Promise<void> {
   const respond = (body: Record<string, unknown>) => { if (message.id !== undefined && message.id !== null) write(JSON.stringify({jsonrpc: '2.0', id: message.id, ...body})); };
   switch (message.method) {
     case 'initialize': respond({result: {protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18', capabilities: {tools: {listChanged: false}}, serverInfo: {name: 'muster_computer', title: 'Muster computer use', version: '1.1.0'}, instructions: COMPUTER_INSTRUCTIONS}}); return;
     case 'ping': respond({result: {}}); return;
-    case 'tools/list': respond({result: {tools: tools.specs().map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
+    case 'tools/list': respond({result: {tools: (lazy ? [proxySpec(COMPUTER_PACK)] : tools.specs()).map(({name, description, inputSchema}) => ({name, description, inputSchema}))}}); return;
     case 'tools/call': {
       const token = (message.params?._meta as Record<string, unknown> | undefined)?.progressToken;
       let step = 0;
       const progress = typeof token === 'string' || typeof token === 'number'
         ? (note: string) => write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/progress', params: {progressToken: token, progress: ++step, message: note}}))
         : undefined;
-      respond({result: await tools.call(typeof message.params?.name === 'string' ? message.params.name : '', message.params?.arguments ?? {}, progress)});
+      let name = typeof message.params?.name === 'string' ? message.params.name : '', args: unknown = message.params?.arguments ?? {};
+      if (lazy && name === COMPUTER_PACK.proxy) {
+        // The index lists what this chat may run; a named tool resolves against all, so a read-only chat hears why it cannot click.
+        const named = !!args && typeof args === 'object' && typeof (args as Record<string, unknown>).tool === 'string';
+        const resolved = resolveProxyCall(named ? COMPUTER_TOOL_SPECS : tools.specs(), args);
+        if ('answer' in resolved) { respond({result: text(resolved.answer, resolved.isError)}); return; }
+        name = resolved.run; args = resolved.arguments;
+      }
+      respond({result: await tools.call(name, args, progress)});
       return;
     }
     default:
@@ -418,7 +440,7 @@ function main(binary: string): void {
       if (!line) continue;
       let message: Message;
       try { message = JSON.parse(line); } catch { write(JSON.stringify({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}})); continue; }
-      void handleComputerMessage(message, tools, write);
+      void handleComputerMessage(message, tools, write, process.env[LAZY_TOOLS_ENV] === '1');
     }
   });
   process.stdin.on('end', () => { helper.close(); process.exit(0); });

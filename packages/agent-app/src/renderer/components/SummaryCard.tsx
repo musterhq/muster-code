@@ -1,22 +1,23 @@
 import React, {useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AlertTriangle, ArrowUpRight, ChevronDown, ChevronUp, CircleDot, DiffIcon, FileText, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Laptop, ListTodo, Loader2, Monitor, Pencil, Plus, SquareTerminal} from 'lucide-react';
-import type {Chat, GitLocalStatus, GitPullRequest as PullRequest, Project, TimelineItem} from '../../shared/protocol';
+import type {Chat, GitLocalStatus, GitPullRequest as PullRequest, Project} from '../../shared/protocol';
 import type {GitRepoInfo} from '../../shared/domains/git-protocol';
 import {invoke, subscribe} from '../bridge';
 import {useNewChatDraft} from '../newChatDraft';
 import {branchPullRequest} from '../branchPullRequest';
 import {forgeTerms, type ForgeTerms} from '../../shared/forge';
 import {loadGitChanges, notifyError, openBrowserTab, openChangesTab, openCreatePullRequestTab, openFile, openPullRequestTab, openFilesTab, openProcessesTab, openSubagentsTab, setSummaryLayout} from '../store';
-import {useStoreSelector, useStoreSlice} from '../useStore';
+import {useChatHistory, useStoreSelector, useStoreSlice} from '../useStore';
+import {latestToolAction, sourceList} from '../summaryFacts';
 import {EMPTY_ACTIVITY_ITEMS, getSubagentActivity, subagentState} from '../subagentActivity';
 import {delegatedChildren} from './DelegationRows';
 import {portURL, useListeningPorts, useProcessSummary} from '../processSummary';
 import {isActiveProcess} from '../../shared/process-protocol';
-import {classifyTool} from './toolPresentation';
 import {AgentGlyph, agentDisplayNames} from '../agentIdentity';
 import './activity-group.css';
 import {commitAction, hasUncommittedChanges} from '../gitSummary';
 import {collectFileChanges} from '../turnFileChanges';
+import {useTurnCountsVersion} from '../turnCountsBackground';
 import {generatedNote, splitChangeTotals} from '../changeCounts';
 import {DiffStat, GeneratedChanges} from './DiffStat';
 import {CheckStateIcon, GitSync, PrStateIcon, PrStatePill} from './GitStatus';
@@ -77,31 +78,30 @@ function writeCollapsed(value: boolean): void {
 
 /**
  * One scheduler for every folder the card shows: a single 15s tick (focused window
- * only) and a focus pass, walked with a stagger so N folders never spawn N×git at once.
+ * only, no timer otherwise) and a focus pass, walked with a stagger so N folders never spawn N×git at once.
  * PR lists refresh on every 8th tick (~2 min), also only while focused.
  */
 const refreshers = new Map<string, {status: () => void; prs: () => void}>();
-let tick = 0, schedulerTimer: ReturnType<typeof setInterval> | undefined;
+let tick = 0, lastPass = 0, stopScheduler: (() => void) | undefined;
 function runPass(withPrs: boolean) {
+  lastPass = Date.now();
   let delay = 0;
   for (const refresher of refreshers.values()) {
     setTimeout(() => { refresher.status(); if (withPrs) refresher.prs(); }, delay);
     delay += 350;
   }
 }
-const onWindowFocus = () => runPass(false);
+// The tick's own catch-up may have just run on the same focus event; one pass is enough.
+const onWindowFocus = () => { if (Date.now() - lastPass > 1_000) runPass(false); };
 function register(folderId: string, refresher: {status: () => void; prs: () => void}) {
   refreshers.set(folderId, refresher);
-  if (!schedulerTimer) {
-    schedulerTimer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      runPass(++tick % 8 === 0);
-    }, 15_000);
+  if (!stopScheduler) {
+    stopScheduler = startActiveInterval(() => runPass(++tick % 8 === 0), 15_000);
     window.addEventListener('focus', onWindowFocus);
   }
   return () => {
     if (refreshers.get(folderId) === refresher) refreshers.delete(folderId);
-    if (!refreshers.size && schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = undefined; window.removeEventListener('focus', onWindowFocus); }
+    if (!refreshers.size && stopScheduler) { stopScheduler(); stopScheduler = undefined; window.removeEventListener('focus', onWindowFocus); }
   };
 }
 
@@ -315,19 +315,6 @@ function FolderSection({folder, chat, project, activity}: {folder: Folder; chat:
 }
 
 
-function sourceList(items: readonly TimelineItem[]) {
-  const latest = new Map<string, {path: string; action: 'Read' | 'Edited'}>();
-  for (const item of items) {
-    if (item.kind !== 'tool' || item.status === 'failed' || item.status === 'cancelled' || item.status === 'interrupted') continue;
-    const presentation = classifyTool(item.data);
-    if (presentation.kind !== 'read' && presentation.kind !== 'edit') continue;
-    for (const path of presentation.paths ?? [presentation.subject]) if (path) {
-      latest.delete(path);
-      latest.set(path, {path, action: presentation.kind === 'read' ? 'Read' : 'Edited'});
-    }
-  }
-  return [...latest.values()].reverse();
-}
 
 /**
  * Codex-style floating summary: a separate card over the conversation's top-right, below the chat
@@ -356,23 +343,18 @@ export function SummaryCard() {
     return (state.snapshot?.folders ?? []).filter(folder => ids.includes(folder.id));
   }, [project?.folderIds, chat?.folderId, state.snapshot?.folders]);
   const timeline = chat ? state.timelines[chat.id] : undefined;
-  const items = timeline?.value ?? EMPTY_ACTIVITY_ITEMS;
+  // #1245: a long chat holds its latest rows; the card still sums up the whole chat (the digest of the older rows).
+  const history = useChatHistory(chat?.id);
+  const items = timeline?.value ? history : EMPTY_ACTIVITY_ITEMS;
   const {agents, counts} = useMemo(() => getSubagentActivity(items), [items]);
   const agentNames = useMemo(() => agentDisplayNames(agents), [agents]);
   // #44: chats this one started count with its subagents.
   const delegated = useMemo(() => delegatedChildren(items, state.snapshot?.chats), [items, state.snapshot?.chats]);
   const sources = useMemo(() => sourceList(items), [items]);
   // This chat's own edits (F23), with lockfiles/generated output counted apart like every other pill (F59).
-  const totals = useMemo(() => items.length ? splitChangeTotals(collectFileChanges(items)) : undefined, [items]);
-  const latestAction = useMemo(() => {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const item = items[i];
-      if (item.kind !== 'tool') continue;
-      const p = classifyTool(item.data);
-      return [item.status === 'running' ? p.runningVerb : p.verb, p.subject].filter(Boolean).join(' ') || item.text;
-    }
-    return undefined;
-  }, [items]);
+  const countsVersion = useTurnCountsVersion();
+  const totals = useMemo(() => items.length ? splitChangeTotals(collectFileChanges(items)) : undefined, [items, countsVersion]);
+  const latestAction = useMemo(() => latestToolAction(items), [items]);
   const {summary: processes} = useProcessSummary();
   const activeCommands = (processes?.sessions ?? []).filter(s => s.chatId === chat?.id && isActiveProcess(s.status)).length;
 
