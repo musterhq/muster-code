@@ -49,6 +49,10 @@ Boundaries:
 | [MUS-SPEC-11-1279B](11-memory.md#mus-spec-11-1279b) | Over 18 labelled requests, at least 40% of the recalled notes are relevant and at least 60% of the wanted notes are found; an unrelated preference never takes a note slot; at most two ride along as standing preferences; "continue" and a README typo fix get at most two notes. | [`saved preferences no longer crowd out the notes a request needs`](../../../packages/agent-app/tests/memory-recall-quality.test.ts) |
 | [MUS-SPEC-11-1279C](11-memory.md#mus-spec-11-1279c) | After one recall that never answers, the next turn takes under 50 ms and does not ask the engine, status reads local-only with a reason, and the engine is asked again after a minute; an engine whose last request failed is also skipped, and so is one that outlasts the run's 2-second prompt budget. | [`a hung or failing memory engine is skipped for a minute instead of slowing every turn, and status says so`](../../../packages/agent-app/tests/hindsight-service.test.ts) |
 | [MUS-SPEC-11-1279D](11-memory.md#mus-spec-11-1279d) | A run suggestion does not start with the request and holds no "Done.", "Review the changes…" or "Let me know…"; it keeps the sentence naming the changed files; the request is stored beside it; a boilerplate-only answer becomes "Changed <files>."; the auto-saved lesson holds only the outcome. | [`a run suggestion is the lesson from the outcome, not the request plus a status line`](../../../packages/agent-app/tests/memory-completion.test.ts) |
+| [MUS-SPEC-11-1301A](11-memory.md#mus-spec-11-1301a) | In turn 2 of a chat, "How do I run the tests?" recalls the test-suite note after a question about ports; the 8080 and 3000 port notes never ride together (the newest is kept and marked); saving the same text twice returns `duplicateOf` and stores no second copy. | [`a later topic in a chat is recalled, a contradicting pair never rides together, and saving the same text twice gives duplicateOf`](../../../packages/agent-app/tests/memory-recall-quality.test.ts) |
+| [MUS-SPEC-11-1301B](11-memory.md#mus-spec-11-1301b) | Run context keeps only the newest of near-duplicate notes, and of two notes that are the same but for a number or a negation keeps the newest marked "(replaces an older note)"; short notes that differ in their key word, or in their subject and number, are both kept; lexical recall stems words and counts the current message's words twice. | [`run context keeps the newest of near-duplicate or contradicting notes; lexical recall stems words and weighs the current message`](../../../packages/agent-app/tests/memory-completion.test.ts) |
+| [MUS-SPEC-11-1301C](11-memory.md#mus-spec-11-1301c) | A note recalled locally and from the engine (by its `local_id`) is one candidate, kept as the local record with source "both" and the engine score. | [`a note recalled locally and from the engine (its local_id) is one candidate, kept as the local record with the engine score`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1301D](11-memory.md#mus-spec-11-1301d) | A 20 KB Project goal holding a key reaches the run masked, cut to its bound and only inside the Project context block; an archived Project adds no goal text. | [`a 20 KB goal with a key reaches the run masked, within the block cap and inside <context>; an archived Project adds no goal`](../../../packages/agent-app/tests/project-goal-context.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -407,7 +411,7 @@ Boundaries:
 - Expected result: At least 40% of the recalled notes are relevant, and at least 60% of the wanted notes reach the run. A preference that shares no word with the request never takes a note slot; at most two such preferences ride along, on their own "Standing preferences" line. "continue" and the README request get at most two notes in total. A preference that matches the request ("Write the commit message…") is recalled as a note.
 - Test: `packages/agent-app/tests/memory-recall-quality.test.ts::saved preferences no longer crowd out the notes a request needs`
 - Environment: Node test runner; the memory domain's run contributor on a temp database with synthetic local notes; no engine, no network.
-- Known gaps: Synthetic notes and hand-made labels. Word matching has no stemming ("tests" does not match "test"), near-duplicates and contradictions are still both recalled, and "Which database are we using?" still misses the Postgres note. Engine recall quality is not measured.
+- Known gaps: Synthetic notes and hand-made labels. "Which database are we using?" still misses the Postgres note (stemming, and dropping near-duplicates and contradictions, came with #1301). Engine recall quality is not measured.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-11-1279c"></a>
@@ -431,3 +435,49 @@ Boundaries:
 - Environment: Node test runner; the memory domain on a temp database with a stub engine client; runs are settled through the domain hook with timeline rows written to the store; no provider, no network.
 - Known gaps: The lesson is picked from the agent's closing message by rules (boilerplate patterns, sentences naming files, commands or decisions); it is not summarised by a model, and English closing phrases are the only boilerplate recognised. The Memory screen card is not rendered here.
 - Evidence: UNVERIFIED
+
+### Memory recall quality (#1301)
+
+<a id="mus-spec-11-1301a"></a>
+#### MUS-SPEC-11-1301A: A later topic is recalled, contradicting notes never ride together, and a repeated save is not stored twice
+
+- Precondition: No memory engine. A folder holds five local notes: "The API server runs on port 8080 in development." (60 days old), "The API server runs on port 3000 in development." (1 day old), "The test suite runs with pnpm test -- --runInBand.", a note about the API server's logs and one about staging deploys.
+- Action: In a folder chat, send "Which port does the API server use in development?", then "How do I run the tests?", and build the memory context for each turn. Then save "Invoices are numbered per customer, starting at 1000." to the folder twice, and once more to Personal.
+- Expected result: The second turn's context includes the test-suite note, ranked ahead of the logs note that matches only the first question. Neither context holds both port notes: the 3000 note is kept, reads "(replaces an older note)", and the selection line says one older contradicting note was left out. The second folder save returns `duplicateOf` with the first note's id, and the folder still holds one copy. The Personal save is stored (another scope).
+- Test: `packages/agent-app/tests/memory-recall-quality.test.ts::a later topic in a chat is recalled, a contradicting pair never rides together, and saving the same text twice gives duplicateOf`
+- Environment: Node test runner; the memory domain's run contributor and save command on a temp database with synthetic local notes; no engine, no provider, no network.
+- Known gaps: Synthetic notes. Stemming is light English only (plurals, -ing, -ed). Nothing in the app shows `duplicateOf` yet; the caller only receives it. Only local notes are checked at save, not the engine's copies.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-recall-quality.test.ts (Linux); exit 0; 2 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
+
+<a id="mus-spec-11-1301b"></a>
+#### MUS-SPEC-11-1301B: Run context keeps the newest of near-duplicate or contradicting notes
+
+- Precondition: Candidate notes for one run: two migration notes that differ only in wording (9 and 2 days old); "Staging deploys need approval from the ops team." (1 day) and "Staging deploys do not need approval from the ops team." (20 days); the 8080 and 3000 port notes, the newer one ranked second; two notes on different subjects; "Tests: run npm test in packages/agent-app" and "Tests: run npm test in packages/server"; "The API runs on port 3000" and "The docs run on port 4000".
+- Action: Compile the run context for each group. Rank two local notes for a query made of an earlier question about the API server and the current message "How do I run the tests?", first with every word counting the same and then with the current message given.
+- Expected result: Only the newer migration note is kept, with no marker, and one duplicate is counted. Only the newer deploy note is kept, reading "(replaces an older note)", and one contradiction is counted. Only the 3000 note is kept. Notes on different subjects are both kept. Both npm test notes are kept and nothing is counted as a duplicate or a contradiction. Both port notes with different subjects are kept and neither is marked; "Tests use port 3000" and "Tests use port 4000" count as a contradiction, while a longer API/docs pair that differs in subject and number does not. "tests", "running", "stopped", "queries" and "boxes" stem to "test", "run", "stop", "query" and "box"; "status" and words with digits stay as they are. The test-suite note ranks after the logs note when every word counts the same and ahead of it when the current message counts twice.
+- Test: `packages/agent-app/tests/memory-completion.test.ts::run context keeps the newest of near-duplicate or contradicting notes; lexical recall stems words and weighs the current message`
+- Environment: Node test runner; pure functions of the memory context module; no database, no engine.
+- Known gaps: Overlap is word-based. Two notes that say the same thing in different words are both kept, and so are two notes on the same subject with a changed word that is not a number or a negation ("webpack" and "esbuild"). A duplicate needs an overlap of at least 0.8 with at most one word on each side that the other lacks; a contradiction needs the notes to match word for word once numbers and negations are set aside. Negations are English words only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-completion.test.ts (Linux); exit 0; 10 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
+
+<a id="mus-spec-11-1301c"></a>
+#### MUS-SPEC-11-1301C: A note found locally and by the engine counts once
+
+- Precondition: A memory engine is set up for a folder chat. The folder has the local note "Deploys go through the staging pipeline before production" (id mem_a). The engine answers with its copy of that note (carrying `local_id` mem_a, score 0.93) and one note of its own.
+- Action: Build the memory context for "Run the deploys through the staging pipeline".
+- Expected result: The context has two notes: mem_a labelled "local + hindsight", and the engine's own note. The engine copy's id does not appear, no duplicate is reported, and the selection line reads "2 of 2 candidate notes". The merged record keeps the local id and the engine score.
+- Test: `packages/agent-app/tests/memory-run.test.ts::a note recalled locally and from the engine (its local_id) is one candidate, kept as the local record with the engine score`
+- Environment: Node test runner; the memory domain on a temp database with a stub engine client; no network.
+- Known gaps: An engine copy whose local note did not match the request stays an engine result. The Memory screen's browse list is unchanged and still lists both copies.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 22 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
+
+<a id="mus-spec-11-1301d"></a>
+#### MUS-SPEC-11-1301D: A Project goal reaches a run masked, bounded and marked as context
+
+- Precondition: A Project "Billing" whose goal is over 20,000 characters and holds an API key near the start; a chat in that Project with a mocked model.
+- Action: Send a message. Archive the Project and send another.
+- Expected result: The first prompt has no key (it is masked), has "Shared goal: Ship the billing rewrite…" exactly once and only inside the `<context source="Project context…">` block, and the end of the goal is cut off; the block stays within the 8 KB contributor cap. After archiving, the Project context block goes out again with "This Project is archived." and no goal text.
+- Test: `packages/agent-app/tests/project-goal-context.test.ts::a 20 KB goal with a key reaches the run masked, within the block cap and inside <context>; an archived Project adds no goal`
+- Environment: Node test runner; the agent service with a mocked provider adapter on a temp data folder; no provider CLI, no network.
+- Known gaps: The goal is cut at 2,000 characters; a longer goal's end never reaches a run. Only key shapes the secret masker knows are masked.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-goal-context.test.ts (Linux); exit 0; 1 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
