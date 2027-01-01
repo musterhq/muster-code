@@ -79,6 +79,8 @@ export interface DomainHooks {
   addRunOptionsContributor(fn: RunOptionsContributor): () => void;
   onRunStarted(fn: (run: RunStarted) => Promise<void> | void): () => void;
   onRunSettled(fn: (run: RunSettled) => Promise<void> | void): () => void;
+  /** Awaited (bounded) before the service answers a run's tool request, so a run-start capture finishes before the run can change files. */
+  onBeforeChange?(fn: (chatId: string) => Promise<void> | void): () => void;
   onProviderEvent(fn: (event: ProviderEventInfo) => void): () => void;
   setChatDefaults(fn: ChatDefaultsResolver | undefined): void;
   setRunEnvironmentResolver(fn: RunEnvironmentResolver | undefined): void;

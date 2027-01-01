@@ -5,11 +5,15 @@
  * (HTML, PDF), Open in Canvas, Open in tab, Full screen with zoom.
  *
  * Adapted in part from T3 Code's HtmlRenderFrame (MIT; see THIRD-PARTY-NOTICES.md): the frame fits the page's reported
- * height, the full-screen view has zoom, and a failed load says so in place.
+ * height, the full-screen view has zoom, and a failed load says so in place. #1249 (the reference at 9bf4e55): before the page
+ * reports, the frame opens at the height measured for the nearest width (or the height it last reported at this width), then
+ * follows the page with the height follower, up to 20000 px, so it never jumps, clips or scrolls inside; the page sits on the
+ * thread background with the actions floating over its top-right corner.
  */
-import React, {useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {exportFileName} from '../../../shared/rich-block';
-import {HTML_RENDER_REF, htmlRenderTitle, type HtmlRenderView} from '../../../shared/html-render';
+import {clampHtmlRenderFitHeight, HTML_RENDER_COLUMN_WIDTH, HTML_RENDER_MAX_FIT_HEIGHT, HTML_RENDER_REF, htmlRenderFitHeight, htmlRenderHeightFollower, htmlRenderTitle, type HtmlRenderView} from '../../../shared/html-render';
+import {readRenderHeights, rememberRenderHeight, renderHeightKey} from '../../htmlRenderHeights';
 import {invoke} from '../../bridge';
 import {openRichTab} from '../../richTabs';
 import {notifyError, pushNotice} from '../../store';
@@ -17,12 +21,26 @@ import {isWebHost} from '../../webHost';
 import {RichBlock, type RichExport} from '../RichBlock';
 import {SandboxedHtml} from '../SandboxedHtml';
 import {downloadText} from './exports';
-import {HtmlEditPreview, inlinePageHeight, openInCanvasExport, usePageZoom} from './pageTools';
+import {HtmlEditPreview, openInCanvasExport, usePageZoom} from './pageTools';
 import {useVisualEditing} from './VisualEdit';
 import {pageVisualKey} from '../../visualEdits';
 import '../rich-block.css';
 
-const INLINE_MIN = 80, INLINE_MAX = 960;
+/** #1249: the frame's width, followed as the window or pane resizes. */
+function useFrameWidth(): [(element: HTMLDivElement | null) => void, number] {
+  const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    observer.current?.disconnect(); observer.current = null;
+    if (!element) return;
+    if (element.clientWidth > 0) setWidth(element.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    observer.current = new ResizeObserver(([entry]) => { if (entry && entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width)); });
+    observer.current.observe(element);
+  }, []);
+  useEffect(() => () => observer.current?.disconnect(), []);
+  return [ref, width];
+}
 
 export interface HtmlRenderCardProps {
   renderId: string;
@@ -35,7 +53,10 @@ export default function HtmlRenderCard({renderId, title: requestedTitle, chatId}
   const [page, setPage] = useState<HtmlRenderView | null>(null);
   /** #829: the stored page of an agent's later version, when that is the one shown. */
   const [drawnPage, setDrawnPage] = useState<HtmlRenderView | null>(null);
-  const [height, setHeight] = useState<number | null>(null);
+  const [contentHeight, setContentHeight] = useState<number | undefined>(undefined);
+  const [remembered] = useState(readRenderHeights);
+  const [follow] = useState(() => htmlRenderHeightFollower());
+  const [boxRef, width] = useFrameWidth();
   const [token, setToken] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [allowing, setAllowing] = useState(false);
@@ -68,7 +89,19 @@ export default function HtmlRenderCard({renderId, title: requestedTitle, chatId}
     catch (cause) { notifyError(cause); }
     finally { setAllowing(false); }
   };
-  const inlineHeight = inlinePageHeight(height, INLINE_MIN, INLINE_MAX);
+  // #1249: the page's own height once it reports (at this width); before that the height it last reported at this width, the
+  // one measured for the nearest width, or the agent's height. Older pages with neither wait for the page (CSS default).
+  // Another version of the page is another page: it starts from its own measurements.
+  useEffect(() => setContentHeight(undefined), [drawId, showingEdit]);
+  const heightKey = drawId ? renderHeightKey(drawId, width) : undefined;
+  const knownHeight = contentHeight ?? (heightKey ? remembered.get(heightKey) : undefined);
+  const size = framePage && (framePage.height !== undefined || framePage.heights?.length) ? {height: framePage.height ?? framePage.heights!.find(([at]) => at === HTML_RENDER_COLUMN_WIDTH)?.[1] ?? framePage.heights![0]![1], ...(framePage.heights ? {heights: framePage.heights} : {})} : undefined;
+  const inlineHeight = size ? htmlRenderFitHeight(size, width, knownHeight) : knownHeight !== undefined ? clampHtmlRenderFitHeight(knownHeight) : undefined;
+  const onHeight = (reported: number, laidOut?: number) => follow(reported, laidOut ?? width, shown => {
+    // A held page asks for more than it gets, so its height would reopen it taller.
+    if (drawId) rememberRenderHeight(renderHeightKey(drawId, laidOut ?? width), shown < clampHtmlRenderFitHeight(reported) ? HTML_RENDER_MAX_FIT_HEIGHT : reported);
+    setContentHeight(shown);
+  });
   const askNetwork = !!drawId && framePage?.networkRequested === true && !framePage.networkAllowed;
   return <RichBlock
     kind="report" kindLabel="Page" title={title} status="ready" variant="inline" exports={exports} extras={context => <>{edit.extras(context)}{extras(context)}</>}
@@ -82,10 +115,10 @@ export default function HtmlRenderCard({renderId, title: requestedTitle, chatId}
         <span>This page wants to load content from the internet (https only). It is shown without it.</span>
         <button type="button" disabled={allowing} onClick={() => void allow()}>Allow for this page</button>
       </div>}
-      <div className="rich-report" data-mode={context.mode} data-themed="true" style={context.mode === 'inline' && inlineHeight ? {['--rich-report-height' as string]: `${inlineHeight}px`} : undefined}>
+      <div ref={context.mode === 'inline' ? boxRef : undefined} className="rich-report" data-mode={context.mode} data-themed="true" data-page="agent" style={context.mode === 'inline' && inlineHeight ? {['--rich-report-height' as string]: `${inlineHeight}px`} : undefined}>
         {context.suspended ? null : <div className="rich-report-zoom" style={context.mode === 'fullscreen' && zoom !== 1 ? {zoom} : undefined}>
-          {drawId ? <SandboxedHtml key={drawId} html="" renderId={drawId} revision={revision} lazy={context.mode === 'inline'} title={`${title} (page)`} className="rich-report-sandbox" onHeight={setHeight} onToken={setToken} onPage={drawId === renderId ? setPage : setDrawnPage} debounceMs={0}/>
-          : showingEdit ? <SandboxedHtml html={edit.source!} scripts themed lazy={context.mode === 'inline'} title={`${title} (page)`} storeKey={`shown:${visual.key}`} className="rich-report-sandbox" onHeight={setHeight} onToken={setToken} debounceMs={0}/>
+          {drawId ? <SandboxedHtml key={drawId} html="" renderId={drawId} revision={revision} lazy={context.mode === 'inline'} title={`${title} (page)`} className="rich-report-sandbox" onHeight={context.mode === 'inline' ? onHeight : undefined} onToken={setToken} onPage={drawId === renderId ? setPage : setDrawnPage} debounceMs={0}/>
+          : showingEdit ? <SandboxedHtml html={edit.source!} scripts themed lazy={context.mode === 'inline'} title={`${title} (page)`} storeKey={`shown:${visual.key}`} className="rich-report-sandbox" onHeight={context.mode === 'inline' ? onHeight : undefined} onToken={setToken} debounceMs={0}/>
           : null}
         </div>}
       </div>

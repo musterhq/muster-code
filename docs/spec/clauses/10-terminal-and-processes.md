@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-10-1261A](10-terminal-and-processes.md#mus-spec-10-1261a) | A plain message reaches the provider with no process list and no path from another chat or folder. | [`a plain "hi" reaches the provider with no terminal process list and no foreign paths`](../../../packages/agent-app/tests/turn-process-privacy-1261.test.ts) |
+| [MUS-SPEC-10-1261B](10-terminal-and-processes.md#mus-spec-10-1261b) | The note lists only this chat's groups and those in its folder, with folder-relative paths and no absolute path. | [`the user-process note keeps only this chat and folder, with folder-relative paths`](../../../packages/agent-app/tests/turn-process-privacy-1261.test.ts) |
 | [MUS-SPEC-10-455A](10-terminal-and-processes.md#mus-spec-10-455a) | The user-process note lists the chat's folder first, forbids touching only the listed local process groups, allows remote hosts and services, and is empty when nothing is running. | [`the agent is told which live processes belong to the user`](../../../packages/agent-app/tests/dogfood-runtime-fixes.test.ts) |
 | [MUS-SPEC-10-455B](10-terminal-and-processes.md#mus-spec-10-455b) | The rule text says local machine only, names the user's terminals, Commands-tab commands and dev servers, and lists the allowed exceptions. | [`the process-ownership rule is scoped to local processes and names the allowed exceptions`](../../../packages/agent-app/tests/dogfood-runtime-fixes.test.ts) |
 | [MUS-SPEC-10-634A](10-terminal-and-processes.md#mus-spec-10-634a) | A terminal whose start finishes after its pane was closed is sent a kill request. | [`a terminal that finishes starting after its pane closed is shut down`](../../../packages/agent-app/tests/processes-components.tsx) |
@@ -34,18 +36,42 @@ Boundaries:
 | [MUS-SPEC-10-1245A](10-terminal-and-processes.md#mus-spec-10-1245a) | The dock’s largest height is 70% of the window, leaves 420px for the conversation, and, measured live, leaves the timeline at least 200px whatever sits above it (a notice, a setup card, a tall composer); it never goes below its own minimum, and an unmeasured layout falls back to the window rule. | [`the bottom terminal never takes the room the conversation needs, however short the window`](../../../packages/agent-app/tests/terminal-dock-room-1245.test.ts) |
 | [MUS-SPEC-10-1246A](10-terminal-and-processes.md#mus-spec-10-1246a) | The terminal catches up with the live layout at most three renders in a row and then stops; the app never reaches React’s update-depth limit and never shows “Something went wrong in the terminal” for this. | [`the bottom terminal stops re-rendering when the layout cannot give it the height it wants`](../../../packages/agent-app/tests/terminal-dock-settle.test.ts) |
 | [MUS-SPEC-10-1247A](10-terminal-and-processes.md#mus-spec-10-1247a) | The packaged smoke passes the agent terminal check only when read_thread_terminal, called with the chat token Muster issued for that chat, returns the run’s unique marker; a refusal, an error or an empty read fails, and the same token presented for another chat must be refused. | [`an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`](../../../packages/agent-app/tests/smoke-terminal-read-1247.test.ts) |
+| [MUS-SPEC-10-1264A](10-terminal-and-processes.md#mus-spec-10-1264a) | On Linux, a terminal shell and a started command list only descriptors 0, 1 and 2, although their parent holds an inherited descriptor without close-on-exec. | [`a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors`](../../../packages/agent-app/tests/child-fds-1264.test.ts) |
+| [MUS-SPEC-10-1264B](10-terminal-and-processes.md#mus-spec-10-1264b) | A port that Muster itself listens on is not listed for the chat, even when the terminal’s shell also holds the socket; the user’s own server still is. | [`Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy`](../../../packages/agent-app/tests/child-fds-1264.test.ts) |
 
 ### What the agent may stop
 
 <a id="mus-spec-10-455a"></a>
 #### MUS-SPEC-10-455A: The agent is told which live processes are the user's, and only local ones
 
-- Precondition: The user has two terminals running in Muster, one in the chat's folder and one in another folder.
+- Precondition: The user has two terminals running in Muster: one opened from another chat in this chat's folder, and one opened from this chat in another folder.
 - Action: Build the note that tells the agent about the user's live processes. Build it again with no processes.
 - Expected result: The note lists both process groups, the one in the chat's folder first. It tells the agent never to signal, kill or restart the listed process groups. It says remote hosts (ssh, servers), systemd or launchd services and anything the user explicitly asks for are allowed. With no processes the note is empty.
 - Test: `packages/agent-app/tests/dogfood-runtime-fixes.test.ts::the agent is told which live processes belong to the user`
 - Environment: Node test runner; no provider or network.
 - Known gaps: Calls the note builder directly, not through a running turn. It does not show a model obeying the note.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1261a"></a>
+#### MUS-SPEC-10-1261A: A plain message carries no terminal process list to the provider
+
+- Precondition: Terminals and commands from other chats and other folders are running in Muster.
+- Action: Send "hi" from a new chat and capture everything the provider is given.
+- Expected result: The prompt, the developer instructions and the command context carry no process group, process id, command label or path of those processes.
+- Test: `packages/agent-app/tests/turn-process-privacy-1261.test.ts::a plain "hi" reaches the provider with no terminal process list and no foreign paths`
+- Environment: Node test runner with a fake provider; synthetic processes; no network.
+- Known gaps: The process registry is a stub; real terminals are not started.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1261b"></a>
+#### MUS-SPEC-10-1261B: The user-process note stays inside its chat and folder
+
+- Precondition: Process groups run from this chat, from other chats in this chat's folder, from this chat in another folder, and from other chats in other folders (one in a folder whose name starts with this folder's name).
+- Action: Build the note for this chat and folder.
+- Expected result: Only this chat's groups and the groups in this folder are listed. Paths are shown relative to the folder, and no absolute path appears. With only other chats' groups in other folders, the note is empty.
+- Test: `packages/agent-app/tests/turn-process-privacy-1261.test.ts::the user-process note keeps only this chat and folder, with folder-relative paths`
+- Environment: Node test runner; no provider or network.
+- Known gaps: Calls the note builder directly. Processes outside the note are still protected by the kill guard, which `user-process-guard.test.ts` covers.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-10-455b"></a>
@@ -258,4 +284,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/smoke-terminal-read-1247.test.ts::an agent reads its own chat’s terminal with the token Muster issued, and the same token is refused for another chat`
 - Environment: Node test with the real TerminalToolHost on loopback, terminalRunOptions and the ACP server mapping, the offline smoke agent and synthetic terminal text in a temp dir; no provider, network or live profile.
 - Known gaps: The packaged run itself (scripts/smoke-packaged.mjs) is exercised by CI or the coordinator, not by this test. The test needs loopback listen; it could not run in the sandbox it was written in.
+- Evidence: UNVERIFIED
+
+### Descriptors and Muster's own ports (#1264)
+
+<a id="mus-spec-10-1264a"></a>
+#### MUS-SPEC-10-1264A: a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors
+
+- Precondition: Linux. A process holds descriptor 40 without close-on-exec, the way Muster's main process holds Chromium's sockets and its debugging port.
+- Action: In that process, open a terminal whose shell lists its own descriptors, and start a command (through the shared owned-process spawn) that does the same.
+- Expected result: Both list exactly 0, 1 and 2.
+- Test: `packages/agent-app/tests/child-fds-1264.test.ts::a terminal shell and a started command get only stdin, stdout and stderr, never Muster’s other descriptors`
+- Environment: Node test runner on Linux with node-pty and the built dist/runtime/muster-exec helper; skipped on macOS and Windows, where it is not used.
+- Known gaps: Runs in Node, not in the packaged Electron app; provider CLIs started outside the owned-process spawn are not covered.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-10-1264b"></a>
+#### MUS-SPEC-10-1264B: Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy
+
+- Precondition: Muster listens on its debugging port, the terminal's bash holds a copy of that socket, and a node server started from that shell listens on 5173.
+- Action: Attribute the listening ports to the chat.
+- Expected result: Only 5173 (node, the user's) is listed; Muster's port is not.
+- Test: `packages/agent-app/tests/child-fds-1264.test.ts::Muster’s own debugging port is never a chat’s local server, even when a shell holds an inherited copy`
+- Environment: Node test runner with synthetic lsof and ps output; no processes are started.
+- Known gaps: Does not run lsof itself.
 - Evidence: UNVERIFIED

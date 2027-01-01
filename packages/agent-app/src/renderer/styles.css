@@ -138,7 +138,8 @@
   --file-purple: #8a4fd0;
   --file-teal: #13837f;
   --text-dim: rgb(29 29 31 / 74%);
-  --text-faint: rgb(29 29 31 / 52%);
+  /* 64%: the faint captions and section labels reach 4.5:1 on every light surface, the sidebar's selected row included (52% gave 3.4:1, #1265 D48). */
+  --text-faint: rgb(29 29 31 / 64%);
   --accent: #3b6a93;
   --danger: #c4314b;
   --ok: #2c7a4f;
@@ -1023,9 +1024,11 @@ textarea:focus-visible {
 .resource-separator { position: absolute; width: 5px; top: 42px; bottom: 0; left: -3px; cursor: col-resize; z-index: 2; touch-action: none; }
 .resource-separator:hover,.resource-separator:focus-visible { background: var(--bg-active); }
 .resource-maximize { flex:none; align-self:center; margin:0 7px 0 3px; background:var(--bg); z-index:2; }
-.app[data-screen='work']:has(.workspace[data-maximized='true']) > .center { display: none; }
+/* #1262: these read the right pane as a later sibling of .center, never as a descendant of .app. A descendant :has() on .app or .center
+   restyled the whole conversation on every key typed in the composer. Specificity matches the old rules. */
+.app[data-screen='work'] > .center:has(~ .workspace[data-maximized='true']) { display: none; }
 .resource-compact-open { position: absolute; top: 10px; right: 12px; z-index: 3; background: var(--bg); -webkit-app-region: no-drag; }
-.app:has(.resource-compact-open) .chat-head { padding-right: 48px; }
+.app > :where(.center):has(~ .resource-compact-open) .chat-head { padding-right: 48px; }
 
 /* Pane layout changes once. The native View Transition snapshots animate on top. */
 .nav-content { height:100%; }

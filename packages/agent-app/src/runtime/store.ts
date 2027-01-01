@@ -13,7 +13,7 @@ import { runSchemaMigrations, type MigrationResult, type SchemaMigration } from 
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from './chat-title.ts';
 import { shellPatchChanges } from './shell-patch.ts';
-import type { TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
+import type { TimelineDigest, TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
 
 /** Transcripts of subagents that run inside a CLI provider (Claude Code Task/Agent): rows keyed by the child thread id, never mixed into the parent timeline. */
 const SUBAGENT_ITEMS_SQL = `
@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS timeline_changes (
   chat_id TEXT NOT NULL, seq INTEGER NOT NULL, revision INTEGER NOT NULL,
   PRIMARY KEY (chat_id, seq));
 CREATE INDEX IF NOT EXISTS timeline_changes_chat_revision ON timeline_changes (chat_id, revision);
+CREATE TABLE IF NOT EXISTS timeline_resets (
+  chat_id TEXT PRIMARY KEY, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS receipts (
   request_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, run_id TEXT NOT NULL, created_at TEXT NOT NULL, fingerprint TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -68,7 +70,7 @@ interface ChatRow {
   snoozed_until?: string | null; snooze_activity?: number | null;
 }
 interface TimelineRow {
-  id: string; chat_id: string; kind: string; text: string; status: string | null;
+  seq: number; id: string; chat_id: string; kind: string; text: string; status: string | null;
   created_at: string; data: string | null;
 }
 
@@ -735,16 +737,47 @@ export class AgentStore {
     return row !== undefined;
   }
 
-  /** Full ordered timeline plus its per-chat cursor, including empty chats. */
-  timelineSnapshot(chatId: string, compact = false): TimelineSnapshot {
-    if (!compact) return {items:this.timeline(chatId), revision:this.timelineRevision(chatId)};
-    // Stream rows so SQLite's raw JSON strings need not coexist with the full parsed array.
-    // Only omit an output when the exact string can be recovered from this row's text.
+  /** Full ordered timeline plus its per-chat cursor, including empty chats. With `window`, only a page of it: the
+   *  latest `limit` rows (and every row from `fromSeq` on), or the `limit` rows just before `beforeSeq`. A chat opens on
+   *  its latest page, so a 100,000-row history is never read, parsed and copied to the renderer just to show its end. */
+  timelineSnapshot(chatId: string, compact = false, window?: {limit?: number; fromSeq?: number; beforeSeq?: number}): TimelineSnapshot {
+    if (!window) {
+      if (!compact) return {items:this.timeline(chatId), revision:this.timelineRevision(chatId)};
+      return {...this.compactRows(this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? ORDER BY seq').iterate(chatId)), revision:this.timelineRevision(chatId)};
+    }
+    const {limit, fromSeq, beforeSeq} = window;
+    // One statement per page: each row carries the chat's first position, so "are there older rows?" needs no extra read.
+    const first = '(SELECT MIN(seq) FROM timeline WHERE chat_id = ?1) AS first_seq';
+    const rows = (beforeSeq !== undefined
+      ? (this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1 AND t.seq < ?2 ORDER BY t.seq DESC LIMIT ?3`).all(chatId, beforeSeq, limit ?? -1)).reverse()
+      : limit === undefined
+        ? this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1 AND t.seq >= ?2 ORDER BY t.seq`).all(chatId, fromSeq ?? 0)
+      // The latest `limit` rows; a re-read also keeps every row from `fromSeq` on, which the reader already paged in.
+      : this.db.prepare(`SELECT t.*, ${first} FROM timeline t WHERE t.chat_id = ?1
+          AND t.seq >= MIN(COALESCE((SELECT seq FROM timeline WHERE chat_id = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2), -1), ?3) ORDER BY t.seq`)
+        .all(chatId, limit - 1, fromSeq ?? Number.MAX_SAFE_INTEGER)) as unknown as Array<TimelineRow & {first_seq: number}>;
+    const page = compact ? this.compactRows(rows) : this.plainRows(rows);
+    const startSeq = page.startSeq ?? beforeSeq;
+    const hasEarlier = rows.length > 0 && rows[0]!.first_seq < rows[0]!.seq;
+    return {items:page.items, revision:this.timelineRevision(chatId), ...(page.outputSpans?.length ? {outputSpans:page.outputSpans} : {}), ...(startSeq !== undefined ? {startSeq} : {}), hasEarlier};
+  }
+
+  private plainRows(rows: Iterable<unknown>): {items: TimelineItem[]; startSeq?: number; outputSpans?: undefined} {
+    const items: TimelineItem[] = [];
+    let startSeq: number | undefined;
+    for (const row of rows) { startSeq ??= (row as TimelineRow).seq; items.push(rowToItem(row as TimelineRow)); }
+    return {items, ...(startSeq !== undefined ? {startSeq} : {})};
+  }
+
+  /** Stream rows so SQLite's raw JSON strings need not coexist with the full parsed array.
+   *  Only omit an output when the exact string can be recovered from this row's text. */
+  private compactRows(rows: Iterable<unknown>): {items: TimelineItem[]; startSeq?: number; outputSpans?: NonNullable<TimelineSnapshot['outputSpans']>} {
     const items: TimelineItem[] = [];
     const outputSpans: NonNullable<TimelineSnapshot['outputSpans']> = [];
-    const rows = this.db.prepare('SELECT * FROM timeline WHERE chat_id = ? ORDER BY seq').iterate(chatId);
+    let startSeq: number | undefined;
     for (const row of rows) {
-      const item = rowToItem(row as unknown as TimelineRow);
+      startSeq ??= (row as TimelineRow).seq;
+      const item = rowToItem(row as TimelineRow);
       const output = item.data?.output;
       if (item.kind === 'tool' && typeof output === 'string' && output.length >= 256) {
         const start = item.text.indexOf(output);
@@ -755,7 +788,7 @@ export class AgentStore {
       }
       items.push(item);
     }
-    return {items, revision:this.timelineRevision(chatId), ...(outputSpans.length ? {outputSpans} : {})};
+    return {items, ...(startSeq !== undefined ? {startSeq} : {}), ...(outputSpans.length ? {outputSpans} : {})};
   }
 
   /** The per-chat timeline cursor alone (no rows): a cheap "did anything change?" probe for caches. */
@@ -765,7 +798,7 @@ export class AgentStore {
   }
 
   /** Return each row changed after `since`, ordered by its original sequence. */
-  timelineChanges(chatId: string, since: number): { items: TimelineItem[]; revision: number } {
+  timelineChanges(chatId: string, since: number): { items: TimelineItem[]; revision: number; seqs?: number[] } {
     if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid timeline revision cursor.');
     const cursor = this.db.prepare('SELECT revision FROM timeline_cursors WHERE chat_id = ?').get(chatId) as { revision: number } | undefined;
     const revision = cursor?.revision ?? 0;
@@ -773,7 +806,53 @@ export class AgentStore {
     const rows = this.db.prepare(
       'SELECT t.* FROM timeline t JOIN timeline_changes c ON c.chat_id = t.chat_id AND c.seq = t.seq WHERE t.chat_id = ? AND c.revision > ? ORDER BY t.seq',
     ).all(chatId, since) as unknown as TimelineRow[];
-    return { items: rows.map(rowToItem), revision };
+    return { items: rows.map(rowToItem), revision, ...(rows.length ? {seqs: rows.map(row => row.seq)} : {}) };
+  }
+
+  /** #1245: one read of what views summarizing a whole chat need from the rows before `beforeSeq`, so a chat opened on its
+   *  latest page still shows its whole Summary, message history, turn list and import banner without reading every row.
+   *  Each user message carries its turn's first reply with visible text (its first 2,000 characters: the turn preview
+   *  reads no more) rather than the reply row itself. Reads keep their paths, not their output. The latest tool row is
+   *  whole (the Summary's "now" line falls back to it). */
+  timelineDigest(chatId: string, beforeSeq: number): TimelineDigest {
+    const rows = this.db.prepare(`WITH t AS (
+        SELECT seq, id, chat_id, kind, text, status, created_at, data,
+          CASE WHEN kind = 'tool' THEN json_extract(data, '$.type') END AS tool_type,
+          -- An older shell edit becomes a file edit on read (rowToItem); its output says so.
+          kind = 'tool' AND status = 'completed' AND json_extract(data, '$.type') = 'commandExecution'
+            AND instr(COALESCE(json_extract(data, '$.aggregatedOutput'), json_extract(data, '$.output'), ''), 'Success. Updated the following files') > 0 AS shell_edit,
+          kind = 'assistant' AND length(trim(substr(text, 1, 2000), char(32, 9, 10, 11, 12, 13, 160))) > 0 AS spoken,
+          SUM(kind = 'user') OVER (ORDER BY seq ROWS UNBOUNDED PRECEDING) AS turn
+        FROM timeline WHERE chat_id = ?1 AND seq < ?2
+      ), ranked AS (
+        SELECT *,
+          CASE WHEN spoken AND turn > 0 THEN ROW_NUMBER() OVER (PARTITION BY turn, spoken ORDER BY seq) END AS reply_rank,
+          CASE WHEN kind = 'tool' THEN ROW_NUMBER() OVER (PARTITION BY kind = 'tool' ORDER BY seq DESC) END AS recent
+        FROM t
+      ), replies AS (SELECT turn, substr(text, 1, 2000) AS reply FROM ranked WHERE reply_rank = 1)
+      SELECT r.seq, r.id, r.chat_id, r.kind, r.status, r.created_at,
+        CASE WHEN r.kind = 'tool' AND r.recent > 1 AND NOT r.shell_edit AND r.tool_type IN ('fileRead', 'imageView', 'commandExecution') THEN '' ELSE r.text END AS text,
+        CASE WHEN r.kind = 'tool' AND r.recent > 1 AND NOT r.shell_edit AND r.tool_type IN ('fileRead', 'imageView', 'commandExecution') THEN json_remove(r.data, '$.output', '$.aggregatedOutput') ELSE r.data END AS data,
+        replies.reply AS reply
+      FROM ranked r LEFT JOIN replies ON r.kind = 'user' AND replies.turn = r.turn
+      WHERE r.kind = 'user'
+        OR (r.kind = 'notice' AND json_extract(r.data, '$.kind') IN ('imported', 'delegated-task'))
+        OR (r.kind = 'tool' AND (r.recent = 1 OR r.shell_edit OR r.tool_type IN ('fileChange', 'collabAgentToolCall', 'fileRead', 'imageView')
+          OR (r.tool_type = 'commandExecution' AND json_extract(r.data, '$.commandActions[0].type') = 'read')))
+      ORDER BY r.seq`).all(chatId, beforeSeq) as unknown as Array<TimelineRow & {reply: string | null}>;
+    const replies: Record<string, string> = {};
+    for (const row of rows) if (row.reply !== null) replies[row.id] = row.reply;
+    return {items: rows.map(rowToItem), seqs: rows.map(row => row.seq), replies, beforeSeq, revision: this.timelineRevision(chatId)};
+  }
+
+  /** #1239: reconnect replay. The rows added or changed after `after` (a revision the client applied), or `reset` when the log
+   *  cannot replay it: the cursor is ahead of this chat, or an Edit › Replace removed rows after it (removals never travel). */
+  timelineSince(chatId: string, after: number): { items: TimelineItem[]; revision: number; after: number; reset?: true; seqs?: number[] } {
+    if (!Number.isSafeInteger(after) || after < 0) throw new Error('Invalid timeline revision cursor.');
+    const revision = this.timelineRevision(chatId);
+    const removed = (this.db.prepare('SELECT revision FROM timeline_resets WHERE chat_id = ?').get(chatId) as { revision: number } | undefined)?.revision ?? 0;
+    if (after > revision || after < removed) return { items: [], revision, after, reset: true };
+    return { ...this.timelineChanges(chatId, after), after };
   }
 
   /** A group reply and its task receipt live in different databases. Reconcile the gap on restart. */
@@ -948,6 +1027,8 @@ export class AgentStore {
       this.db.prepare('DELETE FROM timeline WHERE chat_id = ? AND seq >= ?').run(chatId, row.seq);
       // Deletions never travel as patches; the bump makes every replica take the next snapshot.
       this.db.prepare('INSERT INTO timeline_cursors (chat_id, revision) VALUES (?, 1) ON CONFLICT(chat_id) DO UPDATE SET revision = revision + 1').run(chatId);
+      // #1239: a replay cursor from before this revision cannot see the removal; timelineSince answers reset for it.
+      this.db.prepare('INSERT INTO timeline_resets (chat_id, revision) SELECT chat_id, revision FROM timeline_cursors WHERE chat_id = ? ON CONFLICT(chat_id) DO UPDATE SET revision = excluded.revision').run(chatId);
       this.db.prepare('UPDATE chats SET provider_thread_id = NULL, provider_turn_id = NULL, provider_thread_provider_id = NULL, provider_thread_binding_id = NULL, provider_thread_driver = NULL, provider_thread_model = NULL, recovery = NULL, error = NULL, resume_digest = 1, updated_at = ? WHERE id = ?').run(now(), chatId);
       this.bumpVersion();
     });

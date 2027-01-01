@@ -70,6 +70,11 @@ Boundaries:
 | [MUS-SPEC-14-906N](14-agents-skills-plugins-and-automations.md#mus-spec-14-906n) | paste puts formatted text into a field and the person's clipboard is the same afterwards. | [`MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906O](14-agents-skills-plugins-and-automations.md#mus-spec-14-906o) | Whoever holds the endpoint token cannot end a Take control the person pressed: owner agent is refused, with or without `onlyIfAuto`, and the lease stays the person's; Hand back in Muster still works, and an automatic pause ends only through `onlyIfAuto`. | [`MUS-SPEC-14-906O: the lease endpoint never ends a Take control the person pressed and ends an automatic pause only when asked to`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906P](14-agents-skills-plugins-and-automations.md#mus-spec-14-906p) | While the session is paused for the person's own input in a desktop app the chat's in-app browser tools still run; a Take control the person pressed still stops them with "The user has taken control of the browser". | [`MUS-SPEC-14-906P: a pause for the person's own input leaves the in-app browser working and a Take control they pressed stops it`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-1232A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1232a) | A drag the helper answers with needs_foreground is an error that reads "Couldn't drag: Board's window is behind other windows", says nothing was moved and tells the agent not to bring Board forward itself, never "Done"; the app is not read afterwards; the same drag goes through once the window is in front. | [`MUS-SPEC-14-1232A: a background drag that needs the window in front answers with a refusal, never Done`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-1232B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1232b) | A drag where the app has no window under the pointer answers "Couldn't drag: MusterFixture has no window where the drag starts" and no mouse event reaches the app. | [`MUS-SPEC-14-1232B: the helper posts nothing for a drag where the app has no window in front and answers needs_foreground`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-1244A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1244a) | Before the first read of an app process the helper sets AXManualAccessibility once and waits briefly for the tree; an AppKit app that refuses it is left alone. | [`MUS-SPEC-14-1244A: the first read of an Electron app sets AXManualAccessibility before reading, once per process, and waits for the tree`](../../../packages/agent-app/tests/computer-use-tree-enabler.test.ts) |
+| [MUS-SPEC-14-1244B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1244b) | Older Chromium gets AXEnhancedUserInterface, turned off again when the helper ends; one a screen reader turned on is not touched; a tree that stays thin is waited for once and reported. | [`MUS-SPEC-14-1244B: older Chromium gets AXEnhancedUserInterface, which is turned off again, and a tree that stays thin is noted`](../../../packages/agent-app/tests/computer-use-tree-enabler.test.ts) |
+| [MUS-SPEC-14-1244C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1244c) | In the shipped helper, snapshot() prepares the app first, SIGTERM and the end of input restore, and a thin tree becomes the get_app_state hint. | [`MUS-SPEC-14-1244C: the shipped helper prepares every app before it reads it and restores on SIGTERM and at the end of input`](../../../packages/agent-app/tests/computer-use-tree-enabler.test.ts) |
 | [MUS-SPEC-14-729A](14-agents-skills-plugins-and-automations.md#mus-spec-14-729a) | Claude Code skills and commands from the user folder and a chat folder are listed with descriptions and argument hints; nested commands read `fe:comp`; non-skill folders are skipped. | [`the skills picker lists Claude Code skills and commands from ~/.claude with their descriptions, nested commands as fe:comp, and skips folders that are not skills`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729B](14-agents-skills-plugins-and-automations.md#mus-spec-14-729b) | A picked command on a Claude Code chat goes to Claude Code as `/bar <request>`, Claude Code expands it, and one "Ran /bar" row opens to the expansion. | [`a picked command on a Claude Code chat is sent as /bar with the request as its arguments, Claude Code expands it, and the transcript shows "Ran /bar the login flow"`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-729C](14-agents-skills-plugins-and-automations.md#mus-spec-14-729c) | Entries from the user folder show in every chat folder; a folder's own entries only there, and another folder's entry is refused. | [`~/.claude entries show in every folder; a folder's .claude skills and commands only in that folder`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
@@ -553,7 +558,63 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Known gaps: The main process wiring (the bridge gets the whole lease from `computer.lease`) is mirrored in the test, not run, because the test does not start Electron.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1024 --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 18 passed, 0 failed, 1 skipped; commit 5f8beac266cec79c6217858d99bdb20bfd9ed09d
 
+<a id="mus-spec-14-1244a"></a>
+#### MUS-SPEC-14-1244A: An Electron app is asked for its full tree once, before the first read
+
+- Precondition: The enabler block of `src/native/computer-use-macos.swift` (between `BEGIN tree-enabler` and `END tree-enabler`) is compiled on its own with a stand-in accessibility layer that logs every call. The stand-in has an Electron app whose tree grows from 3 to 180 elements a moment after AXManualAccessibility is set, an AppKit app that refuses it, an older Chromium app that only takes AXEnhancedUserInterface, a Chromium app that already has AXEnhancedUserInterface on, and an Electron app whose tree never fills in.
+- Action: Read each app as `snapshot()` does (prepare, then read), the Electron app twice.
+- Expected result: The first call for the Electron app sets AXManualAccessibility, then waits (less than a second) until the tree has filled in, then reads. Its second read sets nothing, and it never gets AXEnhancedUserInterface. The AppKit app gets one refused AXManualAccessibility and nothing else, with no wait.
+- Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244A: the first read of an Electron app sets AXManualAccessibility before reading, once per process, and waits for the tree`
+- Environment: Node test runner with `swiftc` (macOS or Linux); skipped when `swiftc` is missing. No desktop and no real app.
+- Known gaps: Real Chromium and Electron apps were not driven: whether a given app takes AXManualAccessibility and how long its tree takes to fill in were not measured on a real computer. AXManualAccessibility is left on, as screen readers leave it.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
+
+<a id="mus-spec-14-1244b"></a>
+#### MUS-SPEC-14-1244B: Older Chromium gets AXEnhancedUserInterface back off, and a thin tree is noted
+
+- Precondition: As 1244A.
+- Action: Read the older Chromium app, the app with AXEnhancedUserInterface already on, and the Electron app whose tree never fills in (twice). Ask whether that app is still thin. End the helper.
+- Expected result: The older Chromium app gets AXManualAccessibility (refused), a check of AXEnhancedUserInterface, then AXEnhancedUserInterface on; ending the helper turns it off, and that is the only thing ending does. The app that already had it on is neither set nor turned off. The app whose tree never fills in is set once, waited for ten steps of 100 ms once, and reported thin.
+- Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244B: older Chromium gets AXEnhancedUserInterface, which is turned off again, and a tree that stays thin is noted`
+- Environment: Node test runner with `swiftc` (macOS or Linux); skipped when `swiftc` is missing. No desktop and no real app.
+- Known gaps: Chromium is found by its framework (Electron, the embedded framework, or a "<Name> Framework" with helper apps), not by asking the app. The thin-tree limit of 12 elements was not measured on real apps. A helper killed with SIGKILL leaves AXEnhancedUserInterface on in an older Chromium app until it quits.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
+
+<a id="mus-spec-14-1244c"></a>
+#### MUS-SPEC-14-1244C: The shipped helper prepares each app before reading it
+
+- Precondition: The source of `src/native/computer-use-macos.swift`.
+- Action: Read `snapshot()`, the SIGTERM handler, the end of the input loop and the `state` command.
+- Expected result: The first line of `snapshot()` prepares the app. The SIGTERM handler (Muster stops the helper with SIGTERM) and the end of input both call `restoreAll()` before exiting. A thin tree sets the `hint` that get_app_state shows.
+- Test: `packages/agent-app/tests/computer-use-tree-enabler.test.ts::MUS-SPEC-14-1244C: the shipped helper prepares every app before it reads it and restores on SIGTERM and at the end of input`
+- Environment: Node test runner; any platform.
+- Known gaps: A check of the source, not of the built helper against a real app; the macOS CI build compiles it.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --test tests/computer-use-tree-enabler.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 74a156c0d4fd1b4d44f641fb37d16191c1f975ee
+
 ### Claude Code skills and commands (#729)
+
+
+<a id="mus-spec-14-1232a"></a>
+#### MUS-SPEC-14-1232A: A drag that can't reach the window in the background is refused, never reported as done
+
+- Precondition: The shipped `dist/main/computer-mcp.cjs` runs over stdio with the stand-in helper (`tests/fixtures/computer-use/fake-helper.mjs`). The agent has read the app "Board". The stand-in then plays a Board window behind another window (`needsForeground`).
+- Action: Call drag on Board. Then the window is in front again, and the same drag is called.
+- Expected result: The first drag is an error. Its text starts "Couldn't drag: Board's window is behind other windows", says "Nothing was moved (needs_foreground)" and "Don't bring Board forward yourself". It never says "Done". The app is not read after it. The second drag answers "Done (drag)" and is not an error.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-1232A: a background drag that needs the window in front answers with a refusal, never Done`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The stand-in decides when a window is covered; what the native helper checks is 1232B. Muster never brings a window forward by itself, in Full access too, so the agent can only work another way or ask the person. The chat shows the failure in the step's existing error row; there is no new control to bring the window forward.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1024 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts tests/resource-errors.test.ts tests/device-noun.test.ts tests/design-tokens.test.ts; exit 0; 24 passed, 0 failed, 9 skipped; commit c8cb13c24a1e1bcc13172b778832760fe5aac4de
+
+<a id="mus-spec-14-1232b"></a>
+#### MUS-SPEC-14-1232B: The helper posts nothing for a drag where the app has no window in front
+
+- Precondition: As 721E. The fixture app is open with its one window.
+- Action: Read the app for its window frame. Drag from a point to the right of the window to a point further right.
+- Expected result: The drag is an error that starts "Couldn't drag: MusterFixture has no window where the drag starts". The fixture logs no mouse event from it.
+- Test: `packages/agent-app/tests/computer-use-906.test.ts::MUS-SPEC-14-1232B: the helper posts nothing for a drag where the app has no window in front and answers needs_foreground`
+- Environment: As 906A (macOS with Accessibility granted; skipped elsewhere).
+- Known gaps: The helper refuses a drag that does not start on a slider when, at its start or its end, the top window on screen belongs to another app, or the app has no window under its start. Only the "no window" half is staged here: covering the fixture with another app's window in CI is not reliable. Sliders keep their accessibility fallback and are never refused. A drag over a window of the same app that is not the key window is still posted.
+- Evidence: UNVERIFIED: macOS with Accessibility only; skipped on Linux, runs in the macOS verify job
 
 <a id="mus-spec-14-729a"></a>
 #### MUS-SPEC-14-729A: Claude Code skills and commands are listed in the picker

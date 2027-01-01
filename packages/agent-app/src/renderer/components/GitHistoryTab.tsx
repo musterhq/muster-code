@@ -4,7 +4,8 @@ import {ArrowLeftRight, ArrowRight, Check, Copy, GitCommitHorizontal, GitMerge, 
 import {GIT_EMPTY_TREE, type GitCommit, type GitCommitDetail, type GitCompareResult, type GitHistoryFile, type GitRefDiff} from '../../shared/domains/git-protocol';
 import {invoke, subscribe} from '../bridge';
 import {editorFromFile} from '../diffEditorModel';
-import {buildCumulativeFileDiff} from '../inlineFileDiffModel';
+import {cumulativeFromHunks} from '../inlineFileDiffModel';
+import {useReviewHunks} from '../useReviewHunks';
 import type {WorkspaceTab} from '../store';
 import {useStoreSelector} from '../useStore';
 import {compactAge, exactTime} from '../relativeTime';
@@ -34,13 +35,15 @@ export function RefFileDiff({folderId, base, head, file}: {folderId: string; bas
     return () => { live = false; };
   }, [folderId, base, head, file.path, file.previousPath, key]);
   const current = state?.key === key ? state : undefined;
+  const text = current?.value && !current.value.binary ? current.value : undefined;
+  const hunks = useReviewHunks(text?.before, text?.after);
   const model = useMemo(() => {
-    if (!current?.value || current.value.binary) return undefined;
-    const cumulative = buildCumulativeFileDiff(current.value.before, current.value.after);
+    if (!text || !hunks.value || hunks.pending) return undefined;
+    const cumulative = cumulativeFromHunks(hunks.value.after, hunks.value.hunks);
     return cumulative.state === 'unavailable' ? null : editorFromFile(cumulative.rows);
-  }, [current]);
+  }, [text, hunks.value, hunks.pending]);
   if (current?.error) return <ResourceState kind="error" message={gitErrorMessage(current.error) ?? current.error} compact/>;
-  if (!current?.value) return <ResourceState kind="loading" label={`Loading ${file.path}`} rows={4} compact/>;
+  if (!current?.value || (text && model === undefined)) return <ResourceState kind="loading" label={`Loading ${file.path}`} rows={4} compact/>;
   if (current.value.binary) return <div className="git-history-note" role="status">Binary file · no text diff</div>;
   if (model === null) return <div className="git-history-note" role="status">This file is too large to diff in the app.</div>;
   if (model && !model.hunks.length) return <div className="git-history-note" role="status">{file.previousPath ? 'Renamed without content changes.' : 'No text changes.'}</div>;
