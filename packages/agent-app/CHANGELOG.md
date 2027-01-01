@@ -22,6 +22,10 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Line counts agree everywhere. A new file's final newline no longer counts as an extra line, and a file created at the start of a turn is no longer left out of the turn's total.
 - Changes now shows an edit the file view sent you there to review, such as a line replaced by thousands of generated lines, instead of saying it is too complex.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
+- Deleting a note in Memory also stops agents recalling the memory engine's copy of it, and the engine copy is queued for deletion. Corrected notes no longer come back from the engine either.
+- Saved preferences reach an agent only when they relate to the request. At most two others ride along, on their own line, so they no longer push out the notes the request needs.
+- A memory engine that does not answer or fails is skipped for a minute instead of adding seconds to every turn, and Memory status says it is not connected.
+- Suggested memory notes after a run hold what was learned, not your request followed by "Done… Review the changes". Notes saved automatically after completed runs hold only that outcome.
 - Pages an agent shows in the chat open at the right height for your window or phone, sit on the chat background, and are checked by the agent before you see them.
 - On Linux, terminals and commands no longer inherit Muster's open files and sockets, and Muster's own debugging port is no longer shown as a local server. (#1264)
 - An HTTP 500 from a provider shows the provider's error while Muster retries, and is no longer reported as a rate limit with automatic resume. (#1264)
