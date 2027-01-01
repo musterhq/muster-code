@@ -40,6 +40,7 @@ Boundaries:
 | [MUS-SPEC-17-663E](17-usage-cost-and-ledger.md#mus-spec-17-663e) | The Dashboard prices cache writes at the cache-write rate and counts estimated turns. | [`#663 the Dashboard prices cache writes at the cache-write rate and counts estimated turns`](../../../packages/agent-app/tests/cache-write-663.test.ts) |
 | [MUS-SPEC-17-663F](17-usage-cost-and-ledger.md#mus-spec-17-663f) | The chat usage report carries cache-write tokens, prices them at 1.25x input, and keeps old rows. | [`#663 the chat usage report carries cache-write tokens, prices them at 1.25x input, and keeps old rows`](../../../packages/agent-app/tests/cache-write-663.test.ts) |
 | [MUS-SPEC-17-663G](17-usage-cost-and-ledger.md#mus-spec-17-663g) | A Receipt shows estimate beside the cost of a partial turn and nothing for a complete one. | [`#663 a Receipt says estimate when its cost is partial`](../../../packages/agent-app/tests/hub-components.tsx) |
+| [MUS-SPEC-17-1293A](17-usage-cost-and-ledger.md#mus-spec-17-1293a) | A three-round OpenAI-compatible turn sends three usage reports, and its ledger receipt records 6,000 input, 4,200 cached and 60 output tokens (the sum of the rounds, not the last round's 3,000 input); the context meter still shows the latest request's 3,030 tokens. | [`#1293 a three-round HTTP turn records the input, cached input and output of every round in the ledger`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
 
 ### Files in a Receipt
 
@@ -318,3 +319,16 @@ Boundaries:
 - Environment: Node and linkedom with the real renderer and a fixture bridge; responsive navigation uses a window media-query fixture. No desktop app or network.
 - Known gaps: Does not exercise a live provider or imported history database. Visual layout is checked separately in a browser harness.
 - Evidence: UNVERIFIED
+
+### Every round of an HTTP turn is billed (#1293)
+
+<a id="mus-spec-17-1293a"></a>
+#### MUS-SPEC-17-1293A: a three-round HTTP turn records the input, cached input and output of every round in the ledger
+
+- Precondition: An OpenAI-compatible endpoint whose turn runs two tool rounds and a final answer, reporting 1,000/2,000/3,000 input, 200/1,500/2,500 cached and 10/20/30 output tokens.
+- Action: Run the turn, then feed its events to the turn ledger through the run hooks and fold them into the context meter.
+- Expected result: The turn sends one usage report per round. The ledger receipt records 6,000 input, 4,200 cached and 60 output tokens; before #1293 it recorded 3,000 input. The context meter reads 3,030, the latest request.
+- Test: `packages/agent-app/tests/http-usage-retry-cap-1293.test.ts::#1293 a three-round HTTP turn records the input, cached input and output of every round in the ledger`
+- Environment: Node test runner with a fake fetch, a temp folder for the directory tool and an in-memory ledger database; no provider or network.
+- Known gaps: The Anthropic Messages lane (claude-messages.ts) still reports one summary per turn and is not covered here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/http-usage-retry-cap-1293.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit 1f8947c5c5d6a925a0f6368ce5233f46aabf9f94
