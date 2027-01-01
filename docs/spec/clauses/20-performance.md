@@ -331,11 +331,11 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 
 - Precondition: The app shows the empty chat, then the long chat. The composer has focus.
 - Action: Type 20 characters one at a time in each chat, after 3 warm-up keys, waiting for the frame after each key. Each chat is first left until its frames are quiet.
-- Expected result: The long chat has more than 6,000 elements. The lower-quartile time from a key to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 73 to 93 ms against 16 to 17 ms (ratio 4.3 to 5.6). After: about 17 ms against 17 ms, and at most ratio 1.9 with four CPU cores kept busy.
+- Expected result: The long chat has more than 6,000 elements. The lower-quartile time from a key to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 73 to 93 ms against 16 to 17 ms (ratio 4.3 to 5.7). After: 16 to 20 ms against 17 ms, and at most ratio 1.9 with four CPU cores kept busy.
 - Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::typing in a long chat costs about what it costs in an empty chat`
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Measure: wall time, as a ratio. Keys are typed by setting the field's value and sending an input event, not with the operating system's keyboard or an input method. Headless Chrome stands in for the packaged Electron window.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
 
 <a id="mus-spec-20-1262b"></a>
 #### MUS-SPEC-20-1262B: A key in the composer reads no sizes from the page
@@ -346,18 +346,18 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a key typed in the composer reads no sizes from the page`
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Only `scrollHeight` and `getComputedStyle` are counted; other layout reads such as `getBoundingClientRect` are not. Where CSS cannot size the field, the composer still measures itself.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
 
 <a id="mus-spec-20-1262c"></a>
 #### MUS-SPEC-20-1262C: A streamed chunk in a long chat costs about what it costs in an empty chat
 
 - Precondition: A chat with no rows and a chat with the five long replies. Each is marked running.
 - Action: Stream a reply of 20 growing chunks into each chat, as the runtime patches a running turn, waiting for the frame after each chunk. Each chat is first left until its frames are quiet.
-- Expected result: The lower-quartile time from a chunk to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 83 to 85 ms against 24 ms (ratio 3.4 to 3.6). After: 17 to 22 ms against 19 to 21 ms.
+- Expected result: The lower-quartile time from a chunk to the end of its frame in the long chat is at most 2.5 times that of the empty chat. Measured locally on the parent commit: 79 to 85 ms against 21 to 24 ms (ratio 3.4 to 3.7). After: 17 to 22 ms against 18 to 21 ms.
 - Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a streamed chunk in a long chat costs about what it costs in an empty chat`
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Measure: wall time, as a ratio. It does not cover the cost of parsing the growing reply or of sending it to the window, which grow with the reply, not with the chat.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
 
 <a id="mus-spec-20-1262d"></a>
 #### MUS-SPEC-20-1262D: Keeping a streaming reply in view reads the transcript height at most twice per chunk
@@ -368,7 +368,7 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::keeping a streaming reply in view reads the transcript height at most twice per chunk`
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Reads made inside scroll events (the list library's own scroll handler and the reading-position check) are not counted.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
 
 <a id="mus-spec-20-1262e"></a>
 #### MUS-SPEC-20-1262E: A streamed chunk renders only the row that grew
@@ -379,4 +379,4 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Test: `packages/agent-app/tests/long-chat-layout-1262.browser.tsx::a streamed chunk re-renders only the row that grew`
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Counts rows only; other parts of the chat screen that render on each chunk are not limited here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
