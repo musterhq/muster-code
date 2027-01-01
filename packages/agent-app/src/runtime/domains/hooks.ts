@@ -35,6 +35,7 @@ export function createDomainHooks() {
   const attentionObservers = new Set<(event: AttentionChange) => void>();
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
+  let restartHoldResolver: ((chatId: string) => boolean) | undefined;
   const agentEvents = new Set<(event: AgentEvent) => void>();
   let defaults: ChatDefaultsResolver | undefined, environment: RunEnvironmentResolver | undefined, toolPolicy: ToolPolicyResolver | undefined, commitIdentity: ((folderId: string) => { name: string; email: string } | null) | undefined, worktreeRecorder: ((projectId: string, taskId: string, folderId: string) => void) | undefined;
   let automated: AutomatedWorktreeResolver | undefined;
@@ -79,6 +80,7 @@ export function createDomainHooks() {
     setRemoteAgentResolver(fn) { remoteAgent = fn; },
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
+    setRestartHoldResolver(fn) { restartHoldResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
     setSendData(fn) { sendData = fn; },
     onAgentEvent: fn => add(agentEvents, fn),
@@ -167,6 +169,8 @@ export function createDomainHooks() {
     },
     /** The unattended run working in this chat, or null. A resolver that throws says nothing is unattended, so the ordinary (attended) rules apply. */
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
+    /** True when a restart cut an automation run short in this chat, so the chat is not continued automatically. */
+    restartHeld(chatId: string): boolean { try { return restartHoldResolver?.(chatId) === true; } catch { return false; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
     chatDefaults(input: { folderId?: string; projectId?: string }): ChatDefaults {
       try { return defaults?.(input) ?? {}; } catch { return {}; }
