@@ -41,7 +41,8 @@ test('connector requests are explicit; ordinary coding prose does not load ChatG
 test('lean Codex features: apps stay off for models without deferred tool search until a chat asks for a connector',()=>{
   assert.deepEqual(leanCodexFeatureOverrides({toolSearch:false,connectorsRequested:false}),['features.recommended_plugins=false','features.goals=false','features.apps=false']);
   assert.deepEqual(leanCodexFeatureOverrides({connectorsRequested:false}),['features.recommended_plugins=false','features.goals=false','features.apps=false'],'unknown catalog support counts as no deferral');
-  assert.deepEqual(leanCodexFeatureOverrides({toolSearch:true,connectorsRequested:false}),['features.recommended_plugins=false','features.goals=false'],'deferred tools are cheap: keep connectors');
+  assert.deepEqual(leanCodexFeatureOverrides({toolSearch:true,connectorsRequested:false}),['features.recommended_plugins=false','features.goals=false','features.apps=false'],'#1323: tool search does not make a whole catalog cheap; connectors wait until the chat needs one');
+  assert.deepEqual(leanCodexFeatureOverrides({toolSearch:true,connectorsRequested:true,apps:['connector_figma']}),['features.recommended_plugins=false','features.goals=false','apps._default.enabled=false','apps.connector_figma.enabled=true'],'#1323: and then only the connectors it needs');
   assert.deepEqual(leanCodexFeatureOverrides({toolSearch:false,connectorsRequested:true}),['features.recommended_plugins=false','features.goals=false']);
   assert.ok(leanCodexFeatureOverrides({toolSearch:true,connectorsRequested:true,policy:'never'}).includes('features.apps=false'));
   assert.ok(!leanCodexFeatureOverrides({toolSearch:false,connectorsRequested:false,policy:'always'}).includes('features.apps=false'));

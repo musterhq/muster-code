@@ -5,6 +5,7 @@ import type { ReviewBaseline } from '../../shared/domains/review-protocol.ts';
 import { captureBaseline, releaseChatBaselines, ReviewBaselineStore, sweepBaselineRefs } from '../review-baseline.ts';
 import { git, parseBaseline, reviewChanges, reviewFileDiff, stageAll, stageHunk, undoFile, undoHunk } from '../review.ts';
 import type { DomainContext, DomainModule } from './types.ts';
+import { bounded, RUN_SETTLED_DRAIN_MS } from './hooks.ts';
 import { samePath } from '../../shared/path-normalize.ts';
 
 const text = (value: unknown, label: string, max = 4096): string => {
@@ -74,9 +75,9 @@ export function createReviewDomain(context: DomainContext): DomainModule {
     return folders.find(entry => samePath(entry.path, cwd) || samePath(entry.path, real))?.id ?? (preferred && folders.some(entry => entry.id === preferred) ? preferred : null);
   };
   // Pins left behind by a crash are swept once per launch, on the first turn (not at startup, which has enough to do).
-  let swept = false;
+  let swept = false, sweep: Promise<unknown> = Promise.resolve();
   const off = context.hooks.onRunStarted(run => {
-    if (!swept) { swept = true; void sweepBaselineRefs(baselines()); }
+    if (!swept) { swept = true; sweep = sweepBaselineRefs(baselines()).catch(() => undefined); }
     // Fire-and-forget: see the design note above. Not awaited, and not `async`,
     // so this returns synchronously and never adds a subprocess-shaped delay
     // to domainHooks.runStarted()'s Promise.all.
@@ -173,6 +174,7 @@ export function createReviewDomain(context: DomainContext): DomainModule {
       },
       'review.stageAll': async input => { const target = folder(input.folderId); await stageAll(target.path); changed(target); },
     },
-    dispose: () => { off(); offChange?.(); offRemoval?.(); },
+    // A baseline capture still running writes into the repository (a tree snapshot, a pin ref): let it finish before the runtime stops.
+    dispose: async () => { off(); offChange?.(); offRemoval?.(); await bounded(() => Promise.allSettled([sweep, ...[...pending.values()].map(entry => entry.promise)]), RUN_SETTLED_DRAIN_MS); },
   };
 }

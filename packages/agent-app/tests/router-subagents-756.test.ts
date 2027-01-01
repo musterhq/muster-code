@@ -47,5 +47,7 @@ test('a router chat that asks for Figma loads only the Figma connector and keeps
   const plain=await send('Thanks, carry on');
   assert.deepEqual(apps(plain),apps(later),'a follow-up without a connector name keeps the same connectors');
   assert.deepEqual(apps(await (await routerChat(t)).send('Refactor the parser and spawn sub-agents for the tests')),['features.apps=false'],'no connector asked: none load');
-  assert.deepEqual(apps(await (await routerChat(t,true)).send('Check the latest frames in my Figma file')),[],'tool search defers the whole catalog: nothing is scoped');
+  // #1323: a model with tool search is scoped the same way; the whole catalog no longer rides along.
+  assert.deepEqual(apps(await (await routerChat(t,true)).send('Check the latest frames in my Figma file')),['apps._default.enabled=false',`apps.${FIGMA}.enabled=true`],'tool search: only Figma too');
+  assert.deepEqual(apps(await (await routerChat(t,true)).send('Refactor the parser')),['features.apps=false'],'tool search and no connector asked: none load');
 });

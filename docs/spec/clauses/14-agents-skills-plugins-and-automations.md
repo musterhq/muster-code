@@ -113,7 +113,11 @@ Boundaries:
 | [MUS-SPEC-14-732I](14-agents-skills-plugins-and-automations.md#mus-spec-14-732i) | A command folder swapped for a link to an outside folder while a command is read is refused, even if every check sees it restored | [`a command folder swapped for a link to an outside folder while it is read is refused, even if every check sees the folder restored`](../../../packages/agent-app/tests/confined-read-729.test.ts) |
 | [MUS-SPEC-14-732J](14-agents-skills-plugins-and-automations.md#mus-spec-14-732j) | A command's arguments reach the run as typed: a quoted argument stays whole in $0, $1…, its spacing and the command's own name inside it are kept, inlined and native | [`an inlined command keeps a quoted argument whole, splitting its arguments the way Claude Code does`](../../../packages/agent-app/tests/claude-skills-729.test.ts) |
 | [MUS-SPEC-14-732K](14-agents-skills-plugins-and-automations.md#mus-spec-14-732k) | The app's real image scaler shrinks a large plugin logo so it shows; an undecodable one keeps the monogram | [`a plugin logo over the icon budget is scaled by the app's real image scaler and shown; one it cannot decode keeps the monogram`](../../../packages/agent-app/tests/large-logo-729.electron.ts) |
-| [MUS-SPEC-14-756A](14-agents-skills-plugins-and-automations.md#mus-spec-14-756a) | On a router model without tool search, a chat that names Figma (then Google Drive) loads only those connectors, keeps sub-agents on and never loads the whole connector catalog; no connector asked means none load; tool search keeps the catalog deferred. | [`a router chat that asks for Figma loads only the Figma connector and keeps sub-agents on, turn after turn`](../../../packages/agent-app/tests/router-subagents-756.test.ts) |
+| [MUS-SPEC-14-756A](14-agents-skills-plugins-and-automations.md#mus-spec-14-756a) | On a router model without tool search, a chat that names Figma (then Google Drive) loads only those connectors, keeps sub-agents on and never loads the whole connector catalog; no connector asked means none load; a model with tool search is scoped the same way (#1323). | [`a router chat that asks for Figma loads only the Figma connector and keeps sub-agents on, turn after turn`](../../../packages/agent-app/tests/router-subagents-756.test.ts) |
+| [MUS-SPEC-14-1323A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1323a) | With 18 connectors (835 tools) cached, a first request that names none turns connectors off on models with and without tool search, keeps sub-agents on, offers the lookup and its note; a Figma request then loads only Figma’s 46 tools, and a later turn keeps them. | [`with 835 connector tools enabled and none used, the first request carries no connector schema; a named connector brings only its own tools`](../../../packages/agent-app/tests/connector-packs-1323.test.ts) |
+| [MUS-SPEC-14-1323B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1323b) | An unmatched app link still loads the catalog; after the agent used a Figma tool the next turn loads only Figma; after a restart a chat whose history named Google Drive loads only Drive. | [`a connector the chat used stays loaded, alone, and a chat that named one keeps it after a restart`](../../../packages/agent-app/tests/connector-packs-1323.test.ts) |
+| [MUS-SPEC-14-1323C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1323c) | find_connectors lists GitHub by name, id and one-line description, filtered by the query; load_connector loads it; Muster starts one next turn itself, with only GitHub and sub-agents on. | [`the agent finds and loads a connector through the lookup, and its next turn starts with only that connector’s tools`](../../../packages/agent-app/tests/connector-packs-1323.test.ts) |
+| [MUS-SPEC-14-1323D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1323d) | An unknown name and an empty catalog are refused; a second load says it is already loaded; a load is reported once; history counts a named, a loaded and a used connector and nothing from prose or replies; the lookup never blocks the Messages lane and neither other lane gets its server or note. | [`the lookup refuses an unknown connector and says when one is already loaded; history counts names, uses and loads; other lanes never get it`](../../../packages/agent-app/tests/connector-packs-1323.test.ts) |
 | [MUS-SPEC-14-772B](14-agents-skills-plugins-and-automations.md#mus-spec-14-772b) | The person's own skills and plugins stay linked; another app's docx skill and documents/pdf plugins are left out; Muster's four skills are installed; the person's home is untouched. | [`Muster's home links the person's own skills and plugins but not another app's office ones, and installs Muster's`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-14-772C](14-agents-skills-plugins-and-automations.md#mus-spec-14-772c) | Only agent chats get muster_office and a note naming Muster's four skill files; the Messages route drops both and router chats keep their route. | [`agent chats get the muster_office server and a note naming Muster's skills; router chats are not forced off their route`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
 | [MUS-SPEC-14-772D](14-agents-skills-plugins-and-automations.md#mus-spec-14-772d) | With office_setup's command, ES module imports and require() of the office libraries work from any folder; a project's own copy still wins. | [`the office libraries resolve from an agent script's own working folder, by import and by require`](../../../packages/agent-app/tests/office-skills-772.test.ts) |
@@ -1076,12 +1080,58 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 #### MUS-SPEC-14-756A: A router chat that uses a connector keeps its sub-agents
 
 - Precondition: A Codex route on a router model with no tool search; the Codex home's connector cache lists Figma, GitHub and Google Drive.
-- Action: Send "Check the latest frames in my Figma file and spawn two sub-agents to review them", then "Now open a draft in Google Drive with the summary", then "Thanks, carry on". Separately, send a request that names no connector, and a Figma request on a model with tool search.
-- Expected result: Every launch turns sub-agents on. The first loads only Figma (`apps._default.enabled=false` plus Figma's id); the second adds Google Drive; the follow-up keeps both; GitHub never loads. A chat that names no connector loads none, and a model with tool search gets the catalog deferred with nothing scoped.
+- Action: Send "Check the latest frames in my Figma file and spawn two sub-agents to review them", then "Now open a draft in Google Drive with the summary", then "Thanks, carry on". Separately, send a request that names no connector, and a Figma request and a plain request on a model with tool search.
+- Expected result: Every launch turns sub-agents on. The first loads only Figma (`apps._default.enabled=false` plus Figma's id); the second adds Google Drive; the follow-up keeps both; GitHub never loads. A chat that names no connector loads none, and (#1323) a model with tool search loads only Figma too, or no connector when none is asked.
 - Test: `packages/agent-app/tests/router-subagents-756.test.ts::a router chat that asks for Figma loads only the Figma connector and keeps sub-agents on, turn after turn`
 - Environment: Node test runner; the real service and provider adapter with a fake Codex core; no network.
 - Known gaps: A connector request Muster cannot match to a cached connector (an unknown name, or "Codex apps" in general) still loads the whole catalog, as before.
-- Evidence: local; ~/.muster-work/review/756/green.log; exit 0; 1 passed, 0 failed, 0 skipped; commit 1a3ac4fdddd9e638abb3e1d9ffe7d9c04d26f70d
+- Evidence: UNVERIFIED: the tool search leg changed in #1323
+
+### Connector tool packs on demand (#1323)
+
+<a id="mus-spec-14-1323a"></a>
+#### MUS-SPEC-14-1323A: Connector tools wait until a chat needs them
+
+- Precondition: An app-server route whose connector cache lists 18 connectors with 835 tools (about the measured catalog), on a model with tool search and on one without.
+- Action: Send "Refactor the parser and spawn sub-agents for the tests", then "Check the latest frames in my Figma file", then "Thanks, carry on".
+- Expected result: The first launch has connectors off (`features.apps=false`), so no connector schema rides on it, while sub-agents stay on and the muster_connectors lookup and its note are offered; Muster's part of the request stays under a twentieth of the 258k window, where the whole catalog alone is over it. The Figma message loads only Figma (46 tools); the follow-up keeps it.
+- Test: `packages/agent-app/tests/connector-packs-1323.test.ts::with 835 connector tools enabled and none used, the first request carries no connector schema; a named connector brings only its own tools`
+- Environment: Node test runner; the real service and provider adapter with a fake app-server core; no network. Tool counts and sizes are computed from the launch's overrides and the cached catalog.
+- Known gaps: The request the app-server would build is modelled from its overrides, not captured from a real app-server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1323b"></a>
+#### MUS-SPEC-14-1323B: A connector the chat used or named stays loaded after a restart
+
+- Precondition: The same route on a model with tool search.
+- Action: Send a message with an app link that matches no cached connector while the agent calls one Figma tool, then "Good, now tidy up the copy". In another chat, send "Open a draft in Google Drive with the summary", restart Muster, and send "and make the title shorter".
+- Expected result: The unmatched link loads the catalog, as before; the next turn loads only Figma. After the restart the first turn loads only Google Drive.
+- Test: `packages/agent-app/tests/connector-packs-1323.test.ts::a connector the chat used stays loaded, alone, and a chat that named one keeps it after a restart`
+- Environment: Node test runner; the real service and provider adapter with a fake app-server core; no network.
+- Known gaps: A connector used through the catalog is recognised by its tool name in the cache; a tool the cache does not list is not.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1323c"></a>
+#### MUS-SPEC-14-1323C: The agent loads a connector through the lookup
+
+- Precondition: The same route on a model without tool search; the real muster_connectors tool host.
+- Action: During the first turn ("Triage the open issues in our tracker") the agent calls find_connectors with "git" and load_connector with GitHub.
+- Expected result: The first turn runs without connectors. find_connectors lists GitHub by name, id and one-line description, and no unmatched connector; load_connector answers that GitHub (91 tools) is loaded. When the turn completes Muster starts one more turn itself, saying the connector is loaded, with only GitHub loaded and sub-agents on, and no further turn.
+- Test: `packages/agent-app/tests/connector-packs-1323.test.ts::the agent finds and loads a connector through the lookup, and its next turn starts with only that connector’s tools`
+- Environment: Node test runner; the real service, provider adapter and tool host over loopback HTTP with a fake app-server core; no network.
+- Known gaps: The connector reaches the agent on the next turn, not the same one: the app-server reads its tool list when a session starts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1323d"></a>
+#### MUS-SPEC-14-1323D: The lookup refuses what it cannot load
+
+- Precondition: A catalog of the 18 connectors and a fresh connector record.
+- Action: Load an unknown name, list with an empty catalog, load Figma twice, then read the loads back; read connector needs from a chat history; build a run with the lookup for the two other lanes.
+- Expected result: An unknown name and an empty catalog give tool errors; the second Figma load says it is already loaded; Figma is reported once as loaded during the turn. History counts Slack (named), Linear (loaded) and Stripe (a used tool), and nothing from prose or an assistant reply. A run carrying the lookup may still go to the Messages lane, and neither that lane nor the coding-CLI lane gets the lookup server or its note.
+- Test: `packages/agent-app/tests/connector-packs-1323.test.ts::the lookup refuses an unknown connector and says when one is already loaded; history counts names, uses and loads; other lanes never get it`
+- Environment: Node test runner; pure functions.
+- Known gaps: None.
+- Evidence: UNVERIFIED
 
 ### Muster office skills (#772-#775)
 

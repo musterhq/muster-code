@@ -132,6 +132,10 @@ try {
   failed = true; console.error(error instanceof Error ? error.stack : error);
 } finally {
   for (const resolve of gates.values()) resolve({status: 'completed', finalMessage: ''});
-  await service.dispose(); await rm(root, {recursive: true, force: true});
+  await service.dispose();
+  // Dispose waits for the runtime's own Git work (turn snapshots write into the repository's objects); none may outlive it.
+  const children = (process as unknown as {_getActiveHandles(): unknown[]})._getActiveHandles().filter((handle): handle is {spawnargs: string[]} => (handle as {constructor?: {name?: string}})?.constructor?.name === 'ChildProcess');
+  if (children.length) { failed = true; console.error(`still running after dispose: ${children.map(child => child.spawnargs.join(' ')).join(' | ')}`); }
+  await rm(root, {recursive: true, force: true});
 }
 process.exit(failed ? 1 : 0);

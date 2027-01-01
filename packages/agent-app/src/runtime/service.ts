@@ -14,7 +14,7 @@ import { createSnapshotCoalescer } from './snapshot-coalescer.ts';
 import { HindsightService } from './hindsight-service.ts';
 import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox } from './memory-context.ts';
 import { createHash } from 'node:crypto';
-import { promises as fs, existsSync, mkdirSync, copyFileSync, statSync } from 'node:fs';
+import { promises as fs, existsSync, mkdirSync, copyFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve, relative } from 'node:path';
 import { rescanProviderListings, setProviderListingStore } from './provider-instances.ts';
 import type { FastDecision } from '../shared/fast-mode.ts';
@@ -77,7 +77,8 @@ import { ChatAttachments, attachedFileLines } from './attachments.ts';
 import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, RunAttemptBudget, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
 import { IMAGES_OMITTED_EVENT, imagesOmittedNotice } from './adapters/request-size.ts';
 import { MODEL_SUBSTITUTED_EVENT } from './adapters/http-chat.ts';
-import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
+import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, connectorPolicy, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
+import { CONNECTOR_MCP, CONNECTOR_TOOL_NOTE, CONNECTOR_TOOL_SPECS, ConnectorUse, callConnectorTool, connectorsLoadedText } from './connector-use.ts';
 import { createDomainHooks } from './domains/hooks.ts';
 import { createDomains } from './domains/index.ts';
 import { CHAT_CREATE_ID, type DomainFactory } from './domains/types.ts';
@@ -207,6 +208,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** Hosted server only: opens the connected services of the person this run is for, when the run starts (the server decides who, or says no). The session ends with the run. */ connectedServices?: OpenConnectedServices;
   /** Hosted server only: what a project's lead is told when that project's tickets are on the server (null: they are this runtime's own). */ coordinatorBrief?: import('./domains/types.ts').CoordinatorBriefResolver;
   /** Serve the ask_user MCP server to CLI routes (default: on outside tests). */ askUserTools?: boolean;
+  /** #1323: serve the muster_connectors lookup to app-server routes that list connectors (default: on outside tests). */ connectorTools?: boolean;
   /** #842: how long a secret or sudo card waits for the person (tests shorten it). */ secretWaitMs?: number; sudoWaitMs?: number;
   /** #842: the 1Password CLI; null turns it off, undefined finds `op` on PATH. */ onePasswordCli?: string | null;
   /** #729: scales plugin logos that are over the icon budget (the app passes Electron's nativeImage). */ downscaleIcon?: IconDownscaler;
@@ -800,6 +802,21 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     }
     return Object.keys(extra).length ? {...runOptions, configOverrides: {...runOptions.configOverrides, ...extra}} : runOptions;
   }
+  // #1323: connector tool packs load only when a chat needs them (connector-use.ts); the lookup lets the agent load one.
+  const connectorUse = new ConnectorUse();
+  const chatConnectorCatalog = (chatId: string) => { const providerId = store.chat(chatId)?.providerId; return providerId && provider.connectorCatalog ? provider.connectorCatalog(providerId) : []; };
+  let connectorHost: ToolHost | undefined, connectorLauncher: string | undefined;
+  if (options.connectorTools ?? !process.env.NODE_TEST_CONTEXT) {
+    connectorHost = new ToolHost({dir: join(options.dataDir, 'agent-tools', 'connectors'), name: CONNECTOR_MCP, title: 'Muster connectors', specs: CONNECTOR_TOOL_SPECS, execPath: process.execPath,
+      run: (chatId, tool, args) => callConnectorTool(connectorUse, chatId, chatConnectorCatalog(chatId), tool, args)});
+    void connectorHost.start().then(launcher => { connectorLauncher = launcher; }, error => console.warn(`Connector lookup tool unavailable: ${error instanceof Error ? error.message : String(error)}`));
+  }
+  /** Adds the muster_connectors lookup to an app-server run whose route lists connectors (the only routes that have them). */
+  function withConnectorTools<T extends {configOverrides?: Record<string, unknown>; developerInstructions?: string}>(chatId: string, runOptions: T): T {
+    if (!connectorHost || !connectorLauncher || connectorPolicy() !== 'auto' || !chatConnectorCatalog(chatId).length) return runOptions;
+    const overrides = {[`mcp_servers.${CONNECTOR_MCP}.command`]: connectorLauncher, [`mcp_servers.${CONNECTOR_MCP}.env.MUSTER_CHAT_ID`]: chatId, [`mcp_servers.${CONNECTOR_MCP}.env.MUSTER_CHAT_TOKEN`]: connectorHost.chatToken(chatId), [`mcp_servers.${CONNECTOR_MCP}.tool_timeout_sec`]: 30};
+    return {...runOptions, configOverrides: {...runOptions.configOverrides, ...overrides}, developerInstructions: [runOptions.developerInstructions, CONNECTOR_TOOL_NOTE].filter(Boolean).join('\n\n')};
+  }
   // A question may be answered from several surfaces. Only acknowledge the card
   // once this exact answer has been accepted, without creating a deferred send.
   const answeringAsked = new Map<string, {answer:string; delivery:Promise<void>}>();
@@ -1100,7 +1117,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // #910: a thread the provider compacted keeps only its own summary of the chat: say every earlier request once, word for word.
     // A digest already carries them. A message sent again (a rerun of an earlier one) is not its own history.
     const askHistory = () => { const items = store.timeline(chatId), at = invoked.reuseUserItemId ? items.findIndex(entry => entry.id === invoked.reuseUserItemId) : -1; return at < 0 ? items : items.slice(0, at); };
-    const asks = !digest && store.needsAsks(chatId) ? askLedger(askHistory(), askLedgerBudget(handoverWindow)) : '';
+    const asks = !digest && store.needsAsks(chatId) ? askLedger(askHistory(), askLedgerBudget(handoverWindow), item => keepLongAsk(chatId, item)) : '';
     // #1316: cards that lapsed across a restart are told to the agent once, with the next message that reaches it.
     const lapsed = store.untoldApprovals(chatId), lapsedNote = lapsed.length ? lapsedApprovalsNote(lapsed.map(approvalSubject)) : '';
     const files = attachments.resolve(chatId, attachmentIds);
@@ -1198,6 +1215,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         let runOptions = withAskUser(chat.id, hooked ? await domainHooks.resolveRunOptions(chat) : {});
         // No host tool tokens, project secrets or relay configuration in hosted turns.
         if (options.memoryAccess) runOptions = { ...runOptions, configOverrides: undefined };
+        else if (!run.remote) runOptions = withConnectorTools(chat.id, runOptions);
         if(chat.assistant){
           const identity='Your display name is '+JSON.stringify(chat.title)+'. You are a persistent assistant. Do not claim to be monitoring an app unless a connected source and an active routine confirm it.';
           const role=chat.assistantInstructions?'Standing user instructions (subject to existing permissions):\n'+chat.assistantInstructions:'';
@@ -1262,6 +1280,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           if (run.stopped) { connected?.close(); connected = undefined; }
         }
         const givenServices = connected ? forProvider(connected) : undefined;
+        // #1323: connectors this chat used, loaded or named earlier stay loaded (read from its history once after a restart).
+        const chatConnectors = connectorUse.ids(chatId, () => store.timeline(chatId), chatConnectorCatalog(chatId));
         let continuationPrompt: string | undefined;
         // #1293: one cap on failed provider calls for the whole run, shared by the route's own tries, the retries and continuations.
         const attempts = new RunAttemptBudget();
@@ -1276,7 +1296,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
           contextWindow, attempts, liveAccess, ...(givenServices ? {connectedServices: givenServices} : {}),
-          ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
+          ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}), ...(chatConnectors.length ? {chatConnectors} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
           ...(engineWindow ? {engineWindow} : {}), ...(userContextWindow ? {userContextWindow} : {}),
@@ -1467,8 +1487,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             if (method === ASK_USER_METHOD) return askUser(chatId, params);
             // #842: request_secret from an HTTP route waits for the card; the value comes back as run environment only.
             if (method === REQUEST_SECRET_METHOD) return {...await secretRequests.request(chatId, params, 'env')};
-            // Muster's own ask_user MCP server never needs a card: calling it only posts a question.
-            if ((/^item\/mcpToolCall\/requestApproval$/.test(method) || isElicitationRequest(method)) && (params.server === ASK_MCP || params.serverName === ASK_MCP || elicitationServer(params) === ASK_MCP)) return isElicitationRequest(method) ? elicitationResult(true) : {decision: 'accept'};
+            // Muster's own ask_user MCP server never needs a card: calling it only posts a question. Nor does the connector
+            // lookup (#1323): it lists connector names and turns one on for the next turn.
+            if ((/^item\/mcpToolCall\/requestApproval$/.test(method) || isElicitationRequest(method)) && ([ASK_MCP, CONNECTOR_MCP] as unknown[]).some(name => params.server === name || params.serverName === name || elicitationServer(params) === name)) return isElicitationRequest(method) ? elicitationResult(true) : {decision: 'accept'};
             if (method === 'item/tool/requestUserInput') {
               const rawQuestions = Array.isArray(params.questions) ? params.questions : [];
               if (rawQuestions.length === 0 || rawQuestions.length > 32) throw new Error('Invalid provider questions.');
@@ -1787,6 +1808,12 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   function afterRun(chatId: string, status: Chat['status']) {
     // A turn stopped because a plugin was installed mid-run: the re-sent message goes next, on a fresh session.
     if (pluginReloads.settled(chatId) && !closing && !disposed) { queue.resume(chatId); provider.markStale?.(); dispatchQueued(chatId); state(); return; }
+    // #1323: the agent loaded a connector during this turn: its tools arrive with the next turn, which starts now.
+    const loaded = connectorUse.takeLoaded(chatId);
+    if (loaded.length && status === 'completed' && !closing && !disposed) {
+      const catalog = chatConnectorCatalog(chatId), names = loaded.map(id => catalog.find(app => app.id === id)?.name ?? id);
+      try { const item = queue.add(chatId, {text: connectorsLoadedText(names), requestId: `connector-load-${randomUUID()}`, attachmentIds: []}); queue.promote(chatId, item.id); } catch { /* the queue refused it: the next message carries the tools anyway */ }
+    }
     if (!store.queue(chatId).length || closing || disposed) return;
     if (queueActionAfter(status) === 'dispatch') { dispatchQueued(chatId); return; }
     // #448: behind a usage limit the queue waits for the continuation, then sends in order.
@@ -2218,9 +2245,18 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     store.appendItem(chat.id, 'notice', `Now working in ${folder.name}.${hadThread ? ' The next message starts a fresh provider conversation there; the history above is kept.' : ''}`, 'completed', {kind:'folder-attached', folderId: folder.id});
     timeline(chat.id);
   }
+  /** #1323: a long request kept whole with the chat (next to its attachments, removed with it), for the asks ledger to point at.
+   *  Written once; later ledgers reuse the file. */
+  function keepLongAsk(chatId: string, item: TimelineItem): string | undefined {
+    const path = join(options.dataDir, 'attachments', chatId, `ask-${item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100)}.md`);
+    if (existsSync(path)) return path;
+    mkdirSync(dirname(path), {recursive: true, mode: 0o700});
+    writeFileSync(path, item.text, {mode: 0o600, flag: 'wx'});
+    return path;
+  }
   async function deleteChat(chatId: string): Promise<void> {
     clearAutoResume(chatId);
-    pluginReloads.forget(chatId);
+    pluginReloads.forget(chatId); connectorUse.forget(chatId);
     for (const item of queue.list(chatId)) queue.remove(chatId, item.id);
     const run = runs.get(chatId);
     if (run) {
@@ -3137,7 +3173,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     afterRun: (chatId, status) => afterRun(chatId, status)});
   const nativeQueue = createNativeQueueMirror({queue, native, changed: () => state(), dispatchedByMuster: chatId => fastChats.has(chatId) || fastChoice(chatId)});
   const offIdleEvents = provider.onIdleEvent?.((chatId, method, params) => { if (!disposed && !closing) nativeTurns.event(chatId, method, params); });
-  const offQueueEvents = domainHooks.hooks.onProviderEvent(({chat, method}) => { if (method === 'thread/queue/changed' && !disposed) void nativeQueue.reconcile(chat.id); });
+  const offQueueEvents = domainHooks.hooks.onProviderEvent(({chat, method, params}) => {
+    if (method === 'thread/queue/changed' && !disposed) void nativeQueue.reconcile(chat.id);
+    connectorUse.noteEvent(chat.id, method, params, () => chatConnectorCatalog(chat.id));
+  });
   const domains = createDomains({
     dataDir: options.dataDir, memoryAccess: options.memoryAccess, store, db: () => store.database(), emit, emitSnapshot: state,
     folderFor: folderId => folderFor(folderId), invoke, hooks: domainHooks.hooks,
@@ -3303,12 +3342,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (!pending.restored && !(item && restorableApproval(item))) { finishApproval(itemId, pending, 'decline', 'interrupted'); continue; }
         clearTimeout(pending.timer); approvals.delete(itemId); if (!pending.restored) pending.resolve('decline');
       }
-      offIdleEvents?.(); offQueueEvents(); offInstalls?.(); nativeTurns.dispose(); secretRequests.dispose(); askHost?.dispose();
+      offIdleEvents?.(); offQueueEvents(); offInstalls?.(); nativeTurns.dispose(); secretRequests.dispose(); askHost?.dispose(); connectorHost?.dispose();
       provider.dispose();
       // Main owns the user-visible deadline. Keep the database open until all
       // tracked callbacks settle, even if main times out and keeps the app open.
       hindsight?.dispose();
       await Promise.allSettled([...invocations,...[...runs.values()].flatMap(run => run.promise ? [run.promise] : [])]);
+      // A settled run's observers (the turn ledger's work tree snapshot) still run Git in the chat's folder: wait for them.
+      await domainHooks.drainSettled();
       await domains.dispose();
       await toolOutputLog.flush().catch(() => {});
       disposed = true; snapshots.dispose(); for (const timer of timers.values()) clearTimeout(timer); timers.clear(); customProviders.close(); acpAgents.close(); annotations.close(); projectTasks.close(); store.close();

@@ -175,18 +175,49 @@ export function askLedgerBudget(windowTokens: number | undefined): number {
   return Math.max(12 * 1024, Math.floor(handoverBudget(windowTokens) / 2));
 }
 
+/** #1323: a request longer than this is kept whole in a file stored with the chat; the ledger carries an extract and its path. */
+export const LONG_ASK_BYTES = 4 * 1024;
+const EXTRACT_HEAD_BYTES = 1200, EXTRACT_TAIL_BYTES = 600, EXTRACT_OUTLINE_BYTES = 1200;
+/** Lines that say how a long request is organised: markdown headings, numbered items, bold or ALL-CAPS labels. */
+const OUTLINE_LINE = /^\s{0,3}(?:#{1,6}\s+\S|\d{1,3}[.)]\s+\S|[-*+]\s+\*\*\S|\*\*[^*\n]{2,80}\*\*|[A-Z][A-Z0-9 /&_-]{3,60}:)/;
+/** The ledger entry for a long request: where its full text is, then its start, its outline and its end, quoted exactly (an
+ *  extract, never a rewording, so nothing in it can be wrong). The path comes first so a shortened entry still keeps it. */
+export function longAskEntry(text: string, path: string): string {
+  const lines = text.split('\n');
+  const head = headBytes(text, EXTRACT_HEAD_BYTES), tail = tailBytes(text, EXTRACT_TAIL_BYTES);
+  const outline: string[] = [];
+  let used = 0;
+  const middle = text.slice(head.length, Math.max(head.length, text.length - tail.length)).split('\n');
+  for (const line of middle) {
+    if (!OUTLINE_LINE.test(line)) continue;
+    const row = clip(line.trim(), 160);
+    if (used + bytes(row) + 1 > EXTRACT_OUTLINE_BYTES) { outline.push('…'); break; }
+    outline.push(row); used += bytes(row) + 1;
+  }
+  return [`[Long request (${text.length} characters, ${lines.length} lines). Its full text is saved word for word in ${path} — read that file before acting on it. Below: its start, its headings and its end, quoted exactly.]`,
+    head, `[…]`, ...(outline.length ? [outline.join('\n'), '[…]'] : []), tail].join('\n');
+}
+
 /** #910: after the provider compacted its own thread, the summary it kept is all the next turn remembers of the chat. This is
  *  the one thing a summary cannot be trusted with: what the person asked. Every request made so far, word for word and oldest
  *  first, in `budget` bytes (see `askLedgerBudget`), by the same rules as `transcriptDigest`: one that cannot fit whole keeps
  *  its start and end, and when there are too many the first and the newest stay and the count of the rest is stated. No
- *  replies and no tool output. Returns '' when there is no request to quote. */
-export function askLedger(items: readonly TimelineItem[], budget: number): string {
+ *  replies and no tool output. Returns '' when there is no request to quote.
+ *  #1323: with `keep`, a request over LONG_ASK_BYTES is not cut down: `keep` stores it whole with the chat and returns the
+ *  file's path, and the ledger carries the path and a quoted extract (longAskEntry). Without a path it is shortened as before. */
+export function askLedger(items: readonly TimelineItem[], budget: number, keep?: (item: TimelineItem, text: string) => string | undefined): string {
   const users: number[] = [];
   items.forEach((item, index) => { if (item.kind === 'user' && item.text.trim()) users.push(index); });
   if (!users.length) return '';
-  const open = '<earlier-requests>\nThis conversation was compacted, so what you remember of it is a summary, and a summary can lose or blur what was asked. These are the requests the person made before this message, oldest first, word for word. Where the summary differs from a request, the request is what was asked.\n\n';
+  const open = '<earlier-requests>\nThis conversation was compacted, so what you remember of it is a summary, and a summary can lose or blur what was asked. These are the requests the person made before this message, oldest first, word for word (a long one is saved whole in a file named here). Where the summary differs from a request, the request is what was asked.\n\n';
   const close = '\n</earlier-requests>';
-  const texts = new Map(users.map(index => [index, items[index]!.text.trim()] as const));
+  const texts = new Map(users.map(index => {
+    const text = items[index]!.text.trim();
+    if (!keep || bytes(text) <= LONG_ASK_BYTES) return [index, text] as const;
+    let path: string | undefined;
+    try { path = keep(items[index]!, text); } catch { path = undefined; }
+    return [index, path ? longAskEntry(text, path) : text] as const;
+  }));
   const {kept, caps} = pickRequests(users, index => bytes(texts.get(index)!), Math.max(0, budget - bytes(open) - bytes(close) - MARKER_RESERVE));
   const left = users.length - kept.length;
   const body: string[] = [];
