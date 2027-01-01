@@ -303,6 +303,11 @@ button.ws-row:disabled { cursor: default; }
 .ws-chain { margin: 0; flex: none; color: var(--text-faint); font-size: var(--fs-12); font-family: var(--mono); }
 .ws-chain[data-ok='true'] { color: var(--ok); }
 .ws-chain[data-ok='false'] { color: var(--danger); }
+/* #1265 D38: the same disclosure as the review tree (git-review-space.css): no native triangle, a chevron that turns when open. */
+.ws-chain-details > summary { display: flex; align-items: center; gap: 7px; width: fit-content; cursor: pointer; list-style: none; }
+.ws-chain-details > summary::-webkit-details-marker { display: none; }
+.ws-chain-details > summary > svg { flex: none; }
+.ws-chain-details[open] > summary > svg { transform: rotate(90deg); }
 .ws-ledger { list-style: none; margin-block: 0; padding: 0 0 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .ws-page.ws-page > .ws-ledger { flex: 1; min-height: 0; }
 .ws-ledger-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-13); }

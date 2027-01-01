@@ -18,7 +18,8 @@
 /* Providers and Plugins render their own screens inside the pane; the shell already owns Back and the title bar. */
 .settings-embed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .settings-embed > .settings-screen { flex: 1; }
-.settings-embed-providers > .settings-screen > .settings-topbar { display: none; }
+/* #1265 D44: an embedded page shows Settings' own header, not a second "Back to app" row. */
+.settings-embed-providers > .settings-screen > .settings-topbar, .settings-embed-automations > .settings-screen > .settings-topbar { display: none; }
 .settings-embed-plugins > .settings-screen > .settings-topbar { height: 44px; padding-left: 24px; -webkit-app-region: no-drag; }
 .settings-embed-plugins > .settings-screen > .settings-topbar .settings-back { display: none; }
 .app[data-nav-hidden='true'] .settings-embed .settings-topbar { padding-left: 24px; }

@@ -6,7 +6,8 @@ import type { AgentStore } from '../store.ts';
 import type { NativeThreadBridge } from '../codex-native.ts';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
-export interface PromptContribution { label: string; text: string }
+/** `data`: small, already-redacted facts about what joined the run, copied onto the run's context-sources notice. */
+export interface PromptContribution { label: string; text: string; data?: Record<string, unknown> }
 export type PromptContributor = (input: { chat: Chat; folder?: Folder; project?: Project; prompt: string; signal: AbortSignal }) => Promise<PromptContribution | null>;
 export interface RunOptions { reasoningEffort?: ReasoningEffort; configOverrides?: Record<string, unknown>; developerInstructions?: string;
   /** Notes for this turn only (a goal's token budget). Sent with the message, so a per-turn change never alters the
@@ -59,6 +60,20 @@ export interface UnattendedRun { automationId: string; automationRunId: string; 
 export type UnattendedResolver = (chatId: string) => UnattendedRun | null;
 /** An approval or question of an unattended run timed out. Observers record why the run was cancelled; they must not throw. */
 export interface UnattendedExpired { chatId: string; itemId: string; minutes: number }
+
+/** #906: a run that stopped because the person took control of its computer or browser. It waits, like an approval, until
+ *  they hand control back (the run carries on in its chat) or the same attention window runs out (the run ends). */
+export interface TakeoverPause { chatId: string; itemId: string; expiresAt: string }
+/** The service pauses and resumes runs; the computer domain calls it when the lease refuses a call and on Hand back. */
+export interface TakeoverControl {
+  /** Pauses the chat's run while the person holds a Take control they pressed; null when there is nothing to pause. */
+  pause(chatId: string): Promise<TakeoverPause | null>;
+  /** Hand back: a paused run carries on. False when the chat had no paused run. */
+  resume(chatId: string): boolean;
+  paused(chatId: string): TakeoverPause | null;
+}
+/** A paused run changed: `paused`, carried on after Hand back (`resumed`), or ended because the wait ran out (`expired`, with why). */
+export interface TakeoverChange { chatId: string; state: 'paused' | 'resumed' | 'expired'; reason?: string }
 
 /** A worktree made for one automated run: its folder (linked to the project) and how to take it back when nothing ran in it. */
 export interface AutomatedWorktree { folderId: string; undo(): Promise<void> }
@@ -124,6 +139,11 @@ export interface DomainHooks {
   setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
   onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
+  /** #906: the service's takeover pauses; undefined in bare test contexts and before the service set it. */
+  takeover?(): TakeoverControl | undefined;
+  setTakeover?(control: TakeoverControl | undefined): void;
+  /** #906: a run paused for a takeover, carried on, or ended because the wait ran out. */
+  onTakeover?(fn: (event: TakeoverChange) => void): () => void;
   /** #44: approval and question cards opening and closing (a delegating chat mirrors its children's). Optional so bare test contexts need not provide it. */
   onAttention?(fn: (event: AttentionChange) => void): () => void;
   /** #44: replaces the single resolver of extra data a sent message's transcript row carries, by request id (a delegation
@@ -157,6 +177,8 @@ export interface DomainContext {
   appToolApproval?(chatId: string, request: { server: string; tool: string; arguments: Record<string, unknown>; readOnly: boolean; app: string }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
 
+/** #1266: set on a domain's own chat.create input to fix the new chat's id. A symbol, so no IPC caller can set it. */
+export const CHAT_CREATE_ID: unique symbol = Symbol('muster.chatCreateId');
 export type DomainHandler = (input: Record<string, unknown>) => unknown;
 /** SBX-13: sleep/wake, fanned out by the runtime's power coordinator (see power-events.ts). */
 export type DomainPowerEvent = { state: 'suspend'; at: number } | { state: 'resume'; at: number; sleptMs: number; suspendedAt: number | null };

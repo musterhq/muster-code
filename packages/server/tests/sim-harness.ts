@@ -129,6 +129,8 @@ class ServerProc {
   }
   mem(gc: boolean): Promise<Mem> { return new Promise(r => { this.memWaiters.push(r); this.child!.stdin!.write(gc ? 'gc\n' : 'mem\n'); }); }
   advance(ms: number) { this.child!.stdin!.write(`advance ${ms}\n`); }
+  /** How the current process ended (exit code or signal), or null while it runs. */
+  exited(): string | null { const c = this.child; return !c ? null : c.exitCode !== null ? `exit ${c.exitCode}` : c.signalCode !== null ? `signal ${c.signalCode}` : null; }
   async kill(signal: NodeJS.Signals = 'SIGKILL') { const c = this.child; if (!c || c.exitCode !== null || c.signalCode !== null) return; const gone = new Promise<void>(r => c.on('exit', () => r())); c.kill(signal); await Promise.race([gone, patience(25_000).then(() => { c.kill('SIGKILL'); })]); await gone.catch(() => undefined); }
 }
 
@@ -493,8 +495,16 @@ export class Sim {
 
   private async healthy(timeoutMs = 90_000): Promise<number> {
     const t0 = performance.now(), stop = Date.now() + timeoutMs;
-    while (Date.now() < stop) { const r = await request(this.server.url, 'POST', '/rpc', { authorization: `Bearer ${this.ownerToken}`, 'content-type': 'application/json' }, JSON.stringify({ command: 'server.status', input: {} }), 5000).catch(() => ({ status: 0 })); if (r.status === 200) return performance.now() - t0; await sleep(250); }
-    throw new Error('the server did not recover');
+    let last = 0;
+    while (Date.now() < stop) {
+      // A server process that died cannot recover: say so with its last output instead of polling a closed port until the timeout.
+      const gone = this.server.exited();
+      if (gone) throw new Error(`the server process ended (${gone}) instead of recovering: ${this.server.tail.join(' | ')}`);
+      const r = await request(this.server.url, 'POST', '/rpc', { authorization: `Bearer ${this.ownerToken}`, 'content-type': 'application/json' }, JSON.stringify({ command: 'server.status', input: {} }), 5000).catch(() => ({ status: 0 }));
+      if (r.status === 200) return performance.now() - t0;
+      last = r.status; await sleep(250);
+    }
+    throw new Error(`the server did not recover in ${timeoutMs / 1000} s (last status ${last}): ${this.server.tail.join(' | ')}`);
   }
   async killServer(): Promise<void> { this.outage = true; const t0 = performance.now(); await this.server.kill('SIGKILL'); await this.server.start(false, this.fakeClock); await this.healthy(); await sleep(500); this.outage = false; this.chaosLog.push({ what: 'server killed (SIGKILL) and restarted', recoveryMs: performance.now() - t0 }); }
   async crashDatabase(): Promise<void> { this.outage = true; const t0 = performance.now(); this.cluster.stop('immediate'); await sleep(2500); this.cluster.start(); await this.healthy(); await sleep(500); this.outage = false; this.chaosLog.push({ what: 'PostgreSQL stopped hard (immediate) and started', recoveryMs: performance.now() - t0 }); }

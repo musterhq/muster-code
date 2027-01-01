@@ -403,7 +403,7 @@ export class AgentStore {
     });
   }
 
-  createChat(input: { assistantName?:string; assistantAvatar?:string; folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
+  createChat(input: { /** #1266: a fixed id (a delegated child's id derived from its request); absent: a random one. */ id?: string; assistantName?:string; assistantAvatar?:string; folderId?: string; projectId?: string; model: string; providerId?: string; mode: Chat['mode']; permissionMode?: Chat['permissionMode'] }): Chat {
     return this.tx(() => {
       if (input.folderId && !this.folder(input.folderId)) throw new Error(`Unknown folder: ${input.folderId}`);
       if (input.projectId) {
@@ -416,7 +416,8 @@ export class AgentStore {
         if (!input.folderId && folderIds.length === 1) input = {...input, folderId: folderIds[0]};
         if (!input.folderId && folderIds.length > 1) throw new Error('Choose a Project folder for this chat.');
       }
-      const id = randomUUID();
+      const id = input.id ?? randomUUID();
+      if (input.id && this.chat(input.id)) throw new Error(`A chat with id ${input.id} already exists.`);
       this.db.prepare(
         "INSERT INTO chats (id, folder_id, project_id, title, updated_at, model, mode, permission_mode, provider_id, title_source, assistant, assistant_avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       ).run(id, input.folderId ?? null, input.projectId ?? null, input.assistantName??DEFAULT_CHAT_TITLE, now(), input.model, input.mode, input.permissionMode ?? null, input.providerId ?? '',input.assistantName?'user':'default',input.assistantName?1:0,input.assistantAvatar??null);
@@ -716,6 +717,11 @@ export class AgentStore {
   /** #39: rows a restart must settle (open approvals and questions, notices still running) across every chat, without reading whole histories. */
   unsettledItems(): TimelineItem[] {
     return (this.db.prepare("SELECT * FROM timeline WHERE (kind IN ('approval', 'question') AND status = 'pending') OR (kind = 'notice' AND status = 'running') ORDER BY chat_id, seq").all() as unknown as TimelineRow[]).map(rowToItem);
+  }
+
+  /** #906: notices still waiting on the person (a run paused while they have control), so a restart re-arms them. */
+  pendingNotices(kind: string): TimelineItem[] {
+    return (this.db.prepare("SELECT * FROM timeline WHERE kind = 'notice' AND status = 'pending' ORDER BY chat_id, seq").all() as unknown as TimelineRow[]).map(rowToItem).filter(item => item.data?.kind === kind);
   }
 
   /** True while the chat waits on the user for an approval or an answer. */

@@ -331,7 +331,7 @@ test('offer history survives a restart and is dropped for deleted chats', async 
 });
 
 // Spec: MUS-SPEC-11-471B (docs/spec/clauses/11-memory.md#mus-spec-11-471b)
-test('many turns in one chat list at most one offer per day, the rest are held, and the throttle survives a restart', async t => {
+test('many turns in one chat list at most one offer per day, older ones are kept as replaced, and the throttle survives a restart', async t => {
   const f = await fixture(t);
   const turn = async (n: number) => {
     f.store.appendItem(f.chat.id, 'user', ['Rotate the signing keys', 'Translate the onboarding emails', 'Profile the checkout latency', 'Archive stale feature flags', 'Document the retry budget', 'Tighten the upload limits'][n - 1]!);
@@ -344,10 +344,76 @@ test('many turns in one chat list at most one offer per day, the rest are held, 
   const offerRows = () => f.store.timeline(f.chat.id).filter((entry: TimelineItem) => entry.data?.kind === 'memory-offer');
   assert.equal(offerRows().filter(row => row.status === 'offer').length, 1, 'one listed offer per chat per day');
   assert.equal(offerRows().length, 5, 'every candidate is still recorded');
+  assert.equal(offerRows().filter(row => row.status === 'replaced').length, 4, 'older candidates are kept, marked as replaced');
   assert.equal((await f.call('memory.offers', {folderId: f.folder.id})).offers.length, 1);
   f.restart();
   await turn(6);
   assert.equal(offerRows().filter(row => row.status === 'offer').length, 1, 'a restart does not reset the daily throttle');
+  assert.equal(offerRows().find(row => row.status === 'offer')!.data!.runId, 'run-day-6', 'the newest candidate is the listed one');
+});
+
+const editRun = async (f: Awaited<ReturnType<typeof fixture>>, runId: string, request: string, answer: string) => {
+  f.store.appendItem(f.chat.id, 'user', request);
+  f.store.appendItem(f.chat.id, 'tool', `Edited ${runId}.ts`, 'completed', {type: 'fileChange'});
+  f.store.appendItem(f.chat.id, 'assistant', answer);
+  f.runtime.runSettled({chat: f.chat, runId, status: 'completed'});
+  await new Promise(resolve => setTimeout(resolve, 20));
+};
+
+// Spec: MUS-SPEC-11-1301E (docs/spec/clauses/11-memory.md#mus-spec-11-1301e)
+test('a second finished run in one chat on one day replaces the listed suggestion instead of being lost', async t => {
+  const f = await fixture(t);
+  await editRun(f, 'run-a', 'Rotate the signing keys', 'Signing keys now rotate nightly through the vault job.');
+  await editRun(f, 'run-b', 'Translate the onboarding emails', 'Onboarding emails now ship in nine locales with fallbacks.');
+  const offers = (await f.call('memory.offers', {folderId: f.folder.id})).offers;
+  assert.equal(offers.length, 1, 'still one listed offer per chat per day');
+  assert.equal(offers[0].runId, 'run-b');
+  assert.match(offers[0].summary, /^Onboarding emails/, 'the newer summary wins');
+  const rows = f.store.timeline(f.chat.id).filter((entry: TimelineItem) => entry.data?.kind === 'memory-offer');
+  const older = rows.find(row => row.data!.runId === 'run-a')!;
+  assert.equal(older.status, 'replaced', 'the older suggestion stays in the store');
+  assert.equal(older.data!.replacedBy, 'run-b');
+  assert.match(String(older.data!.summary), /^Signing keys/);
+  // Once the day's suggestion was handled, a later one is held rather than listed again.
+  assert.deepEqual(await f.call('memory.offer.dismiss', {chatId: f.chat.id, runId: 'run-b'}), {dismissed: true});
+  await editRun(f, 'run-c', 'Profile the checkout latency', 'Checkout latency was the tax lookup, so it is cached now.');
+  assert.equal((await f.call('memory.offers', {folderId: f.folder.id})).offers.length, 0);
+  assert.equal(f.store.timeline(f.chat.id).find((entry: TimelineItem) => entry.data?.runId === 'run-c')!.status, 'held');
+});
+
+// Spec: MUS-SPEC-11-1301F (docs/spec/clauses/11-memory.md#mus-spec-11-1301f)
+test('the recalled notes that joined a run ride on its context-sources data: ids, short redacted texts and the scope', async t => {
+  const f = await fixture(t);
+  f.entries.push(
+    note('mem_a', 'Deploys go through the staging pipeline before production', {kind: 'workspace', id: f.folder.id}),
+    note('mem_b', `Staging pipeline token is sk-live-abcdefghijklmnop1234 and ${'the staging pipeline runs long '.repeat(8)}`, {kind: 'workspace', id: f.folder.id}),
+  );
+  const prompt = 'Run the staging pipeline';
+  const selected = (await f.call('memory.recall.preview', {chatId: f.chat.id, prompt})).records;
+  const result = await f.runtime.contributePrompt({chat: f.chat, folder: f.folder, prompt});
+  const data = result.blocks.find(block => block.label.startsWith('Memory'))!.data as {notes: string[]; texts: string[]; scope: string};
+  assert.ok(selected.length > 0);
+  assert.equal(data.notes.length, selected.length);
+  assert.deepEqual([...data.notes].sort(), selected.map((record: {id: string}) => record.id).sort());
+  assert.ok(data.texts.length <= 6 && data.texts.length === data.notes.length);
+  assert.ok(data.texts.every(text => text.length <= 140), 'texts are cut to 140 characters');
+  assert.ok(!JSON.stringify(data).includes('sk-live-abcdefghijklmnop1234'), 'texts are redacted');
+  assert.equal(data.scope, f.folder.name);
+});
+
+// Spec: MUS-SPEC-11-1301G (docs/spec/clauses/11-memory.md#mus-spec-11-1301g)
+test('memory.counts gives each scope the number of notes browse lists', async t => {
+  const f = await fixture(t);
+  const other = f.store.addFolder(join(f.dataDir, 'other'), 'Other folder');
+  f.entries.push(
+    note('mem_a', 'Folder note one', {kind: 'workspace', id: f.folder.id}), note('mem_b', 'Folder note two', {kind: 'workspace', id: f.folder.id}),
+    note('mem_c', 'Personal note', {kind: 'user', id: 'local'}),
+  );
+  const {counts} = await f.call('memory.counts', {folderIds: [f.folder.id, '', other.id]});
+  for (const id of [f.folder.id, '', other.id]) assert.equal(counts[id], (await f.call('memory.browse', id ? {folderId: id} : {})).records.length, `scope ${id || 'Personal'}`);
+  assert.deepEqual(counts, {[f.folder.id]: 2, '': 1, [other.id]: 0});
+  await assert.rejects(f.call('memory.counts', {folderIds: 'nope'}));
+  await assert.rejects(f.call('memory.counts', {folderIds: ['project:missing']}), /Project does not exist/);
 });
 
 // Spec: MUS-SPEC-11-1233B (docs/spec/clauses/11-memory.md#mus-spec-11-1233b)

@@ -1,7 +1,7 @@
 /** Hook registry behind DomainContext.hooks, plus the bounded runners the service calls. */
 import { isAbsolute } from 'node:path';
 import type { AgentEvent, Chat, Folder, ProviderInfo } from '../../shared/protocol.ts';
-import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, PromptContributor, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
+import type { AttentionChange, AutomatedWorktreeResolver, CoordinatorBriefResolver, ProposalSettler, TaskHistoryBriefResolver, ChatDefaults, ChatRemoval, ChatDefaultsResolver, CommandCompleted, DomainHooks, TakeoverChange, TakeoverControl, PromptContributor, UnattendedExpired, UnattendedResolver, UnattendedRun, ProviderEventInfo, ReasoningEffort, RunEnvironmentResolver, RemoteFolderRouter, ToolPolicyResolver, RunOptions, RunOptionsContributor, RunSettled, RunStarted, RemoteAgentResolver, RemoteAgentRun } from './types.ts';
 
 export const PROMPT_CONTRIBUTOR_TIMEOUT_MS = 2_000;
 export const PROMPT_CONTRIBUTION_MAX_BYTES = 8 * 1024;
@@ -35,6 +35,8 @@ export function createDomainHooks() {
   const attentionObservers = new Set<(event: AttentionChange) => void>();
   const unattendedExpiry = new Set<(event: UnattendedExpired) => void>();
   let unattendedResolver: UnattendedResolver | undefined;
+  let takeover: TakeoverControl | undefined;
+  const takeoverObservers = new Set<(event: TakeoverChange) => void>();
   const agentEvents = new Set<(event: AgentEvent) => void>();
   let defaults: ChatDefaultsResolver | undefined, environment: RunEnvironmentResolver | undefined, toolPolicy: ToolPolicyResolver | undefined, commitIdentity: ((folderId: string) => { name: string; email: string } | null) | undefined, worktreeRecorder: ((projectId: string, taskId: string, folderId: string) => void) | undefined;
   let automated: AutomatedWorktreeResolver | undefined;
@@ -80,6 +82,9 @@ export function createDomainHooks() {
     onAttention: fn => add(attentionObservers, fn),
     setUnattendedResolver(fn) { unattendedResolver = fn; },
     onUnattendedExpired: fn => add(unattendedExpiry, fn),
+    takeover: () => takeover,
+    setTakeover(control) { takeover = control; },
+    onTakeover: fn => add(takeoverObservers, fn),
     setSendData(fn) { sendData = fn; },
     onAgentEvent: fn => add(agentEvents, fn),
   };
@@ -91,14 +96,15 @@ export function createDomainHooks() {
     projectDelivery: (chat:Chat,runId:string) => chat.projectId ? delivery?.(chat,runId) : undefined,
     hasRunHooks: () => prompts.size + runOptions.size + started.size > 0,
     /** Each contributor gets 2s and 8KB; results are wrapped as <context source="label">. */
-    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string }[] }> {
+    async contributePrompt(input: Omit<Parameters<PromptContributor>[0], 'signal'>): Promise<{ text: string; sources: string[]; blocks: { label: string; text: string; data?: Record<string, unknown> }[] }> {
       const results = await Promise.all([...prompts].map(fn => bounded(signal => fn({ ...input, signal }), PROMPT_CONTRIBUTOR_TIMEOUT_MS)));
-      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string }[] = [];
+      const blocks: string[] = [], sources: string[] = [], parts: { label: string; text: string; data?: Record<string, unknown> }[] = [];
       for (const result of results) {
         if (!result || typeof result.label !== 'string' || typeof result.text !== 'string' || !result.text.trim()) continue;
         const label = result.label.replace(/[\x00-\x1f"<>&]/g, '').trim().slice(0, 64) || 'extension';
         const block = `<context source="${label}">\n${capBytes(result.text, PROMPT_CONTRIBUTION_MAX_BYTES).replace(/<\/context/gi, '<\\/context')}\n</context>`;
-        blocks.push(block); parts.push({ label, text: block });
+        const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : undefined;
+        blocks.push(block); parts.push({ label, text: block, ...(data ? { data } : {}) });
         sources.push(label);
       }
       return { text: blocks.join('\n\n'), sources, blocks: parts };
@@ -168,6 +174,8 @@ export function createDomainHooks() {
     /** The unattended run working in this chat, or null. A resolver that throws says nothing is unattended, so the ordinary (attended) rules apply. */
     unattended(chatId: string): UnattendedRun | null { try { return unattendedResolver?.(chatId) ?? null; } catch { return null; } },
     unattendedExpired(event: UnattendedExpired): void { for (const fn of [...unattendedExpiry]) try { fn(event); } catch { /* observers must not throw */ } },
+    /** #906: synchronous fan-out of takeover pauses; a throwing observer is skipped. */
+    takeoverChanged(event: TakeoverChange): void { for (const fn of [...takeoverObservers]) try { fn(event); } catch { /* observers must not throw */ } },
     chatDefaults(input: { folderId?: string; projectId?: string }): ChatDefaults {
       try { return defaults?.(input) ?? {}; } catch { return {}; }
     },

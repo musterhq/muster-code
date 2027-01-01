@@ -58,8 +58,12 @@ test('workspace memory follows live grants and private scopes', async t => {
   assert.equal((await call('b','memory.browse',{folderId:'project:one'})).team,published.team);
   assert.notEqual(published.team,(await read('a','two')).team);
   await assert.rejects(call('b','memory.browse',{folderId:'project:one',projectId:'two'}));
+  assert.equal((await call('b','memory.counts',{folderIds:['','project:one']})).team,published.team,'counts over Personal and a shared bank pass the workspace check');
+  await assert.rejects(call('b','memory.counts',{folderIds:['','project:one'],projectId:'two'}), /workspace/i);
+  await assert.rejects(call('b','memory.counts',{folderIds:'project:one'}), /workspace/i);
   await store.removeProjectAccess('one','b');
   await assert.rejects(call('b','memory.browse',{folderId:'project:one'}));
+  await assert.rejects(call('b','memory.counts',{folderIds:['project:one']}), /access to this project/);
   assert.equal(await deferred.valid('thread','one'),false);
   await assert.rejects(read('b','one'));
   await call('admin','server.memory.policy',{engine:'hindsight',locked:true});

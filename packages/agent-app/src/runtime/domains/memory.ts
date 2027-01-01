@@ -581,6 +581,8 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
 
   /** Per-turn recall budget: a handful of the most relevant notes (~800 tokens), not the contributor's 8KB ceiling. */
   const RECALL_MAX_RECORDS = 6, RECALL_MAX_CHARS = 3200;
+  /** The context-sources notice carries at most this many note texts, each cut to this length. */
+  const CONTEXT_NOTICE_TEXTS = 6, CONTEXT_NOTICE_TEXT_CHARS = 140;
   // Repository evidence (MEM-07): HEAD and branch from git, cached briefly so a burst of turns never waits on git twice.
   const repoCache = new Map<string, { at: number; value: Promise<RunContextRepo | null> }>();
   const repoEvidence = (path: string | undefined): Promise<RunContextRepo | null> => {
@@ -657,7 +659,9 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     const compiled = anyNotes ? compileRunContext({ lists, standing, decisions, repo, maxRecords: RECALL_MAX_RECORDS, maxChars: RECALL_MAX_CHARS }) : undefined;
     const memoryText = compiled?.selected.length || compiled?.standing.length ? compiled.text : undefined;
     if ((!memoryText && !directiveText) || !(await stillAllowed(chat.id, chat.projectId))) return null;
-    return { label: [memoryText ? compiled!.label : null, directiveText ? directiveLabel : null].filter(Boolean).join(' + '), text: [memoryText, directiveText].filter(Boolean).join('\n\n') };
+    // What joined the run, for the context-sources notice: the selected note ids, a few short redacted texts and the scope.
+    const data = memoryText ? { notes: compiled!.selected.map(record => record.id), texts: compiled!.selected.slice(0, CONTEXT_NOTICE_TEXTS).map(record => redactSecrets(record.text).slice(0, CONTEXT_NOTICE_TEXT_CHARS)), scope: scopeOf(scopes[0]).label.slice(0, 120) } : undefined;
+    return { label: [memoryText ? compiled!.label : null, directiveText ? directiveLabel : null].filter(Boolean).join(' + '), text: [memoryText, directiveText].filter(Boolean).join('\n\n'), ...(data ? { data } : {}) };
   };
   const syncContributor = () => {
     const wanted = config.settings().autoRecall && (Boolean(access) || localMemoryExists(context.dataDir) || Boolean(config.effective().endpoint));
@@ -723,10 +727,19 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     offerHistory.set(chat.id, recordOffer(history, summary));
     const folderId = chat.folderId && context.store.folder(chat.folderId) ? chat.folderId : undefined;
     if (autoRetain === 'ask') {
-      // The Memory inbox reads these rows; the transcript hides them. Only the first candidate of the day is
-      // listed as an offer, later ones are kept as held rows (status 'held') so nothing is lost.
-      const listed = offerDays.take(chat.id);
+      // The Memory inbox reads these rows; the transcript hides them. One offer per chat per day is listed: a newer
+      // candidate replaces the day's listed one (kept as status 'replaced'), so the newest summary is the one shown.
+      // Once today's offer was saved or dismissed, later candidates are kept as held rows (status 'held').
       const before = revision(chat.id);
+      let listed = offerDays.take(chat.id);
+      if (!listed) {
+        const current = (context.db().prepare(`${OFFER_ROWS} AND t.chat_id = ? AND t.status NOT IN ('held', 'replaced') ORDER BY t.seq DESC LIMIT 1`).get(chat.id) as unknown as OfferRow | undefined);
+        const data = current && offerData(current);
+        if (current?.status === 'offer' && data) {
+          context.store.updateItem(current.id, 'Replaced by a newer suggested note from this chat.', 'replaced', { ...data, kind: 'memory-offer', replaced: true, replacedBy: runId });
+          listed = true;
+        }
+      }
       context.store.appendItem(chat.id, 'notice', listed ? 'Suggested a note about this run for memory. Review it in Memory to remember or dismiss it.' : 'Held a note about this run for memory.', listed ? 'offer' : 'held', { kind: 'memory-offer', chatId: chat.id, runId, summary, request: note.request, ...(listed ? {} : { held: true }) });
       publish(chat.id, before);
       return;
@@ -783,6 +796,15 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       if (!filters.entities && !filters.from && !filters.to && !filters.validAt) return { records, status: status(folderId) };
       const filtered = applyRecallFilters(records, filters);
       return { records: filtered.records, status: status(folderId), excluded: filtered.excluded };
+    },
+    'memory.counts': async input => {
+      if (!Array.isArray(input.folderIds) || input.folderIds.length > 200) throw new Error('folderIds must be a list of at most 200 scopes.');
+      const ids = [...new Set(input.folderIds.map(id => optionalId(id) ?? ''))];
+      for (const id of ids) scopeOf(id || undefined); // validates each folder or project exists
+      // The same local notes `memory.browse` lists for the scope without a query ('' is Personal).
+      const entries = await Promise.all(ids.map(async id => [id, (await localRecordsFor(id || undefined)).length] as const));
+      if (!(await stillAllowed(undefined, access?.().projectId))) throw new Error('Memory is disabled.');
+      return { counts: Object.fromEntries(entries) };
     },
     'memory.recall': async input => {
       const folderId = optionalId(input.folderId), current = service(), filters = validateRecallFilters(input);

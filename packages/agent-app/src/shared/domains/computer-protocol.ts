@@ -15,6 +15,8 @@ export interface ComputerCommands {
   /** Taking control revokes the agent's input lease for this chat; 'agent' hands it back. */
   'computer.control': { input: { chatId: string; owner: ComputerControlOwner; reason?: ComputerControlReason }; output: { owner: ComputerControlOwner; reason?: ComputerControlReason } };
   'computer.lease': { input: { chatId: string }; output: { owner: ComputerControlOwner; reason?: ComputerControlReason } };
+  /** #906: the lease refused an agent's computer or browser call; the run pauses until the person hands control back. */
+  'computer.park': { input: { chatId: string }; output: { paused: boolean; expiresAt?: string } };
   /** Brings the app the agent is driving to the front (macOS). */
   'computer.focusApp': { input: { app: string }; output: void };
   'computer.permissions': { input: undefined; output: ComputerPermissions };
@@ -37,4 +39,4 @@ export type ComputerEvent =
   | { type: 'previewClosed'; chatId: string; owner: string }
   /** preview_open(file): a workspace .html file stored as a sandboxed page, to open in the right pane. */
   | { type: 'previewFile'; chatId: string; renderId: string; title: string };
-export const COMPUTER_COMMANDS = {'computer.image': true, 'computer.control': true, 'computer.lease': true, 'computer.focusApp': true, 'computer.permissions': true, 'computer.openPermissionSettings': true, 'computer.captureSources': true, 'computer.captureSource': true, 'computer.accessibilityText': true} as const satisfies Record<keyof ComputerCommands, true>;
+export const COMPUTER_COMMANDS = {'computer.image': true, 'computer.control': true, 'computer.lease': true, 'computer.park': true, 'computer.focusApp': true, 'computer.permissions': true, 'computer.openPermissionSettings': true, 'computer.captureSources': true, 'computer.captureSource': true, 'computer.accessibilityText': true} as const satisfies Record<keyof ComputerCommands, true>;

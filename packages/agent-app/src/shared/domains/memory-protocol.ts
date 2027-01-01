@@ -130,6 +130,8 @@ export interface MemoryCommands {
   /** Local entries (a query filters them), plus Hindsight recall results when a query is given. */
   'memory.browse': { input: { folderId?: string; query?: string } & MemoryRecallFilters; output: { records: MemoryRecord[]; status: MemoryStatusView; excluded?: MemoryRecallExcluded } };
   /** Tags filter results only; they never widen or authorize a scope. Entity/time filters apply to the engine's results in Muster. */
+  /** How many notes each scope holds, matching what `memory.browse` lists without a query. Keyed by the given id ('' is Personal). */
+  'memory.counts': { input: { folderIds: string[] }; output: { counts: Record<string, number> } };
   'memory.recall': { input: { folderId?: string; query: string; budget?: Budget; maxTokens?: number; types?: RecallType[]; tags?: string[] } & MemoryRecallFilters; output: { bankId: string; records: MemoryRecord[]; excluded?: MemoryRecallExcluded } };
   'memory.reflect': { input: { folderId?: string; query: string; requestId: string; context?: string; budget?: Budget; maxTokens?: number }; output: { bankId: string; text: string; sources: MemoryRecord[]; cancelled?: boolean } };
   'memory.reflect.cancel': { input: { requestId: string }; output: { cancelled: boolean } };
@@ -187,7 +189,7 @@ export interface MemoryRecallChipItem { id: string; text: string; source: Memory
 export interface MemoryRecallPreview { enabled: boolean; engine: boolean; records: MemoryRecallChipItem[]; excluded: MemoryRecallChipItem[] }
 export type MemoryEvent = never;
 export const MEMORY_COMMANDS = {
-  'memory.config.get': true, 'memory.config.set': true, 'memory.config.test': true, 'memory.status': true, 'memory.browse': true,
+  'memory.config.get': true, 'memory.config.set': true, 'memory.config.test': true, 'memory.status': true, 'memory.browse': true, 'memory.counts': true,
   'memory.recall': true, 'memory.reflect': true, 'memory.reflect.cancel': true, 'memory.delete': true, 'memory.rememberText': true, 'memory.retainFromRun': true,
   'memory.offers': true, 'memory.offer.dismiss': true, 'memory.recall.preview': true, 'memory.recall.exclude': true,
   'memory.engine': true, 'memory.observations': true, 'memory.consolidate': true, 'memory.jobs': true,

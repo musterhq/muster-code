@@ -238,6 +238,17 @@ assert.equal((document.getElementById('pp-token-budget-input') as HTMLInputEleme
 assert.deepEqual(calls.filter(c=>c.command==='paperclip.dashboard').at(-1)!.input.projectId,'p1');
 assert.equal(text('.pp-budget-grid .dash-value')[0],'Unpriced');
 assert.ok(!text('.pp-budget').join(' ').includes('$0.00'),'no fake $0');
+// #1265 D39: the two budget forms use the same button, and a span with no runs says so instead of drawing bare axes.
+assert.deepEqual([...document.querySelectorAll('.pp-budget .pp-inline-form button')].map(b=>b.className),['settings-button secondary','settings-button secondary']);
+assert.ok(document.querySelector('.pp-budget .dash-chart svg'),'run activity with runs draws its bars');
+{
+  const {Bars}=await import('../src/renderer/components/DashboardPage');
+  const {renderToStaticMarkup}=await import('react-dom/server');
+  const html=renderToStaticMarkup(<Bars title="Run activity" days={['2026-12-31','2027-01-01']} series={[[{key:'s',label:'Succeeded',value:0,tone:'ok'}],[{key:'s',label:'Succeeded',value:0,tone:'ok'}]]} legend={[{label:'Succeeded',tone:'ok'}]} empty="No runs in the last 14 days."/>);
+  assert.match(html,/<strong>Run activity<\/strong>/);
+  assert.match(html,/<p class="ws-board-empty">No runs in the last 14 days\.<\/p>/);
+  assert.doesNotMatch(html,/<svg/,'no bare axes');
+}
 // Spec: MUS-SPEC-12-994A (docs/spec/clauses/12-projects-orgs-and-tasks.md#mus-spec-12-994a)
 await check('project home shows the current work and reporting line without fetching historical charts',async()=>{
   const before=calls.filter(c=>c.command==='paperclip.dashboard').length;
