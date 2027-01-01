@@ -710,7 +710,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::with three apps sending frames during a drag the preview follows every move and stays where it is dropped`
 - Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
 - Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node tests/run-pip-drag-1315.mjs (headless Chrome, Linux, Node 24); exit 0; 4 passed, 0 failed, 0 skipped; commit 74989dbcc0003c5db5331a30f09e3e2c8209149a
 
 <a id="mus-spec-09-1315b"></a>
 #### MUS-SPEC-09-1315B: with one app sending frames the dragged preview follows every move and stays where it is dropped
@@ -721,7 +721,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::with one app sending frames the dragged preview follows every move and stays where it is dropped`
 - Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
 - Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node tests/run-pip-drag-1315.mjs (headless Chrome, Linux, Node 24); exit 0; 4 passed, 0 failed, 0 skipped; commit 74989dbcc0003c5db5331a30f09e3e2c8209149a
 
 <a id="mus-spec-09-1315c"></a>
 #### MUS-SPEC-09-1315C: frames from other apps never move the card elements, and Escape is the only key that ends a drag early
@@ -732,7 +732,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::frames from other apps never move the card elements, and Escape is the only key that ends a drag early`
 - Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
 - Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node tests/run-pip-drag-1315.mjs (headless Chrome, Linux, Node 24); exit 0; 4 passed, 0 failed, 0 skipped; commit 74989dbcc0003c5db5331a30f09e3e2c8209149a
 
 <a id="mus-spec-09-1315d"></a>
 #### MUS-SPEC-09-1315D: a click without a drag still raises a back card and opens the front one
@@ -743,4 +743,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/pip-drag-1315.browser.tsx::a click without a drag still raises a back card and opens the front one`
 - Environment: Headless Chrome with the real ComputerPip and its styles, a stubbed bridge and synthetic frames; trusted input through the DevTools protocol (real pointer capture).
 - Known gaps: The packaged Electron window is not driven; the frame rate and pointer speed are fixed by the test.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node tests/run-pip-drag-1315.mjs (headless Chrome, Linux, Node 24); exit 0; 4 passed, 0 failed, 0 skipped; commit 74989dbcc0003c5db5331a30f09e3e2c8209149a
