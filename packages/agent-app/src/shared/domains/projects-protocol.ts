@@ -3,7 +3,7 @@ import type { SavedStageTemplate, StageTemplate } from '../stage-templates.ts';
 import type { ProjectEventsPage } from '../project-events.ts';
 import type { BoundedList, ChatPermissionMode, ProjectActivity, ProjectDecision, TaskStatus as LegacyTaskStatus } from '../protocol.ts';
 import { PROJECT_TEAM_COMMANDS, type ProjectTeamCommands } from './project-team-protocol.ts';
-import { PROJECT_GOVERNANCE_COMMANDS, type ProjectGovernanceCommands, type RunReason } from './project-governance-protocol.ts';
+import { PROJECT_GOVERNANCE_COMMANDS, type ProjectGovernanceCommands, type RunReason, type BudgetChoice } from './project-governance-protocol.ts';
 import { AGENT_TOOLS_COMMANDS, type AgentToolsCommands } from './agent-tools-protocol.ts';
 export * from './project-team-protocol.ts';
 export * from './project-governance-protocol.ts';
@@ -170,8 +170,8 @@ export interface ProjectsCommands extends ProjectTeamCommands, ProjectGovernance
   'project.team.lead.set': {input:{projectId:string;memberId:string|null};output:{ok:true}};
   'project.team.brief': {input:BriefScope & ({action:'read'}|{action:'revise';version:number;changeId:string;text:string;checks?:BriefChecks}|{action:'retry';version:number}|{action:'keep';version:number;taskId:string;taskRevision:number});output:TeamBrief};
   /** `memberIds` names the agents. An empty list is refused unless `toLead: true`, which hands the message to the project lead (#1225). */
-  'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string;allowEdits?:boolean;toLead?:boolean};output:{tasks:string[]} };
-  'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]}; output: {parent:string; children:string[]} };
+  'project.team.message': { input:{projectId:string;chatId:string;requestId:string;memberIds:string[];text:string;allowEdits?:boolean;toLead?:boolean;/** F05 c: how to run several agents when their estimate does not fit the budget (project.budget.check). */budget?:BudgetChoice};output:{tasks:string[]} };
+  'project.team.launch': { input: {projectId:string; requestId:string; title:string; leadId:string; assignments:{memberId:string; title:string}[]; budget?:BudgetChoice}; output: {parent:string; children:string[]} };
   'project.tasks.add': { input: { projectId: string; title: string; acceptance: string; dependencies: string[]; owner?: TaskOwner; priority?: TaskPriority; permissionMode?: ChatPermissionMode | null; budgetMinutes?: number | null; parentId?: string | null; actor?: 'import' }; output: ProjectTaskView };
   /** Tickets stored on the server only. Pause stops new claims; cancel stops every open ticket (or the one named by `taskId`), fencing a worker's lease; restart brings the cancelled ones (or the one named) back. Owner only. */
   'project.tasks.pause': { input: { projectId: string; requestId: string }; output: RunControlResult };
