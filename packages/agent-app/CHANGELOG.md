@@ -36,7 +36,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 - Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
 - OpenAI-compatible routes now count every step of a turn that uses tools, so the ledger, spend limits and goals see the full input and cached tokens instead of only the last step's. A run whose provider keeps failing stops after 8 failed provider calls in total instead of up to 24, and its error says so. (#1293)
-- After a restart, a continued chat is asked to check whether its last step already took effect, and a chat is continued at most 3 times in 5 minutes. An automation run cut short by a restart is recorded as failed instead of replayed, and a repository trigger or Inbox account that fails 8 reads in a row stops with one notice. (#1255, #1289)
+- Memory recalls a new topic later in a chat ("tests" now matches "test", and the message you just sent counts most), sends only the newest of two notes that repeat or contradict each other, no longer saves the same note twice, and counts a note found both locally and by the memory engine once. A Project's goal now reaches the agent masked, shortened and marked as context, and not at all for an archived Project. (#1301)
 
 ## 0.3.26
 

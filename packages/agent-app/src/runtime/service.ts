@@ -877,7 +877,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // #1239: a new message is the person's own way on; an interrupted chat's Resume offer goes away.
     if (autoResume.get(chatId)?.kind === 'restart' && autoResume.get(chatId)?.state === 'off') autoResume.delete(chatId);
     const project = chat.projectId ? store.snapshot().projects.find(p => p.id === chat.projectId) : undefined;
-    const context = project ? `Project: ${project.name}\nShared goal: ${project.goal || '(not set)'}` : '';
+    // #1301: a Project's name and goal ride in the projects domain's packet (masked, bounded, inside its <context> block,
+    // no goal for an archived Project); nothing about the Project is added raw here.
     const skillContext = [...attachedSkills.map(entry => selectedSkillBlock(entry, prompt)), invokedPluginContext(plugins)].filter(Boolean).join('\n\n');
     // #729: the first picked Claude Code skill or command that Claude Code reaches by its name; a Claude Code run sends it as
     // `/<name> <request>` for Claude Code to expand. One a same-named skill or personal entry shadows is inlined, as picked.
@@ -1046,9 +1047,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // Static context (project packet, directives, recalled notes, the process note) rides in the user message, which
         // the provider keeps in its thread. Send each unchanged block once per provider thread, not on every turn.
         // Attached skills and a fork digest are per-request and always sent.
-        const projectBlock: ContextBlock | undefined = context ? {label:'project', text:context} : undefined;
         const ownershipBlock: ContextBlock | undefined = ownership ? {label:'processes', text:ownership} : undefined;
-        const staticBlocks = [projectBlock, ...contributed.blocks, ownershipBlock].filter((block): block is ContextBlock => !!block);
+        const staticBlocks = [...contributed.blocks, ownershipBlock].filter((block): block is ContextBlock => !!block);
         const dispatchThread = digest ? null : chat.providerThreadId ?? null;
         const pendingBlocks = new Set(contextLedger.pending(chatId, dispatchThread, staticBlocks));
         let compactedInRun = false;
@@ -1060,7 +1060,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
-        const preamble = [sent(projectBlock), digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
+        const preamble = [digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
         let threadReset = false;
         /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
         let laneChoice: {model: string; driver: string | null} | undefined;
@@ -1069,7 +1069,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // A slash command must be the whole message, so its turn's context moves to the system prompt. A fork's digest
         // has to stay in the thread and images ride in the message, so those turns keep the inlined form.
         const claudeCommand = claudeEntry && !digest && !images.length ? {text: [`/${claudeEntry.name}`, commandArguments(prompt, claudeEntry.name)].filter(Boolean).join(' '),
-          context: [sent(projectBlock), nativeSkillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext, fileLines].filter(Boolean).join('\n\n')} : undefined;
+          context: [nativeSkillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext, fileLines].filter(Boolean).join('\n\n')} : undefined;
         /** The transcript shows the command’s run once, when Claude Code reports it expanded the command. */
         let nativeCommandRan = false;
         let retryNotice: TimelineItem | undefined;
