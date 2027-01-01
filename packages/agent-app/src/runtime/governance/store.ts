@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { BudgetReservations } from './budget-reservation.ts';
 import {
   DEFAULT_CAPABILITIES, DEFAULT_GOVERNANCE, DEFAULT_HEARTBEAT, HEARTBEAT_LIMITS,
   type AgentCapabilities, type AgentGovernance, type AgentRevision, type BreakerEvent, type BreakerKind, type BundleFile, type CommentState, type ExecutionPolicy, type GitIdentity, type GovernanceSettings,
@@ -67,6 +68,8 @@ export function clampHeartbeat(input: Partial<HeartbeatPolicy>, current: Heartbe
 export class GovernanceStore {
   private db: DatabaseSync;
   private depth = 0;
+  /** F05 c: money held for team requests (budget-reservation.ts). */
+  readonly reservations: BudgetReservations;
   /** The clock stamping rows; the domain and its tests can supply their own. */
   clock: () => number = Date.now;
   private stamp(): string { return new Date(this.clock()).toISOString(); }
@@ -77,6 +80,7 @@ export class GovernanceStore {
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;'); this.db.exec(SCHEMA);
     const wakeColumns = new Set((this.db.prepare("SELECT name FROM pragma_table_info('wakes')").all() as { name: string }[]).map(c => c.name));
     for (const [name, definition] of WAKE_COLUMNS) if (!wakeColumns.has(name)) this.db.exec(`ALTER TABLE wakes ADD COLUMN ${name} ${definition}`);
+    this.reservations = new BudgetReservations(this.db, () => this.clock());
   }
   tx<T>(fn: () => T): T {
     if (this.depth) return fn();
@@ -303,8 +307,9 @@ export class GovernanceStore {
   // ── cleanup ─────────────────────────────────────────────────────────────────
   noteWorktree(folderId: string, projectId: string, taskId: string) { this.db.prepare('INSERT INTO task_worktrees(folder_id,project_id,task_id) VALUES(?,?,?) ON CONFLICT(folder_id) DO UPDATE SET project_id=excluded.project_id,task_id=excluded.task_id').run(folderId, projectId, taskId); }
   worktreeTask(folderId: string): { projectId: string; taskId: string } | undefined { const r = this.db.prepare('SELECT project_id,task_id FROM task_worktrees WHERE folder_id=?').get(folderId) as { project_id: string; task_id: string } | undefined; return r ? { projectId: r.project_id, taskId: r.task_id } : undefined; }
-  purgeTask(taskId: string) { this.db.prepare('DELETE FROM task_worktrees WHERE task_id=?').run(taskId); for (const t of ['task_policy', 'task_stage', 'task_hidden', 'recovery_dismissed', 'wake_marks']) this.db.prepare(`DELETE FROM ${t} WHERE task_id=?`).run(taskId); this.db.prepare('DELETE FROM watchdogs WHERE task_id=?').run(taskId); this.db.prepare('DELETE FROM monitors WHERE task_id=?').run(taskId); }
+  purgeTask(taskId: string) { this.db.prepare('DELETE FROM task_worktrees WHERE task_id=?').run(taskId); for (const t of ['task_policy', 'task_stage', 'task_hidden', 'recovery_dismissed', 'wake_marks']) this.db.prepare(`DELETE FROM ${t} WHERE task_id=?`).run(taskId); this.db.prepare('DELETE FROM watchdogs WHERE task_id=?').run(taskId); this.db.prepare('DELETE FROM monitors WHERE task_id=?').run(taskId); this.reservations.purgeTask(taskId); }
   purgeProject(projectId: string) {
+    this.reservations.purgeProject(projectId);
     for (const t of ['agent_gov', 'agent_files', 'agent_revisions', 'gov_settings', 'task_policy', 'task_stage', 'holds', 'task_hidden', 'wakes', 'wake_marks', 'run_meta', 'watchdogs', 'monitors', 'breakers', 'secrets_meta', 'secret_proposals', 'secret_events', 'task_worktrees']) this.db.prepare(`DELETE FROM ${t} WHERE project_id=?`).run(projectId);
   }
   close() { try { this.db.close(); } catch { /* already closed */ } }

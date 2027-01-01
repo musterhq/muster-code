@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {AgentStore} from '../src/runtime/store.ts';
 import {createAgentService} from '../src/runtime/service.ts';
 import type {ProviderAdapter, ProviderInput, ProviderResult} from '../src/runtime/provider.ts';
-import {NATIVE_CONTINUATION, autoResumeTiming} from '../src/runtime/auto-resume.ts';
+import {RESTART_NATIVE_CONTINUATION, autoResumeTiming} from '../src/runtime/auto-resume.ts';
 
 const MODEL = 'fixture-model';
 const info: ProviderAdapter['info'] = () => [{id: 'hybrow', name: 'Hybrow', available: true, identityMasked: 'fixture', models: [{id: MODEL, name: 'Fixture'}]}];
@@ -50,7 +50,7 @@ test('an update that interrupts a turn says the update did it, and the turn cont
   const again = createAgentService({dataDir, provider: two.provider, onEvent() {}});
   t.after(() => again.dispose());
   await until(() => two.calls.length === 1);
-  assert.equal(two.calls[0]!.prompt, NATIVE_CONTINUATION, 'the default is unchanged: one continuation on the same thread');
+  assert.equal(two.calls[0]!.prompt, RESTART_NATIVE_CONTINUATION, 'the default is unchanged: one continuation on the same thread');
   assert.equal(two.calls[0]!.threadId, 'thread-u');
   assert.equal((await chatOf(again, chat.id)).resumable, undefined, 'nothing to resume by hand while it continues');
 });
@@ -88,7 +88,7 @@ test('with automatic continuation off, a chat interrupted by an update stays res
   // Resume continues the same thread once, as the automatic path would.
   await again.invoke('chat.resumeInterrupted', {id: resumed.id});
   await until(() => two.calls.length === 1);
-  assert.equal(two.calls[0]!.prompt, NATIVE_CONTINUATION);
+  assert.equal(two.calls[0]!.prompt, RESTART_NATIVE_CONTINUATION);
   assert.equal(two.calls[0]!.threadId, 'thread-u');
   assert.equal((await chatOf(again, resumed.id)).resumable, undefined, 'Resume is offered once');
   await assert.rejects(again.invoke('chat.resumeInterrupted', {id: resumed.id}), /not waiting to resume/);

@@ -18,7 +18,8 @@ export interface RunOptions { reasoningEffort?: ReasoningEffort; configOverrides
   ownsSilentEnd?: boolean }
 export type RunOptionsContributor = (chat: Chat) => Promise<RunOptions | null>;
 export interface RunStarted { chat: Chat; runId: string; cwd: string }
-export interface RunSettled { chat: Chat; runId: string; status: ChatStatus }
+/** `quit`: Muster is closing under this run (not a Stop); the run's owner records it at the next start. */
+export interface RunSettled { chat: Chat; runId: string; status: ChatStatus; quit?: boolean }
 /** A raw provider event for a chat's run (token usage, compaction, items). Observers must not throw or block. */
 export interface ProviderEventInfo { chat: Chat; method: string; params: Record<string, unknown> }
 export interface ChatDefaults { providerId?: string; model?: string; effort?: ReasoningEffort; mode?: Chat['mode']; permissionMode?: Chat['permissionMode'] }
@@ -137,6 +138,8 @@ export interface DomainHooks {
   setRemoteAgentResolver?(fn: RemoteAgentResolver | undefined): void;
   /** Handoff 1222: the single resolver that says whether a chat's current run is unattended (undefined clears it). */
   setUnattendedResolver?(fn: UnattendedResolver | undefined): void;
+  /** An automation run a restart cut short: its chat is never continued automatically after the restart (undefined clears it). */
+  setRestartHoldResolver?(fn: ((chatId: string) => boolean) | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
   onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
   /** #906: the service's takeover pauses; undefined in bare test contexts and before the service set it. */

@@ -203,6 +203,10 @@ Boundaries:
 | [MUS-SPEC-14-1290C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290c) | A Slack event from a channel outside the route, a guest, an unlinked person, a person without write access, or the bot itself wakes nothing (simulated Slack). | [`SIMULATED Slack scope: a channel outside the route, a guest, an unlinked person, a person without write access and the bot itself wake nothing`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290d) | Slack Socket Mode events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth" instead of a loop (simulated Slack). | [`SIMULATED Slack Socket Mode: events are acknowledged and run once, a disconnect envelope reconnects, and a bad app token ends in "unauth", not a loop`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
 | [MUS-SPEC-14-1290E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1290e) | No Slack token or signing secret appears in any log, event, audit row, health record or posted message, and removing the connector stops delivery (simulated Slack). | [`SIMULATED Slack: no bot token, app token or signing secret appears in any log, connector event, audit row, health record or posted message, and removing the connector stops delivery`](../../../packages/server/tests/connector-slack-sim-1290.test.ts) |
+| [MUS-SPEC-14-1255A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1255a) | An automation run working when Muster quits is failed with "Interrupted by a restart." at the next start, and its chat gets no new turn. | [`an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289a) | Eight counted read failures stop a repository watch once; a rate limit is not counted, a success resets, a stopped watch reads nothing, and restart reads again. | [`a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289c) | A repository automation whose reads all fail gets one skipped history entry saying it stopped watching, starts no run, stops reading, and reads again after Resume. | [`service: a repository automation whose reads keep failing says so once in its history and stops polling`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1289B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289b) | An Inbox watcher ignores rate limits, resets on success and stops after 8 failed reads; the stop heartbeat adds one notice to the chat and no question, approval or run. | [`an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -2295,3 +2299,49 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local isolated component or workflow test.
 - Known gaps: No live employee account or physical phone in this test.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/{agent-files-1178,assistant-readiness,mobile-326,assistant-monitoring,scoped-computers}.test.ts; exit 0; 88 passed, 0 failed, 0 skipped; commit f92f6a38e76eb49b2d4a2ef6769eedf24abdff3c
+
+### Restart and polling safeguards for automations (#1255, #1289)
+
+<a id="mus-spec-14-1255a"></a>
+#### MUS-SPEC-14-1255A: An automation run cut short by a restart is failed, never replayed
+
+- Precondition: An automation run is working in its chat when Muster quits.
+- Action: Start Muster again.
+- Expected result: The run is recorded as failed with the reason "Interrupted by a restart." Its chat is not continued automatically and the provider receives no new turn.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`
+- Environment: Node test runner; the real agent service with a fake provider held open until the quit; no network.
+- Known gaps: Covered through a quit; a crash reaches the same startup path (the chat is interrupted at launch) but is not run here. Catch-up of a missed scheduled slot is unchanged and covered by the existing automation tests, not this one.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289a"></a>
+#### MUS-SPEC-14-1289A: A repository trigger stops after 8 failed reads in a row
+
+- Precondition: A repository watch with a scripted reader.
+- Action: Fail 7 reads, succeed once, then fail 4, get a rate limit, fail 4 more; then restart the watch.
+- Expected result: Seven failures then a success do not stop it. Eight counted failures stop it once, with the rate limit between them not counted. A stopped watch reads nothing and schedules nothing. After restart it reads again.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`
+- Environment: Node test runner; the poller with fake timers; no network.
+- Known gaps: None known.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289c"></a>
+#### MUS-SPEC-14-1289C: A repository automation that keeps failing says so once and stops polling until resumed
+
+- Precondition: A repository-triggered automation on a folder whose GitHub reads all fail with HTTP 500.
+- Action: Let it poll, then resume the automation.
+- Expected result: After 8 failed reads the automation history has one skipped entry "Stopped watching the repository after 8 failed reads in a row. Edit or resume this automation to watch again." No run starts and nothing asks. Reads stop, and start again after Resume.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::service: a repository automation whose reads keep failing says so once in its history and stops polling`
+- Environment: Node test runner; the real agent service with a mocked GitHub transport and short poll timers; no network.
+- Known gaps: Editing the automation restarts the watch through the same call as Resume but is not run here.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1289b"></a>
+#### MUS-SPEC-14-1289B: An Inbox watcher stops reading an account after 8 failed reads, with one notice and no question
+
+- Precondition: An assistant with a watcher webhook, and a watcher read loop for one account.
+- Action: Fail 7 reads, get a rate limit, fail once more. Send the watcher's stop heartbeat to Muster.
+- Expected result: Rate limits (429, or 403 with rate-limit headers) are not counted and a success resets the count. The 8th counted failure reports the stop and ends the reads. Muster adds one notice to the assistant's chat, "Stopped checking <source> (work) after 8 failed reads in a row. Resume this agent or reconnect the account to check again.", and no question, approval or run.
+- Test: `packages/agent-app/tests/restart-safeguards.test.ts::an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`
+- Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
+- Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68

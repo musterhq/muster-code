@@ -170,6 +170,10 @@ export class ProjectTaskStore {
    return this.tx(()=>settleGroup(this.db,this,task,target,answer,members,failed,policy));
  }
  markDelivered(taskId:string){this.db.prepare('UPDATE group_assignments SET delivered=1 WHERE task_id=?').run(taskId);}
+ /** F05 c: a team message or plan with this request id was already made (a repeat creates nothing new). */
+ teamRequestKnown(projectId:string,requestId:string):boolean{
+   return Boolean(this.db.prepare('SELECT 1 FROM group_assignments WHERE project_id=? AND request_id=? UNION ALL SELECT 1 FROM group_aliases WHERE project_id=? AND request_id=? UNION ALL SELECT 1 FROM team_plans WHERE project_id=? AND request_id=? LIMIT 1').get(projectId,requestId,projectId,requestId,projectId,requestId));
+ }
  launchPlan(projectId:string,requestId:string,title:string,leadId:string,assignments:{memberId:string;title:string}[]){
    return this.tx(()=>{
      const fingerprint=createHash('sha256').update(JSON.stringify([title,leadId,assignments])).digest('hex');

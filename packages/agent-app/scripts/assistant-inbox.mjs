@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {AssistantInbox} from '../src/runtime/automations/assistant-inbox.ts';
 import {pollXAccount} from '../src/runtime/automations/x-poll.ts';
 import {signWebhook} from '../src/runtime/automations/webhook.ts';
+import {PollFailures,httpError,pollOnce} from '../src/runtime/automations/poll-failures.ts';
 
 process.umask(0o077);
 const config=JSON.parse(readFileSync(resolve(process.argv[2]),'utf8'));
@@ -27,13 +28,13 @@ for(const source of Object.keys(watchers)){
 if(!wa&&!accounts.length&&!personal&&!xAccounts.length&&!browser&&!Object.keys(watchers).some(source=>config[source]?.length))throw Error('Configure at least one account.');
 const inbox=new AssistantInbox({file:config.database,url:config.hook,secret:read(config.hookSecretFile),
   ...(wa?{phoneId:wa.phoneId,senders:wa.senders,appSecret:read(wa.appSecretFile)}:{})});
-async function report(source,account,state){
+async function report(source,account,state,stoppedAfter){
   const at=new Date().toISOString();
   const queueDepth=inbox.backlog(source,account);
   const success=state==='connected';
   inbox.recordHealth(source,account,state,{queueDepth,...(success?{lastSuccessAt:at}:{lastFailureAt:at})});
   const body=JSON.stringify({monitoring:'heartbeat',source,account,state,queue_depth:queueDepth,
-    ...(success?{last_success_at:at}:{last_failure_at:at})});
+    ...(success?{last_success_at:at}:{last_failure_at:at}),...(stoppedAfter?{stopped:'true',failures:String(stoppedAfter)}:{})});
   try{
     const timestamp=Math.floor(Date.now()/1000);
     const response=await fetch(config.hook,{method:'POST',redirect:'error',body,headers:{
@@ -83,7 +84,7 @@ async function listMail(gmail){
   const headers={authorization:'Bearer '+read(gmail.accessTokenFile)};
   async function request(suffix){
     const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages'+suffix,{headers,redirect:'error',signal:AbortSignal.timeout(12000)});
-    if(!r.ok)throw Error('Gmail unavailable');
+    if(!r.ok)throw httpError('Gmail unavailable',r);
     return r.json();
   }
   const started=Math.floor(Date.now()/1000);
@@ -102,16 +103,15 @@ async function listMail(gmail){
   throw Error("Mailbox page limit reached");
 }
 let delivering=false;
+// Failed reads in a row per account (rate limits not counted); at the limit that account stops being read until the watcher starts again.
+const failures=new PollFailures();
 // No slow mailbox can block the other accounts or start overlapping reads.
 function watch(source,account,sync){
   async function tick(){
+    let again=true;
     try{
-      await sync(account);
-      await drain();
-      await report(source,account.id,'connected');
-    }catch{
-      await report(source,account.id,'error');
-    }finally{setTimeout(tick,60000);}
+      again=await pollOnce(source+':'+account.id,failures,async()=>{await sync(account);await drain();},(state,stoppedAfter)=>report(source,account.id,state,stoppedAfter));
+    }finally{if(again)setTimeout(tick,60000);}
   }
   void tick();
 }
