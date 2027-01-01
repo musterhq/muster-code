@@ -14,6 +14,7 @@ import {createMemoryDomainWith} from '../src/runtime/domains/memory.ts';
 import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
 import type {MemoryEntry} from '../src/shared/protocol.ts';
+import type {MemorySaveResult} from '../src/shared/domains/memory-protocol.ts';
 
 type Kind = 'fact' | 'preference' | 'decision' | 'lesson';
 
@@ -116,4 +117,60 @@ test('saved preferences no longer crowd out the notes a request needs', async t 
     assert.ok(extra.every(note => preferences.has(note)), `"${request}": only preferences ride along unmatched`);
   }
   assert.ok(ids((await hooks.contributePrompt({chat, folder, prompt: 'Write the commit message for this change'})).text.split(/\nStanding preferences\b/)[0]!).includes(id('Write commit messages')), 'a preference that matches the request is recalled as a note');
+});
+
+// Spec: MUS-SPEC-11-1301A (docs/spec/clauses/11-memory.md#mus-spec-11-1301a)
+test('a later topic in a chat is recalled, a contradicting pair never rides together, and saving the same text twice gives duplicateOf', async t => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'muster-recall-1301-'));
+  await mkdir(join(dataDir, 'workspace-memory'), {recursive: true});
+  const store = new AgentStore(dataDir);
+  t.after(async () => { store.close(); await rm(dataDir, {recursive: true, force: true}); });
+  const folder = store.addFolder(dataDir, 'billing-api');
+  const chat = store.createChat({folderId: folder.id, model: 'm', mode: 'agent'});
+  const scope = {kind: 'workspace', id: folder.id};
+  const note = (id: string, summary: string, daysAgo: number, kind: Kind = 'fact'): MemoryEntry => ({id, summary, kind, confidence: 1, redactionState: 'none', provenance: ['Manual entry'], scopes: [scope], observedAt: new Date(Date.now() - daysAgo * 864e5).toISOString()});
+  const notes: MemoryEntry[] = [
+    note('old-port', 'The API server runs on port 8080 in development.', 60),
+    note('new-port', 'The API server runs on port 3000 in development.', 1),
+    note('tests', 'The test suite runs with pnpm test -- --runInBand.', 3, 'lesson'),
+    note('server', 'The API server logs go to logs/api.log in development.', 2),
+    note('deploy', 'The staging deploy needs approval from ops.', 4),
+  ];
+  const hooks = createDomainHooks();
+  const context: DomainContext = {
+    dataDir, store, db: () => store.database(), emit() {}, emitSnapshot() {},
+    folderFor: folderId => { const found = store.folder(folderId); if (!found) throw new Error('Folder does not exist.'); return found; },
+    invoke: (async (command: string, input: Record<string, unknown>) => {
+      if (command === 'memory.list') return notes.filter(entry => entry.scopes.some(s => input.folderId ? s.id === input.folderId : s.kind === 'user'));
+      if (command === 'memory.add') { const entry: MemoryEntry = {id: `mem_${notes.length + 1}`, kind: String(input.kind), summary: String(input.summary), observedAt: new Date().toISOString(), confidence: 1, provenance: input.provenance as string[], scopes: input.scopes as MemoryEntry['scopes'], redactionState: 'none'}; notes.push(entry); return entry; }
+      throw new Error(`unexpected ${command}`);
+    }) as DomainContext['invoke'],
+    hooks: hooks.hooks,
+  };
+  const domain = createMemoryDomainWith({env: {}, identity: createMemoryIdentity({env: {}, git: () => undefined, user: () => 'tester@host'})})(context);
+  t.after(() => domain.dispose?.());
+  const ids = (text: string) => [...text.matchAll(/ · id ([\w-]+)/g)].map(match => match[1]!);
+
+  // Turn 1 asked about the server port; turn 2 asks about tests. The current message's words outweigh the earlier ones.
+  store.appendItem(chat.id, 'user', 'Which port does the API server use in development?');
+  const turn1 = (await hooks.contributePrompt({chat, folder, prompt: 'Which port does the API server use in development?'})).text;
+  store.appendItem(chat.id, 'user', 'How do I run the tests?');
+  const turn2 = (await hooks.contributePrompt({chat, folder, prompt: 'How do I run the tests?'})).text;
+  assert.ok(ids(turn2).includes('tests'), `turn 2 recalls the test-suite note (got ${ids(turn2).join(', ')})`);
+  assert.ok(ids(turn2).indexOf('tests') < ids(turn2).indexOf('server'), `and ranks it ahead of a note that matches only the earlier question (got ${ids(turn2).join(', ')})`);
+
+  for (const text of [turn1, turn2]) assert.ok(!(ids(text).includes('old-port') && ids(text).includes('new-port')), 'the 8080 and 3000 notes never ride together');
+  assert.ok(ids(turn1).includes('new-port') && !ids(turn1).includes('old-port'), 'the newest of the two is kept');
+  assert.match(turn1, /port 3000 in development\. \(replaces an older note\)/);
+  assert.doesNotMatch(turn1, /8080/);
+  assert.match(turn1, /1 older contradicting note left out/);
+
+  const first = await domain.handlers['memory.rememberText']!({folderId: folder.id, text: 'Invoices are numbered per customer, starting at 1000.'}) as MemorySaveResult;
+  assert.equal(first.duplicateOf, undefined);
+  const again = await domain.handlers['memory.rememberText']!({folderId: folder.id, text: 'Invoices are numbered per customer, starting at 1000.'}) as MemorySaveResult;
+  assert.equal(again.duplicateOf, first.local!.id, 'the second save names the note that already says it');
+  assert.equal(again.local!.id, first.local!.id);
+  assert.equal(notes.filter(entry => entry.summary.startsWith('Invoices')).length, 1, 'no second copy is stored');
+  const other = await domain.handlers['memory.rememberText']!({text: 'Invoices are numbered per customer, starting at 1000.'}) as MemorySaveResult;
+  assert.equal(other.duplicateOf, undefined, 'a note in another scope is not a duplicate');
 });
