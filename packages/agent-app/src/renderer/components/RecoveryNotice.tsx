@@ -1,5 +1,6 @@
 import {CircleStop,Clock3,CloudOff,KeyRound,RefreshCw} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
+import {startActiveInterval} from '../windowActivity';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
 import {openProvidersTab, sendMessage} from '../store';
@@ -45,8 +46,8 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
   useEffect(()=>{
     if(!stillRunning)return;
     const started=Date.now();
-    const timer=setInterval(()=>{if(Date.now()-started>RECONCILE_POLL_LIMIT_MS){clearInterval(timer);setStillRunning(false);setResult('The provider still reports this turn as active after 30 minutes. Check again later.');return;}void check();},RECONCILE_POLL_MS);
-    return()=>clearInterval(timer);
+    const stop=startActiveInterval(()=>{if(Date.now()-started>RECONCILE_POLL_LIMIT_MS){stop();setStillRunning(false);setResult('The provider still reports this turn as active after 30 minutes. Check again later.');return;}void check();},RECONCILE_POLL_MS);
+    return stop;
   },[stillRunning]);
   const retry=async()=>{
     if(pending.current || !draft)return;

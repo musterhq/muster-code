@@ -6,6 +6,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 ## Unreleased
 
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
+- A window in the background no longer wakes up for polls, and only Settings and Projects load ahead of time after startup.
 - File comments stay on their text or spreadsheet row when the file changes. A comment whose text is gone stays in the comment list instead of being drawn on other text.
 - Worktrees: a repository can opt in to having each new worktree prepared with its ignored `.env` files and its own `PORT`, so two dev servers no longer collide. There is no switch for it in the app yet (#1227).
 - Computer use on macOS asks Chromium and Electron apps for their full controls before reading them, so agents see the app instead of a few empty groups.
@@ -18,6 +19,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Changes now shows an edit the file view sent you there to review, such as a line replaced by thousands of generated lines, instead of saying it is too complex.
 - A chat cut short by an update says so. A window that missed chat updates now fetches only what changed, not the whole chat.
 - Pages an agent shows in the chat open at the right height for your window or phone, sit on the chat background, and are checked by the agent before you see them.
+- The bundled Frappe app copy now matches muster_enterprise main, and a test fails if the desktop calls a Frappe method the pinned copy lacks.
 - A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 

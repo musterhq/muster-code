@@ -4,6 +4,8 @@ from frappe.model.document import Document
 
 class MusterWorkspace(Document):
     def validate(self):
+        if self.get("model_catalog") and (self.is_new() or self.has_value_changed("model_catalog")):
+            frappe.throw("Use the workspace catalog action to approve models.")
         if self.allow_records:
             from muster_enterprise.records import KINDS
             from muster_enterprise.site_records import eligible
@@ -18,13 +20,22 @@ class MusterWorkspace(Document):
                                           "'DocType: employee field'.").format(kind))
         if self.allow_learning and not self.reviewer_group:
             frappe.throw("Choose a reviewer group for shared knowledge.")
-        if (self.allow_orders or self.allow_projects) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
+        if self.get("muster_project") and self.allow_projects:
+            if self.erp_project or self.flow_project:
+                frappe.throw("Choose one board source. Clear the external project before linking a Muster project.")
+            if not frappe.db.exists("Muster Project", self.muster_project):
+                frappe.throw("Choose an existing Muster project.")
+            linked = frappe.db.get_value("Muster Project", self.muster_project, ["workspace", "audience"], as_dict=True)
+            if linked and (linked.get("audience") == "private" or linked.get("workspace") not in (None, "", self.name)):
+                frappe.throw("Choose a workspace project visible to everyone in this workspace.")
+        if (self.allow_orders or (self.allow_projects and self.erp_project)) and (not self.erp_project or "erpnext" not in frappe.get_installed_apps()
                                   or not frappe.db.exists("Project", self.erp_project)):
             frappe.throw("Choose an existing ERPNext project for Projects or purchase orders.")
         if self.erp_company and ("erpnext" not in frappe.get_installed_apps()
                                  or not frappe.db.exists("Company", self.erp_company)):
             frappe.throw("Choose an existing ERPNext company.")
-        if self.agent_profile and self.agent_profile not in (frappe.conf.get("muster_models") or {}):
+        from muster_enterprise.assigned_models import resolve
+        if self.agent_profile and resolve(self.agent_profile,self.name) is None:
             frappe.throw("Select a model provisioned on this site.")
         if self.allow_agent and not self.agent_profile and not (
                 (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):

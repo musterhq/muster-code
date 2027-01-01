@@ -77,31 +77,30 @@ function writeCollapsed(value: boolean): void {
 
 /**
  * One scheduler for every folder the card shows: a single 15s tick (focused window
- * only) and a focus pass, walked with a stagger so N folders never spawn N×git at once.
+ * only, no timer otherwise) and a focus pass, walked with a stagger so N folders never spawn N×git at once.
  * PR lists refresh on every 8th tick (~2 min), also only while focused.
  */
 const refreshers = new Map<string, {status: () => void; prs: () => void}>();
-let tick = 0, schedulerTimer: ReturnType<typeof setInterval> | undefined;
+let tick = 0, lastPass = 0, stopScheduler: (() => void) | undefined;
 function runPass(withPrs: boolean) {
+  lastPass = Date.now();
   let delay = 0;
   for (const refresher of refreshers.values()) {
     setTimeout(() => { refresher.status(); if (withPrs) refresher.prs(); }, delay);
     delay += 350;
   }
 }
-const onWindowFocus = () => runPass(false);
+// The tick's own catch-up may have just run on the same focus event; one pass is enough.
+const onWindowFocus = () => { if (Date.now() - lastPass > 1_000) runPass(false); };
 function register(folderId: string, refresher: {status: () => void; prs: () => void}) {
   refreshers.set(folderId, refresher);
-  if (!schedulerTimer) {
-    schedulerTimer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      runPass(++tick % 8 === 0);
-    }, 15_000);
+  if (!stopScheduler) {
+    stopScheduler = startActiveInterval(() => runPass(++tick % 8 === 0), 15_000);
     window.addEventListener('focus', onWindowFocus);
   }
   return () => {
     if (refreshers.get(folderId) === refresher) refreshers.delete(folderId);
-    if (!refreshers.size && schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = undefined; window.removeEventListener('focus', onWindowFocus); }
+    if (!refreshers.size && stopScheduler) { stopScheduler(); stopScheduler = undefined; window.removeEventListener('focus', onWindowFocus); }
   };
 }
 

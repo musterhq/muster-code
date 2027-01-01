@@ -3,23 +3,8 @@ import {AreaBoundary} from './components/AreaBoundary';
 // Styles: esbuild folds the stylesheets of these lazy chunks into main.css (index.html links only that);
 // scripts/build.mjs fails the build if a lazy chunk ever carries a stylesheet missing from main.css.
 
-/**
- * Demand-loaded screens and resource tabs (PER-01). Startup parses only the work surface; Settings,
- * Projects, Memory, Automations and the heavy resource tabs load on first use, and preloadScreens()
- * warms them on idle after boot so opening one never shows a loading state in practice.
- */
-export const screenLoaders = {
-  projects: () => import('./components/ProjectsScreen'),
-  memory: () => import('./components/MemoryScreen'),
-  automations: () => import('./components/AutomationsScreen'),
-  hub: () => import('./components/HubScreen'),
-  compare: () => import('./components/CompareScreen'),
-  settings: () => import('./components/PreferencesScreen'),
-  pullRequest: () => import('./components/PullRequestTab'),
-  history: () => import('./components/GitHistoryTab'),
-  computer: () => import('./components/ScopedComputerTab'),
-  device: () => import('./components/devices/DeviceTab'),
-} as const;
+import {screenLoaders} from './screenPreload';
+export {screenLoaders, preloadScreens} from './screenPreload';
 
 /** React.lazy over a named export. */
 export function lazyNamed<M, K extends keyof M>(load: () => Promise<M>, name: K): React.LazyExoticComponent<M[K] & ComponentType<any>> {
@@ -45,15 +30,4 @@ export function ScreenFallback({label}: {label: string}): React.ReactElement {
 export function LazyBoundary({label, children}: {label: string; children: React.ReactNode}): React.ReactElement {
   // R3: a render fault (or a chunk that failed to load) stays inside this screen or tab.
   return <AreaBoundary area={label} scope="screen"><Suspense fallback={<ScreenFallback label={label}/>}>{children}</Suspense></AreaBoundary>;
-}
-
-let preloaded = false;
-/** Warm every lazy chunk once the renderer is idle, so first navigation is instant. Failures are ignored:
- *  the real navigation retries the import and surfaces its own error. */
-export function preloadScreens(): void {
-  if (preloaded) return;
-  preloaded = true;
-  const run = () => { for (const load of Object.values(screenLoaders)) void load().catch(() => {}); };
-  const idle = (globalThis as {requestIdleCallback?: (cb: () => void, opts?: {timeout: number}) => number}).requestIdleCallback;
-  if (idle) idle(run, {timeout: 4000}); else setTimeout(run, 1500);
 }
