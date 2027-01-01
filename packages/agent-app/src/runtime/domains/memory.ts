@@ -11,7 +11,7 @@ import type {
 import { HindsightService, type HindsightServiceOptions } from '../hindsight-service.ts';
 import { redactSecrets } from '../secret-redaction.ts';
 import { applyRecallFilters, compileRunContext, validateRecallFilters, type RunContextDecision, type RunContextRepo } from '../memory-context.ts';
-import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, rankLocal, recordOffer, standingPreferences, suggestRunNote, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
+import { hostedBank, memoryRoot, MemoryConfigStore, MemoryTombstones, electronSecretBox, isDuplicateOffer, localMemoryExists, matchesQuery, mergeEngineCopies, noteOverlap, rankLocal, SAVE_DUPLICATE_OVERLAP, recordOffer, standingPreferences, suggestRunNote, OFFER_DEDUPE_WINDOW_MS, type OfferRecord, type SecretBox } from '../memory-context.ts';
 import { MemoryJobs } from '../memory-jobs.ts';
 import { createMemoryIdentity, type MemoryIdentity } from '../memory-identity.ts';
 import type { DomainContext, DomainFactory, DomainModule, PromptContributor } from './types.ts';
@@ -239,10 +239,10 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   /** Local records for any scope, including a Project's own bank (which the legacy folder-only local store cannot hold). */
   const localRecordsFor = async (folderId?: string): Promise<MemoryRecord[]> => folderId?.startsWith('project:') ? sharedEntries(scopeOf(folderId)) : (await localEntries(folderId)).map(fromLocal);
   /** Local notes for a run: those that match the request, and the saved preferences that do not (a run carries at most two of those). */
-  const rankedLocalFor = async (folderId: string | undefined, query: string): Promise<{ ranked: MemoryRecord[]; standing: MemoryRecord[] }> => {
+  const rankedLocalFor = async (folderId: string | undefined, query: string, current = query): Promise<{ ranked: MemoryRecord[]; standing: MemoryRecord[] }> => {
     if (folderId?.startsWith('project:')) return { ranked: sharedEntries(scopeOf(folderId)).filter(record => matchesQuery(record.text, query)).slice(0, 6), standing: [] };
     const entries = await localEntries(folderId);
-    return { ranked: rankLocal(entries, query).map(fromLocal), standing: standingPreferences(entries, query).map(fromLocal) };
+    return { ranked: rankLocal(entries, query, 6, current).map(fromLocal), standing: standingPreferences(entries, query).map(fromLocal) };
   };
   const noLocal = { ranked: [] as MemoryRecord[], standing: [] as MemoryRecord[] };
   /** Standing preferences from every scope of a run, newest first. */
@@ -603,7 +603,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
   const recallExclusions = new Map<string, Map<string, MemoryRecallChipItem>>();
   const privateId = (id: string) => access ? `${access().account}:${id}` : id;
   const excludedFor = (chatId: string) => recallExclusions.get(privateId(chatId));
-  const chipItem = (record: MemoryRecord): MemoryRecallChipItem => ({ id: record.id, text: redactSecrets(record.text).slice(0, 280), source: record.source, scope: record.scope.label.slice(0, 120), ...(record.observedAt ? { observedAt: record.observedAt } : {}) });
+  const chipItem = (record: MemoryRecord): MemoryRecallChipItem => ({ id: record.id, text: redactSecrets(record.text).slice(0, 280), source: record.source === 'both' ? 'local' : record.source, scope: record.scope.label.slice(0, 120), ...(record.observedAt ? { observedAt: record.observedAt } : {}) });
   const withoutExcluded = (chatId: string, lists: MemoryRecord[][]) => { const skip = excludedFor(chatId); return skip?.size ? lists.map(list => list.filter(record => !skip.has(record.id))) : lists; };
   // Recall joins runs only when it has something to offer; otherwise runs keep dispatching in the same tick.
   let removeContributor: (() => void) | undefined;
@@ -640,14 +640,16 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
     if (!config.settings().autoRecall || !query) return directiveText ? { label: directiveLabel, text: directiveText } : null;
     const scopes = [folderId, ...(folderId ? [undefined] : []), ...(projectFolderId ? [projectFolderId] : [])];
     const [localByScope, remoteByScope] = await Promise.all([
-      Promise.all(scopes.map(id => rankedLocalFor(id, query).catch(() => noLocal))),
+      Promise.all(scopes.map(id => rankedLocalFor(id, query, prompt).catch(() => noLocal))),
       Promise.all(scopes.map(id => hindsightReady(id)
         ? within(recallTimeoutMs, signal, inner => service()!.recall({ folderId: id ?? 'personal', query, budget: 'low', maxTokens: 1200, signal: inner }), () => tripTimeout(id)).then(result => visibleEntries(scopeOf(id), result?.results ?? []))
         : Promise.resolve([]))),
     ]);
     // Each list is relevance-ranked; compileRunContext takes them round-robin (folder and Project, local and Hindsight) so no
     // source starves another, applies freshness rules and stops at a small per-turn budget instead of the 8KB contributor ceiling.
-    const lists = withoutExcluded(chat.id, scopes.flatMap((scope, index) => [localByScope[index]!.ranked, remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => fromHindsight(entry, scopeOf(scope), entryIndex))]));
+    // An engine copy of a local note (its `local_id`) is folded into that note: one candidate, source 'both'.
+    const merged = mergeEngineCopies(localByScope.map(scope => scope.ranked), scopes.map((scope, index) => remoteByScope[index]!.slice(0, 8).map((entry, entryIndex) => ({ record: fromHindsight(entry, scopeOf(scope), entryIndex), ...(entry.localId ? { localId: entry.localId } : {}) }))));
+    const lists = withoutExcluded(chat.id, scopes.flatMap((_scope, index) => [merged.local[index]!, merged.engine[index]!]));
     const [standing] = withoutExcluded(chat.id, [standingOf(localByScope)]);
     // Decisions and repository evidence only ride along when memory has notes to anchor; a turn without notes costs nothing extra.
     const anyNotes = lists.some(list => list.length > 0) || standing!.length > 0;
@@ -666,11 +668,20 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
 
   /** One save path: the local store always (browsable, deletable), plus Hindsight when configured, with scope, tags and time.
    * A retain is tracked in the job table; an explicit operationId (MEM-14) makes a resubmit a no-op instead of a duplicate. */
-  const save = async (input: { folderId?: string; text: string; kind: string; provenance: string[]; chatId?: string; runId?: string; operationId?: string }): Promise<MemorySaveResult> => {
+  const save = async (input: { folderId?: string; text: string; kind: string; provenance: string[]; chatId?: string; runId?: string; operationId?: string; allowDuplicate?: boolean }): Promise<MemorySaveResult> => {
     if (disabled() || !(await stillAllowed(input.chatId,access?.().projectId))) throw new Error('Memory is disabled.');
     // Secrets never reach local memory or Hindsight (MEM-08): mask before either write.
     input = { ...input, text: redactSecrets(input.text), provenance: input.provenance.map(entry => redactSecrets(entry)) };
     const scope = scopeOf(input.folderId);
+    // A note that says what one in the same scope already says is not stored twice: the existing note is returned as
+    // `duplicateOf`, so the caller can update it instead. A correction is new text by definition and skips this.
+    if (!input.allowDuplicate) {
+      const existing = (await localRecordsFor(input.folderId)).filter(record => record.deletable)
+        .map(record => ({ record, overlap: noteOverlap(record.text, input.text) }))
+        .filter(item => item.overlap >= SAVE_DUPLICATE_OVERLAP)
+        .sort((a, b) => b.overlap - a.overlap || (b.record.observedAt ?? '').localeCompare(a.record.observedAt ?? ''))[0]?.record;
+      if (existing) return { local: existing, hindsight: 'skipped', duplicateOf: existing.id };
+    }
     const localRecord: MemoryRecord = scope.kind === 'project'
       ? addShared(scope, input.text, input.kind, input.provenance)
       : fromLocal(await context.invoke('memory.add', { ...(input.folderId ? { folderId: input.folderId } : {}), summary: input.text, kind: input.kind, provenance: input.provenance, scopes: [{ kind: scope.kind, id: scope.id }] }));
@@ -721,7 +732,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       return;
     }
     const saved = await save({ ...(folderId ? { folderId } : {}), text: summary, kind: 'lesson', provenance: [`Run in "${chat.title.slice(0, 200)}"`, `run:${runId}`, `chat:${chat.id}`], chatId: chat.id, runId, operationId: `run:${runId}` }).catch(() => undefined);
-    if (!saved) return;
+    if (!saved || saved.duplicateOf) return;
     const before = revision(chat.id);
     // #1233: a note that reached a repository bank on the memory server is shared with the team; the existing notice says so.
     const team = (saved.hindsight === 'saved' || saved.hindsight === 'queued') && sharingOf(folderId) === 'team';
@@ -844,7 +855,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
       const offer = findOffer(chatId, runId);
       if (offer) {
         const before = revision(chatId);
-        context.store.updateItem(offer.row.id, 'Saved a note about this run to memory.', 'saved', { ...offer.data, kind: 'memory-offer', saved: true, ...(result.local ? { memoryId: result.local.id } : {}) });
+        context.store.updateItem(offer.row.id, result.duplicateOf ? 'This note was already in memory.' : 'Saved a note about this run to memory.', 'saved', { ...offer.data, kind: 'memory-offer', saved: true, ...(result.local ? { memoryId: result.local.id } : {}) });
         publish(chatId, before);
       }
       return result;
@@ -1024,7 +1035,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
         }
       }
       // A Hindsight-origin fact cannot be edited in place; the correction is recorded as a new note that supersedes it.
-      return save({ ...(folderId ? { folderId } : {}), text, kind: kind ?? 'fact', provenance: [`corrects ${source}:${id}`] });
+      return save({ ...(folderId ? { folderId } : {}), text, kind: kind ?? 'fact', provenance: [`corrects ${source}:${id}`], allowDuplicate: true });
     },
     'memory.document.delete': async input => {
       const folderId = optionalId(input.folderId), documentId = str(input.documentId, 'documentId', 256), scope = scopeOf(folderId);
@@ -1130,7 +1141,7 @@ function memoryDomain(context: DomainContext, options: MemoryDomainOptions): Dom
           if (type === 'fact') {
             const text = typeof line.text === 'string' ? line.text.trim() : '';
             if (!text || (skipDuplicates && existingFacts.has(duplicateKey(text)))) continue;
-            await save({ ...(folderId ? { folderId } : {}), text, kind: typeof line.kind === 'string' ? line.kind : 'fact', provenance: [`import:${archive.id}`] });
+            await save({ ...(folderId ? { folderId } : {}), text, kind: typeof line.kind === 'string' ? line.kind : 'fact', provenance: [`import:${archive.id}`], allowDuplicate: true }); // the import applies its own skipDuplicates choice
             existingFacts.add(duplicateKey(text)); importedFacts++;
           } else if (type === 'model') {
             const name = typeof line.name === 'string' ? line.name : undefined, query = typeof line.query === 'string' ? line.query : undefined;
