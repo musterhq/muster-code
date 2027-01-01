@@ -15,7 +15,7 @@ const a={kind:'chat' as const,id:'a'},b={kind:'project' as const,id:'b'},c={kind
 class FakeRunner implements SandboxRunner {
   calls:string[][]=[];kills:{container:string;pgid:number}[]=[];
   procs:{container:string;command:string;pgid:number;finish:(code:number|null)=>void;ended:boolean}[]=[];
-  running=new Set<string>();stubborn=false;imagePresent=true;pullCode=0;inspectError='';orphan='';private next=100;
+  running=new Set<string>();stubborn=false;imagePresent=true;pullCode=0;pullError='';inspectError='';orphan='';private next=100;
   exec(container:string,command:string,{onOutput}:{onOutput:(stream:SandboxStream,data:string)=>void}) {
     let resolve!:(value:{exitCode:number|null})=>void;const done=new Promise<{exitCode:number|null}>(r=>{resolve=r;});
     const proc={container,command,pgid:this.next++,ended:false,finish:(code:number|null)=>{if(proc.ended)return;proc.ended=true;resolve({exitCode:code});}};this.procs.push(proc);
@@ -31,7 +31,7 @@ class FakeRunner implements SandboxRunner {
   async docker(args:string[],options:{onLine?:(line:string)=>void}={}):Promise<DockerResult> {
     this.calls.push(args);
     if(args[0]==='image')return this.inspectError?{code:1,stdout:'',stderr:this.inspectError}:this.imagePresent?{code:0,stdout:'sha256:x',stderr:''}:{code:1,stdout:'',stderr:'Error: No such image'};
-    if(args[0]==='pull'){for(const line of ['aaaaaaaaaaaa: Pulling fs layer','bbbbbbbbbbbb: Pulling fs layer','aaaaaaaaaaaa: Pull complete'])options.onLine?.(line);await delay(260);options.onLine?.('bbbbbbbbbbbb: Pull complete');if(!this.pullCode)this.imagePresent=true;return {code:this.pullCode,stdout:'',stderr:this.pullCode?'pull access denied':''};}
+    if(args[0]==='pull'){for(const line of ['aaaaaaaaaaaa: Pulling fs layer','bbbbbbbbbbbb: Pulling fs layer','aaaaaaaaaaaa: Pull complete'])options.onLine?.(line);await delay(260);options.onLine?.('bbbbbbbbbbbb: Pull complete');if(!this.pullCode)this.imagePresent=true;return {code:this.pullCode,stdout:'',stderr:this.pullCode?this.pullError||'pull access denied':''};}
     if(args[0]==='ps')return {code:0,stdout:[...this.running].join('\n'),stderr:''};
     if(args[0]==='inspect')return this.orphan?{code:0,stdout:this.orphan,stderr:''}:{code:1,stdout:'',stderr:'Error: No such object'};
     if(args[0]==='rm'){this.orphan='';return {code:0,stdout:'',stderr:''};}
@@ -226,6 +226,24 @@ test('first start pulls the pinned image with progress; failures and a stopped d
   const h=await fixture(t);h.runner.inspectError='Cannot connect to the Docker daemon at unix:///x. Is the docker daemon running?';const down=await h.manager.start(a);
   assert.equal(down.problem,'daemon-down');assert.match(down.reason!,/Docker Desktop is not running/);
   await f.manager.dispose();await g.manager.dispose();await h.manager.dispose();
+});
+// Spec: MUS-SPEC-06-1298A (docs/spec/clauses/06-sandbox.md#mus-spec-06-1298a)
+test('#1298 a Docker socket permission error is reported as a permission problem, not a failed download',async t=>{
+  const socket='/var/run/docker.sock';
+  const eacces=`permission denied while trying to connect to the Docker daemon socket at unix://${socket}: Get "http://%2Fvar%2Frun%2Fdocker.sock/v1.47/images/json": dial unix ${socket}: connect: permission denied`;
+  const legacy=`Got permission denied while trying to connect to the Docker daemon socket at unix://${socket}: Post "http://%2Fvar%2Frun%2Fdocker.sock/v1.24/images/create": dial unix ${socket}: connect: permission denied`;
+  for(const stderr of [eacces,legacy]){
+    const f=await fixture(t);f.runner.inspectError=stderr;f.runner.pullCode=1;f.runner.pullError=stderr;const status=await f.manager.start(a);
+    assert.equal(status.problem,'docker-permission');assert.match(status.reason!,/not allowed to use Docker/);assert.match(status.reason!,/docker group/);
+    assert.doesNotMatch(status.reason!,/download|internet/i,'never read as a network failure');
+    assert.equal(f.runner.calls.filter(args=>args[0]==='pull').length,0,'no download is attempted while the socket refuses the user');assert.equal(f.count('provision'),0);await f.manager.dispose();
+  }
+  const d=await fixture(t);d.runner.inspectError=`Cannot connect to the Docker daemon at unix://${socket}. Is the docker daemon running?`;const down=await d.manager.start(a);
+  assert.equal(down.problem,'daemon-down');assert.match(down.reason!,/not running/);assert.doesNotMatch(down.reason!,/permission|docker group/i);await d.manager.dispose();
+  const n=await fixture(t);n.runner.imagePresent=false;n.runner.pullCode=1;n.runner.pullError='Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host';const pull=await n.manager.start(a);
+  assert.equal(pull.problem,'image');assert.match(pull.reason!,/could not be downloaded/);await n.manager.dispose();
+  const u=await fixture(t);u.runner.imagePresent=false;u.runner.inspectError='Error: something unexpected happened';u.runner.pullCode=1;u.runner.pullError='Error: something unexpected happened';const unknown=await u.manager.start(a);
+  assert.notEqual(unknown.problem,'docker-permission');assert.doesNotMatch(unknown.reason!,/permission|docker group/i);await u.manager.dispose();
 });
 test('repair adopts an owned container left unregistered by a crash, or removes and recreates it',async t=>{
   for(const action of ['adopt','recreate'] as const){
