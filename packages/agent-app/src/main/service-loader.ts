@@ -4,7 +4,8 @@ import type { AgentEvent, Commands } from '../shared/protocol.ts';
 
 export interface AgentService {
   invoke<K extends keyof Commands>(command: K, input: Commands[K]['input']): Promise<Commands[K]['output']>;
-  dispose(): Promise<void>;
+  /** #1239: `cause: 'update'` when an update install is closing the app, so interrupted chats name it. */
+  dispose(options?: { cause?: 'update' }): Promise<void>;
   /** SBX-13: Electron powerMonitor sleep/wake. Optional so an older runtime bundle still loads. */
   power?(input: { state: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen' }): Promise<unknown>;
 }

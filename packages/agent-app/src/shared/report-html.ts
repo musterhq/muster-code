@@ -4,14 +4,18 @@ import {HTML_RENDER_FALLBACK, THEME_FRAGMENT_KEY} from './html-render.ts';
 
 /**
  * Runs inside the report (allowed by its CSP's inline-script rule): reports how tall the document is so the inline preview can
- * size itself. It reads nothing but layout and sends one number to the parent, which verifies the sender. A document taller
- * than its viewport reports its scroll height (the frame grows to it); otherwise its own box, so a frame never feeds back into
- * a page that sizes itself to the viewport.
+ * size itself. It reads nothing but layout and sends its height and width to the parent, which verifies the sender. A document
+ * taller than its viewport reports the larger of its scroll height and its box (scroll height is rounded, so alone it can leave
+ * the frame a fraction short); otherwise its own box, so a frame never feeds back into a page that sizes itself to the
+ * viewport. A width change re-measures, since a fixed-width document can keep both observed boxes unchanged as its frame
+ * resizes (#1249, after the reference's reportSize).
  */
-export const REPORT_HEIGHT_SCRIPT = `<script>(()=>{let last=-1;const post=()=>{const r=document.documentElement;const h=Math.ceil(r.scrollHeight>r.clientHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==last){last=h;try{parent.postMessage({muster:'report-height',height:h},'*')}catch(e){}}};if(typeof ResizeObserver==='function'){const o=new ResizeObserver(post);o.observe(document.documentElement);addEventListener('DOMContentLoaded',()=>{if(document.body)o.observe(document.body)})}addEventListener('load',post);addEventListener('DOMContentLoaded',post);post()})()</script>`;
+export const REPORT_HEIGHT_SCRIPT = `<script>(()=>{let lw=-1,lh=-1;const post=()=>{const w=innerWidth,r=document.documentElement,b=r.getBoundingClientRect().height;const h=Math.ceil(r.scrollHeight>r.clientHeight?Math.max(r.scrollHeight,b):b);if(w===lw&&h===lh)return;lw=w;lh=h;try{parent.postMessage({muster:'report-height',height:h,width:w},'*')}catch(e){}};if(typeof ResizeObserver==='function'){const o=new ResizeObserver(post);o.observe(document.documentElement);addEventListener('DOMContentLoaded',()=>{if(document.body)o.observe(document.body)})}addEventListener('load',post);addEventListener('DOMContentLoaded',post);addEventListener('resize',()=>{if(innerWidth!==lw)post()});post()})()</script>`;
 
-const BASE_CSS = 'html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;padding:12px 14px}body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}:where(:focus-visible){outline:2px solid var(--ring);outline-offset:-2px}';
-const FONTS = {'--font-sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif', '--font-mono': '"SF Mono", Menlo, Consolas, "Liberation Mono", monospace', '--radius': '8px'};
+// #1249: the reference's base sheet (packages/shared/src/htmlRender/base.css): an 8px html gutter for focus rings and shadows,
+// no page scrollbar (the frame fits the page), focus outlines drawn inside so the frame edge cannot clip them.
+const BASE_CSS = 'html{box-sizing:border-box;padding:8px;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:none}html::-webkit-scrollbar{display:none}body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}:where(:focus-visible){outline:2px solid var(--ring)}:focus-visible{outline-width:2px!important;outline-offset:-2px!important}';
+const FONTS = {'--font-sans': '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif', '--font-mono': '"SF Mono", Menlo, Consolas, "Liberation Mono", monospace', '--radius': '10px'};
 const rule = (variables: Record<string, string>, scheme: string) => `:root{color-scheme:${scheme};${Object.entries({...FONTS, ...variables}).map(([name, value]) => `${name}:${value};`).join('')}}`;
 /** Before the page's own styles: the stock palettes, so a downloaded page opened on its own still reads in either scheme. */
 export const THEME_DEFAULT_CSS = `${rule(HTML_RENDER_FALLBACK.light, 'light')}@media (prefers-color-scheme: dark){${rule(HTML_RENDER_FALLBACK.dark, 'dark')}}${BASE_CSS}`;

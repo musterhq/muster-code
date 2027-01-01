@@ -3,8 +3,9 @@ import {Check,ChevronsUpDown,ChevronsDownUp,Undo2} from 'lucide-react';
 import {codeLanguageFromPath} from './codeLanguage';
 import {useHighlightedTokens} from './HighlightedCode';
 import {inlineWordSpans,layerSpans} from '../diffModel';
-import {collapseEditor,createdFileModel,editorFromFile,editorFromPatch,fileEditorModel,hunkStarts,type EditorLine,type EditorModel,type EditorRow} from '../diffEditorModel';
-import {buildCumulativeFileDiff} from '../inlineFileDiffModel';
+import {collapseEditor,createdFileModel,editorFromFile,editorFromPatch,fileEditorTexts,hunkStarts,type EditorLine,type EditorModel,type EditorRow} from '../diffEditorModel';
+import {cumulativeFromHunks} from '../inlineFileDiffModel';
+import {useReviewHunks} from '../useReviewHunks';
 import {normalizeChange} from '../patchModel';
 import {invoke} from '../bridge';
 import {keepHunks,keptFor,latestBaseline,refreshReviewChanges,refreshRunMarks,useChatBaselines,useReviewChanges,useRunMarks} from '../reviewState';
@@ -136,18 +137,22 @@ export function useFileReview({chatId,folderId,path,enabled,running}:{chatId:str
     return()=>{live=false;};
   },[turn?.runId,turn?.treeSha,folderId,path,reload,running]);
   const kept=useMemo(()=>keptFor(marks,path??''),[marks,path]);
+  // The hunks come from the diff worker for a big file; Keep only re-filters them.
+  const diffable=diff&&!diff.binary&&!diff.truncated?diff:undefined;
+  const hunks=useReviewHunks(diffable?.before,diffable?.after);
   const model=useMemo(()=>{
-    if(!diff||diff.binary||diff.truncated)return undefined;
-    const cumulative=buildCumulativeFileDiff(diff.before,diff.after,kept);
+    if(!hunks.value)return undefined;
+    const cumulative=cumulativeFromHunks(hunks.value.after,hunks.value.hunks,kept);
     // Every hunk kept: the file reads as plain source again (no tint, no Keep/Undo), still from the review.
     return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
-  },[diff,kept]);
-  if(!turn||!folderId||!path||!diff||!model)return undefined;
+  },[hunks.value,kept]);
+  if(!turn||!folderId||!path||!diff||!diffable||!model)return undefined;
   const baseline={runId:turn.runId};
   const guarded=async(action:()=>Promise<void>)=>{setBusy(true);try{await action();}catch(cause){setNotice(cause instanceof Error?cause.message:String(cause));}finally{setBusy(false);setReload(value=>value+1);void refreshRunMarks(turn.runId);void refreshReviewChanges(folderId,baseline);}};
   const settle=(result:{stale?:boolean})=>setNotice(result.stale?'This file changed after the review was read, so nothing was undone. It has been refreshed.':undefined);
   return {model,diff,review:{
-    busy,notice,...(running?{locked:'The agent is still editing this file'}:{}),
+    // While a newer diff of this file is still in flight, the hunks on screen may be stale: no Keep/Undo until it lands.
+    busy:busy||hunks.pending,notice,...(running?{locked:'The agent is still editing this file'}:{}),
     onKeep:hunkIds=>void guarded(async()=>{await keepHunks(turn.runId,path,hunkIds);setNotice(undefined);}),
     onUndo:hunkId=>void guarded(async()=>settle(await invoke('review.undoHunk',{folderId,path,baseline,hunkId,expectedAfterHash:diff.afterHash}))),
     onUndoAll:()=>void guarded(async()=>settle(await invoke('review.undoFile',{folderId,path,baseline,expectedAfterHash:diff.afterHash}))),
@@ -175,9 +180,18 @@ export function useFileWithEdits({folderId,path,edit,patches,later=[],deleted=fa
     read.then(value=>{if(live)setSource({key:requestKey,text:value&&!value.truncated&&typeof value.text==='string'?value.text:null});},()=>{if(live)setSource({key:requestKey,text:null});});
     return()=>{live=false;};
   },[reading,requestKey]);
-  const readModel=useMemo(()=>reading&&typeof text==='string'?fileEditorModel(text,patches,{later}):undefined,[reading,text,key,laterKey]);
+  const texts=useMemo(()=>reading&&typeof text==='string'?fileEditorTexts(text,patches,{later}):undefined,[reading,text,key,laterKey]);
+  // A big file is diffed in the diff worker; until it lands this reads as loading, never as stale.
+  const hunks=useReviewHunks(texts?.before,texts?.after);
+  const current=hunks.value&&texts&&hunks.value.before===texts.before&&hunks.value.after===texts.after?hunks.value:undefined;
+  const readModel=useMemo(()=>{
+    if(!current)return undefined;
+    const cumulative=cumulativeFromHunks(current.after,current.hunks);
+    return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
+  },[current]);
   const model=ownModel??readModel;
-  return {model,stale:reading&&text!==undefined&&!model,loading:reading&&text===undefined&&!!patches.length};
+  const diffing=!!texts&&!current;
+  return {model,stale:reading&&text!==undefined&&!diffing&&!model,loading:(reading&&text===undefined&&!!patches.length)||diffing};
 }
 
 /** Keep all / Undo all for a reviewed file, shown above its editor (the row above already names the file). */

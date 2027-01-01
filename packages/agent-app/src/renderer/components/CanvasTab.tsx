@@ -3,7 +3,7 @@
  * chat's agent edits through the muster_canvas tools; every saved change is a version that can be diffed and
  * restored. Saves carry the version they started from, so an agent update is never silently overwritten.
  */
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Code2, Eye, History, MessagesSquare, PenLine, RotateCcw, Trash2, X} from 'lucide-react';
 import {invoke} from '../bridge';
 import {closeTab, notifyError, openTab, setTabDirty, type WorkspaceTab} from '../store';
@@ -144,7 +144,8 @@ function CanvasHistory({canvas, current, onClose, onRestored}: {canvas: Canvas; 
     return () => { live = false; };
   }, [canvas.id, canvas.version]);
   const pick = (version: number) => void invoke('artifacts.canvas.version', {id: canvas.id, version}).then(result => setSelected({version, content: result.content}), notifyError);
-  const diff = selected ? canvasDiffRows(selected.content, current) : null;
+  // Recomputed only when one of the two texts changes, not on every render of the pane.
+  const diff = useMemo(() => selected ? canvasDiffRows(selected.content, current) : null, [selected, current]);
   return <aside className="canvas-history" aria-label="Version history">
     <header><strong>History</strong><button type="button" className="icon-button" aria-label="Close history" onClick={onClose}><X size={13}/></button></header>
     {error && <p className="canvas-history-note" role="alert">{error}</p>}

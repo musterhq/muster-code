@@ -78,7 +78,8 @@ Boundaries:
 | [MUS-SPEC-12-1065B](12-projects-orgs-and-tasks.md#mus-spec-12-1065b) | Give the ticket title and the assigned agent separate targets. | [`sidebar task rows keep the ticket target separate from the validated assignee avatar control`](../../../packages/agent-app/tests/sidebar-agent-tree.test.ts) |
 | [MUS-SPEC-12-1064A](12-projects-orgs-and-tasks.md#mus-spec-12-1064a) | Recognize explicit assignments only and refuse ambiguous or cyclic targets. | [`final handoff lines parse only eligible agents and explicit sequential routes`](../../../packages/agent-app/tests/group-routing.test.ts) |
 | [MUS-SPEC-12-1063B](12-projects-orgs-and-tasks.md#mus-spec-12-1063b) | The reply remains linked by immutable roster identity. | [`a project reply retains the sender identity after a roster rename`](../../../packages/agent-app/tests/wave1-identity.test.ts) |
-| [MUS-SPEC-12-1066C](12-projects-orgs-and-tasks.md#mus-spec-12-1066c) | Dispatch to the expected owners and never duplicate a ticket. | [`an untagged team message routes to its lead while direct mentions and child runs stay independent`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1225A](12-projects-orgs-and-tasks.md#mus-spec-12-1225a) | An empty recipient list is refused with no task and no provider call; an explicit lead hand-off still reaches the lead. | [`a team message with no named agent is refused and creates no task`](../../../packages/agent-app/tests/group-delegation.test.ts) |
+| [MUS-SPEC-12-1066C](12-projects-orgs-and-tasks.md#mus-spec-12-1066c) | Untagged is refused; only an explicit lead hand-off reaches the lead; named and lead targets never mix; no duplicate ticket. | [`an explicit lead hand-off routes to its lead while untagged messages, direct mentions and child runs stay independent`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1064F](12-projects-orgs-and-tasks.md#mus-spec-12-1064f) | Skip the dependent step and report the blocker to the lead. | [`a failed worker prevents dependent review and reports a blocker to the manager`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1064E](12-projects-orgs-and-tasks.md#mus-spec-12-1064e) | The reviewer gets the findings and applies its own negative test instructions. | [`a sequential review starts after the source result and returns to the lead`](../../../packages/agent-app/tests/group-delegation.test.ts) |
 | [MUS-SPEC-12-1064D](12-projects-orgs-and-tasks.md#mus-spec-12-1064d) | Report a blocker without creating a new assignment. | [`an agent without assignment rights cannot use a chat mention to dispatch a report`](../../../packages/agent-app/tests/group-delegation.test.ts) |
@@ -834,13 +835,24 @@ Boundaries:
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
 
+<a id="mus-spec-12-1225a"></a>
+#### MUS-SPEC-12-1225A: a team message with no named agent is refused and creates no task
+
+- Precondition: A project chat has a lead and a second agent on its roster.
+- Action: Send a team message with an empty recipient list and no lead hand-off, then send the same text with an explicit lead hand-off.
+- Expected result: The first send is refused with "Name an agent", no task, no timeline row and no provider call. The explicit hand-off creates one task owned by the lead.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::a team message with no named agent is refused and creates no task`
+- Environment: Local test harness with controlled inputs.
+- Known gaps: No visible "hand to lead" control exists yet; the hand-off is tested at the protocol level only.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-12-1066c"></a>
-#### MUS-SPEC-12-1066C: an untagged team message routes to its lead while direct mentions and child runs stay independent
+#### MUS-SPEC-12-1066C: an explicit lead hand-off routes to its lead while untagged messages, direct mentions and child runs stay independent
 
 - Precondition: The user opens a team chat.
-- Action: Send without tags, tag a specialist and switch leads, then retry.
-- Expected result: Dispatch to the expected owners and never duplicate a ticket.
-- Test: `packages/agent-app/tests/group-delegation.test.ts::an untagged team message routes to its lead while direct mentions and child runs stay independent`
+- Action: Send without tags, hand the message to the lead, mix the lead hand-off with a named agent, tag a specialist and switch leads, then retry the hand-off.
+- Expected result: The untagged send is refused. The hand-off reaches the lead, a mixed request is refused, the tagged send reaches the specialist, and the retry never duplicates a ticket.
+- Test: `packages/agent-app/tests/group-delegation.test.ts::an explicit lead hand-off routes to its lead while untagged messages, direct mentions and child runs stay independent`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED

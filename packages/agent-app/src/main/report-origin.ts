@@ -8,7 +8,7 @@
  */
 import {createHash, randomBytes} from 'node:crypto';
 import {prepareReportHtml, REPORT_HEIGHT_SOURCE} from '../shared/report-html.ts';
-import {htmlRenderThemeFragment, type HtmlRenderRecord, type HtmlRenderTheme} from '../shared/html-render.ts';
+import {HTML_PREVIEW_MAX_WIDTH, HTML_PREVIEW_MIN_WIDTH, HTML_RENDER_COLUMN_WIDTH, HTML_RENDER_MEASURE_WIDTHS, htmlRenderThemeFragment, type HtmlRenderRecord, type HtmlRenderTheme} from '../shared/html-render.ts';
 
 export {prepareReportHtml, REPORT_HEIGHT_SCRIPT} from '../shared/report-html.ts';
 
@@ -144,10 +144,13 @@ export async function printReport(registry: ReportRegistry, token: string, deps:
 /** The slice of Electron the capture needs (an offscreen BrowserWindow in main), so the logic is testable without a window. */
 export interface CaptureWindow {
   loadURL(url: string): Promise<void>;
-  /** The page's laid-out height in CSS px (main reads it from the page; the page cannot answer for itself). */
+  /** The page's laid-out height in CSS px, read by main from the page once its fonts are ready and two frames have drawn
+   *  (HTML_RENDER_SETTLE_EXPRESSION, HTML_RENDER_MEASURE_EXPRESSION); the page cannot answer for itself. */
   contentHeight(): Promise<number>;
   setSize(width: number, height: number): void;
   capture(): Promise<Buffer>;
+  /** #1249: what the page logged (and the CSP blocked) since it loaded. */
+  consoleMessages?(): HtmlPreviewConsoleMessage[];
   destroy(): void;
 }
 export interface CaptureDeps {
@@ -160,7 +163,11 @@ export interface CaptureDeps {
   timeoutMs?: number;
   wait?(ms: number): Promise<void>;
 }
-export const CAPTURE_WIDTH = 720, CAPTURE_MAX_HEIGHT = 4000;
+/** #1249 (after the reference's headless capture): fonts ready, then two animation frames. */
+export const HTML_RENDER_SETTLE_EXPRESSION = 'document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))';
+/** scrollHeight is at least the viewport height; a shorter page is measured by its root box. */
+export const HTML_RENDER_MEASURE_EXPRESSION = '(() => { const root = document.documentElement; return root.scrollHeight > root.clientHeight ? root.scrollHeight : root.getBoundingClientRect().height; })()';
+export const CAPTURE_WIDTH = HTML_RENDER_COLUMN_WIDTH, CAPTURE_MAX_HEIGHT = 4000;
 
 /**
  * Draws a stored agent page to a PNG: served from its own sandboxed origin exactly as the inline card shows it (themed,
@@ -183,6 +190,109 @@ export async function capturePage(registry: ReportRegistry, page: HtmlRenderReco
     window.setSize(width, height);
     await Promise.race([wait(150), timeout]);
     return await Promise.race([window.capture(), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    try { window.destroy(); } catch { /* already gone */ }
+  }
+}
+
+// ---- heights per width and the check step (#1249; main process, never inside the sandbox) -------------------------------
+// Adapted from T3 Code (https://github.com/pingdotgg/t3code), apps/server/src/htmlRender/HtmlRender.ts and headlessChrome.ts at
+// commit 9bf4e55bd7f03c805e43b791a77ba9beb1723c7e: the measure step, the preview and their limits. Copyright (c) 2026 T3 Tools Inc.,
+// MIT License; see THIRD-PARTY-NOTICES.md and licenses/t3code-MIT.txt.
+
+/** The viewport height a page is laid out in before it is measured (it grows past it; scrollHeight is read). */
+export const MEASURE_VIEWPORT_HEIGHT = 800;
+const MEASURE_CONCURRENCY = 3, MEASURE_TIMEOUT_MS = 6_000;
+
+export interface MeasureDeps {
+  createWindow(options: {network: boolean}): CaptureWindow;
+  theme: HtmlRenderTheme;
+  widths?: readonly number[];
+  timeoutMs?: number;
+}
+
+/**
+ * The page's content height at each width (adapted from the reference's measure step): a fresh load per width, since pages may
+ * lay out only at load, three at a time, the reply column last; served exactly as the card shows it (themed, scripts on,
+ * network only with the page's grant). Throws when it takes longer than 6 s; the page is then shown without heights.
+ * Every window is destroyed.
+ */
+export async function measurePage(registry: ReportRegistry, page: HtmlRenderRecord, deps: MeasureDeps): Promise<Array<[number, number]>> {
+  const {url} = registry.register({html: page.html, scripts: true, themed: true, network: page.networkAllowed});
+  const source = deps.widths ?? HTML_RENDER_MEASURE_WIDTHS;
+  const widths = [...source.filter(width => width !== HTML_RENDER_COLUMN_WIDTH), ...source.filter(width => width === HTML_RENDER_COLUMN_WIDTH)];
+  const heights: Array<[number, number]> = [];
+  const windows = new Set<CaptureWindow>();
+  let timer: ReturnType<typeof setTimeout> | undefined, stopped = false;
+  const one = async (width: number) => {
+    if (stopped) return;
+    const window = deps.createWindow({network: page.networkAllowed});
+    windows.add(window);
+    try {
+      window.setSize(width, MEASURE_VIEWPORT_HEIGHT);
+      await window.loadURL(url + htmlRenderThemeFragment(deps.theme));
+      const measured = await window.contentHeight();
+      if (!stopped) heights.push([width, Math.max(0, Math.ceil(Number.isFinite(measured) ? measured : 0))]);
+    } finally {
+      windows.delete(window);
+      try { window.destroy(); } catch { /* already gone */ }
+    }
+  };
+  const queue = [...widths];
+  const run = async () => { for (let width = queue.shift(); width !== undefined; width = queue.shift()) await one(width); };
+  try {
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`measuring took longer than ${(deps.timeoutMs ?? MEASURE_TIMEOUT_MS) / 1000} seconds`)), deps.timeoutMs ?? MEASURE_TIMEOUT_MS); });
+    await Promise.race([Promise.all(Array.from({length: Math.min(MEASURE_CONCURRENCY, widths.length)}, run)), timeout]);
+    return heights.sort((left, right) => left[0] - right[0]);
+  } finally {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    for (const window of windows) { try { window.destroy(); } catch { /* already gone */ } }
+  }
+}
+
+export interface HtmlPreviewConsoleMessage { level: 'log' | 'info' | 'warning' | 'error'; text: string }
+export interface HtmlPreviewResult { png: Buffer; width: number; contentHeight: number; capturedHeight: number; consoleMessages: HtmlPreviewConsoleMessage[] }
+export interface PreviewDeps extends MeasureDeps {
+  width?: number;
+  network?: boolean;
+  maxHeight?: number;
+  wait?(ms: number): Promise<void>;
+}
+export const MAX_CONSOLE_MESSAGES = 20, MAX_CONSOLE_TEXT = 500;
+const PREVIEW_TIMEOUT_MS = 20_000;
+
+/** At most 20 console messages of 500 characters, then one line saying how many more there were (as the reference does). */
+export function clipConsoleMessages(messages: readonly HtmlPreviewConsoleMessage[]): HtmlPreviewConsoleMessage[] {
+  const clip = (text: string) => text.length > MAX_CONSOLE_TEXT ? `${text.slice(0, MAX_CONSOLE_TEXT - 1)}…` : text;
+  const kept = messages.slice(0, MAX_CONSOLE_MESSAGES).map(message => ({level: message.level, text: clip(message.text)}));
+  return messages.length > MAX_CONSOLE_MESSAGES ? [...kept, {level: 'warning', text: `${messages.length - MAX_CONSOLE_MESSAGES} more console messages were omitted.`}] : kept;
+}
+
+/**
+ * preview_html: draws a page off-screen at a width (240-1600, default 728) in a theme and answers with a PNG of it (up to
+ * 4000 px tall), its content height and what it logged. Served from its own sandboxed origin like a shown page; nothing is
+ * stored. The window is always destroyed.
+ */
+export async function previewPage(registry: ReportRegistry, html: string, deps: PreviewDeps): Promise<HtmlPreviewResult> {
+  const width = Math.min(HTML_PREVIEW_MAX_WIDTH, Math.max(HTML_PREVIEW_MIN_WIDTH, Math.round(Number.isFinite(deps.width) ? deps.width! : HTML_RENDER_COLUMN_WIDTH)));
+  const network = deps.network === true;
+  const {url} = registry.register({html, scripts: true, themed: true, network});
+  const wait = deps.wait ?? (ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
+  const window = deps.createWindow({network});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`the page did not finish loading within ${(deps.timeoutMs ?? PREVIEW_TIMEOUT_MS) / 1000} seconds`)), deps.timeoutMs ?? PREVIEW_TIMEOUT_MS); });
+    window.setSize(width, MEASURE_VIEWPORT_HEIGHT);
+    await Promise.race([window.loadURL(url + htmlRenderThemeFragment(deps.theme)), timeout]);
+    const measured = await Promise.race([window.contentHeight(), timeout]);
+    const contentHeight = Math.max(0, Math.ceil(Number.isFinite(measured) ? measured : 0));
+    const capturedHeight = Math.max(1, Math.min(contentHeight, deps.maxHeight ?? CAPTURE_MAX_HEIGHT));
+    window.setSize(width, capturedHeight);
+    await Promise.race([wait(150), timeout]);
+    const png = await Promise.race([window.capture(), timeout]);
+    return {png, width, contentHeight, capturedHeight, consoleMessages: clipConsoleMessages(window.consoleMessages?.() ?? [])};
   } finally {
     if (timer) clearTimeout(timer);
     try { window.destroy(); } catch { /* already gone */ }

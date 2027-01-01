@@ -53,7 +53,7 @@ const emit=()=>{for(const listener of listeners)listener({type:'snapshot',snapsh
   if(command==='goals.pause'){chat={...chat,goal:{...chat.goal,status:'paused',reason:'user',startedAt:null,accumulatedMs:65_000}};emit();return chat.goal;}
   if(command==='goals.clear'){const {goal:_goal,...rest}=chat;chat=rest;emit();return undefined;}
   if(command==='skills.create')return {id:'/home/.codex/skills/weekly-report',slug:'weekly-report',path:'/home/.codex/skills/weekly-report/SKILL.md',replaced:false};
-  if(command==='chat.steer'){if(input.text==='send live')return {steered:true};if(input.text==='steer in flight')throw new Error('The runtime did not answer.');return {steered:false};}
+  if(command==='chat.steer'){if(input.text==='send live')return {steered:true};if(input.text==='while retrying'&&input.queue===true)return {steered:false,queued:{id:'q-retrying',text:input.text,requestId:input.requestId,attachmentIds:[],createdAt:''}};if(input.text==='steer in flight')throw new Error('The runtime did not answer.');return {steered:false};}
   if(command==='providers.usage')return [];
   // CMP-19 prompt stashes: an in-memory runtime.
   if(command==='stashes.save'){const stash={id:`stash-${stashes.length+1}`,name:input.name||input.text.split('\n')[0],text:input.text,chips:input.chips??[],context:input.context??[],...(input.effort?{effort:input.effort}:{}),attachments:(input.attachmentIds??[]).map((id:string)=>({id:`copy-${id}`,name:`${id}.txt`,mime:'text/plain',size:1,kind:'file'})),chatId:input.chatId,createdAt:'',updatedAt:new Date().toISOString()};stashes.unshift(stash);return stash;}
@@ -348,6 +348,15 @@ await check('the Steer button sends one live message without a queue write',asyn
   assert.deepEqual(calls.filter(call=>call.input?.text==='send live'&&['chat.steer','chat.queue.add'].includes(call.command)).map(call=>call.command),['chat.steer']);
   assert.equal(store.getState().composerDrafts.chat.text,'');
   assert.equal(byTest('steer-notice'),null);
+});
+// #1264: while a provider retry is pending no turn can take a steer; the runtime queues it and the composer shows it queued.
+await check('a steer the runtime queued (a retry is pending) clears the draft and shows the queued row, never the refusal',async()=>{
+  store.setComposerDraft('chat','while retrying');await delay(20);
+  await key(byTest('composer-input')!,'Enter');await delay(60);
+  assert.deepEqual(calls.filter(call=>call.input?.text==='while retrying').map(call=>[call.command,call.input.queue]),[['chat.steer',true]]);
+  assert.equal(store.getState().composerDrafts.chat.text,'');
+  assert.equal(byTest('steer-notice'),null);
+  assert.ok([...document.querySelectorAll('[data-testid="queue-item"]')].some(row=>row.textContent?.includes('while retrying')));
 });
 // Spec: MUS-SPEC-02-478G (docs/spec/clauses/02-turns-streaming-and-queue.md#mus-spec-02-478g)
 await check('Cmd+Enter while a run goes queues the message instead of steering',async()=>{
