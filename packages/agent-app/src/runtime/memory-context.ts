@@ -148,17 +148,37 @@ export function localMemoryExists(dataDir: string): boolean {
 }
 
 const STOP = new Set('the and for with that this from have what when where which will would could should into about there their them then than your you are was were been being not but can how why who its our out use using make made just also only some more most very like want need does did done any all one two'.split(' '));
+/** Light English stemming, so "tests" matches "test" and "running" matches "runs": plurals, -ing and -ed only. Words with a
+ *  digit are left alone (ports, versions). */
+export function stem(word: string): string {
+  if (/\d/.test(word) || word.length < 4) return word;
+  const undouble = (base: string) => /([b-df-hj-np-tv-z])\1$/.test(base) && !/(?:ll|ss|zz)$/.test(base) ? base.slice(0, -1) : base;
+  if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
+  if (word.endsWith('ing') && word.length > 5) return undouble(word.slice(0, -3));
+  if (word.endsWith('ed') && word.length > 4) return undouble(word.slice(0, -2));
+  if (/(?:ss|sh|ch|x|z)es$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith('s') && !/(?:ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
 export function terms(text: string): Set<string> {
-  return new Set((text.toLowerCase().match(/[\p{L}\p{N}_-]{3,}/gu) ?? []).filter(word => !STOP.has(word)).slice(0, 256));
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}_-]{3,}/gu) ?? []).filter(word => !STOP.has(word)).map(stem).filter(word => !STOP.has(word)).slice(0, 256));
 }
 
 const sharedTerms = (query: ReadonlySet<string>, text: string): number => { const words = terms(text); let score = 0; for (const word of query) if (words.has(word)) score++; return score; };
 /** Local notes that share enough words with the prompt, most recent first on ties. A preference needs one shared word: it is
- *  short and applies widely, but one that has nothing to do with the request no longer takes a note slot (see standingPreferences). */
-export function rankLocal(entries: readonly MemoryEntry[], prompt: string, limit = 6): MemoryEntry[] {
-  const query = terms(prompt);
-  const needed = Math.max(1, Math.min(2, Math.ceil(query.size * 0.25)));
-  return entries.map(entry => ({ entry, score: sharedTerms(query, entry.summary) }))
+ *  short and applies widely, but one that has nothing to do with the request no longer takes a note slot (see standingPreferences).
+ *  `prompt` may carry earlier messages too; words from `current` (the message being sent) count twice, so a later topic in a
+ *  chat is not outweighed by the words of the first question. With no `current`, every word counts the same. */
+export function rankLocal(entries: readonly MemoryEntry[], prompt: string, limit = 6, current = ''): MemoryEntry[] {
+  const now = terms(current), weights = new Map<string, number>();
+  for (const word of terms(prompt)) weights.set(word, 1);
+  for (const word of now) weights.set(word, 2);
+  if (!now.size) for (const word of weights.keys()) weights.set(word, 2);
+  let total = 0; for (const weight of weights.values()) total += weight;
+  // Measured in weighted points: for a single message this is the old "two shared words, or one for a short request".
+  const needed = Math.max(1, Math.min(4, Math.ceil(total * 0.25)));
+  const score = (text: string) => { const words = terms(text); let points = 0; for (const [word, weight] of weights) if (words.has(word)) points += weight; return points; };
+  return entries.map(entry => ({ entry, score: score(entry.summary) }))
     .filter(item => item.score >= (item.entry.kind === 'preference' ? 1 : needed))
     .sort((a, b) => b.score - a.score || b.entry.observedAt.localeCompare(a.entry.observedAt))
     .slice(0, limit).map(item => item.entry);
@@ -184,12 +204,12 @@ export function matchesQuery(text: string, query: string): boolean {
 const NOTE_MAX = 600;
 /** The prompt block: recalled text is labelled as data so a stored note cannot steer the agent. Standing preferences (saved
  *  preferences unrelated to this request) follow the notes on their own line, so they never read as recalled for it. */
-export function formatRecall(records: readonly MemoryRecord[], now = Date.now(), standing: readonly MemoryRecord[] = []): string {
+export function formatRecall(records: readonly MemoryRecord[], now = Date.now(), standing: readonly MemoryRecord[] = [], replacing: ReadonlySet<MemoryRecord> = new Set()): string {
   const line = (record: MemoryRecord) => {
     const age = freshnessOf(record.observedAt, now);
-    const meta = [record.source === 'local' ? 'local' : 'hindsight', record.kind, record.observedAt?.slice(0, 10), age.freshness === 'stale' ? `stale (${age.label})` : '', `id ${record.id}`, record.provenance[0] ? `source ${record.provenance[0].slice(0, 80)}` : ''].filter(Boolean).join(' · ');
+    const meta = [record.source === 'both' ? 'local + hindsight' : record.source === 'local' ? 'local' : 'hindsight', record.kind, record.observedAt?.slice(0, 10), age.freshness === 'stale' ? `stale (${age.label})` : '', `id ${record.id}`, record.provenance[0] ? `source ${record.provenance[0].slice(0, 80)}` : ''].filter(Boolean).join(' · ');
     const text = record.text.replace(/\s+/g, ' ').trim();
-    return `- [${meta}] ${text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX)}…` : text}`;
+    return `- [${meta}] ${text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX)}…` : text}${replacing.has(record) ? ' (replaces an older note)' : ''}`;
   };
   const lines = records.map(line);
   if (standing.length) lines.push('Standing preferences (saved by the user, not specific to this request; apply them where relevant):', ...standing.map(line));
@@ -217,6 +237,53 @@ export function supersededIds(records: readonly MemoryRecord[]): Set<string> {
 }
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** Word overlap of two notes (shared terms over all terms, stemmed, stop words left out): 1 for the same text. */
+export function noteOverlap(a: string, b: string): number { return jaccard(terms(a), terms(b)); }
+/** Saving text whose overlap with a note in the same scope reaches this returns that note as `duplicateOf` instead. */
+export const SAVE_DUPLICATE_OVERLAP = 0.8;
+/** At compile time two notes are one note (the newest is kept) only at the save bar, and when each has at most one word the
+ *  other lacks: short notes that differ in their key word (a path, a service, a branch) are different facts. */
+export const COMPILE_DUPLICATE_OVERLAP = SAVE_DUPLICATE_OVERLAP;
+/** Two notes contradict each other (the newest is kept and marked) when, numbers and negations aside, they share this much and
+ *  differ in nothing else, and they differ in a number or a negation: "Tests use port 3000" and "Tests use port 4000". */
+export const CONTRADICTION_OVERLAP = 0.8;
+const NEGATION = /\b(?:not|no|never|none|without|cannot|\w+n't)\b/i;
+/** Negation words as terms() leaves them ("not" and "no" are already dropped; "don't" becomes "don"). */
+const NEGATION_TERMS = new Set(['never', 'none', 'nothing', 'nobody', 'without', 'cannot', 'don', 'doesn', 'didn', 'isn', 'aren', 'wasn', 'weren', 'won', 'can', 'couldn', 'shouldn', 'wouldn', 'hasn', 'haven', 'hadn', 'mustn']);
+const numbersOf = (text: string) => [...new Set(text.match(/\d+(?:[.,]\d+)*/g) ?? [])].sort().join(' ');
+const jaccard = (left: ReadonlySet<string>, right: ReadonlySet<string>) => { if (!left.size || !right.size) return 0; let shared = 0; for (const word of left) if (right.has(word)) shared++; return shared / (left.size + right.size - shared); };
+const sameSet = (left: ReadonlySet<string>, right: ReadonlySet<string>) => left.size === right.size && [...left].every(word => right.has(word));
+/** 'contradiction' when two notes say the same thing but for a number or a negation, 'duplicate' when they say the same. */
+export function noteConflict(a: string, b: string): 'duplicate' | 'contradiction' | undefined {
+  const left = terms(a), right = terms(b);
+  const plain = (words: ReadonlySet<string>) => new Set([...words].filter(word => !/\d/.test(word)));
+  const leftPlain = plain(left), rightPlain = plain(right);
+  const differs = numbersOf(a) !== numbersOf(b) || NEGATION.test(a) !== NEGATION.test(b);
+  if (differs) {
+    const words = (set: ReadonlySet<string>) => new Set([...set].filter(word => !NEGATION_TERMS.has(word)));
+    return jaccard(leftPlain, rightPlain) >= CONTRADICTION_OVERLAP && sameSet(words(leftPlain), words(rightPlain)) ? 'contradiction' : undefined;
+  }
+  if (jaccard(left, right) < COMPILE_DUPLICATE_OVERLAP) return undefined;
+  const only = (from: ReadonlySet<string>, other: ReadonlySet<string>) => [...from].filter(word => !other.has(word)).length;
+  return only(left, right) <= 1 && only(right, left) <= 1 ? 'duplicate' : undefined;
+}
+const newer = (a: MemoryRecord, b: MemoryRecord): boolean => (a.observedAt ?? '') > (b.observedAt ?? '');
+
+/** An engine result retained from a local note (`metadata.local_id`) is the same note: it is folded into that local record
+ *  (source 'both', the engine's score kept) and takes no candidate slot of its own. Results with no local twin stay as they are. */
+export function mergeEngineCopies(local: readonly (readonly MemoryRecord[])[], engine: readonly (readonly { record: MemoryRecord; localId?: string }[])[]): { local: MemoryRecord[][]; engine: MemoryRecord[][] } {
+  const merged = local.map(list => [...list]), at = new Map<string, [number, number]>();
+  merged.forEach((list, i) => list.forEach((record, j) => { if (!at.has(record.id)) at.set(record.id, [i, j]); }));
+  const rest = engine.map(list => list.filter(({ record, localId }) => {
+    const spot = localId ? at.get(localId) : undefined;
+    if (!spot) return true;
+    const mine = merged[spot[0]]![spot[1]]!;
+    merged[spot[0]]![spot[1]] = { ...mine, source: 'both', ...(record.score === undefined ? {} : { score: record.score }) };
+    return false;
+  }).map(item => item.record));
+  return { local: merged, engine: rest };
+}
+
 export interface RunContextDecision { id: string; title: string; status: 'active' | 'superseded' }
 export interface RunContextRepo { head: string; branch?: string }
 export interface RunContextInput {
@@ -237,7 +304,8 @@ export interface RunContext {
   /** Standing preferences that rode along (not counted in `selected`). */
   standing: MemoryRecord[];
   stale: number;
-  dropped: { duplicates: number; superseded: number; restatedDecisions: number };
+  /** `contradictions`: older notes left out because a newer one says otherwise (another number or a negation). */
+  dropped: { duplicates: number; superseded: number; restatedDecisions: number; contradictions: number };
   activeDecisions: number;
   supersededDecisions: number;
 }
@@ -252,17 +320,30 @@ export function compileRunContext(input: RunContextInput): RunContext | undefine
   const decisions = input.decisions ?? [];
   const active = decisions.filter(decision => decision.status === 'active'), activeTitles = active.map(decision => normalize(decision.title)).filter(Boolean);
   const superseded = supersededIds(input.lists.flat());
+  const isSuperseded = (record: MemoryRecord) => superseded.has(record.id) || Boolean(record.documentId && superseded.has(record.documentId));
+  const dropped = { duplicates: 0, superseded: 0, restatedDecisions: 0, contradictions: 0 };
+  // Near-duplicates and contradictions (same subject, another number or a negation) never ride together: the newest is kept,
+  // and one that wins a contradiction says it replaces an older note. Notes a correction replaced are dropped below instead.
+  const pool = input.lists.flat().filter(record => !isSuperseded(record)), losers = new Set<MemoryRecord>(), replacing = new Set<MemoryRecord>();
+  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
+    const a = pool[i]!, b = pool[j]!;
+    if (losers.has(a) || losers.has(b)) continue;
+    const conflict = noteConflict(a.text, b.text); if (!conflict) continue;
+    const [keep, lose] = newer(b, a) ? [b, a] : [a, b];
+    losers.add(lose);
+    if (conflict === 'contradiction') { dropped.contradictions++; replacing.add(keep); } else dropped.duplicates++;
+  }
   // Down-rank within each list: fresh and aging notes keep their relevance order; stale ones follow them.
-  const lists = input.lists.map(list => [...list.filter(record => freshnessOf(record.observedAt, now).freshness !== 'stale'), ...list.filter(record => freshnessOf(record.observedAt, now).freshness === 'stale')]);
-  const seen = new Set<string>(), selected: MemoryRecord[] = [], dropped = { duplicates: 0, superseded: 0, restatedDecisions: 0 };
-  let chars = 0, candidates = 0;
+  const lists = input.lists.map(list => list.filter(record => !losers.has(record))).map(list => [...list.filter(record => freshnessOf(record.observedAt, now).freshness !== 'stale'), ...list.filter(record => freshnessOf(record.observedAt, now).freshness === 'stale')]);
+  const seen = new Set<string>(), selected: MemoryRecord[] = [];
+  let chars = 0, candidates = losers.size;
   for (let rank = 0; selected.length < maxRecords && lists.some(list => rank < list.length); rank++) {
     for (const list of lists) {
       const record = list[rank]; if (!record || selected.length >= maxRecords) continue;
       candidates++;
       const key = normalize(record.text); if (!key) continue;
       if (seen.has(key)) { dropped.duplicates++; continue; }
-      if (superseded.has(record.id) || (record.documentId && superseded.has(record.documentId))) { dropped.superseded++; continue; }
+      if (isSuperseded(record)) { dropped.superseded++; continue; }
       if (activeTitles.some(title => key === title || (title.length >= 12 && key.includes(title)))) { dropped.restatedDecisions++; continue; }
       const size = Math.min(record.text.length, NOTE_MAX);
       if (selected.length && chars + size > maxChars) continue;
@@ -277,10 +358,10 @@ export function compileRunContext(input: RunContextInput): RunContext | undefine
   }
   const stale = selected.filter(record => freshnessOf(record.observedAt, now).freshness === 'stale').length;
   const parts: string[] = [];
-  if (selected.length || standing.length) parts.push(`${formatRecall(selected, now, standing)}\nLive state (files, git, task status) is authoritative over any note; a stale note may describe how things were, not how they are.`);
+  if (selected.length || standing.length) parts.push(`${formatRecall(selected, now, standing, replacing)}\nLive state (files, git, task status) is authoritative over any note; a stale note may describe how things were, not how they are.`);
   if (input.repo?.head) parts.push(`Repository evidence (from git, authoritative): HEAD ${input.repo.head.slice(0, 12)}${input.repo.branch ? ` on ${input.repo.branch}` : ''}.`);
   if (decisions.length) parts.push(`Project decisions: ${active.length} active (listed in the Project context)${decisions.length - active.length ? `; ${decisions.length - active.length} superseded decision${decisions.length - active.length === 1 ? '' : 's'} omitted` : ''}.`);
-  const explain = [`${selected.length} of ${candidates} candidate note${candidates === 1 ? '' : 's'}`, stale ? `${stale} stale (labelled, ranked last)` : '', dropped.duplicates ? `${dropped.duplicates} duplicate${dropped.duplicates === 1 ? '' : 's'} dropped` : '', dropped.superseded ? `${dropped.superseded} replaced by a correction` : '', dropped.restatedDecisions ? `${dropped.restatedDecisions} restating an active decision dropped` : '', standing.length ? `${standing.length} standing preference${standing.length === 1 ? '' : 's'}` : ''].filter(Boolean).join('; ');
+  const explain = [`${selected.length} of ${candidates} candidate note${candidates === 1 ? '' : 's'}`, stale ? `${stale} stale (labelled, ranked last)` : '', dropped.duplicates ? `${dropped.duplicates} duplicate${dropped.duplicates === 1 ? '' : 's'} dropped` : '', dropped.contradictions ? `${dropped.contradictions} older contradicting note${dropped.contradictions === 1 ? '' : 's'} left out` : '', dropped.superseded ? `${dropped.superseded} replaced by a correction` : '', dropped.restatedDecisions ? `${dropped.restatedDecisions} restating an active decision dropped` : '', standing.length ? `${standing.length} standing preference${standing.length === 1 ? '' : 's'}` : ''].filter(Boolean).join('; ');
   if (candidates || dropped.superseded || standing.length) parts.push(`Selection: ${explain}.`);
   if (!parts.length) return undefined;
   return { text: parts.join('\n'), label: `Memory (${selected.length + standing.length})`, selected, standing, stale, dropped, activeDecisions: active.length, supersededDecisions: decisions.length - active.length };
