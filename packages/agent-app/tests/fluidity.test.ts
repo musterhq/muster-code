@@ -59,7 +59,7 @@ test('F2a: git identity is read asynchronously, once per cwd, and never through 
     gitAsync:async(args)=>{asyncCalls++;await sleep(5);return args.includes('user.email')?'me@example.com':'git@github.com:Org/Repo.git';}});
   assert.equal(identity.isWarm('/repo'),false);
   const [a,b]=await Promise.all([identity.folderAsync({id:'f',path:'/repo'}),identity.folderAsync({id:'f',path:'/repo'})]);
-  assert.deepEqual(a,b);assert.match(a.id,/^repo-/);
+  assert.deepEqual(a,b);assert.match(a.id,/^mine-/,'a repository folder defaults to its Personal bank (#1235)');
   await identity.personalAsync();
   const calls=asyncCalls;
   await identity.folderAsync({id:'f',path:'/repo'});await identity.personalAsync();
