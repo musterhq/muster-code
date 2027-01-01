@@ -447,7 +447,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-recall-quality.test.ts::a later topic in a chat is recalled, a contradicting pair never rides together, and saving the same text twice gives duplicateOf`
 - Environment: Node test runner; the memory domain's run contributor and save command on a temp database with synthetic local notes; no engine, no provider, no network.
 - Known gaps: Synthetic notes. Stemming is light English only (plurals, -ing, -ed). Nothing in the app shows `duplicateOf` yet; the caller only receives it. Only local notes are checked at save, not the engine's copies.
-- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-recall-quality.test.ts (Linux); exit 0; 2 passed, 0 failed, 0 skipped; commit 56925a006f279e614a3fe90dc4f0ace76e13e50b
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-recall-quality.test.ts (Linux); exit 0; 2 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
 
 <a id="mus-spec-11-1301b"></a>
 #### MUS-SPEC-11-1301B: Run context keeps the newest of near-duplicate or contradicting notes
@@ -458,7 +458,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-completion.test.ts::run context keeps the newest of near-duplicate or contradicting notes; lexical recall stems words and weighs the current message`
 - Environment: Node test runner; pure functions of the memory context module; no database, no engine.
 - Known gaps: Overlap is word-based. Two notes that say the same thing in different words are both kept, and so are two notes on the same subject with a changed word that is not a number or a negation ("webpack" and "esbuild"). A duplicate needs an overlap of at least 0.8 with at most one word on each side that the other lacks; a contradiction needs the notes to match word for word once numbers and negations are set aside. Negations are English words only.
-- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-completion.test.ts (Linux); exit 0; 10 passed, 0 failed, 0 skipped; commit 56925a006f279e614a3fe90dc4f0ace76e13e50b
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-completion.test.ts (Linux); exit 0; 10 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
 
 <a id="mus-spec-11-1301c"></a>
 #### MUS-SPEC-11-1301C: A note found locally and by the engine counts once
@@ -469,7 +469,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/memory-run.test.ts::a note recalled locally and from the engine (its local_id) is one candidate, kept as the local record with the engine score`
 - Environment: Node test runner; the memory domain on a temp database with a stub engine client; no network.
 - Known gaps: An engine copy whose local note did not match the request stays an engine result. The Memory screen's browse list is unchanged and still lists both copies.
-- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 22 passed, 0 failed, 0 skipped; commit 56925a006f279e614a3fe90dc4f0ace76e13e50b
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 22 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
 
 <a id="mus-spec-11-1301d"></a>
 #### MUS-SPEC-11-1301D: A Project goal reaches a run masked, bounded and marked as context
@@ -480,4 +480,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/project-goal-context.test.ts::a 20 KB goal with a key reaches the run masked, within the block cap and inside <context>; an archived Project adds no goal`
 - Environment: Node test runner; the agent service with a mocked provider adapter on a temp data folder; no provider CLI, no network.
 - Known gaps: The goal is cut at 2,000 characters; a longer goal's end never reaches a run. Only key shapes the secret masker knows are masked.
-- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-goal-context.test.ts (Linux); exit 0; 1 passed, 0 failed, 0 skipped; commit 56925a006f279e614a3fe90dc4f0ace76e13e50b
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/project-goal-context.test.ts (Linux); exit 0; 1 passed, 0 failed, 0 skipped; commit 1cc111465b991d8c617f1b3339c99ed85f83f829
