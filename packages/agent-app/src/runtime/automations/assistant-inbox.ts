@@ -1,4 +1,4 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {chmodSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {signWebhook} from './webhook.ts';
@@ -140,7 +140,9 @@ export class AssistantInbox {
     // A dropped response may have reached the agent. Never blindly replay an ambiguous dispatch.
     let res:Response;
     try { res=await fetch(this.options.url,{method:'POST',redirect:'error',body:next.body,signal:AbortSignal.timeout(15000),
-      headers:{'content-type':'application/json','x-muster-timestamp':String(timestamp),'x-muster-signature':signWebhook(this.options.secret,timestamp,next.body)}}); }
+      headers:{'content-type':'application/json','x-muster-timestamp':String(timestamp),'x-muster-signature':signWebhook(this.options.secret,timestamp,next.body),
+        // #1316: the event's own id, so a delivery that is sent again runs at most once.
+        'idempotency-key':createHash('sha256').update(next.id).digest('hex')}}); }
     catch(error) {
       const cause=(error as {cause?:{code?:string}})?.cause?.code;
       if(cause && ['ECONNREFUSED','ENETUNREACH','EHOSTUNREACH'].includes(cause)){this.db.prepare("UPDATE events SET state='pending' WHERE id=?").run(next.id);return 0;}

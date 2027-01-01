@@ -149,7 +149,9 @@ test('a pending approval of an unattended run survives a restart, and approving 
   assert.equal(list.filter(x=>x.reason==='Approved by you.').length,1,'one run for the approved card');
   assert.deepEqual((await approvals(s)).map(i=>i.status),['approved'],'no second card was raised');
   // A second answer and a second restart never run it again.
-  await assert.rejects(s.invoke('approval.respond',{id:card.id,approved:true}),/no longer pending/);
+  // #1316: the same answer again is applied once (a surface retrying); a different one is refused.
+  await s.invoke('approval.respond',{id:card.id,approved:true});
+  await assert.rejects(s.invoke('approval.respond',{id:card.id,approved:false}),/already answered/);
   await b.close();s=b.open();
   await new Promise(r=>setTimeout(r,60));
   assert.equal(b.calls.length,2,'no duplicate after a second restart');

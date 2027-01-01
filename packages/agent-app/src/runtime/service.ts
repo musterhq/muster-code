@@ -87,6 +87,7 @@ import type { ChatGoal } from '../shared/domains/goals-protocol.ts';
 import { WAIT_FAILED_SOURCE, type ChatWaits } from '../shared/domains/waits-protocol.ts';
 import { firstReadyModel } from '../shared/domains/settings-protocol.ts';
 import { ATTENTION_WINDOW_MS, attentionDeadline, pendingStatusAtRead } from '../shared/attention-expiry.ts';
+import { InboundEventLog } from './inbound-events.ts';
 import { isAdapterProvider } from './adapters/index.ts';
 import { autoApprovalSupported, effectiveDriver, inProcessLane } from '../shared/provider-lanes.ts';
 import { autoApprove, type AutoApproval } from './auto-approval.ts';
@@ -280,6 +281,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** #920: what the newest Fast request in each chat came to, for the composer and for saying it in the transcript only once. */
   const fastOutcomes = new Map<string, {status: FastDecision['status']; reason: string; at: string}>();
   const approvals = new Map<string, PendingApproval>();
+  /** #1316: answers to approvals are inbound events too (the card, a parent's copy, the Inbox, a notification, the phone): keyed by the
+   *  card, so the same answer delivered twice is applied once and a retry after a dropped reply is not an error. */
+  const inboundLog = new InboundEventLog(store.database());
   /** #1294: what the owner approved on a restored card, by the automation run it came from. The re-run of that run's event may do
    *  exactly that action (same request kind and card text) once, inside the approval window, without a second card. */
   const resumeGrants = new Map<string, {method: string; text: string; until: number}>();
@@ -2832,6 +2836,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'approval.respond': { const approvalId = attentionTarget(id(p.id)); if (typeof p.approved !== 'boolean') throw new Error('Invalid approval decision.');
         if (p.decision !== undefined && !['accept','acceptForSession','decline'].includes(p.decision as string)) throw new Error('Invalid approval decision.');
         const decision: ApprovalDecision = !p.approved ? 'decline' : p.decision === 'acceptForSession' ? 'acceptForSession' : 'accept';
+        const answered = approvals.has(approvalId) ? undefined : inboundLog.get('approval', approvalId);
+        if (answered) { if (answered.payload.approved === p.approved) return; throw new Error('This approval was already answered.'); }
         const pending = approvals.get(approvalId);
         if (!pending) {
           const gone = store.item(approvalId);
@@ -2843,7 +2849,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // A late yes is re-checked: the run must still be going and the step it was for must still be waiting.
         // A restored card (#1294) re-runs its event, so the old step having ended does not make it stale; a removed chat still does.
         if (decision !== 'decline') { const restoredChat = pending.restored ? store.chat(pending.chatId) : undefined; const stale = pending.restored ? (!restoredChat || restoredChat.archived ? 'This chat is no longer available, so the request no longer applies.' : null) : staleAttention(pending.chatId, approvalId); if (stale) { finishApproval(approvalId, pending, 'decline', 'interrupted', 'stale'); throw new Error(stale); } }
-        finishApproval(approvalId, pending, decision, decision === 'decline' ? 'declined' : decision === 'acceptForSession' ? 'approved-session' : 'approved'); return; }
+        const logged = inboundLog.append({source: 'approval', key: approvalId, target: pending.chatId, payload: {approved: p.approved, decision}});
+        if (logged.duplicate || !inboundLog.claim(logged.event.seq)) { if (logged.event.payload.approved === p.approved) return; throw new Error('This approval was already answered.'); }
+        const status = decision === 'decline' ? 'declined' : decision === 'acceptForSession' ? 'approved-session' : 'approved';
+        finishApproval(approvalId, pending, decision, status); inboundLog.finish(logged.event.seq, 'done', status); return; }
       case 'attention.sweep': return {expired: await sweepExpired()};
       case 'approval.reask': {
         const itemId = attentionTarget(id(p.id)), item = store.item(itemId);

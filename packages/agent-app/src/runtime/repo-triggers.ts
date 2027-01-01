@@ -79,6 +79,8 @@ export interface RepoPollerOptions {
   /** After `failureLimit` failed reads in a row (rate limits not counted) the watch stops polling until `restart`. Called once. */
   onStopped?(watch: RepoWatch, error: unknown, failures: number): void;
   failureLimit?: number;
+  /** #1316: where each watch's last read is kept, so the first read after a restart is diffed against it instead of only setting a baseline. */
+  baseline?: {load(key: string): RepoSnapshot | undefined; save(key: string, snapshot: RepoSnapshot): void};
   baseMs: number; maxMs: number;
   setTimer?(fn: () => void, ms: number): unknown;
   clearTimer?(timer: unknown): void;
@@ -87,7 +89,7 @@ export const repoWatchKey = (watch: {folderId: string; branch?: string}) => `${w
 
 /** Polls each watched (folder, branch) on its own timer with exponential backoff. */
 export class RepoPoller {
-  private readonly watches = new Map<string, {watch: RepoWatch; previous?: RepoSnapshot; failures: number; timer?: unknown; busy: boolean; rebaseline?: boolean; /** Failed reads in a row, rate limits not counted. */ streak?: number; stopped?: boolean}>();
+  private readonly watches = new Map<string, {watch: RepoWatch; previous?: RepoSnapshot; failures: number; timer?: unknown; busy: boolean; rebaseline?: boolean; /** The kept baseline was read once (#1316). */ loaded?: boolean; /** Failed reads in a row, rate limits not counted. */ streak?: number; stopped?: boolean}>();
   private disposed = false;
   private paused = false;
   constructor(private readonly options: RepoPollerOptions) {}
@@ -121,10 +123,14 @@ export class RepoPoller {
     try {
       const next = await this.options.read(entry.watch);
       if (this.watches.get(key) !== entry) return;
-      // After a sleep the first read is a fresh baseline: what changed during the gap is not replayed as a burst.
-      const events = entry.previous && !entry.rebaseline ? diffRepoSnapshots(entry.previous, next) : [];
+      // The first read after a start compares with the read kept before the restart (when there is one), so a change made while
+      // Muster was closed is not missed. After a sleep the first read is a fresh baseline: the gap is not replayed as a burst.
+      let previous = entry.previous;
+      if (!previous && !entry.loaded) { entry.loaded = true; try { previous = this.options.baseline?.load(key); } catch { previous = undefined; } }
+      const events = previous && !entry.rebaseline ? diffRepoSnapshots(previous, next) : [];
       entry.previous = next; entry.failures = 0; entry.streak = 0; entry.rebaseline = false;
       if (events.length) this.options.onEvents(entry.watch, events);
+      try { this.options.baseline?.save(key, next); } catch { /* the in-memory baseline still holds */ }
     } catch (error) {
       entry.failures++;
       delay = error instanceof GitHubError && (error.code === 'rate_limit' || error.code === 'auth' || error.code === 'unavailable')
