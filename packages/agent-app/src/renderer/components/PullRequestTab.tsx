@@ -1,5 +1,6 @@
 import {linkChatPull,updateLinkedPulls} from '../chatPulls';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {startActiveInterval} from '../windowActivity';
 import ReactMarkdown from 'react-markdown';
 import {MarkdownTable} from './MarkdownTable';
 import remarkGfm from 'remark-gfm';
@@ -185,10 +186,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
   const pending = !!checks.value?.summary.pending;
   // Running checks refresh every 30s (GitHub's own UI polls too). Settled ones still re-read the PR every 2 minutes,
   // so a new push (new head SHA) is picked up: the checks key follows the head, and Merge sends the head shown.
-  useEffect(() => {
-    const timer = setInterval(() => void (pending ? checks.reload() : pr.reload()), pending ? 30_000 : 120_000);
-    return () => clearInterval(timer);
-  }, [pending, checks.reload, pr.reload]);
+  useEffect(() => startActiveInterval(() => void (pending ? checks.reload() : pr.reload()), pending ? 30_000 : 120_000), [pending, checks.reload, pr.reload]);
   // A checks read refreshes the head on the server: when it reports a newer head than the one shown, re-read the PR.
   const checksHead = checks.value?.headSha, prHead = pr.value?.headSha, reloadPrHead = pr.reload;
   useEffect(() => { if (checksHead && prHead && checksHead !== prHead) void reloadPrHead(); }, [checksHead, prHead, reloadPrHead]);

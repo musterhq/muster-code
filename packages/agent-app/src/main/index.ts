@@ -5,7 +5,7 @@ import {execFile} from 'node:child_process';
 import {downscaleIcon} from './icon-downscale.ts';
 import {BrowserSessionVault} from './browser-session-vault.ts';
 import {PLUGIN_SCHEME,PluginUiRegistry} from './plugin-ui.ts';
-import {REPORT_SCHEME,ReportRegistry,capturePage,printReport} from './report-origin.ts';
+import {HTML_RENDER_MEASURE_EXPRESSION,HTML_RENDER_SETTLE_EXPRESSION,REPORT_SCHEME,ReportRegistry,capturePage,measurePage,previewPage,printReport,type CaptureWindow,type HtmlPreviewConsoleMessage} from './report-origin.ts';
 import {mcpAppNetwork} from '../shared/mcp-apps.ts';
 import {HTML_RENDER_FALLBACK} from '../shared/html-render.ts';
 import {HtmlRenderStore} from './agent-tools/html-render-store.ts';
@@ -23,6 +23,7 @@ import { ARCHIVE_RUNNING_WARNING, type AgentEvent, type Commands, type Snapshot 
 import {chatMenuTemplate,folderMenuTemplate,projectMenuTemplate,popupChoice,type ChatMenuCommand,type FolderMenuCommand,type ProjectMenuCommand} from './chat-menu.ts';
 import {attentionAllowed,createAttentionTracker,createSettleTracker,notificationPrefs,notificationsMuted,wantedNotices,type NotificationPrefs} from './chat-notifications.ts';
 import { isCommandName } from './commands.ts';
+import { createTimelineDeltaEncoder } from './timeline-deltas.ts';
 import {createImageMenu} from './image-menu.ts';
 import { fileOperation, mutablePath } from '../runtime/file-operations.ts';
 import { accessSync, constants as fsConstants, existsSync, readFileSync, promises as fs } from 'node:fs';
@@ -109,6 +110,8 @@ async function main(): Promise<void> {
   let repaintPolicy: (() => void) | undefined;
   let disposal: Promise<void> | undefined;
   let shutdownStarted = false;
+  /** #1239: why the runtime is closing; an update install says so, so the interrupted chats can say it too. */
+  let quitCause: 'update' | undefined;
   let pendingChatId=chatIdFromArgs(process.argv);
   // muster://task/... from the optional Paperclip plugin: opens the task (the renderer checks the host is a connected server).
   let pendingTaskLink=taskLinkFromArgs(process.argv);
@@ -245,6 +248,7 @@ async function main(): Promise<void> {
   // R3: event delivery runs inside runtime domain code (emit); a delivery fault is logged, never thrown back into it.
   // #326 phase 6: a paired phone watching a terminal hears its output through the phone terminal host below.
   const phoneTerminalListeners = new Set<(event: PhoneTerminalEvent) => void>();
+  const timelineDeltas = createTimelineDeltaEncoder();
   const onEvent = (event: AgentEvent): void => {
     if (phoneTerminalListeners.size && (event.type === 'terminalData' || event.type === 'terminalExit')) {
       const forward: PhoneTerminalEvent = event.type === 'terminalData' ? {type: 'data', id: event.id, data: event.data} : {type: 'exit', id: event.id};
@@ -267,7 +271,8 @@ async function main(): Promise<void> {
       notifyAttention();
     }
     if (window && !window.isDestroyed() && window.isVisible()) {
-      window.webContents.send('muster:event', event);
+      // #1229: a streaming reply crosses as appends; only events the window really receives move the encoder.
+      window.webContents.send('muster:event', timelineDeltas.encode(event));
     }
   };
   let userProcessGroups: () => ReturnType<ProcessSessions['userProcessGroups']> = () => [];
@@ -284,10 +289,9 @@ async function main(): Promise<void> {
       onEvent({type:'notice',message:'This local chat link is not available in this Muster profile.'});
       pendingChatId=null;return;
     }
-    const items=await service.invoke('chat.select',{id});
+    // The renderer's selectChat reads the chat's latest page itself (marking it active and read); main never reads the whole history.
     onEvent({type:'snapshot',snapshot:{...snapshot,activeChatId:id}});
     onEvent({type:'chatSelected',chatId:id});
-    onEvent({type:'timeline',chatId:id,items});
     pendingChatId=null;
     if(window.isMinimized())window.restore();window.show();window.focus();
   };
@@ -448,28 +452,42 @@ async function main(): Promise<void> {
     }
     return captureSession;
   };
-  const capturePagePng = (page: Parameters<typeof capturePage>[1]) => capturePage(reports, page, {
-    theme: (() => { const appearance = nativeTheme.shouldUseDarkColors ? 'dark' as const : 'light' as const; return {appearance, variables: HTML_RENDER_FALLBACK[appearance]}; })(),
-    createWindow: ({network}) => {
-      const shot = new BrowserWindow({ show: false, width: 720, height: 480, useContentSize: true, webPreferences: { offscreen: true, session: reportCaptureSession(network), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false } });
-      shot.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      shot.webContents.on('will-navigate', event => event.preventDefault());
-      return {
-        // The inline card pads the page (the layout guide tells agents not to); the picture gets the same margin.
-        loadURL: async url => { await shot.loadURL(url); await shot.webContents.insertCSS('html{padding:16px 20px}'); },
-        // Read by main from the page's own document; the page has no channel to main.
-        contentHeight: async () => Number(await shot.webContents.executeJavaScript('Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))', false)),
-        setSize: (width, height) => shot.setContentSize(width, height),
-        capture: async () => (await shot.webContents.capturePage()).toPNG(),
-        destroy: () => { if (!shot.isDestroyed()) shot.destroy(); },
-      };
-    },
-  });
+  /** #771/#1249: one hidden, offscreen, sandboxed window on the capture session: draws a page for a PNG, a height or preview_html. */
+  const pageWindow = ({network}: {network: boolean}): CaptureWindow => {
+    const shot = new BrowserWindow({ show: false, width: 728, height: 800, useContentSize: true, webPreferences: { offscreen: true, session: reportCaptureSession(network), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false } });
+    shot.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    shot.webContents.on('will-navigate', event => event.preventDefault());
+    const consoleMessages: HtmlPreviewConsoleMessage[] = [];
+    const levels = ['log', 'info', 'warning', 'error'] as const;
+    shot.webContents.on('console-message', (...args: unknown[]) => {
+      const [event, legacyLevel, legacyMessage] = args;
+      // Electron passes (event) with level and message on it, or (event, level, message) in older releases.
+      const details = event as {level?: unknown; message?: unknown};
+      const level = typeof details.level === 'string' ? (details.level === 'warning' || details.level === 'error' || details.level === 'info' ? details.level : 'log') : levels[typeof legacyLevel === 'number' ? Math.max(0, Math.min(3, legacyLevel)) : 0]!;
+      const text = typeof details.message === 'string' ? details.message : typeof legacyMessage === 'string' ? legacyMessage : '';
+      if (text && consoleMessages.length <= 200) consoleMessages.push({level, text: text.replace(/muster-report:\/\/[a-f0-9]{32}\/index\.html(\?v=\d+)?/g, 'page.html')});
+    });
+    return {
+      loadURL: url => shot.loadURL(url),
+      // Read by main from the page's own document once its fonts are ready and two frames have drawn; the page has no channel to main.
+      contentHeight: async () => { await shot.webContents.executeJavaScript(HTML_RENDER_SETTLE_EXPRESSION, false); return Number(await shot.webContents.executeJavaScript(HTML_RENDER_MEASURE_EXPRESSION, false)); },
+      setSize: (width, height) => shot.setContentSize(width, height),
+      capture: async () => (await shot.webContents.capturePage()).toPNG(),
+      consoleMessages: () => consoleMessages,
+      destroy: () => { if (!shot.isDestroyed()) shot.destroy(); },
+    };
+  };
+  const appAppearance = () => nativeTheme.shouldUseDarkColors ? 'dark' as const : 'light' as const;
+  const stockTheme = (appearance: 'light' | 'dark') => ({appearance, variables: HTML_RENDER_FALLBACK[appearance]});
+  const capturePagePng = (page: Parameters<typeof capturePage>[1]) => capturePage(reports, page, {theme: stockTheme(appAppearance()), createWindow: pageWindow});
+  // #1249: heights are measured in the dark stock theme (colours do not change layout); the preview draws the theme asked for.
+  const measurePageHeights = (page: Parameters<typeof measurePage>[1]) => measurePage(reports, page, {theme: stockTheme('dark'), createWindow: pageWindow});
+  const previewPageHtml = (html: string, options: {width?: number; appearance?: 'light' | 'dark'; network: boolean}) => previewPage(reports, html, {theme: stockTheme(options.appearance ?? appAppearance()), createWindow: pageWindow, network: options.network, ...(options.width !== undefined ? {width: options.width} : {})});
   // RUN-X1: the agent drives this same browser through the muster_browser MCP bridge; each chat's tab shows in the right pane.
   // #html-preview: pages agents show inline (render_html) and workspace .html files opened with preview_open.
   const htmlRenders = new HtmlRenderStore(path.join(dataDir,'html-renders'));
   const browserBridge = new BrowserBridge({dir:path.join(dataDir,'agent-tools'),browser:browserWorkspace,execPath:process.execPath,script:unpackedPath(path.join(__dirname,'browser-mcp.cjs')),
-    renders:htmlRenders,capture:capturePagePng,imagesDir:path.join(dataDir,'html-render-images'),realpath:file=>fs.realpath(file),readFile:async file=>{const stat=await fs.stat(file);if(!stat.isFile())throw new Error('Not a file.');if(stat.size>4_000_000)throw new Error(`This file is ${(stat.size/1_000_000).toFixed(1)} MB; previews take at most 4 MB. Serve it with a dev server and preview its URL instead.`);return fs.readFile(file,'utf8');},
+    renders:htmlRenders,capture:capturePagePng,measure:measurePageHeights,preview:previewPageHtml,imagesDir:path.join(dataDir,'html-render-images'),realpath:file=>fs.realpath(file),readFile:async file=>{const stat=await fs.stat(file);if(!stat.isFile())throw new Error('Not a file.');if(stat.size>4_000_000)throw new Error(`This file is ${(stat.size/1_000_000).toFixed(1)} MB; previews take at most 4 MB. Serve it with a dev server and preview its URL instead.`);return fs.readFile(file,'utf8');},
     updateVisual:input=>loaded.service.invoke('artifacts.visual.agentUpdate',input),
     snapshot:()=>loaded.service.invoke('app.snapshot',undefined),lease:chatId=>loaded.service.invoke('computer.lease',{chatId}),emit:onEvent});
   // #387/#424: started now (retried once), and again on first use if that failed; HTTP routes call it in-process.
@@ -482,7 +500,7 @@ async function main(): Promise<void> {
   catch (error) { console.warn(`Muster computer use unavailable: ${error instanceof Error?error.message:String(error)}`); }
   window.on('hide',()=>nativePreview.hide());
   window.on('closed',()=>nativePreview.hide());
-  window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();});
+  window.webContents.on('did-start-loading',()=>{nativePreview.hide();processes.detachAll();timelineDeltas.reset();});
   if (geometry.maximized) window.maximize();
   window.once('ready-to-show', () => { window?.show(); finishPersonalHandoff(); });
 
@@ -577,12 +595,10 @@ async function main(): Promise<void> {
   window.on('show', () => {
     syncPainting();
     if (!service) return;
-    void service.invoke('app.snapshot', undefined).then(async (snapshot) => {
+    void service.invoke('app.snapshot', undefined).then((snapshot) => {
       onEvent({ type: 'snapshot', snapshot });
-      if (snapshot.activeChatId) {
-        const items = await service!.invoke('chat.select', { id: snapshot.activeChatId });
-        onEvent({ type: 'timeline', chatId: snapshot.activeChatId, items });
-      }
+      // Events were held back while hidden: the renderer re-reads the rows it shows, not the whole history.
+      if (snapshot.activeChatId) onEvent({ type: 'timelineStale', chatId: snapshot.activeChatId });
     }).catch((error: Error) => onEvent({ type: 'notice', message: error.message }));
   });
 
@@ -620,7 +636,7 @@ async function main(): Promise<void> {
     cacheDir:path.join(app.getPath('userData'),'update-cache'),
     install,
     emit:status=>{if(window&&!window.isDestroyed())window.webContents.send('muster:event',{type:'updateStatus',status} satisfies AgentEvent);},
-    quit:()=>app.quit(),
+    quit:()=>{quitCause='update';app.quit();},
     openExternal:url=>{void shell.openExternal(url);},
   });
   updateGate=createUpdateGate({running:()=>runningChats,install:()=>updater.install(),notify:message=>{if(window&&!window.isDestroyed())window.webContents.send('muster:event',{type:'notice',message} satisfies AgentEvent);}});
@@ -1174,7 +1190,7 @@ async function main(): Promise<void> {
         disposal ??= (async()=>{
           // A failing command/container cleanup must never skip provider cancellation.
           signInWindows.dispose();
-          const outcomes=await Promise.allSettled([desktopWork.dispose(),loaded.service.dispose()]);
+          const outcomes=await Promise.allSettled([desktopWork.dispose(),loaded.service.dispose(quitCause?{cause:quitCause}:undefined)]);
           const failure=outcomes.find(result=>result.status==='rejected');
           if(failure?.status==='rejected')throw failure.reason;
         })().catch(error=>{disposal=undefined;throw error;});
@@ -1187,7 +1203,7 @@ async function main(): Promise<void> {
       }
     },
     exit: () => app.quit(),
-    onAbort: () => updater.cancelInstall(),
+    onAbort: () => { quitCause = undefined; updater.cancelInstall(); },
     onError: () => dialog.showErrorBox('Muster has not quit', 'Work could not finish stopping or saving yet. The app stayed open. Try Quit again shortly; do not assume background work has stopped.'),
   });
   window.on('close', (event) => {

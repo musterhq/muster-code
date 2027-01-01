@@ -7,6 +7,7 @@ import type {DocumentPreview} from '../../shared/protocol';
 import {openBrowserTab} from '../store';
 import {Tip} from './Tooltip';
 import {fitZoom} from './pdfFit';
+import {documentText} from './fileAnchor';
 
 type PdfLibrary=typeof import('pdfjs-dist');
 type Size=readonly [number,number];
@@ -15,6 +16,8 @@ const MAX_PIXELS=4_000_000;
 // Pages this far outside the viewport are painted ahead of the scroll; farther ones release their canvas.
 const PAINT_MARGIN='900px 0px';
 const RAIL_KEY='muster.pdf.thumbnails';
+// Pages whose text is read for re-finding file comments; longer documents fall back to the painted pages.
+const TEXT_PAGES=500;
 const readRail=()=>{try{return window.localStorage.getItem(RAIL_KEY)==='1';}catch{return false;}};
 
 /** One paper page: a sized placeholder that paints only while near the viewport and frees its canvas when it leaves. */
@@ -139,6 +142,24 @@ export function PdfFile({document,onLocation}:{document:DocumentPreview;onLocati
     void pdf.getPage(page).then(item=>item.getAnnotations()).then(annotations=>{if(!cancelled)setLinks(annotations.filter(a=>a.subtype==='Link' || a.subtype==='Text').slice(0,100).map(a=>({label:a.contentsObj?.str || a.titleObj?.str || a.url || (a.dest?'Document link':'Note'),url:a.url,dest:a.dest})));},()=>{});
     return()=>{cancelled=true;};
   },[pdf,page]);
+  // #1231: the text of every page (up to TEXT_PAGES), joined as the text layer joins it, so a file comment can be
+  // found again after the document changes, including on pages that are not painted.
+  useEffect(()=>{
+    if(!pdf)return;
+    let cancelled=false;
+    void (async()=>{
+      const pages:string[]=[];
+      for(let n=1;n<=Math.min(pdf.numPages,TEXT_PAGES);n++){
+        const content=await (await pdf.getPage(n)).getTextContent();
+        if(cancelled)return;
+        pages.push(content.items.map(item=>'str' in item?item.str+(item.hasEOL?'\n':''):'').join(''));
+      }
+      const el=surface.current;if(cancelled || !el)return;
+      documentText.set(el,{pages,complete:pdf.numPages<=TEXT_PAGES});
+      el.dataset.text=String(Number(el.dataset.text??0)+1);
+    })().catch(()=>{});
+    return()=>{cancelled=true;};
+  },[pdf]);
   useEffect(()=>()=>cancelAnimationFrame(frame.current),[]);
   const onScroll=()=>{
     const el=surface.current;if(!el)return;

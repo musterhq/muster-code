@@ -3,6 +3,7 @@ import {ExternalLink,Check,Undo2,Eye,Loader2,AlertCircle,RotateCw} from 'lucide-
 import type {TimelineItem} from '../../shared/protocol';
 import {FileChangeView,useFileReview} from './FileDiffEditor';
 import {collectFileChanges,laterEdits,laterEditsKey,latestTurnItems,mergeReviewFiles,type FileChangeEntry,type LaterEdits} from '../turnFileChanges';
+import {useTurnCountsVersion} from '../turnCountsBackground';
 import {GeneratedChanges,formatCount} from './DiffStat';
 import {splitChangeTotals} from '../changeCounts';
 import {uniqueFileLabels} from './toolPresentation';
@@ -50,7 +51,8 @@ export function TurnChanges({items,inline=true,folder}:{items:TimelineItem[];inl
  const relative=(path:string)=>{if(!/^(\/|[A-Za-z]:[\\/])/.test(path))return path;const base=folderPath?.replace(/[\\/]+$/,'');return base&&path.startsWith(base)&&/[\\/]/.test(path[base.length]??'')?path.slice(base.length+1):undefined;};
  // Files Git saw change since the turn started join the provider's fileChange items: a model that edits through shell commands reports none.
  const gitFiles=useLatestTurnFiles(chatId,folder?.id,chatStatus);
- const timelineEntries=useMemo(()=>collectTurnChanges(items),[items]);
+ const countsVersion=useTurnCountsVersion();
+ const timelineEntries=useMemo(()=>collectTurnChanges(items),[items,countsVersion]);
  // TurnChanges renders beside the timeline, not inside it: the same whole-chat history for each edit's later patches.
  const history=useMemo(()=>laterEdits(items),[items]);
  const entries=useMemo(()=>mergeReviewFiles(timelineEntries,gitFiles?.files,relative),[timelineEntries,gitFiles,folderPath]);

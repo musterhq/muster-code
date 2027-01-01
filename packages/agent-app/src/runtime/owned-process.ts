@@ -1,10 +1,13 @@
 import {execFile, spawn, spawnSync, type ChildProcess, type SpawnOptions} from 'node:child_process';
+import {stdioOnly, withCleanFds} from './clean-exec.ts';
 
 /** A locally owned command leads its own process group on POSIX. Windows uses taskkill's tree traversal. */
 export function spawnOwned<Options extends SpawnOptions, Child extends ChildProcess = ChildProcess>(command: string, args: string[], options: Options, launch: (command: string, args: string[], options: Options) => Child = spawn as unknown as typeof launch): Child {
   const remote = remoteCommands.get(command);
   if (remote) { const child = remote.spawn(args, options); remoteChildren.set(child, remote); return child as Child; }
-  return launch(command, args, {...options, detached: process.platform !== 'win32', windowsHide: true});
+  // #1264: a local child gets only stdio, never Muster's other descriptors (a shell option or extra pipes keep the direct spawn).
+  const clean = launch === (spawn as unknown) && !options.shell && !options.argv0 && stdioOnly(options.stdio) ? withCleanFds(command, args, options) : {command, args};
+  return launch(clean.command, clean.args, {...options, detached: process.platform !== 'win32', windowsHide: true});
 }
 
 /**

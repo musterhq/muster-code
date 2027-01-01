@@ -41,9 +41,14 @@ def _result(site, revision):
     return dict(site_id=site.site_id, rows=[dict(_row(revision), body=revision.body or "")])
 
 
-def list_drafts(workspace):
+def list_drafts(workspace, project=""):
     site, scope = _scope(workspace)
-    heads = frappe.get_all(DRAFT, filters=scope, fields=["name", "current_revision"])
+    filters = dict(scope)
+    if project:
+        from muster_enterprise.projects import scope as authorize
+        authorize(workspace, project)
+        filters["project"] = project
+    heads = frappe.get_all(DRAFT, filters=filters, fields=["name", "current_revision"])
     current = {head.current_revision: head.name for head in heads if head.current_revision}
     if not current:
         return dict(site_id=site.site_id, rows=[])
@@ -77,7 +82,7 @@ def load(workspace, draft, revision=""):
     return _result(*_revision(workspace, draft, revision))
 
 
-def save(workspace, kind, title, recipient, body, remarks, draft="", base=""):
+def save(workspace, kind, title, recipient, body, remarks, draft="", base="", project=""):
     site, scope = _scope(workspace)
     for value, limit in ((title, 140), (recipient, 500), (body, 50000), (remarks, 4000)):
         if (not isinstance(value, str) or len(value) > limit
@@ -87,8 +92,12 @@ def save(workspace, kind, title, recipient, body, remarks, draft="", base=""):
         api.deny()
     # Ownership is supplied by the current Frappe session on both inserts.
     fields = dict(workspace=workspace, site_id=site.site_id, draft_kind=kind)
+    if project:
+        from muster_enterprise.projects import scope as authorize
+        authorize(workspace, project)
+        fields["project"] = project
     if draft:
-        head = _head(scope, draft, lock=True)
+        head = _head(dict(scope, project=project) if project else scope, draft, lock=True)
         if not base or head.current_revision != base or head.draft_kind != kind:
             frappe.throw("This draft changed. Reopen it before saving your edits.", frappe.PermissionError)
     else:

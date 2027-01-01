@@ -5,7 +5,8 @@ import {Check, ChevronDown, ChevronUp, Copy, Slash, History as BlameIcon, Messag
 import {BlameView} from './BlameView';
 import {openFile, refreshFileBody, setTabDirty, type WorkspaceTab} from '../store';
 import {invoke} from '../bridge';
-import {buildCumulativeFileDiff, buildInlineFileDiff} from '../inlineFileDiffModel';
+import {buildInlineFileDiff, cumulativeFromHunks} from '../inlineFileDiffModel';
+import {useReviewHunks} from '../useReviewHunks';
 import type {ReviewFileDiff, ReviewWriteResult} from '../../shared/domains/review-protocol';
 import {addReviewContext, keepHunks, keptFor, latestBaseline, refreshRunMarks, useChatBaselines, useRunMarks} from '../reviewState';
 import './inline-file-diff.css';
@@ -139,7 +140,10 @@ function useTurnReview({folderId, path, text, enabled}: {folderId?: string; path
     return () => { live = false; };
   }, [turn?.runId, folderId, path, text, reload]);
   const kept = useMemo(() => keptFor(marks, path ?? ''), [marks, path]);
-  const model = useMemo(() => diff && !diff.binary && !diff.truncated && text !== undefined ? buildCumulativeFileDiff(diff.before, text, kept) : undefined, [diff, text, kept]);
+  // A big file is diffed in the diff worker (or in short slices); the last result stays on screen while a newer one runs.
+  const diffable = diff && !diff.binary && !diff.truncated && text !== undefined;
+  const hunks = useReviewHunks(diffable ? diff.before : undefined, diffable ? text : undefined);
+  const model = useMemo(() => diffable && hunks.value ? cumulativeFromHunks(hunks.value.after, hunks.value.hunks, kept) : undefined, [diffable, hunks.value, kept]);
   if (!turn || !folderId || !path || !model || !diff) return undefined;
   const runId = turn.runId, baseline = {runId};
   const settle = (result: ReviewWriteResult, hunkId?: string) => {
@@ -155,7 +159,7 @@ function useTurnReview({folderId, path, text, enabled}: {folderId?: string; path
   const synced = diff.after === text;
   const review: InlineFileReview = {
     model, label: turns.filter(entry => entry.treeSha).length > 1 ? 'the last agent turn' : 'the agent turn',
-    running: chatStatus === 'running' || chatStatus === 'stopping', busy: busy || !synced,
+    running: chatStatus === 'running' || chatStatus === 'stopping', busy: busy || !synced || hunks.pending,
     onUndo: hunkId => undo(hunkId),
     onUndoAll: () => void guarded(async () => settle(await invoke('review.undoFile', {folderId, path, baseline, expectedAfterHash: diff.afterHash}))),
     onKeep: hunkIds => void guarded(async () => { await keepHunks(runId, path, hunkIds); setProblem(undefined); }),
@@ -425,6 +429,10 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
   const canEdit = Boolean(ready) && !bypassesBody && !ready?.native && !ready?.document && !ready?.workbook && !ready?.asset;
   const revision = ready ? ready.document?.revision ?? ready.workbook?.revision ?? (delimited.workbook && !truncated ? textRevision : '') : '';
   const pinFile=useMemo(()=>JSON.stringify(['file',tab.folderId,tab.path,revision||ready?.revision||ready?.asset?.dataUrl||text]),[tab.folderId,tab.path,revision,ready,text]);
+  // #1231: comments follow the file across edits (they are re-found by their text or cell), so they are kept per
+  // path. pinFile, the old per-revision key, is read once to migrate comments saved before.
+  const pinPath=useMemo(()=>tab.path?JSON.stringify(['file',tab.folderId,tab.path]):pinFile,[tab.folderId,tab.path,pinFile]);
+  const pinRevision=revision||ready?.revision||'';
   // Notebooks and diagrams bound themselves (shared/notebook.ts, the diagram source limit).
   const previewLimit = kind === 'html' || kind === 'notebook' || kind === 'mermaid' ? Infinity : MARKDOWN_LIMIT;
   const previewAllowed = Boolean(ready) && richText && (isDelimited || text.length <= previewLimit) && !truncated;
@@ -475,7 +483,7 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
 
   return <div className="file-view" ref={code}>
     <div className="file-head">
-      {!editing&&ready&&<FileFeedback key={tab.id} identity={ready} remote={{kind:'personal',workspace:'',reference:pinFile}} name={tab.path??tab.title} view={mode} insert={async text=>{
+      {!editing&&ready&&<FileFeedback key={tab.id} identity={ready} remote={{kind:'personal',workspace:'',reference:pinPath,legacy:pinFile}} revision={pinRevision||undefined} name={tab.path??tab.title} view={mode} insert={async text=>{
         const result=await addReviewContext({label:tab.title+' comments',text,source:{kind:'file',folderId:tab.folderId,path:tab.path}});
         return result==='added'?true:result==='copied'?'Copied. Paste into a chat.':false;
       }}/>}

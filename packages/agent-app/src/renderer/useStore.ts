@@ -1,5 +1,6 @@
-import { useRef, useSyncExternalStore } from 'react';
-import { getState, subscribeStore, type AppState } from './store';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { chatHistory, getState, loadEarlierTimeline, loadTimelineDigest, olderHistory, subscribeStore, type AppState } from './store';
+import type { TimelineItem } from '../shared/protocol';
 
 export function useStore(): AppState {
   return useSyncExternalStore(subscribeStore, getState);
@@ -25,4 +26,30 @@ export function useStoreSlice<K extends keyof AppState>(...keys:K[]):Pick<AppSta
     last.current=next;
     return next;
   });
+}
+
+/** A view that summarizes a whole chat (its subagents, every edit of a file) asks for the older rows a long chat opened
+ *  without. Opening the chat itself never does: it starts on the latest page. */
+export function useWholeTimeline(chatId: string | null | undefined): void {
+  const earlier = useStoreSelector(state => chatId ? state.timelineEarlier[chatId] : undefined);
+  useEffect(() => { if (chatId && earlier === 'more') void loadEarlierTimeline(chatId, {all: true}); }, [chatId, earlier]);
+}
+
+/** #1245: a view that summarizes a whole chat (the Summary card, the composer's message history, the turn list, the import
+ *  banner) asks for the digest of the rows above a long chat's loaded page. Nothing is shown for it: the view simply
+ *  reads the whole chat, as before. */
+export function useTimelineDigest(chatId: string | null | undefined): void {
+  const missing = useStoreSelector(state => Boolean(chatId && state.timelineEarlier[chatId] && !state.timelineDigests[chatId]));
+  useEffect(() => { if (chatId && missing) void loadTimelineDigest(chatId); }, [chatId, missing]);
+}
+const NO_ITEMS: readonly TimelineItem[] = [];
+/** The whole chat for a view that summarizes it: the loaded rows, preceded by the digest of the older ones. */
+export function useChatHistory(chatId: string | null | undefined): readonly TimelineItem[] {
+  useTimelineDigest(chatId);
+  return useStoreSelector(state => chatId ? chatHistory(state, chatId) : NO_ITEMS);
+}
+/** The digest rows above what a long chat holds now (empty once the whole history is loaded). */
+export function useOlderHistory(chatId: string | null | undefined): readonly TimelineItem[] {
+  useTimelineDigest(chatId);
+  return useStoreSelector(state => chatId ? olderHistory(state, chatId) : NO_ITEMS);
 }

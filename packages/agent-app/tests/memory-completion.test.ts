@@ -219,3 +219,40 @@ test('MEM-14: an engine without document deletion leaves the delete queued and s
   assert.equal(result.engine, 'unsupported'); assert.equal(result.pending.engine, 'pending'); assert.equal(result.pending.attempts, 0);
   assert.match(result.pending.lastError, /Hindsight|version|support/);
 });
+
+// Spec: MUS-SPEC-11-1279D (docs/spec/clauses/11-memory.md#mus-spec-11-1279d)
+test('a run suggestion is the lesson from the outcome, not the request plus a status line', async t => {
+  const { store, folder, call, runtime, entries } = await fixture(t);
+  const request = 'zzedit: add a notes module that lists saved notes';
+  const run = async (runId: string, answer: string, paths = ['src/notes.ts', 'src/index.ts']) => {
+    const chat = store.createChat({ folderId: folder.id, model: 'm', mode: 'agent' });
+    store.appendItem(chat.id, 'user', request);
+    store.appendItem(chat.id, 'tool', paths.join(', '), 'completed', { type: 'fileChange', changes: paths.map(path => ({ path, kind: 'add' })) });
+    store.appendItem(chat.id, 'assistant', answer);
+    runtime.runSettled({ chat, runId, status: 'completed' });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return chat;
+  };
+  const answer = 'Done. I created `src/notes.ts` with `listNotes()`, which reads `data/notes.json` and sorts notes newest first, and exported it from `src/index.ts`. Review the changes in the Changes panel. Let me know if you want tests.';
+  const chat = await run('run-zz', answer);
+  const [offer] = (await call('memory.offers', { folderId: folder.id })).offers;
+  assert.ok(offer, 'ask mode suggests a note');
+  assert.ok(!offer.summary.startsWith('zzedit'), `the suggestion does not start with the request: ${offer.summary}`);
+  assert.doesNotMatch(offer.summary, /Review the changes|^Done\b|Let me know/, 'status boilerplate is stripped');
+  assert.match(offer.summary, /src\/notes\.ts/, 'the outcome sentence that names the changed files is kept');
+  const row = store.timeline(chat.id).find(item => item.data?.kind === 'memory-offer')!;
+  assert.equal(row.data!.request, request, 'the request is kept beside the outcome, not inside it');
+
+  // Nothing but boilerplate: the changed files are the outcome.
+  const bare = await run('run-bare', 'Done. Review the changes in the Changes panel.', ['src/a.ts', 'src/b.ts']);
+  const bareRow = store.timeline(bare.id).find(item => item.data?.kind === 'memory-offer')!;
+  assert.equal(bareRow.data!.summary, 'Changed src/a.ts and src/b.ts.');
+
+  // "Save after completed runs": only the outcome is saved as the lesson.
+  await call('memory.config.set', { autoRecall: true, autoRetain: 'verified' });
+  await run('run-saved', answer.replace('newest first', 'oldest first'));
+  const saved = entries.at(-1)!;
+  assert.equal(saved.kind, 'lesson');
+  assert.ok(!saved.summary.includes('zzedit'), `the saved lesson holds no request: ${saved.summary}`);
+  assert.doesNotMatch(saved.summary, /Review the changes|^Done\b/);
+});

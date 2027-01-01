@@ -1,4 +1,5 @@
-import { diffLines, diffWordsWithSpace } from 'diff';
+import { diffWordsWithSpace } from 'diff';
+import { lineDiffSteps, MAX_DIFF_LINES, runInSlices, runToEnd, splitLinesSteps, type ChunkOptions } from '../shared/line-diff.ts';
 
 /**
  * Full inline diff model: unchanged context with real old/new line numbers,
@@ -26,15 +27,8 @@ export const EXPAND_STEP = 20;
 export const WORD_PAIR_BUDGET = 200;
 /** Combined old+new length above which a pair is never word-diffed. */
 export const WORD_CHAR_BUDGET = 4000;
-/** Lines per side kept in a preview. */
-export const LINE_LIMIT = 10000;
-
-function splitKeepingLines(text: string): string[] {
-  if (text === '') return [];
-  const lines = text.split('\n');
-  if (lines[lines.length - 1] === '') lines.pop();
-  return lines;
-}
+/** Lines per side kept in a preview (it was 10,000). */
+export const LINE_LIMIT = MAX_DIFF_LINES;
 
 const wholeLine = (oldLine: string, newLine: string) => ({del:[{text:oldLine,changed:true}],add:[{text:newLine,changed:true}]});
 
@@ -58,53 +52,41 @@ export function wordSpans(oldLine: string, newLine: string): { del: CharSpan[]; 
 
 export interface DiffBuild { rows: DiffRow[]; /** True when the word-pair budget ran out. */ wordLimited: boolean }
 
-const splitWithEnds = (text: string): string[] => text === '' ? [] : text.split(/(?<=\n)/);
+const stripEnd = (line: string) => line.endsWith('\n') ? line.slice(0, -1) : line;
+const trimmed = (line: string) => line.trim();
+type LineChange = {lines: string[]; added?: boolean; removed?: boolean};
 
 /**
- * Line changes with the shared head and tail peeled off first. The general line diff gives up past an edit-length
- * budget, which would hide the preview of a created or deleted file (and of a long block inserted into an
- * otherwise untouched file) although there is nothing to align: a one-sided middle is just added or removed lines.
+ * Line changes from the shared engine (shared/line-diff.ts): no edit-length cap, so a file with thousands of scattered
+ * edits is shown whole. With `ignoreWhitespace`, lines that differ only in whitespace are unchanged and show the new text.
  */
-function lineChanges(before: string, after: string, ignoreWhitespace: boolean): {value: string; added?: boolean; removed?: boolean}[] | undefined {
-  const a = splitWithEnds(before), b = splitWithEnds(after);
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const midA = a.slice(head, a.length - tail).join(''), midB = b.slice(head, b.length - tail).join('');
-  let middle: {value: string; added?: boolean; removed?: boolean}[];
-  if (!midA && !midB) middle = [];
-  else if (!midA) middle = [{value: midB, added: true}];
-  else if (!midB) middle = [{value: midA, removed: true}];
-  else { const found = diffLines(midA, midB, {timeout:1000,maxEditLength:2000,ignoreWhitespace}); if (!found) return undefined; middle = found; }
-  const out: {value: string; added?: boolean; removed?: boolean}[] = [];
-  if (head) out.push({value: a.slice(0, head).join('')});
-  out.push(...middle);
-  if (tail) out.push({value: a.slice(a.length - tail).join('')});
-  return out;
+function* lineChanges(before: string, after: string, ignoreWhitespace: boolean): Generator<void, LineChange[], void> {
+  const a = yield* splitLinesSteps(before), b = yield* splitLinesSteps(after);
+  const parts = yield* lineDiffSteps(a, b, ignoreWhitespace ? {key: trimmed} : {});
+  return parts.map(part => part.kind === 'removed' ? {lines: a.slice(part.aStart, part.aStart + part.count).map(stripEnd), removed: true}
+    : {lines: b.slice(part.bStart, part.bStart + part.count).map(stripEnd), ...(part.kind === 'added' ? {added: true} : {})});
 }
 
-export function buildDiff(before: string, after: string, ignoreWhitespace = false): DiffBuild {
+function* buildDiffSteps(before: string, after: string, ignoreWhitespace: boolean): Generator<void, DiffBuild, void> {
   const rows: DiffRow[] = [];
   let oldNo = 1;
   let newNo = 1;
-  const changes = lineChanges(before, after, ignoreWhitespace);
-  if (!changes) throw new Error('This change is too complex for the inline preview. Open the file or use Git to review it.');
+  const changes = yield* lineChanges(before, after, ignoreWhitespace);
   let wordBudget = WORD_PAIR_BUDGET, wordLimited = false;
   for (let i = 0; i < changes.length; i++) {
     const change = changes[i];
-    const lines = splitKeepingLines(change.value);
+    const lines = change.lines;
     if (change.removed) {
       // Pair a removal with an immediately following addition for word spans.
       const next = changes[i + 1];
-      const nextLines = next?.added ? splitKeepingLines(next.value) : null;
+      const nextLines = next?.added ? next.lines : null;
       const delRows: DiffRow[] = [];
       const addRows: DiffRow[] = [];
       for (let j = 0; j < lines.length; j++) {
         const paired = nextLines && j < nextLines.length ? nextLines[j] : null;
         if (paired !== null) {
           let spans: ReturnType<typeof wordSpans> = null;
-          if (wordBudget > 0) {wordBudget--; spans = wordSpans(lines[j], paired);} else wordLimited = true;
+          if (wordBudget > 0) {wordBudget--; spans = wordSpans(lines[j], paired); if (wordBudget % 10 === 0) yield;} else wordLimited = true;
           const { del, add } = spans ?? wholeLine(lines[j], paired);
           delRows.push({ type: 'del', oldNo: oldNo++, text: lines[j], spans: del });
           addRows.push({ type: 'add', newNo: newNo++, text: paired, spans: add });
@@ -118,7 +100,8 @@ export function buildDiff(before: string, after: string, ignoreWhitespace = fals
         }
         i++; // consumed the paired addition
       }
-      rows.push(...delRows, ...addRows);
+      for (const row of delRows) rows.push(row);
+      for (const row of addRows) rows.push(row);
     } else if (change.added) {
       for (const line of lines) rows.push({ type: 'add', newNo: newNo++, text: line });
     } else {
@@ -126,6 +109,10 @@ export function buildDiff(before: string, after: string, ignoreWhitespace = fals
     }
   }
   return {rows, wordLimited};
+}
+
+export function buildDiff(before: string, after: string, ignoreWhitespace = false): DiffBuild {
+  return runToEnd(buildDiffSteps(before, after, ignoreWhitespace));
 }
 
 export function buildDiffRows(before: string, after: string, ignoreWhitespace = false): DiffRow[] {
@@ -233,11 +220,21 @@ export interface DiffModel {
   revision: string | null;
 }
 
-/** The whole preview model under the same budgets the worker uses; safe to run on the main thread as a fallback. */
-export function computeDiffModel(before: string, after: string, ignoreWhitespace = false): Omit<DiffModel, 'revision'> {
+function* diffModelSteps(before: string, after: string, ignoreWhitespace: boolean): Generator<void, Omit<DiffModel, 'revision'>, void> {
   const a = limitLines(before), b = limitLines(after);
-  const {rows: all, wordLimited} = buildDiff(a.text, b.text, ignoreWhitespace);
+  const {rows: all, wordLimited} = yield* buildDiffSteps(a.text, b.text, ignoreWhitespace);
+  yield;
   return {all, folded: foldContext(all), stats: diffStats(all), limited: a.limited || b.limited, wordLimited};
+}
+
+/** The whole preview model in one go: what the diff worker runs. */
+export function computeDiffModel(before: string, after: string, ignoreWhitespace = false): Omit<DiffModel, 'revision'> {
+  return runToEnd(diffModelSteps(before, after, ignoreWhitespace));
+}
+
+/** The same model in short slices that give the event loop a turn: the page's fallback when the worker is unavailable. */
+export function computeDiffModelChunked(before: string, after: string, ignoreWhitespace = false, options?: ChunkOptions): Promise<Omit<DiffModel, 'revision'>> {
+  return runInSlices(diffModelSteps(before, after, ignoreWhitespace), options);
 }
 
 export async function hashRevision(before: string, after: string): Promise<string | null> {
