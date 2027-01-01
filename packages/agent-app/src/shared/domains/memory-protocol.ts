@@ -1,6 +1,7 @@
 /** Memory domain contract. Add commands here; the allowlist and service dispatch pick them up. */
 export type MemoryAutoRetain = 'never' | 'ask' | 'verified';
-export type MemorySource = 'local' | 'hindsight';
+/** 'both' appears only in a run's recall: a local note and its engine copy (`metadata.local_id`), merged into the local record. */
+export type MemorySource = 'local' | 'hindsight' | 'both';
 /** Connected: Hindsight answered. Local only: Hindsight is configured but failing, so local memory carries on. */
 export type MemoryConnection = 'connected' | 'unchecked' | 'local-only' | 'not-configured';
 
@@ -45,7 +46,9 @@ export interface MemoryRecord {
 /** `summary` is the suggested note (the run's outcome); `request` is what was asked, kept beside it. */
 export interface MemoryOffer { itemId: string; chatId: string; chatTitle: string; runId: string; summary: string; request?: string; createdAt: string }
 
-export interface MemorySaveResult { local?: MemoryRecord; hindsight: 'saved' | 'queued' | 'skipped' | 'failed'; error?: string }
+/** `duplicateOf`: the id of a note in the same scope that already says this (word overlap ≥ 0.8). Nothing new was stored;
+ *  `local` is that existing note, so the caller can update it instead. */
+export interface MemorySaveResult { local?: MemoryRecord; hindsight: 'saved' | 'queued' | 'skipped' | 'failed'; error?: string; duplicateOf?: string }
 
 /** Advanced engine features, gated on the version the server reports (MEM-06). */
 export type MemoryCapability = 'listMemories' | 'observations' | 'consolidation' | 'mentalModels' | 'documents' | 'operations' | 'bankAdmin';
