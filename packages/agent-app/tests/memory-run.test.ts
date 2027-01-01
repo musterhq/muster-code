@@ -72,7 +72,7 @@ test('hosted recall checks live access and isolates failed connections', async t
   assert.deepEqual(seen,[true,false,false]);
 });
 
-async function fixture(t: TestContext, options: {memoryAccess?: DomainContext['memoryAccess']; client?: Partial<HindsightClientLike>; env?: Record<string, string | undefined>; entries?: MemoryEntry[]; fetch?: typeof fetch; sessionOnly?: boolean} = {}) {
+async function fixture(t: TestContext, options: {memoryAccess?: DomainContext['memoryAccess']; client?: Partial<HindsightClientLike>; env?: Record<string, string | undefined>; entries?: MemoryEntry[]; fetch?: typeof fetch; sessionOnly?: boolean; identity?: MemoryDomainOptions['identity']} = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'muster-memory-run-'));
   const store = new AgentStore(dataDir);
   t.after(async () => { store.close(); await rm(dataDir, {recursive: true, force: true}); });
@@ -101,11 +101,11 @@ async function fixture(t: TestContext, options: {memoryAccess?: DomainContext['m
     reflect: async () => ({bankId: 'bank', text: 'answer'}),
     ...options.client,
   } as HindsightClientLike;
-  const domain = createMemoryDomainWith({env: options.env ?? {HINDSIGHT_API_URL: 'http://memory.local'}, identity, core, createClient: () => client, secretBox: () => options.sessionOnly ? undefined : box, recallTimeoutMs: 150, fetch: options.fetch})(context);
+  const domain = createMemoryDomainWith({env: options.env ?? {HINDSIGHT_API_URL: 'http://memory.local'}, identity: options.identity ?? identity, core, createClient: () => client, secretBox: () => options.sessionOnly ? undefined : box, recallTimeoutMs: 150, fetch: options.fetch})(context);
   t.after(() => domain.dispose?.());
   const call = async (command: string, input: Record<string, unknown> = {}): Promise<any> => domain.handlers[command]!(input);
   /** A second domain over the same database and data dir — an app restart. The first stops listening. */
-  const restart = () => { domain.dispose?.(); const next = createMemoryDomainWith({env: options.env ?? {HINDSIGHT_API_URL: 'http://memory.local'}, identity, core, createClient: () => client, secretBox: () => options.sessionOnly ? undefined : box, recallTimeoutMs: 150, fetch: options.fetch})(context); t.after(() => next.dispose?.()); return next; };
+  const restart = () => { domain.dispose?.(); const next = createMemoryDomainWith({env: options.env ?? {HINDSIGHT_API_URL: 'http://memory.local'}, identity: options.identity ?? identity, core, createClient: () => client, secretBox: () => options.sessionOnly ? undefined : box, recallTimeoutMs: 150, fetch: options.fetch})(context); t.after(() => next.dispose?.()); return next; };
   return {dataDir, store, folder, chat, entries, added, retained, events, runtime, call, restart};
 }
 
@@ -414,6 +414,38 @@ test('memory.counts gives each scope the number of notes browse lists', async t 
   assert.deepEqual(counts, {[f.folder.id]: 2, '': 1, [other.id]: 0});
   await assert.rejects(f.call('memory.counts', {folderIds: 'nope'}));
   await assert.rejects(f.call('memory.counts', {folderIds: ['project:missing']}), /Project does not exist/);
+});
+
+// Spec: MUS-SPEC-11-1233B (docs/spec/clauses/11-memory.md#mus-spec-11-1233b)
+test('a repository folder on a shared memory server is team memory and the after-run notice says so; without a server it does not', async t => {
+  const repo = createMemoryIdentity({env: {}, git: args => args.includes('remote.origin.url') ? 'git@github.com:acme/app.git' : undefined, user: () => 'tester@host'});
+  const settle = async (f: Awaited<ReturnType<typeof fixture>>, runId: string) => {
+    f.store.appendItem(f.chat.id, 'user', 'Fix the flaky login test');
+    f.store.appendItem(f.chat.id, 'tool', 'Edited login.test.ts', 'completed', {type: 'fileChange'});
+    f.store.appendItem(f.chat.id, 'assistant', 'The test raced the session cookie; it now waits for the cookie.');
+    f.runtime.runSettled({chat: f.chat, runId, status: 'completed'});
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return f.store.timeline(f.chat.id).find((entry: TimelineItem) => entry.data?.kind === 'memory-saved')!;
+  };
+  const shared = await fixture(t, {identity: repo});
+  const status = await shared.call('memory.status', {folderId: shared.folder.id});
+  assert.equal(status.sharing, 'team');
+  assert.ok(status.endpoint, 'a shared repository bank carries the server endpoint the renderer keys on');
+  await shared.call('memory.config.set', {endpoint: 'http://memory.local', autoRecall: true, autoRetain: 'verified'});
+  const notice = await settle(shared, 'run-team');
+  assert.ok(notice, 'saving after runs leaves a notice');
+  assert.equal(notice.text, 'Saved a note about this run to team memory.');
+  assert.equal(notice.data!.team, true);
+
+  const local = await fixture(t, {identity: repo, env: {}});
+  assert.equal((await local.call('memory.status', {folderId: local.folder.id})).endpoint, undefined, 'no memory server: no endpoint, nothing is shared');
+  await local.call('memory.config.set', {endpoint: '', autoRecall: true, autoRetain: 'verified'});
+  const localNotice = await settle(local, 'run-local');
+  assert.equal(localNotice.text, 'Saved a note about this run to memory.');
+  assert.equal(localNotice.data!.team, undefined);
+
+  const personal = await fixture(t);
+  assert.equal((await personal.call('memory.status', {folderId: personal.folder.id})).sharing, 'private', 'a folder without a remote stays private');
 });
 
 test('MEM-X2: the recall chip previews the next turn locally and a removed note stays out of the run', async t => {

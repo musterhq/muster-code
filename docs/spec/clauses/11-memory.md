@@ -56,6 +56,8 @@ Boundaries:
 | [MUS-SPEC-11-1301E](11-memory.md#mus-spec-11-1301e) | Two finished edit runs in one chat on one day leave one listed suggestion, carrying the newer summary; the older one stays stored as replaced; after the day's suggestion is dismissed, a third run is held. | [`a second finished run in one chat on one day replaces the listed suggestion instead of being lost`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1301F](11-memory.md#mus-spec-11-1301f) | The memory block's data names every selected note id, at most 6 texts that are masked and at most 140 characters, and the scope label; the run's context-sources notice carries it. | [`the recalled notes that joined a run ride on its context-sources data: ids, short redacted texts and the scope`](../../../packages/agent-app/tests/memory-run.test.ts) |
 | [MUS-SPEC-11-1301G](11-memory.md#mus-spec-11-1301g) | `memory.counts` returns, for each scope asked (Personal as ''), the number of notes `memory.browse` lists there. | [`memory.counts gives each scope the number of notes browse lists`](../../../packages/agent-app/tests/memory-run.test.ts) |
+| [MUS-SPEC-11-1233A](11-memory.md#mus-spec-11-1233a) | On a repository bank on a memory server the suggestion button reads "Remember for team" and the form button "Save for team"; local-only, not set up, Personal and no-remote banks keep "Remember" and "Save memory". | [`on a repository bank shared on a memory server the Remember controls name the team, and local or personal banks keep their words`](../../../packages/agent-app/tests/memory-team-wording-dom.tsx) |
+| [MUS-SPEC-11-1233B](11-memory.md#mus-spec-11-1233b) | A repository folder with a memory server is 'team' with an endpoint, and its after-run notice reads "Saved a note about this run to team memory."; without a server there is no endpoint and the notice is unchanged. | [`a repository folder on a shared memory server is team memory and the after-run notice says so; without a server it does not`](../../../packages/agent-app/tests/memory-run.test.ts) |
 
 ### Memory suggestions (#471)
 
@@ -517,3 +519,27 @@ Boundaries:
 - Environment: Node test runner; the memory domain on a temp database with a fake memory service; no network.
 - Known gaps: Counts are of local notes, matching `memory.browse` without a search; engine-only notes are not counted. Nothing in the app calls the command yet.
 - Evidence: local; cd packages/agent-app && PATH=<node and git only> node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/memory-run.test.ts (Linux); exit 0; 25 passed, 0 failed, 0 skipped; commit 3b686b17bc1f46acc47c224e8caf30c0b8246c1d
+
+### Team memory on a shared memory server (#1233)
+
+<a id="mus-spec-11-1233a"></a>
+#### MUS-SPEC-11-1233A: The Remember controls name the team on a shared repository bank
+
+- Precondition: Memory screen with one run suggestion. The status says, in turn: a repository bank on a memory server (connected, then not checked yet); local only; not set up; Personal on a server; a folder without a git remote on a server.
+- Action: Open the suggestion and "Remember something".
+- Expected result: For the shared repository bank the suggestion's button reads "Remember for team" and the form's button "Save for team". Every other case keeps "Remember" and "Save memory".
+- Test: `packages/agent-app/tests/memory-team-wording-dom.tsx::on a repository bank shared on a memory server the Remember controls name the team, and local or personal banks keep their words`
+- Environment: Node and linkedom: the real MemoryScreen with a fake bridge; no runtime.
+- Known gaps: Only the button words change; there is no new label or tooltip. The status itself is covered by MUS-SPEC-11-1233B.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-11-1233b"></a>
+#### MUS-SPEC-11-1233B: The runtime reports team memory only for a repository folder on a memory server
+
+- Precondition: A chat in a folder whose git remote is a repository, with a memory server set (HINDSIGHT_API_URL), then the same with no server, then a folder without a remote.
+- Action: Read the folder's memory status; finish a run with "Save after completed runs".
+- Expected result: With a server the folder is 'team' with an endpoint, and the after-run notice reads "Saved a note about this run to team memory." with `team` in its data. Without a server there is no endpoint and the notice reads "Saved a note about this run to memory."; a folder without a remote is 'private'.
+- Test: `packages/agent-app/tests/memory-run.test.ts::a repository folder on a shared memory server is team memory and the after-run notice says so; without a server it does not`
+- Environment: Node test runner: the real memory domain, a fake Hindsight client and a fixed identity with a fixed git remote.
+- Known gaps: Bank ids and storage do not change; repository notes stay shared by design. Making them personal by default is a later change.
+- Evidence: UNVERIFIED
