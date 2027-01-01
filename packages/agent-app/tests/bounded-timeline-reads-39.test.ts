@@ -44,8 +44,9 @@ test('#39 restart: open cards and an unfinished compaction settle without readin
   const reread = new AgentStore(dataDir);
   t.after(() => reread.close());
   const row = (id: string) => reread.item(id)!;
-  assert.equal(row(card.id).status, 'unavailable', 'an approval left open by the quit can no longer be answered');
-  assert.equal(row(card.id).data?.expiredReason, 'restart');
+  // #1316: a provider approval left open by the quit is a durable record: it is raised again, still pending, on its stored deadline.
+  assert.equal(row(card.id).status, 'pending', 'an approval left open by the quit is raised again');
+  assert.equal(row(card.id).data?.expiredReason, undefined);
   assert.equal(row(compaction.id).status, 'failed', 'the compaction nobody will finish is marked failed');
   assert.deepEqual(row(compaction.id).data?.actions, ['retry', 'fresh']);
   assert.equal(row(question.id).status, 'unavailable', 'a provider question left open by the quit is closed the same way');
