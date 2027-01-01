@@ -17,19 +17,18 @@ import {serialize} from 'node:v8';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import {unified} from 'unified';
-import {VFile} from 'vfile';
 import {createAgentService} from '../src/runtime/service.ts';
 import {AgentStore} from '../src/runtime/store.ts';
 import type {ProviderAdapter, ProviderResult} from '../src/runtime/provider.ts';
 import type {AgentEvent} from '../src/shared/protocol.ts';
-import {createIncrementalMarkdownParser} from '../src/renderer/markdown-incremental.ts';
+import type {Root, RootContent} from 'mdast';
+import {createMarkdownSplitter} from '../src/renderer/markdown-blocks.ts';
 import {createTimelineDeltaEncoder} from '../src/main/timeline-deltas.ts';
 
 /** Known failures: budget name -> the issue whose fix brings the measure under the limit. Delete an entry in that fix. */
 const KNOWN_OVER: Partial<Record<'chatOpenRows' | 'chatOpenBytes' | 'streamBytesPerToken' | 'markdownParseRatio', string>> = {
   chatOpenRows: 'https://github.com/musterhq/muster-code/issues/1245',
   chatOpenBytes: 'https://github.com/musterhq/muster-code/issues/1245',
-  markdownParseRatio: 'https://github.com/musterhq/muster-code/issues/1237',
 };
 const strict = process.env.MUSTER_PERF_STRICT === '1';
 
@@ -148,14 +147,16 @@ test('streaming a 4,000-word prose reply parses at most 3 characters of markdown
   const reply = proseReply();
   const processor = unified().use(remarkParse).use(remarkGfm);
   let parsed = 0;
-  const parse = createIncrementalMarkdownParser(source => { parsed += source.length; return processor.parse(source); });
+  const split = createMarkdownSplitter(source => { parsed += source.length; return processor.parse(source) as Root; });
   const updates = 50;
-  let tree: unknown;
+  let tree: RootContent[] = [];
   for (let u = 1; u <= updates; u++) {
     const source = reply.slice(0, Math.round(reply.length * u / updates));
-    tree = parse(source, new VFile(source));
+    const segments = split(source);
+    assert.ok(segments, 'the prose reply is split into blocks, not rendered whole');
+    tree = segments.flatMap(segment => segment.children);
   }
   assert.ok(reply.split(/\s+/).length >= 3_900, 'the reply is about 4,000 words');
-  assert.deepEqual(tree, processor.parse(reply), 'the streamed tree matches a full parse of the finished reply');
+  assert.deepEqual(tree, (processor.parse(reply) as Root).children, 'the streamed tree matches a full parse of the finished reply');
   checkBudgets(t, [{name: 'markdownParseRatio', measured: parsed / reply.length, limit: 3, unit: 'characters parsed per character'}]);
 });

@@ -23,7 +23,7 @@ import {fenceIsClosed} from '../../shared/rich-fence';
 import {MarkdownMath} from './MarkdownMath';
 import {markdownClipboardPayload, serializeCodeBlockToMarkdown} from '../markdown-clipboard';
 import {useStoreSelector} from '../useStore';
-import {codeText, MarkdownCodeBlock, MarkdownCopyButton, MessageBodyCore} from './MessageBodyCore';
+import {codeText, MarkdownCodeBlock, MarkdownCopyButton, MessageBodyCore, useHeadingOccurrence} from './MessageBodyCore';
 export {languageLabel, safeUrl} from './MessageBodyCore';
 
 export function CopyButton(props: {getText: () => string; label: string}) {
@@ -198,19 +198,21 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
   const withMath = mathOn && mayContainMath(renderedText);
   const before = React.useMemo<PluggableList>(() => withMath ? [[remarkMath, REMARK_MATH_OPTIONS]] : [], [withMath]);
   const after = React.useMemo<PluggableList>(() => linkFiles ? [remarkFileLinks] : [], [linkFiles]);
-  const math = React.useMemo(() => ({on: withMath, source: renderedText}), [withMath, renderedText]);
+  // #1237: a finished block of a streaming reply is not rendered again, so the context must not change on every
+  // update. Readers only slice offsets inside their own block, which never change while the reply grows.
+  const source = useRef(renderedText);
+  source.current = renderedText;
+  const math = React.useMemo(() => ({on: withMath, get source() { return source.current; }}), [withMath]);
   // Streaming fade (markdown-fade.ts): text that arrives after the first render fades in.
   const fade = useRef<FadeState | null>(null);
   fade.current = animate ? (fade.current ? advanceFade(fade.current, renderedText) : createFadeState(renderedText)) : null;
   const rehypePlugins = React.useMemo(() => [rehypeStreamFade(() => fade.current)], []);
   const renderers = React.useMemo<Components>(() => {
-    // ReactMarkdown renders duplicate headings in one pass. Keep fragment targets
-    // deterministic while avoiding collisions that would jump to the wrong section.
-    const headingCounts = new Map<string, number>();
-    const heading = (level: 1 | 2 | 3 | 4 | 5 | 6) => ({node, children, ...props}: any) => {
+    // Keep fragment targets deterministic while avoiding collisions that would jump to the wrong section.
+    // Counted across the reply's blocks (MessageBodyCore), since finished blocks are not rendered again.
+    const heading = (level: 1 | 2 | 3 | 4 | 5 | 6) => function MarkdownHeading({node, children, ...props}: any) {
       const base = markdownHeadingId(codeText(children));
-      const occurrence = headingCounts.get(base) ?? 0;
-      headingCounts.set(base, occurrence + 1);
+      const occurrence = useHeadingOccurrence(base);
       const id = occurrence === 0 ? base : `${base}-${occurrence + 1}`;
       return <Heading level={level} node={node} id={id} {...props}>{children}</Heading>;
     };
@@ -225,7 +227,7 @@ function MessageBodyContent({ text, resourceContext, animate = false, linkFiles 
         img: ({alt}: any) => <span className="md-unavailable-link">[Image: {alt || 'image'} — preview unavailable]</span>,
       } : {}),
     } as Components;
-  }, [text, resourceContext?.folderId, resourceContext?.path]);
+  }, [resourceContext?.folderId, resourceContext?.path]);
   const body = useRef<HTMLDivElement>(null);
   // A selection holding a formula or a drawn fence copies as Markdown with their source; anything else is the browser's copy.
   const onCopy = React.useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
