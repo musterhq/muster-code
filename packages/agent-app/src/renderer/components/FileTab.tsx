@@ -32,7 +32,7 @@ import {VirtualFileSource, LARGE_FILE_THRESHOLD, virtualFileSelection} from './V
 import {findMatches, FIND_MATCH_LIMIT} from './fileFind';
 import {MAX_HIGHLIGHT_SOURCE} from './highlightProtocol';
 import {virtualRowSelection} from './VirtualRowTable';
-import {friendlyFileError, parseDelimited, delimitedCellType} from './filePresentation';
+import {fileErrorText, friendlyFileError, parseDelimited, delimitedCellType} from './filePresentation';
 import {ResourceState} from './ResourceState';
 import {FileExitActions, FileFallback, HtmlPreview, MediaFile, QuickLookFile} from './FilePreviews';
 import {NotebookPreview} from './NotebookPreview';
@@ -450,7 +450,7 @@ export function FileTab({tab, onToggleResourceMaximize, resourceMaximized=false}
   else if (body.phase === 'error') {
     content = isBinaryReadError(body.error) ? <FileFallback folderId={tab.folderId!} path={tab.path!} reason="This is a binary file, so Muster has no text preview for it."/>
       : isLibreOfficeMissing(body.error) ? <FileFallback folderId={tab.folderId!} path={tab.path!} reason="The in-app reader needs LibreOffice for this format, and macOS preview is not available in this build. Download Muster’s copy in Settings › Storage, install LibreOffice, or open the file in its own app."/>
-      : <ResourceState kind="error" message={friendlyFileError(body.error)} detail="The saved tab is still open; retry after the workspace is available." onRetry={reload}><FileExitActions folderId={tab.folderId!} path={tab.path!}/></ResourceState>;
+      : <ResourceState kind="error" {...fileErrorText(body.error)} onRetry={reload}><FileExitActions folderId={tab.folderId!} path={tab.path!}/></ResourceState>;
   } else {
     const {asset, document, workbook} = ready!;
     content = <>

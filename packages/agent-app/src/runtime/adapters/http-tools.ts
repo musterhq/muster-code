@@ -17,6 +17,7 @@ import {REQUEST_SECRET_SPEC, REQUEST_SECRET_TOOL} from '../secret-requests.ts';
 import {redactRequestedSecrets, registerRequestedSecret} from '../secret-registry.ts';
 import {writeWorkspaceFile} from '../workspace-write.ts';
 import {unifiedPatch} from '../../shared/file-patch.ts';
+import {narrowedAccess, narrowedToolMessage} from '../access-narrowing.ts';
 
 /**
  * Tools for OpenAI-compatible HTTP routes (a local OmniRoute or Ollama server, an API key route, a saved connection).
@@ -35,7 +36,7 @@ export interface ToolImage { mediaType: string; data: string; name: string }
 export interface ToolResult { content: string; ok: boolean; image?: ToolImage }
 /** Resolves allow to proceed. The service answers with the Project tool policy, the user-process guard and approval cards. */
 export type Authorize = NonNullable<AdapterRunInput['authorize']>;
-export interface ToolContext { /** The chat whose browser tab the browser tools drive (#424). */ chatId?: string; /** Offer Muster's in-app browser tools. */ browser?: boolean; cwd: string; access: ToolAccess; signal: AbortSignal; emit: AdapterRunInput['onEvent']; threadId: string; turnId: string; authorize?: Authorize; /** ask_user: posts the question card and resolves at once with the reply for the model. */ askUser?: (args: Record<string, unknown>) => Promise<string>; /** #842 request_secret: waits for the private card; `env` is merged into `env` for the next commands. */ requestSecret?: AdapterRunInput['requestSecret']; env?: Record<string, string>; deadline?: number; /** True when the model reports image input. read_file of an image returns the picture only then. */ vision?: boolean; /** Shared across one turn so the "this model cannot see images" explanation is given once. */ visionNote?: {told: boolean} }
+export interface ToolContext { /** The chat whose browser tab the browser tools drive (#424). */ chatId?: string; /** Offer Muster's in-app browser tools. */ browser?: boolean; cwd: string; access: ToolAccess; /** H-5: the chat's access now; a narrower one applies from this call on (widening waits for the next turn). */ liveAccess?: () => ToolAccess; signal: AbortSignal; emit: AdapterRunInput['onEvent']; threadId: string; turnId: string; authorize?: Authorize; /** ask_user: posts the question card and resolves at once with the reply for the model. */ askUser?: (args: Record<string, unknown>) => Promise<string>; /** #842 request_secret: waits for the private card; `env` is merged into `env` for the next commands. */ requestSecret?: AdapterRunInput['requestSecret']; env?: Record<string, string>; deadline?: number; /** True when the model reports image input. read_file of an image returns the picture only then. */ vision?: boolean; /** Shared across one turn so the "this model cannot see images" explanation is given once. */ visionNote?: {told: boolean} }
 
 export const MAX_TOOL_OUTPUT = 64 * 1024, MAX_FILE_READ = 256 * 1024, MAX_EDIT_FILE = 5 * 1024 * 1024, MAX_TIMELINE_OUTPUT = 8 * 1024;
 const DEFAULT_TIMEOUT_S = 120, MAX_TIMEOUT_S = 600;
@@ -269,7 +270,7 @@ function runCommand(command: string, timeoutSeconds: number, ctx: ToolContext): 
 
 /** One browser call through main's bridge, shown in the timeline as the same muster_browser tool row the MCP routes produce
  *  (so the PiP and the sidebar follow it). The bridge applies the take-control lease and the read-only rule. */
-async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: ToolContext, narrowed = false): Promise<ToolResult> {
   const base = {threadId: ctx.threadId, turnId: ctx.turnId};
   const item = {type: 'mcpToolCall', server: BROWSER_MCP, tool: call.name, arguments: args};
   const caller = browserCaller();
@@ -278,7 +279,7 @@ async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: T
   const allowed = !!ctx.browser && !!ctx.chatId && !!caller && !!known && !blocked;
   ctx.emit('item/started', {...base, item: {...item, id: call.id}});
   const done = (result: ToolResult, shown = result.content): ToolResult => { ctx.emit('item/completed', {...base, item: {...item, id: call.id, status: result.ok ? 'completed' : 'failed', aggregatedOutput: stored(shown), ...(result.ok ? {} : {success: false, error: clip(result.content, 2000)})}}); return result; };
-  if (!allowed) return done({content: !ctx.browser || !caller ? "Muster's in-app browser is not available in this chat." : READ_ONLY_BROWSER_MESSAGE, ok: false});
+  if (!allowed) return done({content: !ctx.browser || !caller ? "Muster's in-app browser is not available in this chat." : narrowed ? narrowedToolMessage(call.name, ctx.access) : READ_ONLY_BROWSER_MESSAGE, ok: false});
   let answer: McpToolResult;
   try { answer = await caller!(ctx.chatId!, call.name, args); }
   catch (error) { return done({content: `Muster's browser could not run ${call.name}: ${error instanceof Error ? error.message : String(error)}`, ok: false}); }
@@ -289,7 +290,10 @@ async function browserTool(call: ToolCall, args: Record<string, unknown>, ctx: T
 }
 
 /** Runs one tool call, reporting it to the timeline in the same item shapes Codex and Claude Code produce. */
-export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<ToolResult> {
+export async function executeTool(call: ToolCall, dispatched: ToolContext): Promise<ToolResult> {
+  // H-5: each call is admitted under the chat's live access when the user narrowed it mid-turn.
+  const live = dispatched.liveAccess ? narrowedAccess(dispatched.access, (() => { try { return dispatched.liveAccess!(); } catch { return 'read-only' as const; } })()) : dispatched.access;
+  const narrowed = live !== dispatched.access, ctx: ToolContext = narrowed ? {...dispatched, access: live} : dispatched;
   const base = {threadId: ctx.threadId, turnId: ctx.turnId};
   /** The timeline stores the command text and the file diffs too: pattern-redact them like the output. */
   const emit: ToolContext['emit'] = (method, params) => ctx.emit(method, redactedItem(params));
@@ -301,7 +305,7 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
     emit('item/completed', {...base, item: {...item, id, status: result.ok ? 'completed' : 'failed', aggregatedOutput: stored(shown), ...(result.ok ? {} : {success: false})}});
     return result;
   };
-  if (BROWSER_TOOL_SPECS.some(tool => tool.name === call.name)) return browserTool(call, args, ctx);
+  if (BROWSER_TOOL_SPECS.some(tool => tool.name === call.name)) return browserTool(call, args, ctx, narrowed);
   if (call.name === ASK_USER_TOOL && ctx.askUser) {
     // Shown as the same muster_ask tool row the MCP routes produce; returns at once with the default.
     const item = {type: 'mcpToolCall', server: ASK_MCP, tool: ASK_USER_TOOL, arguments: args};
@@ -326,7 +330,8 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
   const allowed = toolSpecs(ctx.access).some(tool => tool.function.name === call.name);
   if (!allowed) {
     // Visible in the timeline: the model tried something its access level does not allow.
-    const why = call.name === 'run_command' ? 'Running commands needs Full access in this chat.' : call.name === 'write_file' || call.name === 'edit_file' ? 'This chat has read-only access.' : `Unknown tool ${call.name}.`;
+    const wasAllowed = narrowed && toolSpecs(dispatched.access, false, false, !!ctx.requestSecret).some(tool => tool.function.name === call.name);
+    const why = wasAllowed ? narrowedToolMessage(call.name, ctx.access) : call.name === 'run_command' ? 'Running commands needs Full access in this chat.' : call.name === 'write_file' || call.name === 'edit_file' ? 'This chat has read-only access.' : `Unknown tool ${call.name}.`;
     return finish({type: 'commandExecution', command: `${call.name} (blocked)`, cwd}, {content: why, ok: false});
   }
   /** Project rules and the user-process guard; false when declined. */

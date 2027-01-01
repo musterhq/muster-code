@@ -402,6 +402,7 @@ Boundaries:
 | [MUS-SPEC-13-1287E](13-muster-server.md#mus-spec-13-1287e) | A server start during a PostgreSQL backup neither waits on the backup nor blocks worker claims. | [`Starting a server while a PostgreSQL backup holds its snapshot does not wait on the backup, and does not block the workers`](../../../packages/server/tests/schema-lock-backup-1287.test.ts) |
 | [MUS-SPEC-13-1287F](13-muster-server.md#mus-spec-13-1287f) | A database-unreachable failure is classified as a retryable 503 without the socket path. | [`A request that fails because the database is unreachable is a retryable 503 that does not name the database socket`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
 | [MUS-SPEC-13-1287G](13-muster-server.md#mus-spec-13-1287g) | A real server answers 503 with Retry-After while PostgreSQL is stopped and recovers when it returns. | [`A real server answers 503 with Retry-After, no socket path and code "unavailable" while PostgreSQL is stopped, and works again when it is back`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
+| [MUS-SPEC-13-1287H](13-muster-server.md#mus-spec-13-1287h) | The held connections report their end, the query in flight and the open transaction fail, the process keeps running, and a store read succeeds once PostgreSQL is back. | [`PostgreSQL crashing while a transaction holds a connection fails that transaction, not the server process, and the store works again when it is back`](../../../packages/server/tests/database-unavailable-1287.test.ts) |
 
 | [MUS-SPEC-13-1400A](13-muster-server.md#mus-spec-13-1400a) | Pause stops new claims and says so; resume starts them; a repeated request id is a no-op. | [`Pause stops new claims and says so, resume starts them again, and the same request id twice changes nothing and says nothing new`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
 | [MUS-SPEC-13-1400B](13-muster-server.md#mus-spec-13-1400b) | Only a project owner or an administrator may pause, resume, cancel or restart; everyone else is refused and each change is audited. | [`Only the project owner or an administrator may pause, resume, cancel or restart; editors, viewers and workers are refused, and each change is audited`](../../../packages/server/tests/hosted-orchestration-1400.test.ts) |
@@ -4000,6 +4001,17 @@ Boundaries:
 - Environment: Node 24 with PostgreSQL 14 binaries on PATH; macOS or Linux.
 - Known gaps: Simulated outage on one machine.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/sim-load-1287.test.ts tests/database-unavailable-1287.test.ts tests/schema-lock-backup-1287.test.ts (simulated: macOS 27.2, throwaway PostgreSQL 14); exit 0; 5 passed, 0 failed, 2 skipped; commit 01d2f4f5e4ad1f3f14e3c12ac92d707ca4ff17d6
+
+<a id="mus-spec-13-1287h"></a>
+#### MUS-SPEC-13-1287H: PostgreSQL crashing while a transaction holds a connection fails that transaction, not the server process, and the store works again when it is back
+
+- Precondition: Simulated. The server's PostgreSQL store on a throwaway cluster, with two connections checked out for transactions: one between queries, one running a query.
+- Action: Stop PostgreSQL hard (immediate), then start it again.
+- Expected result: Both held connections report their end; the running query and the open transaction fail; the process does not end on an unhandled error; a store read succeeds once PostgreSQL is back.
+- Test: `packages/server/tests/database-unavailable-1287.test.ts::PostgreSQL crashing while a transaction holds a connection fails that transaction, not the server process, and the store works again when it is back`
+- Environment: Node 24 with PostgreSQL binaries on PATH; macOS or Linux.
+- Known gaps: Covers the server's connection pool and the scheduled backup's connection; the restore and task-migration commands still end on a lost connection, as a command that fails should. The simulated recovery drill (13-1287B) exercises the same crash with a real server under load, where it failed intermittently before the fix.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-13-1291a"></a>
 #### MUS-SPEC-13-1291A: A connector-woken run whose model asks to send, delete or call an unknown tool is refused by the server policy and still gets its read; a person gets all four (simulated model)

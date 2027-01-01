@@ -172,6 +172,7 @@ Boundaries:
 | [MUS-SPEC-12-1267B](12-projects-orgs-and-tasks.md#mus-spec-12-1267b) | A failed direct project send retains its draft without delegating. | [`a failed direct project send retains its draft without delegating`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1267C](12-projects-orgs-and-tasks.md#mus-spec-12-1267c) | Without a lead group, outside a project, or for a slash command the first message is an ordinary send. | [`without a lead group, outside a project, or for a slash command the first message is an ordinary send`](../../../packages/agent-app/tests/draft-project-lead-dom.tsx) |
 | [MUS-SPEC-12-1260H](12-projects-orgs-and-tasks.md#mus-spec-12-1260h) | The sidebar toggle and the Back/Forward buttons are never inside the window drag region, so a real click closes the sidebar. | [`the sidebar toggle and the history buttons come after every drag strip, so the window drag cannot swallow their clicks`](../../../packages/agent-app/tests/titlebar-drag-regions.test.ts) |
+| [MUS-SPEC-12-1226A](12-projects-orgs-and-tasks.md#mus-spec-12-1226a) | A run that reports spend past the project's budget is stopped mid-run; the task is Blocked with the budget reason, the run's chat shows a notice, and nothing continues it. | [`a running project task stops mid-run once its reported spend reaches the project budget`](../../../packages/agent-app/tests/project-budget-turn-stop.test.ts) |
 
 ### Hand-back of a plain folder
 
@@ -1318,7 +1319,7 @@ Boundaries:
 
 - Precondition: A 1,000-token monthly budget and a delegation in flight.
 - Action: Let spend pass the budget, then send another request.
-- Expected result: Running work finishes, the gated report does not start, the person sees a blocked reply naming the budget, and a new request is refused with “Raise the budget”.
+- Expected result: A run that reports spend past the budget is stopped (see MUS-SPEC-12-1226A), the gated report does not start, the person sees a blocked reply naming the budget, and a new request is refused with “Raise the budget”.
 - Test: `packages/agent-app/tests/hierarchy-delegation.test.ts::when the project budget is spent, a new request is refused with what to change, and a manager waiting on a gated report is told instead of left hanging`
 - Environment: Real agent service and SQLite on a temporary data directory with a scripted provider; no account, model or network.
 - Known gaps: Spend is read from the turn ledger, written after a run settles, so a child can start inside that short lag; the stop is bounded, not instant.
@@ -1937,4 +1938,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/budget-reservation.test.ts::parallel draws on a reservation for two: two start, the third waits, and money held is not free for other starts`
 - Environment: Real SQLite in memory; no agent service.
 - Known gaps: Draw accounting only; the service path is 1241A.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-12-1226a"></a>
+#### MUS-SPEC-12-1226A: a running project task stops mid-run once its reported spend reaches the project budget
+
+- Precondition: A project with a 1,000-token monthly budget, the budget stop on, and nothing spent yet.
+- Action: Start a long task run. While it is still running, the provider reports 1,500 tokens for it.
+- Expected result: Muster stops the run without waiting for it to finish. The task is Blocked with a reason that names the budget and says the work so far is kept. The run's chat shows a notice in the same words. One budget incident is raised, the activity log says why the run stopped, no continuation or retry starts, and a new start is refused.
+- Test: `packages/agent-app/tests/project-budget-turn-stop.test.ts::a running project task stops mid-run once its reported spend reaches the project budget`
+- Environment: Local agent service with real SQLite, a real git repository and a scripted provider.
+- Known gaps: Spend in flight is priced from the user's or the catalog's price; a model with no price counts only toward a token budget. A provider that reports usage only when the turn ends is stopped at that point, not earlier. Team chats and reviewer runs are checked only at their start.
 - Evidence: UNVERIFIED
