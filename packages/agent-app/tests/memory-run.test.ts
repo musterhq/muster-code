@@ -11,7 +11,7 @@ import {createMemoryDomainWith,type MemoryDomainOptions} from '../src/runtime/do
 import {createMemoryIdentity} from '../src/runtime/memory-identity.ts';
 /** Deterministic bank identity: no git, a fixed person. */
 const identity=createMemoryIdentity({env:{},git:()=>undefined,user:()=>'tester@host'});
-import {formatRecall,isDuplicateOffer,rankLocal,recordOffer,standingPreferences,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
+import {formatRecall,isDuplicateOffer,mergeEngineCopies,rankLocal,recordOffer,standingPreferences,suggestRunSummary,type OfferRecord} from '../src/runtime/memory-context.ts';
 import type {DomainContext} from '../src/runtime/domains/types.ts';
 import type {AgentEvent,MemoryEntry,TimelineItem} from '../src/shared/protocol.ts';
 import type {HindsightClientLike} from '../src/runtime/hindsight-service.ts';
@@ -490,4 +490,23 @@ test('directive import creates a fresh scoped copy and rejects foreign edits', a
   account = 'alice';
   assert.equal((await list(folderId))[0].text, 'Report folder work');
   assert.deepEqual(await list(), [original]);
+});
+
+// Spec: MUS-SPEC-11-1301C (docs/spec/clauses/11-memory.md#mus-spec-11-1301c)
+test('a note recalled locally and from the engine (its local_id) is one candidate, kept as the local record with the engine score', async t => {
+  // Only the folder's bank answers; the Personal bank is empty.
+  const f = await fixture(t, {client: {recall: async input => ({bankId: 'bank', results: (input as {scope?: {kind?: string}}).scope?.kind === 'user' ? [] : [
+    {id: 'engine-copy', text: 'Deploys go through the staging pipeline before production', type: 'world', score: 0.93, localId: 'mem_a'},
+    {id: 'engine-only', text: 'Production deploys need a change ticket', type: 'world', score: 0.5},
+  ]})}});
+  f.entries.push(note('mem_a', 'Deploys go through the staging pipeline before production', {kind: 'workspace', id: f.folder.id}));
+  const {text, sources} = await f.runtime.contributePrompt({chat: f.chat, folder: f.folder, prompt: 'Run the deploys through the staging pipeline'});
+  assert.deepEqual(sources, ['Memory (2)']);
+  assert.match(text, /\[local \+ hindsight · fact · 2026-09-20 · id mem_a · source manual entry\] Deploys go through the staging pipeline/);
+  assert.doesNotMatch(text, /engine-copy/, 'the engine copy takes no slot of its own');
+  assert.match(text, /id engine-only\] Production deploys need a change ticket/, 'an engine result with no local twin stays as it is');
+  assert.match(text, /Selection: 2 of 2 candidate notes\./, 'the note counts once, and no duplicate is reported');
+  const merged = mergeEngineCopies([[{id: 'mem_a', source: 'local', text: 'x', kind: 'fact', scope: {kind: 'user', id: 'local', label: 'Personal'}, provenance: [], deletable: true}]],
+    [[{record: {id: 'h', source: 'hindsight', text: 'x', kind: 'world', score: 0.93, scope: {kind: 'user', id: 'local', label: 'Personal'}, provenance: [], deletable: false}, localId: 'mem_a'}]]);
+  assert.deepEqual([merged.local[0]![0]!.source, merged.local[0]![0]!.score, merged.local[0]![0]!.id, merged.engine[0]!.length], ['both', 0.93, 'mem_a', 0]);
 });
