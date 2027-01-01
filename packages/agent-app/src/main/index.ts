@@ -5,7 +5,7 @@ import {execFile} from 'node:child_process';
 import {downscaleIcon} from './icon-downscale.ts';
 import {BrowserSessionVault} from './browser-session-vault.ts';
 import {PLUGIN_SCHEME,PluginUiRegistry} from './plugin-ui.ts';
-import {REPORT_SCHEME,ReportRegistry,capturePage,printReport} from './report-origin.ts';
+import {HTML_RENDER_MEASURE_EXPRESSION,HTML_RENDER_SETTLE_EXPRESSION,REPORT_SCHEME,ReportRegistry,capturePage,measurePage,previewPage,printReport,type CaptureWindow,type HtmlPreviewConsoleMessage} from './report-origin.ts';
 import {mcpAppNetwork} from '../shared/mcp-apps.ts';
 import {HTML_RENDER_FALLBACK} from '../shared/html-render.ts';
 import {HtmlRenderStore} from './agent-tools/html-render-store.ts';
@@ -453,28 +453,42 @@ async function main(): Promise<void> {
     }
     return captureSession;
   };
-  const capturePagePng = (page: Parameters<typeof capturePage>[1]) => capturePage(reports, page, {
-    theme: (() => { const appearance = nativeTheme.shouldUseDarkColors ? 'dark' as const : 'light' as const; return {appearance, variables: HTML_RENDER_FALLBACK[appearance]}; })(),
-    createWindow: ({network}) => {
-      const shot = new BrowserWindow({ show: false, width: 720, height: 480, useContentSize: true, webPreferences: { offscreen: true, session: reportCaptureSession(network), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false } });
-      shot.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      shot.webContents.on('will-navigate', event => event.preventDefault());
-      return {
-        // The inline card pads the page (the layout guide tells agents not to); the picture gets the same margin.
-        loadURL: async url => { await shot.loadURL(url); await shot.webContents.insertCSS('html{padding:16px 20px}'); },
-        // Read by main from the page's own document; the page has no channel to main.
-        contentHeight: async () => Number(await shot.webContents.executeJavaScript('Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))', false)),
-        setSize: (width, height) => shot.setContentSize(width, height),
-        capture: async () => (await shot.webContents.capturePage()).toPNG(),
-        destroy: () => { if (!shot.isDestroyed()) shot.destroy(); },
-      };
-    },
-  });
+  /** #771/#1249: one hidden, offscreen, sandboxed window on the capture session: draws a page for a PNG, a height or preview_html. */
+  const pageWindow = ({network}: {network: boolean}): CaptureWindow => {
+    const shot = new BrowserWindow({ show: false, width: 728, height: 800, useContentSize: true, webPreferences: { offscreen: true, session: reportCaptureSession(network), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: false } });
+    shot.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    shot.webContents.on('will-navigate', event => event.preventDefault());
+    const consoleMessages: HtmlPreviewConsoleMessage[] = [];
+    const levels = ['log', 'info', 'warning', 'error'] as const;
+    shot.webContents.on('console-message', (...args: unknown[]) => {
+      const [event, legacyLevel, legacyMessage] = args;
+      // Electron passes (event) with level and message on it, or (event, level, message) in older releases.
+      const details = event as {level?: unknown; message?: unknown};
+      const level = typeof details.level === 'string' ? (details.level === 'warning' || details.level === 'error' || details.level === 'info' ? details.level : 'log') : levels[typeof legacyLevel === 'number' ? Math.max(0, Math.min(3, legacyLevel)) : 0]!;
+      const text = typeof details.message === 'string' ? details.message : typeof legacyMessage === 'string' ? legacyMessage : '';
+      if (text && consoleMessages.length <= 200) consoleMessages.push({level, text: text.replace(/muster-report:\/\/[a-f0-9]{32}\/index\.html(\?v=\d+)?/g, 'page.html')});
+    });
+    return {
+      loadURL: url => shot.loadURL(url),
+      // Read by main from the page's own document once its fonts are ready and two frames have drawn; the page has no channel to main.
+      contentHeight: async () => { await shot.webContents.executeJavaScript(HTML_RENDER_SETTLE_EXPRESSION, false); return Number(await shot.webContents.executeJavaScript(HTML_RENDER_MEASURE_EXPRESSION, false)); },
+      setSize: (width, height) => shot.setContentSize(width, height),
+      capture: async () => (await shot.webContents.capturePage()).toPNG(),
+      consoleMessages: () => consoleMessages,
+      destroy: () => { if (!shot.isDestroyed()) shot.destroy(); },
+    };
+  };
+  const appAppearance = () => nativeTheme.shouldUseDarkColors ? 'dark' as const : 'light' as const;
+  const stockTheme = (appearance: 'light' | 'dark') => ({appearance, variables: HTML_RENDER_FALLBACK[appearance]});
+  const capturePagePng = (page: Parameters<typeof capturePage>[1]) => capturePage(reports, page, {theme: stockTheme(appAppearance()), createWindow: pageWindow});
+  // #1249: heights are measured in the dark stock theme (colours do not change layout); the preview draws the theme asked for.
+  const measurePageHeights = (page: Parameters<typeof measurePage>[1]) => measurePage(reports, page, {theme: stockTheme('dark'), createWindow: pageWindow});
+  const previewPageHtml = (html: string, options: {width?: number; appearance?: 'light' | 'dark'; network: boolean}) => previewPage(reports, html, {theme: stockTheme(options.appearance ?? appAppearance()), createWindow: pageWindow, network: options.network, ...(options.width !== undefined ? {width: options.width} : {})});
   // RUN-X1: the agent drives this same browser through the muster_browser MCP bridge; each chat's tab shows in the right pane.
   // #html-preview: pages agents show inline (render_html) and workspace .html files opened with preview_open.
   const htmlRenders = new HtmlRenderStore(path.join(dataDir,'html-renders'));
   const browserBridge = new BrowserBridge({dir:path.join(dataDir,'agent-tools'),browser:browserWorkspace,execPath:process.execPath,script:unpackedPath(path.join(__dirname,'browser-mcp.cjs')),
-    renders:htmlRenders,capture:capturePagePng,imagesDir:path.join(dataDir,'html-render-images'),realpath:file=>fs.realpath(file),readFile:async file=>{const stat=await fs.stat(file);if(!stat.isFile())throw new Error('Not a file.');if(stat.size>4_000_000)throw new Error(`This file is ${(stat.size/1_000_000).toFixed(1)} MB; previews take at most 4 MB. Serve it with a dev server and preview its URL instead.`);return fs.readFile(file,'utf8');},
+    renders:htmlRenders,capture:capturePagePng,measure:measurePageHeights,preview:previewPageHtml,imagesDir:path.join(dataDir,'html-render-images'),realpath:file=>fs.realpath(file),readFile:async file=>{const stat=await fs.stat(file);if(!stat.isFile())throw new Error('Not a file.');if(stat.size>4_000_000)throw new Error(`This file is ${(stat.size/1_000_000).toFixed(1)} MB; previews take at most 4 MB. Serve it with a dev server and preview its URL instead.`);return fs.readFile(file,'utf8');},
     updateVisual:input=>loaded.service.invoke('artifacts.visual.agentUpdate',input),
     snapshot:()=>loaded.service.invoke('app.snapshot',undefined),lease:chatId=>loaded.service.invoke('computer.lease',{chatId}),emit:onEvent});
   // #387/#424: started now (retried once), and again on first use if that failed; HTTP routes call it in-process.

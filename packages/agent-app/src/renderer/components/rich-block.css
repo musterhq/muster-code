@@ -189,3 +189,23 @@
     &:not(:hover,:focus-within) .rich-head { opacity:0; }
   }
 }
+/* #1249: an agent page (render_html) as the reference frames it: on the thread background with nothing around it, the frame
+   exactly the page's height (the page's own 8px gutter holds focus rings), and one control, Full screen, a round glass button
+   over the page's top-right corner (8px in), shown on hover or focus and always on touch screens. The other actions (copy,
+   download, open in tab, edit, versions) stay in the full-screen view. */
+.rich-block[data-variant='inline'][data-kind='report'][data-status='ready']:has(.rich-report[data-page='agent']):not(:has(.rich-edit)) {
+  & .rich-head { position:absolute; top:8px; right:8px; z-index:2; display:flex; gap:4px; transition:opacity .15s; }
+  & .rich-actions > :not([aria-label='Full screen']) { display:none; }
+  & .rich-head .rich-action[aria-label='Full screen'] { width:24px; min-width:24px; height:24px; padding:0; border:1px solid color-mix(in srgb, var(--hairline) 60%, transparent); border-radius:var(--radius-full); background:color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter:blur(12px) saturate(1.14); box-shadow:var(--shadow-xs); color:var(--text-dim); }
+  & .rich-head .rich-action[aria-label='Full screen']:hover { border-color:var(--hairline); color:var(--text); }
+  & .rich-head .rich-action[aria-label='Full screen'] > svg { width:14px; height:14px; }
+  & .rich-report[data-page='agent'] { background:transparent; }
+  @media (hover:hover) and (pointer:fine) {
+    &:not(:hover,:focus-within) .rich-head { opacity:0; pointer-events:none; }
+  }
+  @media (pointer:coarse) {
+    & .rich-head { opacity:1; pointer-events:auto; }
+  }
+}
+.rich-report[data-page='agent'] .sandboxed-html-frame { background:transparent; }
+.rich-report[data-page='agent'] .sandboxed-html-loading { display:none; }
