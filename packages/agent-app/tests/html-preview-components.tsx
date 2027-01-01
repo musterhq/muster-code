@@ -160,6 +160,40 @@ const {THEME_FRAGMENT_KEY}=await import('../src/shared/html-render');
   });
 }
 
+// ---- #1249: heights per width ---------------------------------------------------------------------------------------------
+{
+  // Spec: MUS-SPEC-21-1249F (docs/spec/clauses/21-visuals-and-artifacts.md#mus-spec-21-1249f)
+  await check('an agent page opens at the height measured for its frame width, then follows the page and remembers it', async()=>{
+  await show(null,10);
+  const resized:Array<(entries:Array<{contentRect:{width:number}}>)=>void>=[];
+  const saved:Record<string,string>={};
+  const priorObserver=(globalThis as any).ResizeObserver,priorStorage=(globalThis as any).localStorage;
+  Object.assign(globalThis,{ResizeObserver:class{constructor(callback:any){resized.push(callback);}observe(){}unobserve(){}disconnect(){}},localStorage:{getItem:(key:string)=>saved[key]??null,setItem:(key:string,value:string)=>{saved[key]=value;}}});
+  try{
+    const id='d'.repeat(32);
+    page={id,title:'Plan',html:'<p>plan</p>',networkRequested:false,networkAllowed:false,createdAt:'',height:600,heights:[[320,1100],[375,980],[430,900],[520,800],[640,700],[728,600],[860,560],[1000,520],[1144,500]]} as any;
+    observers=[];
+    await show(<HtmlRenderCard renderId={id} title="Plan" chatId="c1"/>,200);
+    observers.at(-1)!.callback([{isIntersecting:true}]);
+    await until(()=>$('.rich-report[data-page=agent] iframe'));
+    const box=$('.rich-report[data-page=agent]')!;
+    const height=()=>/--rich-report-height:\s*(\d+)px/.exec(box.getAttribute('style')??'')?.[1];
+    await until(()=>height()==='600');
+    assert.equal(height(),'600','the reply column: the height measured at 728 px, before the page reports');
+    resized.forEach(callback=>callback([{contentRect:{width:390}}]));
+    await until(()=>height()==='980');
+    assert.equal(height(),'980','a phone width: the height measured at the nearest width (375 px)');
+    const frame=$('.rich-report[data-page=agent] iframe')!;(frame as any).contentWindow={postMessage(){}};
+    post((frame as any).contentWindow,'null',{muster:'report-height',height:1012.4,width:390});
+    await until(()=>height()==='1013');
+    assert.equal(height(),'1013','then the page\'s own height, with no inner scrollbar');
+    await until(()=>Object.keys(saved).length>0,2000);
+    assert.deepEqual(JSON.parse(Object.values(saved)[0]!),[[JSON.stringify([id,390]),1013]],'remembered for this page at this width');
+    assert.ok($('.rich-block[data-kind=report] .rich-head [aria-label="Full screen"]'),'full screen stays');
+  }finally{Object.assign(globalThis,{ResizeObserver:priorObserver,localStorage:priorStorage});}
+  });
+}
+
 // ---- unreachable page ------------------------------------------------------------------------------------------------------
 {
   await show(null,10);

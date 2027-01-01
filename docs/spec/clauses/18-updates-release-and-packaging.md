@@ -24,6 +24,8 @@ Boundaries:
 | [MUS-SPEC-18-1287C](18-updates-release-and-packaging.md#mus-spec-18-1287c) | Simulated: an older or equal release is not offered, and an ad-hoc signed copy cannot verify updates. | [`Simulated signed update: an older or equal release is not offered, and a copy that is not properly signed cannot verify updates at all`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 | [MUS-SPEC-18-1287D](18-updates-release-and-packaging.md#mus-spec-18-1287d) | Simulated: when the copy into place fails the installed app is unchanged and reopened. | [`Simulated signed update: when the copy into place fails the installed app is left exactly as it was and is opened again`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 | [MUS-SPEC-18-1287E](18-updates-release-and-packaging.md#mus-spec-18-1287e) | Simulated, KNOWN GAP pinned: a signed release that does not start is installed and nothing rolls it back. | [`Simulated signed update, KNOWN GAP pinned: a correctly signed release that does not start is installed and nothing rolls it back`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
+| [MUS-SPEC-18-1239C](18-updates-release-and-packaging.md#mus-spec-18-1239c) | A turn ended by an update says "Muster updated while this was working", and the next launch continues it once on the same thread. | [`an update that interrupts a turn says the update did it, and the turn continues once at launch as after any quit`](../../../packages/agent-app/tests/update-interrupt-1239.test.ts) |
+| [MUS-SPEC-18-1239D](18-updates-release-and-packaging.md#mus-spec-18-1239d) | With automatic continuation off, interrupted chats wait as resumable; the runtime's Resume continues once on the same thread; a new message clears it. | [`with automatic continuation off, a chat interrupted by an update stays resumable, chat.resumeInterrupted continues it once, and a new message clears it`](../../../packages/agent-app/tests/update-interrupt-1239.test.ts) |
 
 ### Updates wait for running work
 
@@ -144,3 +146,25 @@ These cases run the real updater with a real `codesign` and a throwaway self-sig
 - Environment: As 18-1287A.
 - Known gaps: The update-and-rollback release gate stays open: the updater has no health check and no rollback to a bad release, and its only recovery is the swap-failure restore in 18-1287D. Rollback would also need the previous bundle kept until the new one has started and reported healthy.
 - Evidence: local; MUSTER_TEST_UPDATE_SIGNING=1 node --experimental-transform-types --test --test-concurrency=1 tests/app-updater-signing-sim-1287.test.ts (simulated: macOS 27.2, real codesign, throwaway self-signed publisher keychain, local feed); exit 0; 5 passed, 0 failed, 0 skipped; commit 13b42ed5c4d664e4a9e00f6714357b122a24a8ac
+
+<a id="mus-spec-18-1239c"></a>
+#### MUS-SPEC-18-1239C: A turn interrupted by an update says so and continues once
+
+- Precondition: A turn is running on a native provider thread. Continue after a restart is on (the default).
+- Action: Install an update (the runtime is closed with the update as its cause), then start Muster.
+- Expected result: The turn's ending says "Muster updated while this was working. It continues when Muster starts again." and not the generic quit line. At launch the chat continues once on the same thread with the short continuation, and offers no Resume button.
+- Test: `packages/agent-app/tests/update-interrupt-1239.test.ts::an update that interrupts a turn says the update did it, and the turn continues once at launch as after any quit`
+- Environment: Node test runner; the real agent service with a fake provider and short timers; no network.
+- Known gaps: Main passing the update cause to the runtime is wiring in `main/index.ts` and is not driven here. The runtime and terminals still stop during the update; keeping them running is a follow-up.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-18-1239d"></a>
+#### MUS-SPEC-18-1239D: With automatic continuation off, an interrupted chat stays resumable
+
+- Precondition: Continue after a restart is off. Two chats are running when an update is installed.
+- Action: Start Muster. Call `chat.resumeInterrupted` for the first chat. Send a new message in the second.
+- Expected result: The ending says "Muster updated while this was working. Send a message to continue." After launch nothing runs by itself and both chats are interrupted and resumable with the cause update. Resume continues the first chat once on the same thread with the short continuation, and the offer is gone (a second Resume is refused). The new message in the second chat is sent as written, and its offer is gone too.
+- Test: `packages/agent-app/tests/update-interrupt-1239.test.ts::with automatic continuation off, a chat interrupted by an update stays resumable, chat.resumeInterrupted continues it once, and a new message clears it`
+- Environment: Node test runner; the real agent service with a fake provider and short timers; no network.
+- Known gaps: No button calls `chat.resumeInterrupted` yet (UI change held for founder approval); today the person continues by sending a message. A chat that was waiting on an approval or question when Muster closed is never resumable, as before.
+- Evidence: UNVERIFIED

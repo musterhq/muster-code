@@ -10,7 +10,8 @@ interface ParsedPrefix {
   children: RootContent[];
 }
 
-function hasDefinitions(node: Root | RootContent): boolean {
+/** Definitions are document-wide: a later one can turn earlier text into a link. */
+export function hasDefinitions(node: Root | RootContent): boolean {
   return (
     node.type === "definition" ||
     node.type === "footnoteDefinition" ||
@@ -18,7 +19,7 @@ function hasDefinitions(node: Root | RootContent): boolean {
   );
 }
 
-function shiftPositions(node: Root | RootContent, offset: number, lines: number): void {
+export function shiftPositions(node: Root | RootContent, offset: number, lines: number): void {
   if (node.position) {
     for (const point of [node.position.start, node.position.end]) {
       if (point.offset !== undefined) point.offset += offset;

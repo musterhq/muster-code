@@ -1,8 +1,9 @@
 import React,{useMemo} from 'react';
 import {FileText,GitCompare} from 'lucide-react';
-import {useStoreSelector} from '../useStore';
+import {useStoreSelector,useWholeTimeline} from '../useStore';
 import {openFile} from '../store';
 import {collectFileChanges} from '../turnFileChanges';
+import {useTurnCountsVersion} from '../turnCountsBackground';
 import {resolveToolPath} from './toolPresentation';
 import {FileChangeView} from './FileDiffEditor';
 import {DiffStat} from './DiffStat';
@@ -21,10 +22,12 @@ const NO_ITEMS:TimelineItem[]=[];
  */
 export function AgentEditDiff({folderId,path}:{folderId:string;path:string}):React.ReactElement {
   const chatId=useStoreSelector(state=>state.activeChatId??undefined);
+  useWholeTimeline(chatId);
   const items=useStoreSelector(state=>chatId?state.timelines[chatId]?.value??NO_ITEMS:NO_ITEMS);
   const folders=useStoreSelector(state=>state.snapshot?.folders);
   const chatFolder=useStoreSelector(state=>state.snapshot?.chats.find(chat=>chat.id===chatId)?.folderId);
-  const entry=useMemo(()=>collectFileChanges(items).find(change=>{const to=resolveToolPath(change.movePath??change.path,folders??[],chatFolder??undefined);return to?.folderId===folderId&&to.path===path;}),[items,folders,chatFolder,folderId,path]);
+  const countsVersion=useTurnCountsVersion();
+  const entry=useMemo(()=>collectFileChanges(items).find(change=>{const to=resolveToolPath(change.movePath??change.path,folders??[],chatFolder??undefined);return to?.folderId===folderId&&to.path===path;}),[items,folders,chatFolder,folderId,path,countsVersion]);
   const patches=useMemo(()=>entry?.patches.map(patch=>({diff:patch.diff,adds:patch.adds,dels:patch.dels}))??[],[entry]);
   return <div className="diff-view agent-edit-diff">
     <header className="diff-head">

@@ -93,7 +93,10 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   const visionNote = {told: false};
   // #842: one environment object for the whole turn, so a secret the person gives reaches the commands that follow.
   const runEnv = input.requestSecret ? {...(input.env ?? {})} : input.env;
-  const usages: Array<{inputTokens?: number; outputTokens?: number; totalTokens?: number}> = [];
+  const usages: Array<{inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalTokens?: number}> = [];
+  /** #1293: each round is its own billed request that re-sends the conversation, so each is reported as it was: the ledger,
+   *  budgets and goals add every round's input (and cached input and output), and the context meter keeps the latest. */
+  const reportUsage = () => { for (const usage of usages.splice(0)) input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: usage}}); };
   const deadline = Date.now() + TURN_DEADLINE_MS;
   const used: string[] = [];
   const toolTrace: string[] = [];
@@ -116,7 +119,7 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
       if (!last.ok || !last.body) throw new Error('status request failed');
       const lead = '\n\n';
       const streamed = await stream(last, delta => { if (!got) { answer += lead; input.onDelta(lead); } got += delta; answer += delta; input.onDelta(delta); });
-      if (streamed?.usage) usages.push(streamed.usage as {inputTokens?: number; outputTokens?: number; totalTokens?: number});
+      if (streamed?.usage) usages.push(streamed.usage as (typeof usages)[number]);
       if (!got.trim()) throw new Error('empty status');
     } catch {
       if (!got) { answer += note; input.onDelta(note); }
@@ -143,7 +146,7 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
       // The last round allowed: a steer sent from here on could never be read, so it queues instead (the sender returns false).
       if (round >= MAX_TOOL_ROUNDS) lane.open = false;
       const streamed = await stream(response, delta => { answer += delta; input.onDelta(delta); });
-      if (streamed?.usage) usages.push(streamed.usage as {inputTokens?: number; outputTokens?: number; totalTokens?: number});
+      if (streamed?.usage) usages.push(streamed.usage as (typeof usages)[number]);
       let calls = streamed?.calls ?? [];
       if (input.signal.aborted) break;
       if (!toolsOn || !calls.length) {
@@ -185,14 +188,11 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
       if (!response.ok || !response.body) throw new Error(response.ok ? `${label} returned an empty stream.` : await responseError(response, label));
     }
     lane.open = false;
-    if (usages.length === 1) input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: usages[0]}});
-    else if (usages.length > 1) {
-      // Each round re-sends the conversation: the last input size is the context in use, the outputs add up.
-      const last = usages.at(-1)!, outputTokens = usages.reduce((sum, usage) => sum + (usage.outputTokens ?? 0), 0);
-      input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: {inputTokens: last.inputTokens ?? 0, outputTokens, totalTokens: (last.inputTokens ?? 0) + outputTokens}}});
-    }
+    reportUsage();
   } catch (error) {
     lane.open = false;
+    // The rounds that finished before the failure were billed too.
+    reportUsage();
     // Steers accepted before the failure stay in what the next turn remembers.
     takeSteers();
     const stopped = input.signal.aborted;
@@ -249,7 +249,9 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
         response = await request(`${options.endpoint}/chat/completions`, {method: 'POST', redirect: 'error', signal: input.signal,
           headers: {'content-type': 'application/json', accept: 'text/event-stream', ...(key ? {authorization: `Bearer ${key}`} : {})}, body: body()});
       } catch (error) {
-        if (input.signal.aborted || attempt >= 3) throw error;
+        if (input.signal.aborted) throw error;
+        // #1293: every failed call counts against the run's cap, which also bounds the service's own retries.
+        if (input.attempts?.fail() === false || attempt >= 3) throw error;
         await delay(500 * 2 ** attempt, undefined, {signal: input.signal}); continue;
       }
       if (!compacted && (response.status === 400 || response.status === 413 || response.status === 422)) {
@@ -260,7 +262,8 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
           if (changed) { await response.body?.cancel().catch(() => {}); continue; }
         }
       }
-      if (attempt >= 3 || !(response.status === 429 || response.status >= 500 && response.status <= 599)) return response;
+      if (!(response.status === 429 || response.status >= 500 && response.status <= 599)) return response;
+      if (input.attempts?.fail() === false || attempt >= 3) return response;
       const wait = retryAfterMs(response.headers) ?? 500 * 2 ** attempt;
       // A long provider limit belongs to the service's durable resume-at-reset flow, not an in-turn timer.
       if (wait >= 30_000) return response;
@@ -273,7 +276,7 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
     let argumentBytes = 0, complete = false;
     for await (const {data} of sseEvents(response.body!)) {
       if (data === '[DONE]') { complete = true; break; }
-      let chunk: {model?: unknown; choices?: Array<{finish_reason?: string | null; delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown}; error?: {message?: unknown}};
+      let chunk: {model?: unknown; choices?: Array<{finish_reason?: string | null; delta?: {content?: unknown; reasoning_content?: unknown; reasoning?: unknown; tool_calls?: Array<{index?: number; id?: string; function?: {name?: string; arguments?: string}}>}}>; usage?: {prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown; prompt_tokens_details?: {cached_tokens?: unknown} | null}; error?: {message?: unknown}};
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.error) throw new Error(`${options.label} error: ${typeof chunk.error.message === 'string' ? chunk.error.message.slice(0, 300) : 'stream failed'}`);
       // #1226: OpenRouter names the model that answered on every chunk. Another model than the chosen one is said once a turn.
@@ -295,7 +298,7 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
         pending.set(index, call);
       }
       if (reason === 'length' || reason === 'content_filter') throw new Error('The provider cut the reply short before completion. Review the partial output before retrying.');
-      if (chunk.usage) usage = {inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens, totalTokens: chunk.usage.total_tokens};
+      if (chunk.usage) { const cached = chunk.usage.prompt_tokens_details?.cached_tokens; usage = {inputTokens: chunk.usage.prompt_tokens, ...(typeof cached === 'number' && cached > 0 ? {cachedInputTokens: cached} : {}), outputTokens: chunk.usage.completion_tokens, totalTokens: chunk.usage.total_tokens}; }
     }
     // A clean socket close can still truncate a reply, even after syntactically valid tool arguments.
     if (!complete) throw new Error('The stream ended before completion. The provider may have received the request. Review the partial output before retrying.');

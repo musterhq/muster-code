@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import {startActiveInterval} from '../renderer/windowActivity';
 import type { FlowRow } from '../main/enterprise/session';
 import { CheckCircle2, ClipboardCheck, XCircle } from 'lucide-react';
 import './FlowApprovals.css';
@@ -57,9 +58,9 @@ export function FlowApprovals({ workspace }: { workspace: string }) {
     void load();
     const refresh = () => { if (document.visibilityState === 'visible' && !document.querySelector('.flow-approval-confirm')) void load(); };
     window.addEventListener('focus', refresh);
-    const timer = setInterval(refresh, 30000);
+    const stopTimer = startActiveInterval(refresh, 30000, 'visible');
     return () => {
-      clearInterval(timer);
+      stopTimer();
       window.removeEventListener('focus', refresh);
       version.current++;
     };

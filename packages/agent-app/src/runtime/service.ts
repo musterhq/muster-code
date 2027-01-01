@@ -71,7 +71,7 @@ import { createNativeThreadBridge } from './codex-native.ts';
 import { createNativeTurnObserver } from './native-turns.ts';
 import { createNativeQueueMirror } from './native-queue.ts';
 import { ChatAttachments, attachedFileLines } from './attachments.ts';
-import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
+import { admissionRetryText, asSentence, RETRY_AFTER_CAP_MS, retryClock, RunAttemptBudget, waitForRetry, withAdmissionRetry } from './admission-retry.ts';
 import { IMAGES_OMITTED_EVENT, imagesOmittedNotice } from './adapters/request-size.ts';
 import { MODEL_SUBSTITUTED_EVENT } from './adapters/http-chat.ts';
 import { ContextLedger, HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT, requestsConnectors, requestedConnectorNames, type ContextBlock } from './context-budget.ts';
@@ -159,14 +159,18 @@ export function approvalData(method: string, params: Record<string, unknown>, ch
 
 /** A live process group the user owns (in-app terminal or Commands-tab command). */
 export interface UserProcessGroup { pgid: number; label: string; chatId: string; cwd?: string }
-/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50). */
-export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string): string {
-  // Ports are machine-wide, so every live user group matters; the ones in this folder come first.
-  const inFolder = (group: UserProcessGroup) => !!group.cwd && (group.cwd === cwd || group.cwd.startsWith(`${cwd}/`));
-  const relevant = [...groups].sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
+/** Tells the agent which live processes belong to the user so it never stops them as "orphans" (F41/F50).
+ *  #1261: the note rides in the provider message, so it names only this chat's own groups and those running in its
+ *  folder, with folder-relative paths. Other chats' and folders' processes stay protected by the kill guard alone. */
+export function userProcessNote(groups: readonly UserProcessGroup[], cwd: string, chatId: string): string {
+  const root = cwd.replace(/\/+$/, '');
+  const inFolder = (group: UserProcessGroup) => !!root && !!group.cwd && (group.cwd === root || group.cwd.startsWith(`${root}/`));
+  const relevant = groups.filter(group => group.chatId === chatId || inFolder(group))
+    .sort((a, b) => Number(inFolder(b)) - Number(inFolder(a))).slice(0, 16);
   if (!relevant.length) return '';
+  const where = (group: UserProcessGroup) => !inFolder(group) ? '' : group.cwd === root ? ' (in this folder)' : ` (in ${group.cwd!.slice(root.length + 1).replace(/[\x00-\x1f]/g, ' ').slice(0, 200)})`;
   return ['User-owned local processes (started by the user in Muster, not by you). Never signal, kill or restart the process groups listed below or their children, and do not free ports they hold; if a local port is taken, use another port or ask. This applies to nothing else: remote hosts (ssh, servers), systemd or launchd services, and anything the user explicitly asks for are allowed:',
-    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${group.cwd ? ` (cwd ${group.cwd.slice(0, 200)})` : ''}`)].join('\n');
+    ...relevant.map(group => `- process group ${group.pgid}: ${group.label.replace(/[\x00-\x1f]/g, ' ').slice(0, 80)}${where(group)}`)].join('\n');
 }
 const PROVIDER_LISTING_WAIT_MS = 15_000;
 export function createAgentService(options: { memoryAccess?: import('./domains/types.ts').DomainContext['memoryAccess']; dataDir: string; onEvent(event: AgentEvent): void; userProcesses?: () => readonly UserProcessGroup[]; userProcessTargets?: () => Promise<readonly UserProcessTarget[]>; provider?: ProviderAdapter; reconcileProvider?: (input: ReconciliationInput) => Promise<ReconciliationResult>; domains?: readonly DomainFactory[];
@@ -251,6 +255,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let disposed = false;
   let closing = false;
+  /** #1239: what is closing Muster (an update install), for the interrupted chats' wording. */
+  let closingCause: 'update' | undefined;
   let disposal: Promise<void> | undefined;
   const invocations = new Set<Promise<unknown>>();
   // #448/#449: pending automatic continuations live in SQLite, so they are re-armed after a restart.
@@ -330,7 +336,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** Queue chips and pause, the goal strip and a usage limit's resume (#448) ride on the snapshot's chats. */
   function decorateChat(chat: Chat, goal: ChatGoal | undefined, resume: AutoResumeRow | undefined, fallbacks: ChatFallback[] | undefined = autoResume.fallbacks(chat.id)): Chat {
     const decorated = queue.decorate(chat), view = autoResumeView(resume);
-    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(fallbacks?.length ? {fallbacks} : {})};
+    // #1239: interrupted by a quit or an update and not continued by itself: the chat offers Resume.
+    const resumable = resume?.kind === 'restart' && resume.state === 'off' && chat.status === 'interrupted' && !chat.archived ? {cause: resume.cause ?? 'quit' as const} : undefined;
+    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(resumable ? {resumable} : {}), ...(fallbacks?.length ? {fallbacks} : {})};
   }
   /** Goals live in the goals domain table; chats carry them so the composer strip survives restarts. */
   const goalsByChat = (): Map<string, ChatGoal> => {
@@ -867,6 +875,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // A gateway's live model listing may still be loading (app just started) or have failed once: wait for it, bounded, then validate.
     if (chat.providerId) { await provider.awaitListing?.(chat.providerId, PROVIDER_LISTING_WAIT_MS).catch(() => undefined); chat = chatFor(chatId); }
     validateRunnableModel(chat.model,chat.providerId);
+    // #1239: a new message is the person's own way on; an interrupted chat's Resume offer goes away.
+    if (autoResume.get(chatId)?.kind === 'restart' && autoResume.get(chatId)?.state === 'off') autoResume.delete(chatId);
     const project = chat.projectId ? store.snapshot().projects.find(p => p.id === chat.projectId) : undefined;
     const context = project ? `Project: ${project.name}\nShared goal: ${project.goal || '(not set)'}` : '';
     const skillContext = [...attachedSkills.map(entry => selectedSkillBlock(entry, prompt)), invokedPluginContext(plugins)].filter(Boolean).join('\n\n');
@@ -1033,7 +1043,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (hooked) await domainHooks.runStarted({chat, runId: accepted.runId, cwd});
         if (disposed) return;
         let ownership = '';
-        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd); } catch { /* process registry unavailable */ }
+        try { ownership = userProcessNote(options.userProcesses?.() ?? [], cwd, chatId); } catch { /* process registry unavailable */ }
         // Static context (project packet, directives, recalled notes, the process note) rides in the user message, which
         // the provider keeps in its thread. Send each unchanged block once per provider thread, not on every turn.
         // Attached skills and a fork digest are per-request and always sent.
@@ -1078,14 +1088,19 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         const givenServices = connected ? forProvider(connected) : undefined;
         let continuationPrompt: string | undefined;
+        // #1293: one cap on failed provider calls for the whole run, shared by the route's own tries, the retries and continuations.
+        const attempts = new RunAttemptBudget();
+        /** The run's failure count when the latest attempt started, to tell whether the route already counted its failure. */
+        let failuresBefore = 0;
         const attempt = () => {
+          failuresBefore = attempts.failures;
           producedAssistant = false; attemptActivity = false; lastWasTool = false; assistantText = ''; lastAssistantText = '';
           if(run.stopped)return Promise.resolve(stoppedBeforeDispatch);
           const directive=domainHooks.projectDelivery(chat,accepted.runId);
           const attemptPrompt=continuationPrompt ?? contextualPrompt;
           run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
-          contextWindow, ...(givenServices ? {connectedServices: givenServices} : {}),
+          contextWindow, attempts, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1340,6 +1355,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               return elicitationResult(decision !== 'decline');
             }
             if ((access.permissionMode !== 'workspace' && access.permissionMode !== 'auto' && access.permissionMode !== 'full') || !/^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method)) return undefined;
+            // A change this run is allowed to make goes ahead only once its run-start baseline is recorded (bounded): the card
+            // and the decision are never held or dropped, only the go-ahead, so late (background sub-agent) requests still get one.
+            const afterBaseline = async <T extends {decision: string}>(answer: T): Promise<T> => { if (answer.decision !== 'decline') await domainHooks.beforeChange(chatId); return answer; };
             // R5: a command that would signal the user's own processes always becomes a card. Full access asks the
             // provider about every non-trusted command (approvalPolicy 'untrusted') so it can be stopped here; the rest is accepted at once.
             const threat = method === 'item/commandExecution/requestApproval' ? await guardUserProcesses(params.command) : null;
@@ -1357,9 +1375,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               timeline(chatId);
               return {decision: 'decline'};
             }
-            if (toolPolicy?.effect === 'allow' && !threat && !taint) return {decision: 'accept'};
+            if (toolPolicy?.effect === 'allow' && !threat && !taint) return afterBaseline({decision: 'accept'});
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return {decision: 'accept'};
+            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
             if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
@@ -1368,7 +1386,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
                 if (row) { store.updateItem(row.id, row.text, row.status, {...row.data, autoApproved: settled}); timeline(chatId); }
                 else if (typeof params.itemId === 'string' && params.itemId) autoSettled.set(params.itemId, settled);
-                return {decision: 'accept'};
+                return afterBaseline({decision: 'accept'});
               }
             }
             const data: ApprovalData = {...approvalData(method, params, change), ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
@@ -1389,11 +1407,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
             // Never let the provider remember a stop-the-user's-process approval for the rest of the session.
-            return {decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision};
+            return afterBaseline({decision: (threat || taint) && decision === 'acceptForSession' ? 'accept' : decision});
           },
         }).finally(() => { run.providerAttempt = undefined; });
         };
-        const retried = await withAdmissionRetry(attempt, {signal: run.retry.signal, onWait(wait) {
+        const retried = await withAdmissionRetry(attempt, {signal: run.retry.signal, budget: attempts, onWait(wait) {
           if (disposed) return;
           retryReason = wait.reason ?? 'admission';
           retryDetail = wait.detail;
@@ -1411,7 +1429,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         if (retryNotice && !disposed) {
           const sent = !retried.cancelled && result.recovery?.kind !== 'admission-rejected' && result.recovery?.kind !== 'failed';
-          const lead = retryReason === 'transient' ? 'Provider attempt did not start.' : retryDetail ? asSentence(retryDetail) : 'The provider is temporarily unavailable.';
+          const lead = retryDetail ? asSentence(retryDetail) : retryReason === 'transient' ? 'Provider attempt did not start.' : 'The provider is temporarily unavailable.';
           store.updateItem(retryNotice.id, retried.cancelled ? 'Stopped while waiting to retry the provider.' : sent ? `${lead} Sent after ${retried.retries} ${retried.retries === 1 ? 'retry' : 'retries'}.` : `${lead} Gave up after ${retried.retries} automatic ${retried.retries === 1 ? 'retry' : 'retries'}.`, retried.cancelled ? 'cancelled' : sent ? 'completed' : 'failed', {...store.item(retryNotice.id)?.data, retryAt: null});
         }
         if (retried.cancelled) result = {...result, recovery: {kind:'cancelled',retryable:false,reason:'Stopped while waiting to retry the provider. The request was not accepted.'}};
@@ -1419,6 +1437,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         else if (retried.retries && result.recovery?.kind === 'admission-rejected') {
           result = {...result, recovery: {...result.recovery, reason: `${result.recovery.reason} Stopped after ${retried.retries} automatic ${retried.retries === 1 ? 'retry' : 'retries'}.`}};
         }
+        if (retried.capped && result.recovery && result.recovery.kind !== 'cancelled') result = {...result, recovery: {...result.recovery, reason: attempts.stopped(result.recovery.reason)}};
         // The provider asked for a longer wait than a run is held open: say when, rather than retrying early.
         if (retried.retryAt && result.recovery?.kind === 'admission-rejected') result = {...result, recovery: {...result.recovery, reason: `${result.recovery.reason} The provider asked to wait until ${retryClock(retried.retryAt)}.`}};
         if (disposed) return;
@@ -1452,6 +1471,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           if (transient) {
             turnRecoveryHandled = true;
             if (continuations >= 2) break;
+            // #1293: a continuation is one more provider call; the run's cap counts it with the route's own tries.
+            if (attempts.failures === failuresBefore) attempts.fail();
+            if (attempts.exhausted) { result = {...result, recovery: {...result.recovery!, reason: attempts.stopped(result.recovery!.reason)}}; break; }
             const delayMs = Math.max(1_000, result.failure?.retryAfterMs ?? [5_000, 10_000][continuations]!);
             if (delayMs > RETRY_AFTER_CAP_MS) { result = {...result, recovery:{...result.recovery!, reason:`${asSentence(result.recovery!.reason)} The provider asked to wait until ${retryClock(Math.min(Date.now() + delayMs, 8.64e15))}.`}}; break; }
             store.appendItem(chatId, 'notice', result.recovery!.reason, 'failed', {recovery:result.recovery, providerThreadId:current!.providerThreadId, providerTurnId:current!.providerTurnId});
@@ -1504,7 +1526,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         // #448: a provider usage or rate limit. Its own refusal ended the turn, so it is settled (never "may still be running"),
         // and the chat waits for the reset to continue.
-        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`)) {
+        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);
@@ -1581,7 +1603,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   }
   // --- #448 / #449: automatic continuation after a usage limit resets, and after a restart ---
   /** A run Muster's own quit interrupted: a neutral ending (never "Stopped", never "will not resume"). */
- const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
+ const shutdownRecovery = (continues: boolean): ChatRecovery => ({kind:'cancelled', retryable:false, reason: closingCause === 'update'
+   // #1239: an update names itself. Without automatic continuation the chat stays resumable (Chat.resumable).
+   ? continues && settingOn('chats.resumeAfterRestart') ? 'Muster updated while this was working. It continues when Muster starts again.' : 'Muster updated while this was working. Send a message to continue.'
+   : continues && settingOn('chats.resumeAfterRestart') ? 'Muster quit while this was working. It continues when Muster starts again.' : 'Muster quit while this was working. Send a message to continue.'});
   const resumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Settings are read live (sync handler); anything unreadable keeps the default, on. */
   /** #920: off unless the person turned Fast on as their default. Read live; unreadable means off. */
@@ -1729,7 +1754,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     armResume(chatId);
   }
   /** Continues a chat at its stored time: the limited turn's own prompt (never dispatched), or a short continuation. */
-  async function fireResume(chatId: string): Promise<void> {
+  async function fireResume(chatId: string, manual = false): Promise<void> {
     cancelResumeTimer(chatId);
     const row = autoResume.get(chatId);
     if (!row || row.state !== 'armed' || disposed || closing) return;
@@ -1737,7 +1762,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (!chat || chat.archived) { clearAutoResume(chatId); state(); return; }
     // The user (or another run) already took over; nothing to continue.
     if (runs.has(chatId) || busy(chat) || dispatching.has(chatId) || compactions.has(chatId) || chat.recovery?.kind === 'recovery-needed') { if (row.kind === 'restart' || busy(chat)) clearAutoResume(chatId); state(); return; }
-    if (!settingOn(row.kind === 'limit' ? 'chats.resumeAfterLimit' : 'chats.resumeAfterRestart')) { if (row.kind === 'limit') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId); state(); return; }
+    if (!manual && !settingOn(row.kind === 'limit' ? 'chats.resumeAfterLimit' : 'chats.resumeAfterRestart')) { if (row.kind === 'limit') autoResume.update(chatId, {state:'off'}); else autoResume.delete(chatId); state(); return; }
     autoResume.update(chatId, {state:'running'});
     // Queued messages wait for this continuation, then send in order once it completes.
     if (queue.paused(chatId)) queue.resume(chatId);
@@ -1774,7 +1799,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // is not paused sends it now, instead of holding it until the user acts.
     for (const chat of store.snapshot().chats) if (!chat.archived && !restartCandidates.includes(chat.id) && store.queue(chat.id).length && !queue.paused(chat.id) && !busy(chat) && !runs.has(chat.id) && !autoResume.get(chat.id)) dispatchQueued(chat.id);
     if (!restartCandidates.length) return;
-    if (!settingOn('chats.resumeAfterRestart')) { for (const chatId of restartCandidates) if (autoResume.get(chatId)?.kind === 'restart') autoResume.delete(chatId); return; }
+    if (!settingOn('chats.resumeAfterRestart')) {
+      // #1239: a turn a clean quit or an update settled waits for the person's Resume instead of being forgotten.
+      for (const chatId of restartCandidates) {
+        const row = autoResume.get(chatId), chat = store.chat(chatId);
+        if (row?.kind !== 'restart') continue;
+        if (row.state === 'shutdown' && chat?.status === 'interrupted' && chat.recovery?.kind !== 'recovery-needed' && !chat.archived) autoResume.update(chatId, {state:'off'});
+        else autoResume.delete(chatId);
+      }
+      state();
+      return;
+    }
     await firstProviderProbe();
     await new Promise(resolve => { const timer = setTimeout(resolve, autoResumeTiming.restartDelayMs); timer.unref?.(); });
     if (disposed || closing) return;
@@ -1826,6 +1861,27 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     invocations.add(pending); void pending.finally(() => invocations.delete(pending));
   }
   /** Validates queued/steered chips now, so a stale chip fails while the user is still looking. */
+  /** Adds a follow-up to the chat's queue and sends it when the run (or a run that already settled) allows. */
+  function enqueue(chatId: string, input: Parameters<typeof queue.add>[1]) {
+    const result = queue.add(chatId, input);
+    state();
+    // A run that settled while the user was typing: send now rather than wait for a run that never comes.
+    const current = chatFor(chatId);
+    if (!busy(current)) {
+      if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
+      // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
+      else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
+    } else if (!queue.paused(chatId)) {
+      // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
+      void nativeQueue.mirror(chatId, result).then(mirrored => {
+        const latest = store.chat(chatId);
+        if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
+        if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
+        else dispatchQueued(chatId);
+      });
+    }
+    return result;
+  }
   async function queueChips(chat: Chat, p: Record<string, unknown>): Promise<{skillIds?: string[]; pluginIds?: string[]; effort?: ReasoningEffort}> {
     const list = (value: unknown, field: string) => { if (value === undefined) return []; if (!Array.isArray(value) || value.length > 8) throw new Error(`Attach at most 8 ${field}s to one message.`); return [...new Set(value.map(entry => text(entry, `${field} id`, 4096)))]; };
     const skillIds = list(p.skillIds, 'skill'), pluginIds = list(p.pluginIds, 'plugin');
@@ -2131,11 +2187,41 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'chat.select': { const chatId = id(p.id); chatFor(chatId); store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); return store.timeline(chatId); }
       // #39: a stream-health probe compares revisions before it ever asks for the history.
       case 'chat.timelineRevision': return {revision: store.timelineRevision(chatFor(id(p.id)).id)};
+      // #1245: what whole-chat views need from the rows above a long chat's loaded page, in one read.
+      case 'chat.timelineDigest': {
+        const chatId = id(p.id); chatFor(chatId);
+        if (typeof p.beforeSeq !== 'number' || !Number.isSafeInteger(p.beforeSeq) || p.beforeSeq < 0) throw new Error('Invalid beforeSeq.');
+        return store.timelineDigest(chatId, p.beforeSeq);
+      }
+      // #1239: reconnect replay from the chat's durable revision; a client that cannot replay is told to take a snapshot.
+      case 'chat.timelineSince': {
+        const chatId = chatFor(id(p.id)).id;
+        if (typeof p.after !== 'number') throw new Error('Invalid timeline revision cursor.');
+        segmentFlushes.get(chatId)?.();
+        return store.timelineSince(chatId, p.after);
+      }
+      // #1229: the window asks for one streaming message again when its appends did not fit; the history stays put.
+      case 'chat.timelineItem': {
+        const chatId = chatFor(id(p.id)).id, itemId = id(p.itemId);
+        segmentFlushes.get(chatId)?.();
+        const item = store.item(itemId);
+        return {item: item?.chatId === chatId ? item : null};
+      }
       case 'chat.timeline': {
         const chatId = id(p.id); chatFor(chatId);
         if (p.select !== undefined && typeof p.select !== 'boolean') throw new Error('Invalid selection.');
         if (p.select) { store.setActiveChat(chatId); if (store.setUnread(chatId, false)) state(); }
-        return store.timelineSnapshot(chatId, p.compact === true);
+        // A page of the history: the renderer opens a chat on its latest rows and asks for older ones as the reader scrolls.
+        const position = (field: 'limit' | 'fromSeq' | 'beforeSeq', min: number) => {
+          const value = p[field];
+          if (value === undefined) return undefined;
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) throw new Error(`Invalid ${field}.`);
+          return value;
+        };
+        const limit = position('limit', 1), fromSeq = position('fromSeq', 0), beforeSeq = position('beforeSeq', 0);
+        if (beforeSeq !== undefined && fromSeq !== undefined) throw new Error('Invalid timeline page.');
+        const window = limit !== undefined || fromSeq !== undefined || beforeSeq !== undefined ? {limit, fromSeq, beforeSeq} : undefined;
+        return store.timelineSnapshot(chatId, p.compact === true, window);
       }
       // NAV-11: titles are matched client-side already (the snapshot has them); this reaches message content through
       // the runtime full-text index, so remembering what was SAID finds the chat. Paged; unchanged chats are never re-read.
@@ -2315,24 +2401,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const owned = queue.attachmentIds(chatId);
         if (attachmentIds.some(value => owned.has(value))) throw new Error('A file is already attached to another queued message.');
         const chips = await queueChips(chat, p);
-        const result = queue.add(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
-        state();
-        // A run that settled while the user was typing: send now rather than wait for a run that never comes.
-        const current = chatFor(chatId);
-        if (!busy(current)) {
-          if (current.status === 'idle' || queueActionAfter(current.status) === 'dispatch') dispatchQueued(chatId);
-          // It ended without completing: show the paused banner (with Resume) instead of holding the item silently.
-          else if (!queue.paused(chatId)) { queue.pause(chatId, current.status === 'interrupted' ? 'interrupted' : 'failed'); state(); }
-        } else if (!queue.paused(chatId)) {
-          // Codex-backed chats hand the follow-up to the app-server's own queue (thread/queue/*) when it supports it.
-          void nativeQueue.mirror(chatId, result).then(mirrored => {
-            const latest = store.chat(chatId);
-            if (disposed || closing || !latest || busy(latest) || queue.paused(chatId)) return;
-            if (mirrored) void nativeQueue.start(chatId).then(started => { if (!started) dispatchQueued(chatId); });
-            else dispatchQueued(chatId);
-          });
-        }
-        return result;
+        return enqueue(chatId, {text: text(p.text, 'message', MAX_QUEUED_TEXT), requestId: id(p.requestId), attachmentIds, ...chips});
       }
       case 'chat.queue.update': { const chatId = id(p.id); chatFor(chatId); const result = queue.update(chatId, id(p.queueId), text(p.text, 'message', MAX_QUEUED_TEXT)); await nativeQueue.update(chatId, result.id, result.text); state(); return result; }
       case 'chat.queue.remove': {
@@ -2355,7 +2424,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (previous) { if (previous !== chatId) throw new Error('Request identity conflicts with its original message.'); return {steered:true}; }
         // A live turn cannot take files; the composer offers an explicit Queue action.
         if (ids(p.attachmentIds, MAX_ATTACHMENTS_PER_MESSAGE).length) return {steered:false};
-        return steerRun(chat, message, requestId, await queueChips(chat, p));
+        const chips = await queueChips(chat, p), result = await steerRun(chat, message, requestId, chips);
+        // #1264: no provider turn could take it (the run waits to retry the provider, or just ended): with `queue`, it waits in
+        // the queue and follows in order, as Queue does, instead of being handed back. A refusal with a reason is still shown.
+        if (!result.steered && !result.reason && p.queue === true && !chatFor(chatId).archived && !steered.has(requestId)) return {steered:false, queued: enqueue(chatId, {text: message, requestId, attachmentIds: [], ...chips})};
+        return result;
       }
       case 'chat.queue.steer': {
         const chatId = id(p.id), chat = chatFor(chatId), queueId = id(p.queueId);
@@ -2593,6 +2666,15 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         } else { cancelResumeTimer(chatId); autoResume.update(chatId, {state:'off'}); }
         if (queue.paused(chatId) && store.queue(chatId).length) queue.pause(chatId, p.resume ? 'limited' : 'failed');
         state();
+        return decorateChat(chatFor(chatId), goalsByChat().get(chatId), autoResume.get(chatId));
+      }
+      // #1239: the person's Resume for a chat interrupted by a quit or an update: the same one-time continuation as at launch.
+      case 'chat.resumeInterrupted': {
+        const chatId = id(p.id), chat = chatFor(chatId), row = autoResume.get(chatId);
+        if (row?.kind !== 'restart' || row.state !== 'off' || chat.status !== 'interrupted' || chat.archived) throw new Error('This chat is not waiting to resume.');
+        if (runs.has(chatId) || busy(chat) || dispatching.has(chatId)) throw new Error('This chat is already working.');
+        autoResume.update(chatId, {state:'armed', resumeAt:new Date().toISOString()});
+        await fireResume(chatId, true);
         return decorateChat(chatFor(chatId), goalsByChat().get(chatId), autoResume.get(chatId));
       }
       case 'chat.fallbacks': {
@@ -2930,9 +3012,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       if (!options.memoryAccess || disposed || closing) throw new Error('Hosted projects unavailable.');
       return domainHooks.hooks.settleProposal!(input);
     },
-    dispose(): Promise<void> {
+    dispose(disposeOptions?: {cause?: 'update'}): Promise<void> {
     if (disposal) return disposal;
     closing = true;
+    if (disposeOptions?.cause === 'update') closingCause = 'update';
     if (snoozeTimer) clearTimeout(snoozeTimer);
     if (remoteIconTimer) clearTimeout(remoteIconTimer);
     if (brandTopUp) clearTimeout(brandTopUp);
@@ -2949,7 +3032,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         if (!run.stopped) run.quit = true;
         if (chat && !run.stopped && !approvalsFor(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
           run.shutdown = true;
-          autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat)});
+          autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});
         }
         run.stopped = true; run.retry.abort(); settleApprovals(chatId); settleQuestions(chatId);
       }

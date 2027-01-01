@@ -9,7 +9,11 @@ export interface GitBranches {current:string|null; detached:boolean; local:GitBr
 /** `fetchedAt` is the last successful fetch (FETCH_HEAD time), null when this checkout never fetched.
  *  `worktree` is set when the folder is a linked worktree; `mainPath` is the primary checkout. */
 export interface GitRepoInfo {branch:string|null; detached:boolean; fetchedAt:string|null; hasRemote:boolean; worktree:{mainPath:string}|null}
-export interface GitWorktree {path:string; branch:string|null; head:string; main:boolean; current:boolean; dirty:boolean; locked:boolean; prunable:boolean; diskBytes?:number; diskTruncated?:boolean; folderId?:string}
+export interface GitWorktree {path:string; branch:string|null; head:string; main:boolean; current:boolean; dirty:boolean; locked:boolean; prunable:boolean; diskBytes?:number; diskTruncated?:boolean; folderId?:string; /** #1227: set when the repository's worktree setup prepared this worktree. */ setup?:WorktreePrepared}
+/** #1227: a repository's opt-in worktree setup. Off by default; `copy` lists ignored files of the main checkout (default `.env*`). */
+export interface WorktreeSetup {enabled:boolean; copy:string[]; basePort:number}
+/** #1227: what the setup did for one worktree: its port (`PORT`), its offset from the base (`MUSTER_PORT_OFFSET`) and the files it copied. */
+export interface WorktreePrepared {port:number; offset:number; copied:string[]}
 /** A switch with tracked local changes is held back until the caller confirms with `carry`. Carried changes are merged onto the
  *  target branch; `conflicts` lists the files left unmerged by that merge (GIT-06), which the UI routes into the conflict resolver. */
 export type GitSwitchResult = {blocked:true; files:string[]; total:number} | {blocked:false; status:GitLocalStatus; conflicts?:string[]};
@@ -56,7 +60,10 @@ export interface GitCommands {
   'git.switch': {input:{folderId:string; branch:string; create?:boolean; base?:string; revision:string; carry?:boolean; /** With create from a remote branch (origin/x): the new branch tracks it. */ track?:boolean}; output:GitSwitchResult};
   'git.fetch': {input:{folderId:string}; output:{status:GitLocalStatus; info:GitRepoInfo}};
   'git.commit': {input:{folderId:string; revision:string; message:string; amend?:boolean; push?:boolean; only?:string[]}; output:GitCommitResult};
-  'git.worktree.create': {input:{folderId:string; branch:string; base?:string}; output:{folder:Folder; path:string; branch:string}};
+  'git.worktree.create': {input:{folderId:string; branch:string; base?:string}; output:{folder:Folder; path:string; branch:string; setup?:WorktreePrepared}};
+  /** #1227: the repository's worktree setup (the defaults while it was never saved). */
+  'git.worktree.setup': {input:{folderId:string}; output:WorktreeSetup};
+  'git.worktree.setupSave': {input:{folderId:string; enabled:boolean; copy:string[]; basePort:number}; output:WorktreeSetup};
   'git.worktree.list': {input:{folderId:string; usage?:boolean}; output:GitWorktree[]};
   'git.worktree.remove': {input:{folderId:string; path:string}; output:GitWorktree[]};
   /** Paged `git log` (newest first) of `ref` (default HEAD), optionally limited to one path. */
@@ -90,7 +97,7 @@ export type GitEvent =
   | {type:'gitClone'; id:string; phase:'failed'|'cancelled'; error:string};
 export const GIT_COMMANDS = {
   'git.branches': true, 'git.info': true, 'git.headMessage': true, 'git.switch': true, 'git.fetch': true, 'git.commit': true,
-  'git.worktree.create': true, 'git.worktree.list': true, 'git.worktree.remove': true,
+  'git.worktree.create': true, 'git.worktree.list': true, 'git.worktree.remove': true, 'git.worktree.setup': true, 'git.worktree.setupSave': true,
   'git.log': true, 'git.commitDetail': true, 'git.compare': true, 'git.refDiff': true, 'git.blame': true,
   'git.conflicts': true, 'git.conflictFile': true, 'git.conflictWrite': true, 'git.conflictMarkResolved': true, 'git.conflictContinue': true,
   'git.commitAction': true,
