@@ -242,7 +242,7 @@ test('when the project budget is spent, a new request is refused with what to ch
   h.sayWhen(/Project task: Report back · Lead/,'Should never run.');
   const id=await chat(h);
   await h.s.invoke('project.team.message',{projectId,chatId:id,requestId:'budget',memberIds:[],toLead:true,text:'Do it.'});
-  // The lead's spend (1,500 tokens) passes the 1,000-token budget while the worker is still running: running work finishes, new runs do not start.
+  // The lead's spend (1,500 tokens) passes the 1,000-token budget. The worker's own usage report stops it mid-run (#1226), and new runs do not start.
   await until(async()=>(await h.s.invoke('project.gov.state',{projectId})).breakers.some(b=>b.kind==='budget'&&b.state==='open'),'budget stop',12000);
   await until(async()=>(await replies(h,id)).some(r=>r.data?.agentName==='Lead'&&r.data?.groupStage==='blocked')||h.calls.length>=3,'bounded outcome',15000);
   assert.ok(!h.calls.some(c=>c.prompt.includes('Report back · Lead')),'the gated report never ran');
