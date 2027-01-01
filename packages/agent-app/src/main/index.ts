@@ -15,7 +15,8 @@ import path from 'node:path';
 import { writeProjectExportFile, projectExportFilename } from './project-export-file.ts';
 import {createRequire} from 'node:module';
 import {ProcessSessions} from '../runtime/process-sessions.ts';
-import {ProcessContinuations} from '../runtime/process-continuations.ts';
+import {ProcessContinuations,processContinuationText} from '../runtime/process-continuations.ts';
+import {waitState} from '../runtime/domains/waits.ts';
 import {ScopedComputers} from '../runtime/scoped-computers.ts';
 import {DesktopWorkspaces,commandAuthority,computerAuthority} from './desktop-workspaces.ts';
 import { pathToFileURL } from 'node:url';
@@ -35,7 +36,7 @@ import {registerAgentBrowserHost} from '../runtime/agent-browser-registry.ts';
 import {BrowserBridge,BROWSER_BRIDGE_START_KEY} from './agent-tools/browser-bridge.ts';
 import {COMPUTER_MCP_LAUNCHER_ENV,writeComputerLauncher} from './agent-tools/computer-launcher.ts';
 import {TERMINAL_MCP_LAUNCHER_ENV,TERMINAL_READ_MAX_BYTES,TerminalToolHost} from '../runtime/terminal-agent-tools.ts';
-import {BACKGROUND_MCP_LAUNCHER_ENV,BackgroundToolHost} from '../runtime/background-agent-tools.ts';
+import {BACKGROUND_MCP_LAUNCHER_ENV,BackgroundToolHost,type BackgroundProcesses} from '../runtime/background-agent-tools.ts';
 import {accessibilityText,captureSource,captureSources,computerPermissions} from './computer-capture.ts';
 import {allowMediaPermission,microphoneAccess} from './microphone.ts';
 import {NativePreviewController} from './native-preview.ts';
@@ -107,6 +108,7 @@ async function main(): Promise<void> {
   let updateGate: UpdateGate<UpdateStatus> | undefined;
   /** A background process the agent left running at the end of its turn wakes the chat when it exits. */
   let processContinuations: ProcessContinuations | undefined;
+  let stopWaitedProcess: ((chatId: string, processId: string) => void) | undefined;
   let repaintPolicy: (() => void) | undefined;
   let disposal: Promise<void> | undefined;
   let shutdownStarted = false;
@@ -258,6 +260,8 @@ async function main(): Promise<void> {
   const deliverEvent = (event: AgentEvent): void => {
     if (event.type === 'settingsChanged') { notifyPrefs = notificationPrefs(event.values); applyBadge(pendingAttention); }
     if (event.type === 'chatWoke') notifyWoke(event);
+    // #1280: Stop on a chat (or on one entry of its wait list) stops the agent's command behind it.
+    if (event.type === 'waitStop') stopWaitedProcess?.(event.chatId, event.sourceId);
     if (event.type === 'snapshot') {
       const before = runningChats;
       runningChats = event.snapshot.chats.filter((c) => c.status === 'running' || c.status === 'stopping').length;
@@ -299,7 +303,11 @@ async function main(): Promise<void> {
   const processes = new ProcessSessions(path.join(dataDir,'process-sessions.json'),async input=>commandAuthority(await loaded.service.invoke('app.snapshot',undefined),dataDir,input),onEvent,undefined,
     {terminal:{shell:async()=>(await loaded.service.invoke('settings.get',{})).values['terminal.shell'],
       // #147: a terminal in a folder on an SSH host is `ssh -t` to the host through its shared connection.
-      remote:async folderPath=>{const folder=(await loaded.service.invoke('app.snapshot',undefined)).folders.find(item=>item.path===folderPath);if(!folder)throw new Error('The terminal folder no longer exists.');return loaded.service.invoke('remote.terminal.launch',{folderId:folder.id});}},onExit:session=>processContinuations?.exited(session)});
+      remote:async folderPath=>{const folder=(await loaded.service.invoke('app.snapshot',undefined)).folders.find(item=>item.path===folderPath);if(!folder)throw new Error('The terminal folder no longer exists.');return loaded.service.invoke('remote.terminal.launch',{folderId:folder.id});}},onExit:session=>{
+      // #1280: an agent's command leaves the chat's wait list when it ends.
+      if(session.owner==='agent')void loaded.service.invoke('waits.settle',{chatId:session.chatId,sourceId:session.processId,state:waitState(session),text:processContinuationText(session)}).catch(()=>{});
+      processContinuations?.exited(session);
+    }});
   setPhoneTerminalHost({
     list: async chatId => (await processes.terminals.list({chatId})).map(info => ({id: info.id, title: info.title, status: info.status})),
     snapshot: async id => ({data: (await processes.terminals.snapshot({id})).data}),
@@ -308,8 +316,9 @@ async function main(): Promise<void> {
   });
   processContinuations = new ProcessContinuations({
     agentProcesses:chatId=>processes.agentProcesses(chatId),
-    // The same queue a typed follow-up goes through: it waits for a running turn and holds while the queue is paused.
-    enqueue:(chatId,text,requestId)=>loaded.service.invoke('chat.queue.add',{id:chatId,text,requestId}),
+    // #1280: through the chat's wait list, which batches it with other reports and wakes the chat through the same queue a
+    // typed follow-up goes through (it waits for a running turn and holds while the queue is paused).
+    enqueue:(chatId,text,requestId,exit)=>loaded.service.invoke('waits.settle',{chatId,sourceId:exit.processId,state:waitState(exit),text,wake:true,requestId}),
   });
   // C3.b4: read_thread_terminal for chats whose user allowed it; consent is re-checked on every call.
   const terminalTools = new TerminalToolHost({dir:path.join(dataDir,'agent-tools','terminal'),execPath:process.execPath,
@@ -317,7 +326,18 @@ async function main(): Promise<void> {
     tails:chatId=>processes.terminals.agentTails(chatId,TERMINAL_READ_MAX_BYTES*2)});
   void terminalTools.start().then(launcher=>{process.env[TERMINAL_MCP_LAUNCHER_ENV]=launcher;},error=>console.warn(`Agent terminal tool unavailable: ${error instanceof Error?error.message:String(error)}`));
   // Agent-owned long-running commands: the source of the exit follow-ups above.
-  const backgroundTools = new BackgroundToolHost({dir:path.join(dataDir,'agent-tools','background'),execPath:process.execPath,processes});
+  // #1280: each command the agent starts joins its chat's wait list, as a monitor when it watches for something.
+  const waitedProcesses:BackgroundProcesses = {
+    start:async(input,options)=>{
+      const started=await processes.start(input,{owner:'agent'});
+      void loaded.service.invoke('waits.register',{chatId:started.chatId,kind:options.monitor?'monitor':'command',sourceId:started.processId,name:started.label,task:input.command}).catch(()=>{});
+      return started;
+    },
+    list:input=>processes.list(input),
+    stop:input=>processes.stop(input),
+  };
+  stopWaitedProcess=(chatId,processId)=>void processes.stop({chatId,processId}).catch(()=>{});
+  const backgroundTools = new BackgroundToolHost({dir:path.join(dataDir,'agent-tools','background'),execPath:process.execPath,processes:waitedProcesses});
   void backgroundTools.start().then(launcher=>{process.env[BACKGROUND_MCP_LAUNCHER_ENV]=launcher;},error=>console.warn(`Agent background tool unavailable: ${error instanceof Error?error.message:String(error)}`));
   userProcessGroups = () => processes.userProcessGroups();
   userProcessTargets = () => processes.userProcessTargets();

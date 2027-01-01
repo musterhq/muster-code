@@ -50,7 +50,8 @@ export class ProcessContinuations {
   constructor(private deps: {
     /** Live agent-owned processes of a chat (process ids). */
     agentProcesses(chatId: string): string[];
-    enqueue(chatId: string, text: string, requestId: string): Promise<unknown> | void;
+    /** `exit`: the process, so the chat's wait list (#1280) can end its entry and batch the report with others. */
+    enqueue(chatId: string, text: string, requestId: string, exit: ProcessExit): Promise<unknown> | void;
   }) {}
 
   /** Feed every snapshot's chats: a busy → settled transition is a turn end. Chats that disappear were deleted. */
@@ -86,7 +87,7 @@ export class ProcessContinuations {
     if (!waiting || exit.owner !== 'agent' || exit.status === 'stopped' || exit.status === 'lost') return false;
     const chat = this.statuses.get(exit.chatId);
     if (!chat || chat.archived || BUSY.has(chat.status) || chat.status === 'interrupted') return false;
-    try { void Promise.resolve(this.deps.enqueue(exit.chatId, processContinuationText(exit), continuationRequestId(exit.processId))).catch(() => {}); }
+    try { void Promise.resolve(this.deps.enqueue(exit.chatId, processContinuationText(exit), continuationRequestId(exit.processId), exit)).catch(() => {}); }
     catch { return false; }
     return true;
   }

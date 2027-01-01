@@ -39,13 +39,15 @@ import { createCompareDomain } from './compare.ts';
 import { createMobileDomain } from './mobile.ts';
 import { createRemoteDomain } from './remote.ts';
 import { createForgeDomain } from './forge.ts';
+import { createWaitsDomain } from './waits.ts';
 
-export const DOMAIN_FACTORIES: Record<DomainName, DomainFactory> = {models: createModelsDomain, memory: createMemoryDomain, settings: createSettingsDomain, projects: createProjectsDomain, git: createGitDomain, subagents: createSubagentsDomain, review: createReviewDomain, automations: createAutomationsDomain, computer: createComputerDomain, providers: createProvidersDomain, extensions: createExtensionsDomain, files: createFilesDomain, search: createSearchDomain, mcp: createMcpDomain, artifacts: createArtifactsDomain, goals: createGoalsDomain, mailbox: createMailboxDomain, sandbox: createSandboxDomain, 'import': createImportDomain, stashes: createStashesDomain, github: createGitHubDomain, ci: createCiDomain, terminal: createTerminalDomain, setup: createSetupDomain, paperclip: createPaperclipDomain, musterServer: createMusterServerDomain, work: createWorkDomain, insight: createInsightDomain, backups: createBackupsDomain, org: createOrgDomain, envs: createEnvsDomain, checkout: createCheckoutDomain, office: createOfficeDomain, dictation: createDictationDomain, compare: createCompareDomain, mobile: createMobileDomain, delegation: createDelegationDomain, remote: createRemoteDomain, forge: createForgeDomain};
+export const DOMAIN_FACTORIES: Record<DomainName, DomainFactory> = {models: createModelsDomain, memory: createMemoryDomain, settings: createSettingsDomain, projects: createProjectsDomain, git: createGitDomain, subagents: createSubagentsDomain, review: createReviewDomain, automations: createAutomationsDomain, computer: createComputerDomain, providers: createProvidersDomain, extensions: createExtensionsDomain, files: createFilesDomain, search: createSearchDomain, mcp: createMcpDomain, artifacts: createArtifactsDomain, goals: createGoalsDomain, mailbox: createMailboxDomain, sandbox: createSandboxDomain, 'import': createImportDomain, stashes: createStashesDomain, github: createGitHubDomain, ci: createCiDomain, terminal: createTerminalDomain, setup: createSetupDomain, paperclip: createPaperclipDomain, musterServer: createMusterServerDomain, work: createWorkDomain, insight: createInsightDomain, backups: createBackupsDomain, org: createOrgDomain, envs: createEnvsDomain, checkout: createCheckoutDomain, office: createOfficeDomain, dictation: createDictationDomain, compare: createCompareDomain, mobile: createMobileDomain, delegation: createDelegationDomain, remote: createRemoteDomain, forge: createForgeDomain, waits: createWaitsDomain};
 
 /** Builds every domain (plus `extra`, used by tests) and merges their handlers. A duplicate command name is a startup error. */
 export function createDomains(context: DomainContext, extra: readonly DomainFactory[] = []) {
   const modules: DomainModule[] = [];
   const handlers = new Map<string, DomainHandler>();
+  const internal = new Map<string, DomainHandler>();
   try {
     for (const factory of [...Object.values(DOMAIN_FACTORIES), ...extra]) {
       const module = factory(context);
@@ -53,6 +55,10 @@ export function createDomains(context: DomainContext, extra: readonly DomainFact
       for (const [command, handler] of Object.entries(module.handlers)) {
         if (handlers.has(command)) throw new Error(`Domain command ${command} is registered twice.`);
         handlers.set(command, handler);
+      }
+      for (const [name, handler] of Object.entries(module.internal ?? {})) {
+        if (internal.has(name) || handlers.has(name)) throw new Error(`Domain command ${name} is registered twice.`);
+        internal.set(name, handler);
       }
     }
   } catch (error) {
@@ -64,6 +70,7 @@ export function createDomains(context: DomainContext, extra: readonly DomainFact
   let disposed = false;
   return {
     handlers,
+    internal,
     async dispose(): Promise<void> { disposed = true; await Promise.allSettled(modules.map(module => module.dispose?.())); },
     /** SBX-13: one domain failing its sleep/wake hook never blocks the others. A wake after dispose (#290) does nothing:
      *  the domains' databases may already be closed. */

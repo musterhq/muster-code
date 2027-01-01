@@ -182,5 +182,7 @@ export const CHAT_CREATE_ID: unique symbol = Symbol('muster.chatCreateId');
 export type DomainHandler = (input: Record<string, unknown>) => unknown;
 /** SBX-13: sleep/wake, fanned out by the runtime's power coordinator (see power-events.ts). */
 export type DomainPowerEvent = { state: 'suspend'; at: number } | { state: 'resume'; at: number; sleptMs: number; suspendedAt: number | null };
-export interface DomainModule { handlers: Record<string, DomainHandler>; dispose?(): void | Promise<void>; power?(event: DomainPowerEvent): void | Promise<void> }
+export interface DomainModule { handlers: Record<string, DomainHandler>;
+  /** Reads the service itself makes (snapshots); never reachable as protocol commands. */
+  internal?: Record<string, DomainHandler>; dispose?(): void | Promise<void>; power?(event: DomainPowerEvent): void | Promise<void> }
 export type DomainFactory = (context: DomainContext) => DomainModule;

@@ -2,6 +2,7 @@ import type { ChatStatus, Snapshot } from '../shared/protocol.ts';
 import type { PendingAttentionSummary } from '../shared/attention-protocol.ts';
 import { ATTENTION_REMINDER_LEAD_MS } from '../shared/attention-expiry.ts';
 import type { AppSettings } from '../shared/domains/settings-protocol.ts';
+import { chatWorking } from '../shared/domains/waits-protocol.ts';
 
 export interface SettledNotice { chatId: string; title: string; body: string; status: 'completed' | 'failed' }
 
@@ -18,6 +19,8 @@ export function createSettleTracker() {
       const was = before.get(chat.id);
       if (was !== 'running' && was !== 'stopping') continue;
       if (chat.status !== 'completed' && chat.status !== 'failed') continue;
+      // #1280: a turn that ended while the chat still waits on background work is not "Finished".
+      if (chat.status === 'completed' && chatWorking(chat)) continue;
       if (focused && snapshot.activeChatId === chat.id) continue;
       const reason = chat.error?.split('\n')[0]?.slice(0, 140);
       notices.push({ chatId: chat.id, title: chat.title, body: chat.status === 'completed' ? 'Finished' : `Failed${reason ? `: ${reason}` : ''}`, status: chat.status });
