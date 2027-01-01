@@ -4,7 +4,7 @@
 import { friendlyModel, MODEL_NOT_SHARED } from '../../shared/agent-engine';
 import { AgentGovernancePanel } from './AgentGovernance';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Box, Download, History, Inbox, Pause, Play, Square, X } from 'lucide-react';
+import { Box, ChevronRight, Download, History, Inbox, Pause, Play, Square, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LedgerSource, LedgerView, WorkspaceAgent, WorkspaceList, WorkspaceRun, WorkspaceSnapshot, WorkspaceSource } from '../../shared/domains/paperclip-protocol';
 import { formatUsd } from '../../shared/model-catalog';
@@ -249,7 +249,7 @@ export function LedgerPage({ snapshot, nav, projectId }: { snapshot: WorkspaceSn
     <PageHeader title={projectId ? '' : NAMES.ledger} detail={projectId ? '' : "One entry per agent turn: who ran, on which model, what it cost in tokens, which tools it used and which files it changed."}>
       <div className="ws-segmented is-inline" role="tablist" aria-label="Ledger views">{TABS.map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} className="ws-segment" onClick={() => setTab(t)}><span className="ws-segment-label">{l}</span></button>)}</div>
     </PageHeader>
-    {chain && !(projectId && snapshot.projects[0]?.source === 'paperclip') && <details className="ws-chain-details" open={!chain.ok || undefined}><summary>{chain.ok ? 'Record integrity · details' : 'Record integrity check failed · details'}</summary><p className="ws-chain" data-ok={chain.ok ? 'true' : 'false'}>{chain.ok ? chain.entries === 0 ? 'No Muster turns recorded yet' : `Muster chain verified · ${chain.entries} ${chain.entries === 1 ? 'entry' : 'entries'} · head ${chain.head.slice(0, 12)}` : `Chain broken at entry #${chain.brokenAt}: an entry was changed or removed after it was written.`}{imported ? ` · ${imported} imported from history (not chained)` : ''}</p></details>}
+    {chain && !(projectId && snapshot.projects[0]?.source === 'paperclip') && <details className="ws-chain-details" open={!chain.ok || undefined}><summary><ChevronRight size={13} aria-hidden="true"/>{chain.ok ? 'Record integrity · details' : 'Record integrity check failed · details'}</summary><p className="ws-chain" data-ok={chain.ok ? 'true' : 'false'}>{chain.ok ? chain.entries === 0 ? 'No Muster turns recorded yet' : `Muster chain verified · ${chain.entries} ${chain.entries === 1 ? 'entry' : 'entries'} · head ${chain.head.slice(0, 12)}` : `Chain broken at entry #${chain.brokenAt}: an entry was changed or removed after it was written.`}{imported ? ` · ${imported} imported from history (not chained)` : ''}</p></details>}
     {tab === 'activity' ? <>
         {serverProject && <div className="task-toolbar"><div className="ws-segmented is-inline" role="radiogroup" aria-label="Activity scope">
           <button type="button" role="radio" aria-checked={!orgActivity} className="ws-segment" onClick={() => setOrgActivity(false)}><span className="ws-segment-label">This project</span></button>

@@ -10,11 +10,15 @@ import path from 'node:path';
 import type {ComputerControlOwner, ComputerControlReason} from '../shared/domains/computer-protocol.ts';
 
 export interface ComputerLease { owner: ComputerControlOwner; reason?: ComputerControlReason }
+/** #906: whether the chat's run was paused until the person hands control back, and until when it waits. */
+export interface ComputerPark { paused: boolean; expiresAt?: string }
 export interface ComputerLeaseEndpointOptions {
   /** Where the endpoint file goes (the agent-tools folder in Muster's data). */
   dir: string;
   lease(chatId: string): ComputerLease;
   control(chatId: string, owner: ComputerControlOwner, reason?: ComputerControlReason): ComputerLease;
+  /** #906: the server's wait for Hand back ran out; the run pauses until the person hands control back. */
+  park?(chatId: string): Promise<ComputerPark>;
 }
 export const COMPUTER_ENDPOINT_FILE = 'computer-endpoint.json';
 const MAX_BODY = 4096;
@@ -61,7 +65,7 @@ export class ComputerLeaseEndpoint {
 
   private async handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const reply = (status: number, body: unknown) => { response.writeHead(status, {'content-type': 'application/json'}); response.end(JSON.stringify(body)); };
-    const route = request.url === '/v1/lease' ? 'lease' : request.url === '/v1/control' ? 'control' : undefined;
+    const route = request.url === '/v1/lease' ? 'lease' : request.url === '/v1/control' ? 'control' : request.url === '/v1/park' ? 'park' : undefined;
     if (request.method !== 'POST' || !route || !this.authorized(request.headers.authorization)) { reply(403, {error: 'Forbidden'}); return; }
     const chunks: Buffer[] = []; let size = 0;
     for await (const chunk of request) { size += (chunk as Buffer).length; if (size > MAX_BODY) { reply(413, {error: 'Too large'}); return; } chunks.push(chunk as Buffer); }
@@ -70,6 +74,9 @@ export class ComputerLeaseEndpoint {
     if (typeof body.chatId !== 'string' || !CHAT_ID.test(body.chatId)) { reply(400, {error: 'Invalid chat id.'}); return; }
     try {
       if (route === 'lease') { reply(200, this.options.lease(body.chatId)); return; }
+      // Pausing only makes the run wait for the person, and only while they hold a Take control they pressed: nothing an
+      // agent can do with the token here gives it control or ends the person's.
+      if (route === 'park') { reply(200, this.options.park ? await this.options.park(body.chatId) : {paused: false}); return; }
       if (body.owner !== 'agent' && body.owner !== 'user') { reply(400, {error: 'Invalid control owner.'}); return; }
       if (body.reason !== undefined && body.reason !== 'input') { reply(400, {error: 'Invalid control reason.'}); return; }
       const current = this.options.lease(body.chatId);

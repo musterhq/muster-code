@@ -49,6 +49,8 @@ export interface ComputerLease { owner: 'agent' | 'user'; reason?: 'input' }
 export interface LeaseClient {
   lease(): Promise<ComputerLease | undefined>;
   control(owner: 'agent' | 'user', reason?: 'input', onlyIfAuto?: boolean): Promise<ComputerLease | undefined>;
+  /** #906: the wait for Hand back ran out; Muster pauses the run until the person hands control back. */
+  park?(): Promise<{paused: boolean; expiresAt?: string} | undefined>;
 }
 export interface ComputerToolsOptions {
   readOnly?: boolean;
@@ -253,6 +255,10 @@ export class ComputerTools {
         if (!back || back.owner === 'agent') return this.resumed(name, appName, 'idle', started, progress);
       }
     }
+    // #906: a Take control the person pressed pauses the run instead of ending it (Muster checks which kind it is), and
+    // Hand back carries it on in this chat.
+    const parked = await lease.park?.();
+    if (parked?.paused) return text(`The person still has control of ${shown}. Nothing was done. Muster paused this run: it carries on in this chat when they hand control back, and then you read the app again with get_app_state before acting. Stop now: end your turn with one short line saying you are waiting for them, and call no more tools.`, true);
     return text(`The person still has control of ${shown}. Nothing was done. Read the app again with get_app_state once they hand it back.`, true);
   }
 
@@ -401,19 +407,24 @@ export function helperProcess(binary: string, env: NodeJS.ProcessEnv = process.e
  *  token, and is read on each call so a restarted Muster is picked up. */
 export function leaseClient(file: string | undefined, chatId: string | undefined): LeaseClient | undefined {
   if (!file || !chatId) return undefined;
-  const post = async (route: 'lease' | 'control', body: Record<string, unknown>): Promise<ComputerLease | undefined> => {
+  const request = async (route: 'lease' | 'control' | 'park', body: Record<string, unknown>): Promise<Record<string, unknown> | undefined> => {
     try {
       const {url, token} = JSON.parse(fs.readFileSync(file, 'utf8')) as {url?: unknown; token?: unknown};
       if (typeof url !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}\/v1\/$/.test(url) || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return undefined;
       const response = await fetch(url + route, {method: 'POST', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'}, body: JSON.stringify({chatId, ...body}), signal: AbortSignal.timeout(2000)});
       if (!response.ok) return undefined;
-      const row = await response.json() as {owner?: unknown; reason?: unknown};
-      return row.owner === 'user' ? {owner: 'user', ...(row.reason === 'input' ? {reason: 'input' as const} : {})} : row.owner === 'agent' ? {owner: 'agent'} : undefined;
+      const row = await response.json() as unknown;
+      return row && typeof row === 'object' ? row as Record<string, unknown> : undefined;
     } catch { return undefined; }
+  };
+  const post = async (route: 'lease' | 'control', body: Record<string, unknown>): Promise<ComputerLease | undefined> => {
+    const row = await request(route, body);
+    return row?.owner === 'user' ? {owner: 'user', ...(row.reason === 'input' ? {reason: 'input' as const} : {})} : row?.owner === 'agent' ? {owner: 'agent'} : undefined;
   };
   return {
     lease: () => post('lease', {}),
     control: (owner, reason, onlyIfAuto) => post('control', {owner, ...(reason ? {reason} : {}), ...(onlyIfAuto ? {onlyIfAuto: true} : {})}),
+    park: async () => { const row = await request('park', {}); return row ? {paused: row.paused === true, ...(typeof row.expiresAt === 'string' ? {expiresAt: row.expiresAt} : {})} : undefined; },
   };
 }
 

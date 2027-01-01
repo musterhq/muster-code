@@ -21,6 +21,9 @@ import { browserScopeProfile } from '../../shared/browser-protocol.ts';
 import { currentAgentBrowserHost } from '../agent-browser-registry.ts';
 
 /** Scheduler clock; tests shorten the tick and move `now`. */
+/** #906: the reason an automation run shows while it waits for the person to hand its computer or browser back. */
+export const TAKEOVER_AWAITING = 'Paused: you have control of its computer or browser. It carries on when you hand control back.';
+const TAKEOVER_RESUMED = 'Carried on after you handed control back.';
 export const automationTiming = { tickMs: 30_000, firstTickMs: 1_000, now: () => Date.now(), graceMs: 150_000, watchCooldownMs: AUTOMATION_WATCH_COOLDOWN_MS, watchQuietMs: 5_000, repoPollMs: AUTOMATION_REPO_POLL_MS, repoMaxBackoffMs: AUTOMATION_REPO_MAX_BACKOFF_MS, /** The webhook listener's preferred loopback port (0: any free one; tests use 0). */ webhookPort: 47831, /** Tests only: a secret store override. */ secrets: undefined as (() => { secureStorage(): boolean; set(id: string, value: unknown): unknown; get(id: string): string | undefined; clear(id: string): unknown }) | undefined };
 const MODES: readonly ChatPermissionMode[] = ['read-only', 'workspace', 'full'];
 const PASSED = 'That time has already passed. Choose a time in the future.';
@@ -322,7 +325,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const automation=row(automationId);
     if(!automation)return;
     for(const run of activeRuns(automationId)){
-      if(run.status==='running'||run.version===automation.version)continue;
+      if(run.status==='running'||run.version===automation.version||run.reason===TAKEOVER_AWAITING)continue;
       db.prepare(`UPDATE automation_gates SET status='superseded',decided_at=? WHERE run_id=? AND status='pending'`).run(iso(),run.id);
       finish(run.id,'skipped','Automation changed before this run started.');
       if(run.status==='awaiting')ctx.emit({type:'workChanged',projectId:null,scopes:['inbox']});
@@ -800,12 +803,44 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     }
   });
 
+  // #906: a run whose computer or browser the person took over waits for Hand back (awaiting) instead of ending, and carries
+  // on as the same run. Chats handed back before their turn had even ended keep their run going into the continuation.
+  const carryOn = new Set<string>();
+  ctx.hooks.onTakeover?.(({ chatId, state, reason }) => {
+    if (state === 'paused') return;
+    if (state === 'resumed') {
+      const resumed = db.prepare(`UPDATE automation_runs SET status = 'running', run_id = NULL, reason = ? WHERE chat_id = ? AND status = 'awaiting' AND reason = ?`).run(TAKEOVER_RESUMED, chatId, TAKEOVER_AWAITING).changes;
+      if (!resumed && db.prepare(`SELECT 1 FROM automation_runs WHERE chat_id = ? AND status = 'running' LIMIT 1`).get(chatId)) carryOn.add(chatId);
+      if (resumed) { ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] }); broadcast(); }
+      return;
+    }
+    carryOn.delete(chatId);
+    const run = db.prepare(`SELECT * FROM automation_runs WHERE chat_id = ? AND (status = 'running' OR (status = 'awaiting' AND reason = ?)) ORDER BY scheduled_for DESC LIMIT 1`).get(chatId, TAKEOVER_AWAITING) as RunRow | undefined;
+    if (!run) return;
+    finish(run.id, 'interrupted', reason ?? 'The run ended while the person had control.');
+    ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+    broadcast();
+    setTimeout(() => drainQueue(run.automation_id), 0);
+  });
+  // The turn that carries on a run after Hand back becomes that run's turn.
+  ctx.hooks.onRunStarted(({ chat, runId }) => { db.prepare(`UPDATE automation_runs SET run_id = ? WHERE chat_id = ? AND status = 'running' AND run_id IS NULL AND reason = ?`).run(runId, chat.id, TAKEOVER_RESUMED); });
+
   ctx.hooks.onRunSettled(async settled => {
     // Muster is closing under this run: it stays running here and the next start records it as interrupted by the restart.
     if (settled.quit) return;
     if (await standupSettled(settled.chat).catch(() => false)) return;
     const run = (db.prepare(`SELECT * FROM automation_runs WHERE status = 'running' AND chat_id = ? AND (run_id = ? OR run_id IS NULL) ORDER BY scheduled_for LIMIT 1`).get(settled.chat.id, settled.runId) as RunRow | undefined);
     if (run) repeatGuards.delete(run.id);
+    if (run && settled.status !== 'interrupted') {
+      if (ctx.hooks.takeover?.()?.paused(settled.chat.id)) {
+        db.prepare(`UPDATE automation_runs SET status = 'awaiting', run_id = NULL, reason = ? WHERE id = ? AND status = 'running'`).run(TAKEOVER_AWAITING, run.id);
+        ctx.emit({ type: 'workChanged', projectId: null, scopes: ['inbox'] });
+        broadcast();
+        return;
+      }
+      if (carryOn.delete(settled.chat.id)) { db.prepare(`UPDATE automation_runs SET run_id = NULL, reason = ? WHERE id = ? AND status = 'running'`).run(TAKEOVER_RESUMED, run.id); return; }
+    }
+    carryOn.delete(settled.chat.id);
     if (!run) { for (const automation of db.prepare(`SELECT DISTINCT automation_id FROM automation_runs WHERE status = 'queued'`).all() as unknown as { automation_id: string }[]) setTimeout(() => drainQueue(automation.automation_id), 0); return; }
     const status: AutomationRunStatus = settled.status === 'completed' ? 'completed' : settled.status === 'interrupted' ? 'interrupted' : 'failed';
     finish(run.id, status, status === 'failed' ? settled.chat.error ?? 'The run failed.' : undefined);

@@ -36,6 +36,8 @@ export interface BridgeOptions {
   /** The chat's computer-use lease: its owner, or the whole lease. #906: only a Take control the person pressed (no
    *  reason) stops the browser; a pause because the person is using a desktop app the agent drives does not. */
   lease(chatId: string): Promise<ComputerControlOwner | {owner: ComputerControlOwner; reason?: ComputerControlReason}>;
+  /** #906: pauses the chat's run until the person hands control back (the runtime's computer.park). */
+  park?(chatId: string): Promise<{paused: boolean; expiresAt?: string}>;
   emit(event: AgentEvent): void;
   /** render_html pages (#html-preview); without it the tool says it is unavailable. */
   renders?: HtmlRenderStore;
@@ -175,7 +177,12 @@ export class BrowserBridge {
     if (tool === 'render_html') return await this.renderHtml(chat, args);
     if (tool === 'preview_html') return await this.previewHtml(chat, args);
     const lease = await this.options.lease(chatId);
-    if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
+    if (typeof lease === 'string' ? lease === 'user' : lease.owner === 'user' && lease.reason === undefined) {
+      // #906: the run pauses instead of ending, and carries on in this chat when the person hands control back.
+      const parked = await this.options.park?.(chatId).catch(() => undefined);
+      if (parked?.paused) return textResult('The user has taken control of the browser. Nothing was done. Muster paused this run: it carries on in this chat when they hand control back, and then you take a fresh browser_snapshot before acting. Stop now: end your turn with one short line saying you are waiting for them, and call no more tools.', true);
+      return textResult('The user has taken control of the browser. Stop using browser tools and wait until they hand control back.', true);
+    }
     const owner = agentBrowserOwner(chatId, session), profileId = browserScopeProfile(chat), browser = this.options.browser;
     if(browser.hasTab(owner)&&browser.status){
       const current=browser.status(owner).profileId;

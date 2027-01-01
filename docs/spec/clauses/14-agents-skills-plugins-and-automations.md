@@ -70,6 +70,10 @@ Boundaries:
 | [MUS-SPEC-14-906N](14-agents-skills-plugins-and-automations.md#mus-spec-14-906n) | paste puts formatted text into a field and the person's clipboard is the same afterwards. | [`MUS-SPEC-14-906N: paste puts formatted text into the field and puts the person's clipboard back`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906O](14-agents-skills-plugins-and-automations.md#mus-spec-14-906o) | Whoever holds the endpoint token cannot end a Take control the person pressed: owner agent is refused, with or without `onlyIfAuto`, and the lease stays the person's; Hand back in Muster still works, and an automatic pause ends only through `onlyIfAuto`. | [`MUS-SPEC-14-906O: the lease endpoint never ends a Take control the person pressed and ends an automatic pause only when asked to`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-906P](14-agents-skills-plugins-and-automations.md#mus-spec-14-906p) | While the session is paused for the person's own input in a desktop app the chat's in-app browser tools still run; a Take control the person pressed still stops them with "The user has taken control of the browser". | [`MUS-SPEC-14-906P: a pause for the person's own input leaves the in-app browser working and a Take control they pressed stops it`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
+| [MUS-SPEC-14-906Q](14-agents-skills-plugins-and-automations.md#mus-spec-14-906q) | A browser call refused by Take control tells the agent the run is paused; the automation run waits as awaiting with the reason, a pending notice holds the approval window, nothing runs until Hand back, then the same run carries on in the same thread with a fresh read and finishes as one completed run. | [`MUS-SPEC-14-906Q: a browser call refused by Take control pauses the run and Hand back carries on the same run`](../../../packages/agent-app/tests/computer-takeover-pause-906.test.ts) |
+| [MUS-SPEC-14-906R](14-agents-skills-plugins-and-automations.md#mus-spec-14-906r) | After a restart during a takeover `computer.lease` still answers the person, the pause notice is still pending with the same deadline, nothing carries on by itself, and Hand back carries the run on. | [`MUS-SPEC-14-906R: a restart during a takeover keeps the person in control and the run paused until Hand back`](../../../packages/agent-app/tests/computer-takeover-pause-906.test.ts) |
+| [MUS-SPEC-14-906S](14-agents-skills-plugins-and-automations.md#mus-spec-14-906s) | Past the approval window the sweep expires the pause: the automation run ends as interrupted with "kept control … without handing it back", the chat notice says the same, the person keeps control, and a later Hand back starts nothing. | [`MUS-SPEC-14-906S: a takeover that outlasts the wait ends the run with the reason and leaves the person in control`](../../../packages/agent-app/tests/computer-takeover-pause-906.test.ts) |
+| [MUS-SPEC-14-906T](14-agents-skills-plugins-and-automations.md#mus-spec-14-906t) | The lease endpoint's park pauses only a Take control the person pressed (not the agent's lease, not a pause for their own input); muster_computer's wait that runs out asks for the pause and tells the agent to end its turn, and without a pause answers as before. | [`MUS-SPEC-14-906T: computer use that waited out a Take control pauses the run, and a pause for the person's own input does not`](../../../packages/agent-app/tests/computer-takeover-pause-906.test.ts) |
 | [MUS-SPEC-14-1232A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1232a) | A drag the helper answers with needs_foreground is an error that reads "Couldn't drag: Board's window is behind other windows", says nothing was moved and tells the agent not to bring Board forward itself, never "Done"; the app is not read afterwards; the same drag goes through once the window is in front. | [`MUS-SPEC-14-1232A: a background drag that needs the window in front answers with a refusal, never Done`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-1232B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1232b) | A drag where the app has no window under the pointer answers "Couldn't drag: MusterFixture has no window where the drag starts" and no mouse event reaches the app. | [`MUS-SPEC-14-1232B: the helper posts nothing for a drag where the app has no window in front and answers needs_foreground`](../../../packages/agent-app/tests/computer-use-906.test.ts) |
 | [MUS-SPEC-14-1244A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1244a) | Before the first read of an app process the helper sets AXManualAccessibility once and waits briefly for the tree; an AppKit app that refuses it is left alone. | [`MUS-SPEC-14-1244A: the first read of an Electron app sets AXManualAccessibility before reading, once per process, and waits for the tree`](../../../packages/agent-app/tests/computer-use-tree-enabler.test.ts) |
@@ -553,6 +557,50 @@ These cases cover the computer-use engine. The workflow tests start the shipped 
 - Environment: Node test runner; no desktop needed.
 - Known gaps: The main process wiring (the bridge gets the whole lease from `computer.lease`) is mirrored in the test, not run, because the test does not start Electron.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1024 --experimental-transform-types --test --test-concurrency=1 tests/computer-use-906.test.ts tests/computer-mcp.test.ts; exit 0; 18 passed, 0 failed, 1 skipped; commit 5f8beac266cec79c6217858d99bdb20bfd9ed09d
+
+<a id="mus-spec-14-906q"></a>
+#### MUS-SPEC-14-906Q: A browser call refused by Take control pauses the run, and Hand back carries it on
+
+- Precondition: The real agent service with a scripted provider (no model). An automation targets a chat; the person has pressed Take control for that chat. The agent's browser calls go through the real browser bridge wired to the runtime's `computer.lease` and `computer.park`, as Muster's main process wires it.
+- Action: Press Run now. The agent calls a browser tool and ends its turn. Then the person presses Hand back (`computer.control` owner agent).
+- Expected result: The browser call is refused, and the agent is told Muster paused the run and to end its turn. The automation run becomes awaiting with a reason saying the person has control. A pending notice holds the same attention window as an approval (about two hours). Nothing runs while the person has control. After Hand back the run carries on in the same chat and thread with a message that says to read the page or app again first; the browser works again, and the one automation run, with the same id, finishes as completed.
+- Test: `packages/agent-app/tests/computer-takeover-pause-906.test.ts::MUS-SPEC-14-906Q: a browser call refused by Take control pauses the run and Hand back carries on the same run`
+- Environment: Node test runner; no desktop, browser or model needed.
+- Known gaps: No real browser is behind the bridge, and the Electron main process is not started: the test wires the bridge to the runtime the way main does. The session card and other UI are out of scope.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906r"></a>
+#### MUS-SPEC-14-906R: A restart during a takeover keeps the person in control and the run paused
+
+- Precondition: As 906Q, in a plain chat: the agent's browser call was refused by Take control and its turn ended paused.
+- Action: Close the runtime and start a new one on the same data directory. Sweep expired requests. Then press Hand back.
+- Expected result: The lease, read from SQLite, still says the person has control. The pause notice is the same row, still pending, with the same deadline. The sweep expires nothing and nothing carries on by itself. Hand back carries the run on in the new runtime.
+- Test: `packages/agent-app/tests/computer-takeover-pause-906.test.ts::MUS-SPEC-14-906R: a restart during a takeover keeps the person in control and the run paused until Hand back`
+- Environment: Node test runner; real SQLite in a scratch folder.
+- Known gaps: The restart is a clean close and reopen in one process, not a crash.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906s"></a>
+#### MUS-SPEC-14-906S: A takeover that outlasts the wait ends the run with the reason
+
+- Precondition: As 906Q: an automation run is waiting for the person to hand control back.
+- Action: Move the clock past the approval window and sweep expired requests (the path the expiry timer and the wake sweep take). Then press Hand back.
+- Expected result: The pause expires. The automation run ends as interrupted with a reason that says the person kept control of the agent's computer or browser for N minutes without handing it back and nothing more was done. The chat's notice says the same words. The person keeps control. The later Hand back starts no new turn.
+- Test: `packages/agent-app/tests/computer-takeover-pause-906.test.ts::MUS-SPEC-14-906S: a takeover that outlasts the wait ends the run with the reason and leaves the person in control`
+- Environment: Node test runner; no desktop or model needed.
+- Known gaps: The expiry is driven by the sweep with a moved clock, not by waiting two hours for the timer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-906t"></a>
+#### MUS-SPEC-14-906T: Computer use that waits out a Take control pauses the run
+
+- Precondition: The real computer domain with its lease endpoint and a stand-in pause; the muster_computer tools with a stand-in helper and lease client.
+- Action: Ask the endpoint to park while the agent has control, during a pause for the person's own input, and during a Take control the person pressed. Then call click while the person holds control until the wait runs out, once with a pause that succeeds and once without.
+- Expected result: Park pauses nothing while the agent has control or during a pause for the person's own input, and pauses the run during a Take control the person pressed. The click does nothing; when the pause succeeds it answers that Muster paused the run and to end the turn; otherwise it answers as before, to read the app again once they hand it back.
+- Test: `packages/agent-app/tests/computer-takeover-pause-906.test.ts::MUS-SPEC-14-906T: computer use that waited out a Take control pauses the run, and a pause for the person's own input does not`
+- Environment: Node test runner; no desktop needed.
+- Known gaps: The server is called in-process, not over stdio, and no real helper or app is driven.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-14-1244a"></a>
 #### MUS-SPEC-14-1244A: An Electron app is asked for its full tree once, before the first read

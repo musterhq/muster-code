@@ -61,6 +61,20 @@ export type UnattendedResolver = (chatId: string) => UnattendedRun | null;
 /** An approval or question of an unattended run timed out. Observers record why the run was cancelled; they must not throw. */
 export interface UnattendedExpired { chatId: string; itemId: string; minutes: number }
 
+/** #906: a run that stopped because the person took control of its computer or browser. It waits, like an approval, until
+ *  they hand control back (the run carries on in its chat) or the same attention window runs out (the run ends). */
+export interface TakeoverPause { chatId: string; itemId: string; expiresAt: string }
+/** The service pauses and resumes runs; the computer domain calls it when the lease refuses a call and on Hand back. */
+export interface TakeoverControl {
+  /** Pauses the chat's run while the person holds a Take control they pressed; null when there is nothing to pause. */
+  pause(chatId: string): Promise<TakeoverPause | null>;
+  /** Hand back: a paused run carries on. False when the chat had no paused run. */
+  resume(chatId: string): boolean;
+  paused(chatId: string): TakeoverPause | null;
+}
+/** A paused run changed: `paused`, carried on after Hand back (`resumed`), or ended because the wait ran out (`expired`, with why). */
+export interface TakeoverChange { chatId: string; state: 'paused' | 'resumed' | 'expired'; reason?: string }
+
 /** A worktree made for one automated run: its folder (linked to the project) and how to take it back when nothing ran in it. */
 export interface AutomatedWorktree { folderId: string; undo(): Promise<void> }
 export type AutomatedWorktreeResolver = (projectId: string, taskId: string) => Promise<AutomatedWorktree | null>;
@@ -127,6 +141,11 @@ export interface DomainHooks {
   setRestartHoldResolver?(fn: ((chatId: string) => boolean) | undefined): void;
   /** Handoff 1222: an unattended run's approval or question expired and the run is being cancelled. */
   onUnattendedExpired?(fn: (event: UnattendedExpired) => void): () => void;
+  /** #906: the service's takeover pauses; undefined in bare test contexts and before the service set it. */
+  takeover?(): TakeoverControl | undefined;
+  setTakeover?(control: TakeoverControl | undefined): void;
+  /** #906: a run paused for a takeover, carried on, or ended because the wait ran out. */
+  onTakeover?(fn: (event: TakeoverChange) => void): () => void;
   /** #44: approval and question cards opening and closing (a delegating chat mirrors its children's). Optional so bare test contexts need not provide it. */
   onAttention?(fn: (event: AttentionChange) => void): () => void;
   /** #44: replaces the single resolver of extra data a sent message's transcript row carries, by request id (a delegation

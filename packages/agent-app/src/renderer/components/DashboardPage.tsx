@@ -135,10 +135,15 @@ function Tile({ icon, label, value, detail, onClick }: { icon: React.ReactNode; 
 
 // --- Charts: one bar per day, stacked, token colours, a legend and a per-bar tooltip (title), axis labels at the ends and middle.
 export interface Segment { key: string; label: string; value: number; tone: string }
-export function Bars({ title, days, series, legend, format = n => String(n), max, span = 'Last 14 days' }: { title: string; days: string[]; series: Segment[][]; legend: { label: string; tone: string }[]; format?: (n: number) => string; max?: number; span?: string }): React.ReactElement {
+/** `empty`: with no data in the span, the caption and this line (the Dashboard's empty-line style) replace bare axes. */
+export function Bars({ title, days, series, legend, format = n => String(n), max, span = 'Last 14 days', empty }: { title: string; days: string[]; series: Segment[][]; legend: { label: string; tone: string }[]; format?: (n: number) => string; max?: number; span?: string; empty?: string }): React.ReactElement {
   const top = max ?? Math.max(1, ...series.map(s => s.reduce((n, x) => n + x.value, 0)));
   const W = 280, H = 96, gap = 4, bw = (W - gap * (days.length - 1)) / days.length;
   const total = series.reduce((n, s) => n + s.reduce((m, x) => m + x.value, 0), 0);
+  if (!total && empty) return <figure className="dash-chart">
+    <figcaption><strong>{title}</strong><span>{span}</span></figcaption>
+    <p className="ws-board-empty">{empty}</p>
+  </figure>;
   return <figure className="dash-chart">
     <figcaption><strong>{title}</strong><span>{span}</span></figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" role="img" aria-label={`${title}, ${span.toLowerCase()}${total ? '' : ': nothing yet'}`}>
@@ -155,8 +160,8 @@ export function Bars({ title, days, series, legend, format = n => String(n), max
     <ul className="dash-legend">{legend.map(l => <li key={l.label}><span data-tone={l.tone} aria-hidden="true"/>{l.label}</li>)}</ul>
   </figure>;
 }
-export function RunActivityChart({ days }: { days: DashboardDay[] }): React.ReactElement {
-  return <Bars title="Run activity" days={days.map(d => d.day)} series={days.map(d => [{ key: 's', label: 'Succeeded', value: d.succeeded, tone: 'ok' }, { key: 'f', label: 'Failed', value: d.failed, tone: 'danger' }, { key: 'o', label: 'Other', value: d.other, tone: 'faint' }])}
+export function RunActivityChart({ days, empty }: { days: DashboardDay[]; empty?: string }): React.ReactElement {
+  return <Bars title="Run activity" empty={empty} days={days.map(d => d.day)} series={days.map(d => [{ key: 's', label: 'Succeeded', value: d.succeeded, tone: 'ok' }, { key: 'f', label: 'Failed', value: d.failed, tone: 'danger' }, { key: 'o', label: 'Other', value: d.other, tone: 'faint' }])}
     legend={[{ label: 'Succeeded', tone: 'ok' }, { label: 'Failed', tone: 'danger' }, { label: 'Other', tone: 'faint' }]}/>;
 }
 const STATUS_TONE: Partial<Record<WorkspaceStatus, string>> = { in_progress: 'accent', in_review: 'violet', done: 'ok', blocked: 'warn', todo: 'dim', backlog: 'faint' };
