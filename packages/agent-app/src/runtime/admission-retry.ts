@@ -15,6 +15,20 @@ export interface AdmissionWait { attempt: number; max: number; delayMs: number; 
 export const TRANSIENT_RETRY_SCHEDULE_MS = [1_000, 2_000, 4_000, 8_000, 16_000] as const;
 export const TRANSIENT_RETRY_MAX = TRANSIENT_RETRY_SCHEDULE_MS.length;
 
+/** #1293: the most failed provider calls one run makes. Counts the route's own quick tries for a request and the run's
+ *  automatic retries and continuations together, so the layers no longer multiply (one failing run made 6 × 4 = 24 calls). */
+export const MAX_FAILED_PROVIDER_CALLS_PER_RUN = 8;
+/** One run's shared count of failed provider calls (see MAX_FAILED_PROVIDER_CALLS_PER_RUN). */
+export class RunAttemptBudget {
+  failures = 0;
+  constructor(readonly max: number = MAX_FAILED_PROVIDER_CALLS_PER_RUN) {}
+  /** Counts one failed provider call. True while the run may still make another. */
+  fail(): boolean { this.failures++; return this.failures < this.max; }
+  get exhausted(): boolean { return this.failures >= this.max; }
+  /** `reason` followed by the sentence saying the run stopped at the cap. */
+  stopped(reason: string): string { const text = reason.trim(); return `${text}${!text || /[.!?]$/.test(text) ? '' : '.'} Stopped after ${this.failures} failed provider calls, the most one run makes.`.trim(); }
+}
+
 /** A failed attempt that never reached the provider (no turn id, not dispatched) is safe to resend. */
 export function isSafeTransientFailure(result: AdmissionOutcome): boolean {
   return result.recovery?.kind === 'failed' && result.recovery.retryable === true && result.dispatchState === 'not-dispatched' && !result.turnId;
@@ -61,10 +75,15 @@ export function waitForRetry(ms: number, signal: AbortSignal): Promise<boolean> 
  * times. `onWait` fires before each wait. When retries run out or `signal`
  * aborts, the last result is returned with `cancelled` set on abort.
  */
-export async function withAdmissionRetry<R extends AdmissionOutcome>(attempt: () => Promise<R>, options: {signal: AbortSignal; onWait(wait: AdmissionWait): void; random?: () => number; now?: () => number}): Promise<{result: R; retries: number; cancelled: boolean; /** Set when the provider's Retry-After exceeded RETRY_AFTER_CAP_MS: the ISO time it asked to be retried at. */ retryAt?: string}> {
+export async function withAdmissionRetry<R extends AdmissionOutcome>(attempt: () => Promise<R>, options: {signal: AbortSignal; onWait(wait: AdmissionWait): void; random?: () => number; now?: () => number; /** #1293: the run's shared cap on failed provider calls. */ budget?: RunAttemptBudget}): Promise<{result: R; retries: number; cancelled: boolean; /** Set when the provider's Retry-After exceeded RETRY_AFTER_CAP_MS: the ISO time it asked to be retried at. */ retryAt?: string; /** #1293: the run's cap on failed provider calls stopped the retries. */ capped?: true}> {
   let retries = 0, transient = 0;
   for (;;) {
+    const before = options.budget?.failures ?? 0;
     const result = await attempt();
+    const retryable = isSafeTransientFailure(result) || isSafeAdmissionRejection(result);
+    // A route that counts its own calls (HTTP) already did; any other failed attempt counts once here.
+    if (retryable && options.budget && options.budget.failures === before) options.budget.fail();
+    if (retryable && options.budget?.exhausted && !options.signal.aborted) return {result, retries: retries + transient, cancelled: false, capped: true};
     if (isSafeTransientFailure(result) && transient < TRANSIENT_RETRY_MAX && !options.signal.aborted) {
       const delayMs = TRANSIENT_RETRY_SCHEDULE_MS[transient]!;
       transient++;
