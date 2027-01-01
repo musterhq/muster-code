@@ -9,8 +9,9 @@ import {ENVELOPE_RULES, TASK_TEXT_MAX, untrusted} from '../src/runtime/checkout/
 import {asksOpenQuestion, endsWithQuestion, ProjectTaskStore} from '../src/runtime/project-tasks.ts';
 
 test('#385: the keep-going directive is in agent mode only, and short', () => {
-  assert.ok(AGENT_AUTONOMY_RULE.length < 600);
-  assert.match(AGENT_AUTONOMY_RULE, /Work autonomously until the task is done\. Do the next obvious step without asking\./);
+  // #1325 added when to talk instead of working silently; still sent on every agent turn, so still short.
+  assert.ok(AGENT_AUTONOMY_RULE.length <= 700);
+  assert.match(AGENT_AUTONOMY_RULE, /When handed a task, work until it is done: do the next obvious step without asking/);
   assert.match(AGENT_AUTONOMY_RULE, /destructive or irreversible/);
   assert.match(AGENT_AUTONOMY_RULE, /not a question/);
   assert.ok(runInstructions('agent')!.includes(AGENT_AUTONOMY_RULE));

@@ -25,6 +25,7 @@ Boundaries:
 | [MUS-SPEC-05-473G](05-access-modes-and-approvals.md#mus-spec-05-473g) | The muster_background server and its instruction are added only for Agent mode with Full access. | [`the muster_background server is offered only in Agent mode with Full access, with its instruction`](../../../packages/agent-app/tests/process-continuations.test.ts) |
 | [MUS-SPEC-05-459A](05-access-modes-and-approvals.md#mus-spec-05-459a) | The no-asking rule is in the instructions for Agent mode with Full access only, and in no other mode or access level. | [`Full access adds the no-asking rule to agent instructions only`](../../../packages/agent-app/tests/agent-autonomy.test.ts) |
 | [MUS-SPEC-05-459B](05-access-modes-and-approvals.md#mus-spec-05-459b) | A Full access run on an HTTP route receives the no-asking rule, a Workspace run does not, and the tool note asks only before irreversibly deleting user data. | [`an API-key route in Full access gets the no-asking rule and a tool note that asks only before deleting user data`](../../../packages/agent-app/tests/agent-autonomy.test.ts) |
+| [MUS-SPEC-05-1325A](05-access-modes-and-approvals.md#mus-spec-05-1325a) | The agent-mode rules say to talk (answer first, give a view, one real question at most, match length) when the person is talking, still say to do the obvious next step of a task without asking, and the goal rules answer a mid-goal question first. | [`#1325: agent mode talks when the person is talking, and still does the obvious next step of a task without asking`](../../../packages/agent-app/tests/conversation-rules-1325.test.ts) |
 | [MUS-SPEC-05-573A](05-access-modes-and-approvals.md#mus-spec-05-573a) | A rule with many stars rejects a long command quickly and still matches as before. | [`a tool-rule glob with many stars matches in linear-ish time against a long command`](../../../packages/agent-app/tests/governance-bughunt.test.ts) |
 | [MUS-SPEC-05-382A](05-access-modes-and-approvals.md#mus-spec-05-382a) | A Claude Code shell command in a Workspace chat shows an approval card, is not answered before the user decides, and Claude Code is told to go ahead once the user approves. | [`Claude Code in Workspace access: a shell command waits for the approval card and runs once approved`](../../../packages/agent-app/tests/claude-approvals-382.test.ts) |
 | [MUS-SPEC-05-382B](05-access-modes-and-approvals.md#mus-spec-05-382b) | A declined shell command is refused to Claude Code with a reason and the turn still completes; Full access and Read only chats do not route prompts to Muster. | [`Claude Code in Workspace access: a declined shell command is refused and the turn still completes`](../../../packages/agent-app/tests/claude-approvals-382.test.ts) |
@@ -139,6 +140,17 @@ Boundaries:
 - Test: `packages/agent-app/tests/agent-autonomy.test.ts::an API-key route in Full access gets the no-asking rule and a tool note that asks only before deleting user data`
 - Environment: Node test runner; a stub HTTP adapter behind the real provider adapter; no network.
 - Known gaps: The stub adapter records its input; no real model is called. Codex and CLI routes share the same instruction builder and are covered by MUS-SPEC-05-459A.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1325a"></a>
+#### MUS-SPEC-05-1325A: Agent mode talks when the person is talking, and keeps going on a task
+
+- Precondition: An Agent mode chat in Full access, and a chat with a goal set.
+- Action: Build the run instructions and the goal instructions.
+- Expected result: The agent rule says that when the person is talking rather than handing over a task (asking its view, unsure, weighing options, venting, brainstorming) it talks: answers directly first, gives its view and why, says what it would do, asks one real question only when the answer changes what happens next, and matches the person's length and tone. It still says to do the next obvious step of a task without asking and to end a task with a summary, not a question. The Full access rule still forbids "should I push?" and "reply go" and says to commit, push and install itself, and says it is about permission, not conversation. The goal rules still never ask to continue and answer a question from the person first. Both agent rules stay short (700 and 400 characters at most).
+- Test: `packages/agent-app/tests/conversation-rules-1325.test.ts::#1325: agent mode talks when the person is talking, and still does the obvious next step of a task without asking`
+- Environment: Node test runner; no provider or network.
+- Known gaps: Builds the instructions directly. How a model follows them was compared once by hand with the same model and six synthetic prompts (old and new rules), in the pull request for #1325; that comparison is not repeated in CI.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-05-573a"></a>

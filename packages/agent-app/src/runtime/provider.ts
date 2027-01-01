@@ -40,6 +40,7 @@ import {routeSandboxNote} from './sandbox-note.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
 import {fastDecision, fastReport, serviceTierForTurn, type FastDecision, type FastReport} from '../shared/fast-mode.ts';
 import {fastCoverageFor, noteAccountEvent, type CoverageQuery} from './fast-coverage.ts';
+import {userInstructions} from './user-instructions.ts';
 
 /** Identity of the test-only route `createProviderAdapter({available})` builds. */
 export const FIXTURE_PROVIDER = {id: 'fixture', bindingId: 'fixture-binding', model: 'fixture-model'} as const;
@@ -213,10 +214,12 @@ export function steerRefusal(error: unknown): {refused: string} {
 const modeInstructions = (mode: Chat['mode'], subagents = true) => mode === 'ask' ? 'Answer and inspect only. Do not modify files, execute mutations or request expanded access.' : mode === 'plan' ? 'Produce a reviewable plan. Do not change files or request expanded access. ' + (subagents ? 'Do not spawn sub-agents to implement changes: implementation starts only after the user executes the plan. ' : 'Implementation starts only after the user executes the plan. ') + 'Put the complete plan in your final message.' : undefined;
 /** Process ownership (F41/F50): the agent may only clean up what it started itself. */
 export const PROCESS_OWNERSHIP_RULE = 'Process ownership (local machine only): do not stop, kill or restart local processes you did not start yourself in this conversation, such as the user\'s in-app terminals, Commands-tab commands and dev servers, even when they look orphaned. Never kill local processes by port or name without confirming you started them; if a local port you need is busy, pick another port. Stop long-running local processes you started (dev servers, watchers) before ending your turn unless the user asked you to keep them running. This rule does not apply to remote hosts (ssh, servers), systemd or launchd services, or anything the user explicitly asks you to stop, kill or restart: those are allowed.';
-/** #385: agent mode keeps going instead of ending turns with a permission question. Never added in ask or plan mode. */
-export const AGENT_AUTONOMY_RULE = 'Work autonomously until the task is done. Do the next obvious step without asking. Ask only before destructive or irreversible actions, or when a choice is genuinely ambiguous and changes the outcome. Do not end a turn with "Should I...?" or "Want me to...?" for work that is clearly part of the task: do it. End with a short summary of what you did and what is left, not a question.';
-/** Full access: the user already granted everything, so a turn never ends asking permission to proceed (same wording as the goal rules). */
-export const FULL_ACCESS_NO_ASKING_RULE = 'Never ask the user for permission or confirmation to proceed (no "should I push?", "reply go", "want me to continue?", "shall I…"): Full access is already granted. Commit, push, install, restart and run commands yourself. Stop to ask only before irreversibly deleting user data, or when you are truly blocked on information only the user has.';
+/** #385: agent mode keeps going on a task instead of ending turns with a permission question. #1325: but when the person is
+ *  talking rather than handing over a task, it talks. Never added in ask or plan mode. Sent on every agent turn: keep it short. */
+export const AGENT_AUTONOMY_RULE = 'When handed a task, work until it is done: do the next obvious step without asking; ask only before destructive or irreversible actions, or when a real ambiguity changes the outcome. Do not end with "Should I...?" or "Want me to...?" for work in the task: do it, then end with a short summary of what you did and what is left, not a question. When the person is talking, not handing over a task (asking your view, unsure, weighing options, venting, brainstorming), talk: answer directly first, give your view and why, say what you would do, and ask one real question only if the answer changes what happens next. Match their length and tone; short message, short reply.';
+/** Full access: the user already granted everything, so a task turn never ends asking permission to proceed (#1325: this
+ *  is about permission, not conversation). */
+export const FULL_ACCESS_NO_ASKING_RULE = 'Never ask the user for permission or confirmation to proceed with a task (no "should I push?", "reply go", "want me to continue?"): Full access is granted. Commit, push, install, restart and run commands yourself. Ask only before irreversibly deleting user data, or when truly blocked on information only the user has. This is about permission, not conversation.';
 /** Agent mode never ends a turn on a promise nothing keeps (#472). What it waits on is registered so Muster wakes it (#1280);
  *  what cannot be registered is waited for inside the turn. */
 export const NO_PROMISE_RULE = 'Never end a turn promising future work that nothing will wake you for ("I\'ll report back when the build finishes", "I\'ll check once it is done"). Before you end a turn waiting on something, register it so Muster wakes you with the result: a chat you start with delegate_task, a command you start with run_background (monitor: true for a loop that watches for something), or a pull request\'s checks with watch_pull_request. Then end the turn saying what you are waiting on; your next turn starts with the result, so do not poll. If what you are waiting on cannot be registered (none of these tools in this chat, or work they do not cover), wait for it in this turn with a tool call (wait for the process, or sleep and then poll its output or status) and report the result before you end the turn.';
@@ -251,7 +254,10 @@ export const CODEX_SANDBOX_FEATURES = ['features.shell_tool=false', 'features.un
 const defaultCatalog = () => process.env.NODE_TEST_CONTEXT && process.env.MUSTER_PROVIDER_ADAPTERS !== '1' ? undefined : createAdapterCatalog();
 interface AdapterRun {controller: AbortController; completed: Promise<void>; inputReady?: Set<() => void>; /** Set by adapters that accept mid-turn messages (Claude Code). */ steer?: (text: string) => boolean | {refused: string}}
 
-export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog } = {}): ProviderAdapter {
+export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog; personalInstructions?: typeof userInstructions } = {}): ProviderAdapter {
+  /** #1325: the person's standing instructions a lane does not read itself. A hosted server and a remote host use their own. */
+  const personal = (driver: string | undefined, input: ProviderInput, env?: Record<string, string>, codexHome?: string) =>
+    options.hosted || input.remote ? undefined : (options.personalInstructions ?? userInstructions)(driver, {...(env ? {env: {...process.env, ...env}} : {}), ...(codexHome ? {codexHome} : {})});
   // Each warm chat keeps a node proxy + codex app-server (~300 MB) alive; core defaults (8 chats, 30 min) held 1-2.5 GB idle.
   process.env.MUSTER_NATIVE_SESSION_CACHE_SIZE ??= '3';
   process.env.MUSTER_NATIVE_SESSION_IDLE_MS ??= String(5 * 60_000);
@@ -318,7 +324,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
     const native = (lane?.driver ?? route.info.driver) === CLAUDE_CODE_LANE_DRIVER && input.claudeCommand && !lane?.seed?.trim() ? input.claudeCommand : undefined;
     const routeAccess = (mode: ChatPermissionMode) => mode === 'auto' && !autoApprovalSupported(lane?.driver ?? route.info.driver) ? 'workspace' : mode;
     const browser = adapterBrowser(lane?.driver ?? route.info.driver, input.chat.mode, input.developerInstructions, input.configOverrides, subagentSupport(lane?.driver ?? route.info.driver) !== 'none', access.permissionMode);
-    const instructions = native?.context ? [browser.instructions, native.context].filter(Boolean).join('\n\n') : browser.instructions;
+    const instructions = [browser.instructions, personal(lane?.driver ?? route.info.driver, input, {...route.env, ...lane?.env}), native?.context].filter(Boolean).join('\n\n') || undefined;
     try {
       const result = await adapter.run({
         chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: routeAccess(access.permissionMode), signal: owned.controller.signal,
@@ -580,7 +586,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
           : fastDecision({enabled: !!input.fast, model: fastModel, route: fastRoute, coverage: fastCoverage, now: Date.now()});
         const serviceTier = serviceTierForTurn(fastModel, fastCheck);
         if (input.fast || serviceTier !== undefined) input.onFastDecision?.(fastCheck);
-        const developerInstructions = runInstructions(input.chat.mode, input.developerInstructions, true, providerAccessPolicy(input.chat).permissionMode);
+        const developerInstructions = runInstructions(input.chat.mode, [input.developerInstructions, personal(route.info.driver, input, undefined, route.env.MUSTER_CODEX_SOURCE_HOME ?? route.env.CODEX_HOME)].filter(Boolean).join('\n\n') || undefined, true, providerAccessPolicy(input.chat).permissionMode);
         const split = splitSecretOverrides(input.configOverrides);
         const extraOverrides = Object.entries(split.args).filter(([name]) => /^[A-Za-z0-9_.-]{1,128}$/.test(name) && !/^(sandbox|approval_policy)/.test(name)).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
         // #720: link the person's shared configuration into Muster's own home, and bring over a thread from before.
