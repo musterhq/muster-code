@@ -212,6 +212,9 @@ Boundaries:
 | [MUS-SPEC-14-1289A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289a) | Eight counted read failures stop a repository watch once; a rate limit is not counted, a success resets, a stopped watch reads nothing, and restart reads again. | [`a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 | [MUS-SPEC-14-1289C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289c) | A repository automation whose reads all fail gets one skipped history entry saying it stopped watching, starts no run, stops reading, and reads again after Resume. | [`service: a repository automation whose reads keep failing says so once in its history and stops polling`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
 | [MUS-SPEC-14-1289B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1289b) | An Inbox watcher ignores rate limits, resets on success and stops after 8 failed reads; the stop heartbeat adds one notice to the chat and no question, approval or run. | [`an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`](../../../packages/agent-app/tests/restart-safeguards.test.ts) |
+| [MUS-SPEC-14-1299A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299a) | A scheduled run of an automation in a Project over its monthly budget ends skipped with the budget reason and makes no model call; the same occurrence makes no second run. A task target is skipped the same way before any task is made. Three webhook events refused by the budget each answer skipped with the reason and leave one skipped run, not three. | [`an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
+| [MUS-SPEC-14-1299B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299b) | The due run stays queued while the only agent slot is taken, with no model call, and waits in the resource scheduler’s queue. When the slot frees the same run starts and completes with one model call. A run paused while it waits is skipped and leaves the scheduler’s queue. | [`with the resource scheduler at its limit a due run stays queued, then starts when a slot frees`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
+| [MUS-SPEC-14-1299C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299c) | The automation outside the Project runs on schedule and completes with one model call; the Project’s budget stop does not apply to it. | [`an automation outside a Project still runs while a Project’s budget is used up`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -2405,3 +2408,36 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
 - Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
+
+<a id="mus-spec-14-1299a"></a>
+#### MUS-SPEC-14-1299A: an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop
+
+- Precondition: A Project with a 1,000-token monthly budget and the budget stop on, whose spend one 1,500-token chat turn has used up; a new-chat automation and a task automation in that Project on a 10 minute interval, and a webhook automation in it.
+- Action: Let the schedule fire each automation once, wait, and post three signed webhook events.
+- Expected result: A scheduled run of an automation in a Project over its monthly budget ends skipped with the budget reason and makes no model call; the same occurrence makes no second run. A task target is skipped the same way before any task is made. Three webhook events refused by the budget each answer skipped with the reason and leave one skipped run, not three.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: The budget is read as the Project's other runs read it (at most once a minute unless a run just ended), so a run that starts right after the spend crosses the limit can still go once. Each later scheduled occurrence while the budget is used up leaves its own skipped run. Run now is refused by the budget too. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3
+
+<a id="mus-spec-14-1299b"></a>
+#### MUS-SPEC-14-1299B: with the resource scheduler at its limit a due run stays queued, then starts when a slot frees
+
+- Precondition: A resource scheduler with one agent slot, taken by another agent run; an automation outside any Project on a 10 minute interval.
+- Action: Let the schedule fire, wait, free the slot; take the slot again, let the next occurrence fire, and pause the automation.
+- Expected result: The due run stays queued while the only agent slot is taken, with no model call, and waits in the resource scheduler’s queue. When the slot frees the same run starts and completes with one model call. A run paused while it waits is skipped and leaves the scheduler’s queue.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::with the resource scheduler at its limit a due run stays queued, then starts when a slot frees`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: Run now is a person acting and is not held for a slot, like a typed message. A queued run shows no wait reason of its own. A run approved at its gate that is still waiting for a slot when Muster quits is not asked about again after the restart; one started from a restored approval card is asked again. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3
+
+<a id="mus-spec-14-1299c"></a>
+#### MUS-SPEC-14-1299C: an automation outside a Project still runs while a Project’s budget is used up
+
+- Precondition: The used-up Project of 14-1299A, and a new-chat automation with no Project on a 10 minute interval.
+- Action: Let the schedule fire.
+- Expected result: The automation outside the Project runs on schedule and completes with one model call; the Project’s budget stop does not apply to it.
+- Test: `packages/agent-app/tests/automation-budget-1299.test.ts::an automation outside a Project still runs while a Project’s budget is used up`
+- Environment: Local test harness: the real service on a scratch data directory with a plain folder (no git), a loopback webhook, an in-memory secret store, a resource scheduler with a fixed machine sample and one agent slot, and a scripted provider that reports 1,500 tokens a turn; no accounts, network or model.
+- Known gaps: A chat target counts as in a Project when its chat is in one. Synthetic fakes only.
+- Evidence: local; cd packages/agent-app && PATH=<node and git only> node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/automation-budget-1299.test.ts; exit 0; 3 passed, 0 failed, 0 skipped; commit f68248aa00c791bf7dc590ff80c50a7e3eb1ded3
