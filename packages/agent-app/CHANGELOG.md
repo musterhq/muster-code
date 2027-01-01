@@ -35,6 +35,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - A long streaming reply sends only its new text to the window, not the whole reply on every update (#1229).
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 - Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
+- OpenAI-compatible routes now count every step of a turn that uses tools, so the ledger, spend limits and goals see the full input and cached tokens instead of only the last step's. A run whose provider keeps failing stops after 8 failed provider calls in total instead of up to 24, and its error says so. (#1293)
 - Take control pauses the agent's run instead of ending it. When the agent's browser or computer-use step is refused because you have control, the run waits, like an approval, and carries on in the same chat (and as the same automation run) when you hand control back. Who has control is saved, so you keep it after Muster restarts. If you keep control past the approval window, the run ends and says why. (#906)
 
 ## 0.3.26
