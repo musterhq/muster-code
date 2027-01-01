@@ -10,7 +10,7 @@ import {REVIEW_BASELINE_EXPIRED} from '../../shared/domains/review-protocol.ts';
 export const COMMAND_NAMESPACES: ReadonlySet<string> = new Set([
   'app', 'approval', 'artifacts', 'attachments', 'attention', 'automations', 'browser', 'chat', 'ci', 'clipboard', 'compare', 'computer', 'delegation', 'devices', 'dictation', 'extensions', 'files', 'folder', 'forge',
   'git', 'github', 'goals', 'hindsight', 'image', 'import', 'link', 'mailbox', 'mcp', 'mcpApps', 'memory', 'mobile', 'models', 'musterServer', 'paperclip', 'plugins', 'processes', 'project', 'providers', 'question', 'reports', 'htmlRenders', 'previews',
-  'backups', 'checkout', 'insight', 'office', 'org', 'orgs', 'remote', 'review', 'sandbox', 'search', 'secret', 'services', 'settings', 'setup', 'skills', 'ssh', 'stashes', 'studio', 'subagents', 'terminal', 'terminalAccess', 'updates', 'work', 'workspace',
+  'backups', 'checkout', 'insight', 'office', 'org', 'orgs', 'remote', 'review', 'sandbox', 'search', 'secret', 'services', 'settings', 'setup', 'skills', 'ssh', 'stashes', 'studio', 'subagents', 'terminal', 'terminalAccess', 'updates', 'waits', 'work', 'workspace',
 ]);
 const COMMAND_PREFIX = /^([a-z][a-zA-Z]*)(?:\.[a-zA-Z][\w-]*)+:\s*/;
 

@@ -16,6 +16,8 @@ export type CommandClass = 'read' | 'write' | 'host' | 'desktop';
 export const ROLE_RANK: Record<OrgRole, number> = { owner: 4, admin: 3, member: 2, viewer: 1 };
 
 const DESKTOP_EXACT = new Set([
+  // #1280: main reports its own agent commands' start and exit; a remote client must never register or settle them.
+  'waits.register', 'waits.settle',
   'updates.status', 'updates.check', 'updates.setAutoCheck', 'updates.install',
   'chat.contextMenu', 'folder.contextMenu', 'project.contextMenu',
   'folder.pick', 'git.clone.pickDestination', 'import.pickExport',

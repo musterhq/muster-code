@@ -5,7 +5,9 @@ export interface AttentionRequest {
   createdAt: string;
   /** ISO deadline; the request is closed after this. */
   expiresAt?: string;
-  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request' | 'Terminal';
+  /** 'Background work failed': a command, monitor or pull request watch the chat waited on failed (#1280); it stays until
+   *  the chat is opened. */
+  sourceLabel: 'Provider approval' | 'Provider question' | 'Secret request' | 'Background work failed' | 'Terminal';
   /** #1243: set for `sourceLabel: 'Terminal'`, a CLI agent in this chat's terminal that said it waits for the user. */
   terminalId?: string;
   terminalTitle?: string;

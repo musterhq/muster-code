@@ -50,6 +50,7 @@ export const DELEGATION_TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'read_task', description: 'A child\'s status, last replies and changed files.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, last: { type: 'number', description: 'Replies to return (1-5)' } }, required: ['id'] } },
   { name: 'interrupt_task', description: 'Stop a child (and the chats it started).', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'list_tasks', description: 'The child chats you started, with their status.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'watch_pull_request', description: 'Watch a pull request of your folder until its checks pass or fail, or it is merged or closed. Muster sends you the result: end your turn instead of polling.', inputSchema: { type: 'object', properties: { number: { type: 'number' }, folder: { type: 'string' } }, required: ['number'] } },
 ];
 
 /** `state`: 'starting' (reserved, chat not ready), 'queued' (ready, waiting for a slot), 'sent' (has its task), 'cancelled' (stopped before it started). */
@@ -77,6 +78,22 @@ const pressure = () => seams.pressure?.() ?? sharedResourceScheduler().pressure(
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 /** The child's chat id: the same parent and request always name the same child. */
 export const delegatedChildId = (parentId: string, requestKey: string) => `dlg-${sha(`${parentId}\n${requestKey}`).slice(0, 32)}`;
+
+/** Counts one resume of `chatId` after a restart and says whether it may run: at most DELEGATION_RECOVERY_MAX per window
+ *  against crash loops. Counted before the attempt, so an attempt that takes Muster down still counts. The background
+ *  waits domain (#1280) resumes through the same count. */
+export function claimResume(db: ReturnType<DomainContext['db']>, chatId: string, who: string): boolean {
+  db.exec('CREATE TABLE IF NOT EXISTS delegation_recovery (parent_chat_id TEXT PRIMARY KEY, attempts INTEGER NOT NULL, window_started_at TEXT NOT NULL)');
+  const now = Date.now(), prior = db.prepare('SELECT * FROM delegation_recovery WHERE parent_chat_id = ?').get(chatId) as { attempts: number; window_started_at: string } | undefined;
+  const fresh = !prior || now - Date.parse(prior.window_started_at) > DELEGATION_RECOVERY_WINDOW_MS;
+  const attempts = fresh ? 0 : prior.attempts;
+  if (attempts >= DELEGATION_RECOVERY_MAX) { console.warn(`[${who}] not resuming ${chatId}: resumed ${attempts} times in ${DELEGATION_RECOVERY_WINDOW_MS / 60_000} minutes`); return false; }
+  db.prepare('INSERT INTO delegation_recovery (parent_chat_id, attempts, window_started_at) VALUES (?, ?, ?) ON CONFLICT(parent_chat_id) DO UPDATE SET attempts = excluded.attempts, window_started_at = excluded.window_started_at')
+    .run(chatId, attempts + 1, fresh ? new Date(now).toISOString() : prior!.window_started_at);
+  return true;
+}
+/** A resumed turn completed: the crash-loop count starts again. */
+export const resumeCompleted = (db: ReturnType<DomainContext['db']>, chatId: string) => { try { db.prepare('DELETE FROM delegation_recovery WHERE parent_chat_id = ?').run(chatId); } catch { /* no table yet */ } };
 
 export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) {
   const db = ctx.db();
@@ -266,7 +283,7 @@ export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) 
       db.prepare("UPDATE delegation_wakes SET state = 'delivered', delivered_at = ? WHERE request_id = ?").run(new Date().toISOString(), wake.request_id);
       delivered = true;
     }
-    if (delivered && status === 'completed') db.prepare('DELETE FROM delegation_recovery WHERE parent_chat_id = ?').run(parentId);
+    if (delivered && status === 'completed') resumeCompleted(db, parentId);
   }
   /** The parent read this child's latest result itself: no report needs to wake it, and it leaves a wake still queued. */
   async function consumed(r: Row): Promise<void> {
@@ -544,13 +561,20 @@ export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) 
           const stopped = await stopTree([r, ...descendants(r.child_chat_id)]);
           return toolText(stopped ? `Stopped ${stopped} chat${stopped === 1 ? '' : 's'} (${r.title}${stopped > 1 ? ' and the chats it started' : ''}).` : `${r.title} was not working.`);
         }
+        case 'watch_pull_request': {
+          // #1280: a pull request's checks join the chat's wait list.
+          const entry = await ctx.invoke('waits.watchPullRequest', { chatId, number: Number(args.number), ...(typeof args.folder === 'string' && args.folder ? { folderId: args.folder } : {}) });
+          return toolText(`Watching ${entry.name} (${entry.task}). Muster sends you the result when its checks pass or fail, or it is merged or closed: end your turn instead of polling.`);
+        }
         default: return toolText(`Unknown delegation tool ${tool}.`, true);
       }
     } catch (error) { return toolText(error instanceof Error ? error.message : String(error), true); }
   }
   async function stopTree(rows: Row[]): Promise<number> {
     let stopped = 0;
-    for (const r of rows) {
+    // Deepest first (#1280): stopping a chat also stops what it waits on, so a parent stopped first would already have
+    // stopped its children and they would not be counted.
+    for (const r of [...rows].reverse()) {
       // A child still waiting for a slot never starts.
       if (waiting(r)) { setState(r.child_chat_id, 'cancelled'); release(r.child_chat_id); notice(r, 'stopped', `${r.title} was stopped`); stopped++; continue; }
       const chat = ctx.store.chat(r.child_chat_id);
@@ -626,13 +650,7 @@ export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) 
       if (disposed) return;
       const parent = ctx.store.chat(parentId);
       if (!parent || parent.archived) continue;
-      const now = Date.now(), prior = db.prepare('SELECT * FROM delegation_recovery WHERE parent_chat_id = ?').get(parentId) as { attempts: number; window_started_at: string } | undefined;
-      const fresh = !prior || now - Date.parse(prior.window_started_at) > DELEGATION_RECOVERY_WINDOW_MS;
-      const attempts = fresh ? 0 : prior.attempts;
-      if (attempts >= DELEGATION_RECOVERY_MAX) { console.warn(`[delegation] not resuming ${parentId}: resumed ${attempts} times in ${DELEGATION_RECOVERY_WINDOW_MS / 60_000} minutes`); continue; }
-      // Counted before the attempt, so an attempt that takes Muster down still counts.
-      db.prepare('INSERT INTO delegation_recovery (parent_chat_id, attempts, window_started_at) VALUES (?, ?, ?) ON CONFLICT(parent_chat_id) DO UPDATE SET attempts = excluded.attempts, window_started_at = excluded.window_started_at')
-        .run(parentId, attempts + 1, fresh ? new Date(now).toISOString() : prior!.window_started_at);
+      if (!claimResume(db, parentId, 'delegation')) continue;
       await deliver(parentId, [...ids], true).catch(error => console.warn(`[delegation] resuming ${parentId} failed: ${error instanceof Error ? error.message : String(error)}`));
     }
     await drain().catch(() => undefined);
@@ -644,6 +662,7 @@ export function createDelegation(ctx: DomainContext, deps: DelegationDeps = {}) 
     handlers: {
       'delegation.children': input => childrenOf(chatIdOf(input)).filter(r => ctx.store.chat(r.child_chat_id)).map(toTask),
       'delegation.stopChildren': async input => ({ stopped: await stopTree(descendants(chatIdOf(input))) }),
+      'delegation.stopChild': async input => { const r = controlled(chatIdOf(input), input.childId); return { stopped: await stopTree([r, ...descendants(r.child_chat_id)]) }; },
     },
     dispose() {
       disposed = true; if (poll) { clearInterval(poll); poll = undefined; }
