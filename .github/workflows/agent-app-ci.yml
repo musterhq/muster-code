@@ -7,6 +7,7 @@ on:
     paths:
       - "packages/agent-app/**"
       - "packages/server/**"
+      - "integrations/frappe/**"
       - ".github/workflows/agent-app-ci.yml"
       - "docs/spec/**"
       - "scripts/check-spec.mjs"
@@ -14,6 +15,7 @@ on:
     paths:
       - "packages/agent-app/**"
       - "packages/server/**"
+      - "integrations/frappe/**"
       - ".github/workflows/agent-app-ci.yml"
       - "docs/spec/**"
       - "scripts/check-spec.mjs"

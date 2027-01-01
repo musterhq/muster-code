@@ -6,7 +6,7 @@ import re
 
 import frappe
 
-from muster_enterprise import api, thread_flow as flow
+from muster_enterprise import api, policy, thread_flow as flow
 
 # Identity, tenant and capabilities always flow from the authenticated request.
 RESERVED = frozenset(("user", "employee", "ctx", "session", "session_id", "workspace", "site", "approval_mode",
@@ -55,7 +55,8 @@ def approved(context, name):
     # Never downgrade a confirmation required by the code, even on a stale Flow Tool row.
     gated = any(rule is not False for rule in (registered.requires_confirmation, tool.requires_confirmation,
                                               registered.needs_user, tool.needs_user))
-    if gated and (not row.allow_inbox or row.chat_access == "read-only" or not row.flow_allow_changes):
+    if gated and (not policy.can_review_flow(user) or not row.allow_inbox
+                  or row.chat_access == "read-only" or not row.flow_allow_changes):
         raise flow.Denied()
     schema = copy.deepcopy(tool.parameters)
     props = schema.get("properties")

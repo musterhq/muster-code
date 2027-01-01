@@ -1,0 +1,16 @@
+{
+ "doctype": "DocType",
+ "name": "Muster File Review",
+ "module": "Muster Enterprise",
+ "issingle": 0,
+ "autoname": "hash",
+ "modified": "2026-12-29 20:24:00.000000",
+ "permissions": [],
+ "field_order": ["workspace", "review_key", "version_id", "pins"],
+ "fields": [
+  {"fieldname":"workspace","fieldtype":"Link","options":"Muster Workspace","label":"Workspace","reqd":1},
+  {"fieldname":"review_key","fieldtype":"Data","label":"File revision key","unique":1,"reqd":1},
+  {"fieldname":"version_id","fieldtype":"Data","label":"Change ID","reqd":1},
+  {"fieldname":"pins","fieldtype":"Long Text","label":"Private comments","reqd":1}
+ ]
+}
