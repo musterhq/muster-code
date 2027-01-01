@@ -24,8 +24,9 @@
   .group-bubble {margin-left:0;max-width:100%}
   .group-run {margin-left:6px}
 }
-.group-links {display:flex;margin-left:36px;gap:4px;align-items:center}
-.group-links .group-run {margin:0}
+/* #1277: the links row shares the ticket strip's 24px row and left edge; a hovered link is as tall as the Review pill. */
+.group-links {display:flex;margin-left:30px;gap:4px;align-items:center;min-height:24px}
+.group-links .group-run {margin:0;padding:3px 6px}
 .group-links button:hover {background:var(--bg-hover);border-radius:var(--radius-8)}
 .project-person-dialog .settings-button + .settings-button {margin-left:8px}
 .chat-head .project-team-faces { pointer-events:auto; position:relative; }
