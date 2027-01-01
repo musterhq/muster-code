@@ -36,6 +36,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Messages sent to the provider no longer list your terminals and commands from other chats and folders. Only this chat's own and those in its folder are mentioned, without full paths.
 - Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
 - OpenAI-compatible routes now count every step of a turn that uses tools, so the ledger, spend limits and goals see the full input and cached tokens instead of only the last step's. A run whose provider keeps failing stops after 8 failed provider calls in total instead of up to 24, and its error says so. (#1293)
+- Narrowing a chat's access while a turn runs (for example Full access to Read only) now applies from the turn's next tool call: a write or command the narrower access forbids is refused or asks first. Widening still waits for the next turn, and changing access never stops the turn or its background work.
 
 ## 0.3.26
 

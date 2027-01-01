@@ -36,6 +36,9 @@ export interface AdapterRunInput {
   env?: Record<string, string>;
   /** #841: 'auto' reaches only routes Muster answers approvals for (autoApprovalSupported); any other route gets 'workspace'. */
   permissionMode: 'read-only' | 'workspace' | 'auto' | 'full';
+  /** H-5: the chat's access now, for routes that admit each tool call themselves. A mode narrower than `permissionMode`
+   *  applies from the next tool call; a wider one waits for the next turn. */
+  liveAccess?(): 'read-only' | 'workspace' | 'auto' | 'full';
   /** #653: the chat runs in the sandbox. permissionMode is then read-only, and routes that receive the sandbox tools also
    *  deny their own host shell and edit tools (Claude Code --disallowedTools, the OpenCode plan agent, Grok's rejections). */
   sandboxed?: boolean;

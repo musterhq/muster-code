@@ -57,6 +57,7 @@ import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type Remot
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
 import {providerAccessPolicy} from './provider-run-lifecycle.ts';
+import {narrowedAccess} from './access-narrowing.ts';
 import {forProvider, isScheduledRequest, type ConnectedSession, type OpenConnectedServices} from './connected-services.ts';
 import {appCallDecision} from '../shared/mcp-apps.ts';
 import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserProcessThreat} from './user-process-guard.ts';
@@ -920,7 +921,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const access = providerAccessPolicy(chat);
     // #841: Auto settles routine requests only on routes whose approvals Muster answers; any other route runs it as Workspace.
     // The route's own driver decides (the Messages lanes run only in Full access, so a saved lane never applies here).
-    const autoOn = access.permissionMode === 'auto' && autoApprovalSupported(selectedProvider.driver);
+    const autoOn = (mode: NonNullable<Chat['permissionMode']>) => mode === 'auto' && autoApprovalSupported(selectedProvider.driver);
+    // H-5: the turn keeps the access it was dispatched with, except that a narrower access the user picks mid-turn applies from
+    // the next tool call (checked at each approval request and each tool an adapter runs itself). Widening waits for the next turn.
+    const liveAccess = () => { try { const current = store.chat(chatId); return narrowedAccess(access.permissionMode, current ? providerAccessPolicy(current).permissionMode : 'read-only'); } catch { return 'read-only' as const; } };
     // Only Codex runs commands inside Muster's workspace sandbox; Claude Code runs them on the host.
     const autoSandboxed = selectedProvider.driver === 'codex-app-server';
     // A fork (or a replaced turn) starts a fresh provider conversation: carry the visible history once, bounded.
@@ -1099,7 +1103,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           const attemptPrompt=continuationPrompt ?? contextualPrompt;
           run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
-          contextWindow, attempts, ...(givenServices ? {connectedServices: givenServices} : {}),
+          contextWindow, attempts, liveAccess, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1333,9 +1337,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 questions.set(item.id, pending); questionsByProviderKey.set(providerKey, item.id); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: item.id, state: 'pending'});
               });
             }
+            const mode = liveAccess();
             if (isElicitationRequest(method)) {
               const server = elicitationServer(params);
-              const policy = elicitationPolicy(access.permissionMode, server);
+              const policy = elicitationPolicy(mode, server);
               if (policy !== 'ask') return elicitationResult(policy === 'accept');
               const text = elicitationText(params);
               const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
@@ -1351,7 +1356,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               });
               return elicitationResult(decision !== 'decline');
             }
-            if ((access.permissionMode !== 'workspace' && access.permissionMode !== 'auto' && access.permissionMode !== 'full') || !/^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method)) return undefined;
+            const approvalRequest = /^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method);
+            if (approvalRequest && mode === 'read-only' && access.permissionMode !== 'read-only') {
+              // H-5: access was narrowed to read-only mid-turn; a call the dispatch access allowed is refused, its row never reads "Ran …".
+              const refused = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = refused ? store.item(refused) : undefined;
+              if (row) { store.updateItem(row.id, row.text, row.status, {...row.data, executionDenied: true}); timeline(chatId); }
+              return {decision: 'decline'};
+            }
+            if (mode === 'read-only' || !approvalRequest) return undefined;
             // A change this run is allowed to make goes ahead only once its run-start baseline is recorded (bounded): the card
             // and the decision are never held or dropped, only the go-ahead, so late (background sub-agent) requests still get one.
             const afterBaseline = async <T extends {decision: string}>(answer: T): Promise<T> => { if (answer.decision !== 'decline') await domainHooks.beforeChange(chatId); return answer; };
@@ -1374,10 +1386,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             }
             if (toolPolicy?.effect === 'allow' && !threat && !taint) return afterBaseline({decision: 'accept'});
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
+            if ((mode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
-            if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
+            if (autoOn(mode) && !threat && !taint && toolPolicy?.effect !== 'ask') {
               const settled = autoApprove(method, params, change ?? params.changes, {cwd: run.remote?.run.root ?? run.cwd, allowlist: autoAllowlist(), sandboxed: autoSandboxed});
               if (settled) {
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
