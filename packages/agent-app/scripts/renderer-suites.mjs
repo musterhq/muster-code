@@ -85,6 +85,7 @@ export const excluded = {
   'fast-920.browser': 'real-Chrome layout of the composer\'s Fast row and the model list, built and run by tests/run-fast-920.mjs',
   'long-chat-layout-1262.browser': 'times typing and streaming with real layout in headless Chrome: built and run by tests/run-long-chat-layout-1262.mjs',
   'existing-ui-1265.browser': 'real-Chrome layout of the new-chat goal box and the inline diff Keep/Undo pill, built and run by tests/run-existing-ui-1265.mjs',
+  'pip-drag-1315.browser': 'trusted mouse and key input with real pointer capture in headless Chrome: built and run by tests/run-pip-drag-1315.mjs',
   'virtual-file-source.browser': 'needs real Chrome layout (scroll and row heights): built and run by tests/run-virtual-file-source.mjs, not by the linkedom renderer suites',
   'device-noun-dom-body': 'shared body imported by the device-noun-dom-win32 and device-noun-dom-linux entry files; it cannot run on its own',
   'model-viewer-dom': 'bundles the Draco decoder wasm inline, so it is built and run by tests/run-model-viewer-dom.mjs',

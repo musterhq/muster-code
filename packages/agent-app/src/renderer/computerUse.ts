@@ -160,6 +160,16 @@ export function bindAgentBrowser(sources: readonly PipSource[], binding: AgentBr
 }
 /** Cards in front-to-back order: sessions the user raised first (latest raise in front), the rest by recency. */
 export const orderPipSources = (sources: readonly PipSource[], raised: readonly string[]): PipSource[] => orderByRaise(sources, sessionKey, raised);
+/** #1315: the order the card elements are rendered in is the order the sessions first appeared, not recency. A frame that brings
+ * an app to the front only restyles the cards (depth and z-index); moving their elements would drop a drag's pointer capture.
+ * `seen` (session key → first-seen rank) is updated: new keys go last, keys no longer shown are forgotten. */
+export function firstSeenOrder<T>(items: readonly T[], keyOf: (item: T) => string, seen: Map<string, number>): T[] {
+  const keys = new Set(items.map(keyOf));
+  for (const key of [...seen.keys()]) if (!keys.has(key)) seen.delete(key);
+  let next = seen.size ? Math.max(...seen.values()) + 1 : 0;
+  for (const key of keys) if (!seen.has(key)) seen.set(key, next++);
+  return [...items].sort((a, b) => seen.get(keyOf(a))! - seen.get(keyOf(b))!);
+}
 /** A session is shown in exactly one place: while its tab is the visible one in the sidebar, its PiP card steps aside. */
 export const dockedSessions = (sources: readonly PipSource[], visibleTabId: string | null | undefined): Set<string> =>
   new Set(visibleTabId ? sources.filter(source => sessionTabId(source) === visibleTabId).map(sessionKey) : []);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DISCONNECTED_MS,ENDED_LINGER_MS,LIVE_MS,pipPhase,PIP_MAX,PIP_MIN,PIP_STACK_MAX,STACK_EDGE,STACK_GAP,STACK_PEEK,STALE_MS,applyComputerEvent,mergeSources,recentComputerSources,sourceKey,stackAnchor,stackHeight,stackWidth,clampPipWidth,computerUi,cornerPosition,frameFreshness,frameSource,latestComputerShot,pickSource,pipShouldShow,screenshotName,setMinimized,setPlacement,snapCorner,toolImageUrl} from '../src/renderer/computerUse.ts';
+import {DISCONNECTED_MS,ENDED_LINGER_MS,LIVE_MS,pipPhase,PIP_MAX,PIP_MIN,PIP_STACK_MAX,STACK_EDGE,STACK_GAP,STACK_PEEK,STALE_MS,applyComputerEvent,firstSeenOrder,mergeSources,recentComputerSources,sourceKey,stackAnchor,stackHeight,stackWidth,clampPipWidth,computerUi,cornerPosition,frameFreshness,frameSource,latestComputerShot,pickSource,pipShouldShow,screenshotName,setMinimized,setPlacement,snapCorner,toolImageUrl} from '../src/renderer/computerUse.ts';
 import type {TimelineItem} from '../src/shared/protocol.ts';
 import {activityApp,summarizeActivity} from '../src/renderer/components/activityGrouping.ts';
 
@@ -132,4 +132,14 @@ test('pip phase: only a live session has a PiP; it ends with an Ended linger and
   assert.equal(pipPhase(step,false,Date.now()),'gone');
   assert.equal(pipPhase(step,false,step.at+ENDED_LINGER_MS),'gone');
   assert.equal(pipPhase(undefined,true,0),'gone');
+});
+
+test('#1315: card elements keep the order the sessions first appeared in, whatever sent the newest frame',()=>{
+  const seen=new Map<string,number>(),id=(key:string)=>key;
+  assert.deepEqual(firstSeenOrder(['a'],id,seen),['a']);
+  assert.deepEqual(firstSeenOrder(['b','a'],id,seen),['a','b'],'a newer frame from b does not move it ahead of a');
+  assert.deepEqual(firstSeenOrder(['c','a','b'],id,seen),['a','b','c']);
+  assert.deepEqual(firstSeenOrder(['b','c','a'],id,seen),['a','b','c']);
+  assert.deepEqual(firstSeenOrder(['c','b'],id,seen),['b','c'],'a session that left is forgotten');
+  assert.deepEqual(firstSeenOrder(['a','c','b'],id,seen),['b','c','a'],'and comes back last');
 });

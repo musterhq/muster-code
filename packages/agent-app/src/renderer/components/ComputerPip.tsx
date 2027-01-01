@@ -10,7 +10,7 @@ import {rememberProfile} from './BrowserTab';
 import {ImageFile} from './ImageFile';
 import type {ComputerPermissions} from '../../shared/domains/computer-protocol';
 import {handlePreviewEvent} from '../previews';
-import {clearDropPoint,inlineVisibility,floatSession,deviceSources,PIP_STACK_MAX,agentBrowserBinding,bindAgentBrowser,liveViewTabId,STACK_PEEK,STACK_WIDTH,dockedSessions,formatAge,frameFreshness,hostOf,mergeSources,orderPipSources,pipPhase,type PipPhase,raiseSession,recentComputerSources,screenshotName,sessionKey,sessionTabId,setMinimized,setSnapshot,sourceKey,stackAnchor,stackHeight,stackWidth,toolImageUrl,useComputerUi,wireComputerEvents,type Box,type Freshness,type PipSource} from '../computerUse';
+import {clearDropPoint,inlineVisibility,floatSession,deviceSources,PIP_STACK_MAX,agentBrowserBinding,bindAgentBrowser,liveViewTabId,STACK_PEEK,STACK_WIDTH,dockedSessions,formatAge,frameFreshness,hostOf,mergeSources,firstSeenOrder,orderPipSources,pipPhase,type PipPhase,raiseSession,recentComputerSources,screenshotName,sessionKey,sessionTabId,setMinimized,setSnapshot,sourceKey,stackAnchor,stackHeight,stackWidth,toolImageUrl,useComputerUi,wireComputerEvents,type Box,type Freshness,type PipSource} from '../computerUse';
 import {PIP_MAX_WIDTH,PIP_MIN_WIDTH,clampPipPosition,clampPipWidth,clearPipPlacement,exceedsDragThreshold,loadPipPlacement,resizePipPlacement,savePipPlacement,type PipPoint,type PipRect,type PipSize} from '../pipLayout';
 import {AppGlyph} from './AppGlyph';
 import './pip.css';
@@ -168,49 +168,74 @@ function useStackAnchor(active:boolean,count:number,position:Placement|undefined
   return [anchor,setAnchor] as const;
 }
 
-/** Keep the grabbed pixel under the pointer. The final frame uses the release coordinates
- * even if a move was coalesced, and a drag never opens the underlying tab. */
+/** #1315: the whole stack is one drag owner. A press on any card starts it; once the pointer passes the drag threshold the
+ * stack element (which is never moved or re-parented) captures the pointer, and window listeners follow it. Only pointerup
+ * (drop), pointercancel and Escape end a drag: a re-render that moves card elements, or a lost capture, never cancels it.
+ * The grabbed pixel stays under the pointer, the drop uses the release coordinates even if a move was coalesced, and a drag
+ * never opens the underlying tab. Nothing is written back (anchor, placement) until the drop. */
 function usePipDrag(stack:React.RefObject<HTMLDivElement|null>,frozen:React.MutableRefObject<boolean>,onDrop:(target:PipPoint,width:number)=>void) {
-  const live=useRef<{id:number;start:PipPoint;box:DOMRect}|null>(null);
+  const live=useRef<{id:number;start:PipPoint;box:DOMRect;off:()=>void}|null>(null);
   const dragged=useRef(false);
-  const position=(event:React.PointerEvent<HTMLElement>)=>{
-    const drag=live.current;if(!drag||drag.id!==event.pointerId)return;
-    const point={x:event.clientX,y:event.clientY};
-    if(!dragged.current&&!exceedsDragThreshold(drag.start,point))return;
-    dragged.current=true;
-    return keepInWindow({x:drag.box.left+point.x-drag.start.x,y:drag.box.top+point.y-drag.start.y},drag.box);
+  const [dragging,setDragging]=useState(false);
+  const drop=useRef(onDrop);drop.current=onDrop;
+  const target=(drag:{start:PipPoint;box:DOMRect},point:PipPoint,height=drag.box.height)=>
+    keepInWindow({x:drag.box.left+point.x-drag.start.x,y:drag.box.top+point.y-drag.start.y},{width:drag.box.width,height});
+  const end=(release?:PipPoint)=>{
+    const drag=live.current;if(!drag)return;
+    live.current=null;drag.off();frozen.current=false;
+    const el=stack.current;
+    try{if(el?.hasPointerCapture(drag.id))el.releasePointerCapture(drag.id);}catch{}
+    if(release&&dragged.current){
+      const next=target(drag,release,el?.getBoundingClientRect().height);
+      // Paint the drop spot before the transform goes, so no frame shows the stack back at its old spot.
+      if(el){el.style.top=next.y+'px';el.style.right=Math.max(0,window.innerWidth-next.x-drag.box.width)+'px';}
+      drop.current(next,drag.box.width);
+    }
+    if(el){el.classList.remove('is-dragging');el.style.transform='';}
+    setDragging(false);
   };
-  const finish=()=>{
-    live.current=null;frozen.current=false;
-    const el=stack.current;if(el){el.classList.remove('is-dragging');el.style.transform='';}
-  };
+  useEffect(()=>()=>{live.current?.off();live.current=null;frozen.current=false;},[]);
   return {
+    dragging,
     wasDrag:()=>dragged.current,
     onPointerDown:(event:React.PointerEvent<HTMLElement>)=>{
-      if(!stack.current||event.button!==0||!event.isPrimary)return;
+      const el=stack.current,card=(event.target as Element|null)?.closest?.('.pip-card-main');
+      if(!el||live.current||event.button!==0||!event.isPrimary||!card||!el.contains(card)||card.closest('.pip-card.is-docked'))return;
       dragged.current=false;frozen.current=true;
-      live.current={id:event.pointerId,start:{x:event.clientX,y:event.clientY},box:stack.current.getBoundingClientRect()};
-      event.currentTarget.setPointerCapture(event.pointerId);
+      const id=event.pointerId,start={x:event.clientX,y:event.clientY};
+      const move=(e:PointerEvent)=>{
+        const drag=live.current;if(!drag||e.pointerId!==id)return;
+        const point={x:e.clientX,y:e.clientY};
+        if(!dragged.current){
+          if(!exceedsDragThreshold(start,point))return;
+          dragged.current=true;setDragging(true);el.classList.add('is-dragging');
+          // Captured only once it is a drag, so a plain click still lands on the card it pressed.
+          try{el.setPointerCapture(id);}catch{}
+        }
+        const next=target(drag,point);
+        el.style.transform=`translate3d(${next.x-drag.box.left}px,${next.y-drag.box.top}px,0)`;
+      };
+      const up=(e:PointerEvent)=>{if(e.pointerId===id)end({x:e.clientX,y:e.clientY});};
+      const cancel=(e:PointerEvent)=>{if(e.pointerId===id)end();};
+      const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&dragged.current){e.preventDefault();e.stopPropagation();end();}};
+      window.addEventListener('pointermove',move);
+      window.addEventListener('pointerup',up);
+      window.addEventListener('pointercancel',cancel);
+      window.addEventListener('keydown',key,true);
+      const off=()=>{
+        window.removeEventListener('pointermove',move);
+        window.removeEventListener('pointerup',up);
+        window.removeEventListener('pointercancel',cancel);
+        window.removeEventListener('keydown',key,true);
+      };
+      live.current={id,start,box:el.getBoundingClientRect(),off};
     },
-    onPointerMove:(event:React.PointerEvent<HTMLElement>)=>{
-      const next=position(event),el=stack.current,drag=live.current;
-      if(!next||!el||!drag)return;
-      el.classList.add('is-dragging');
-      el.style.transform=`translate3d(${next.x-drag.box.left}px,${next.y-drag.box.top}px,0)`;
-    },
-    onPointerUp:(event:React.PointerEvent<HTMLElement>)=>{
-      if(live.current?.id!==event.pointerId)return;
-      const next=position(event);
-      if(next)onDrop(next,live.current.box.width);
-      finish();
-    },
-    onPointerCancel:finish,
   };
 }
 
 type DragHandlers=ReturnType<typeof usePipDrag>;
 /** One live thumbnail in the cluster. Front card opens its tab; a back card comes to the front. */
-function PipCard({source,depth,count,docked,freshness,owner,now,drag}:{source:PipSource;depth:number;count:number;docked:boolean;freshness:Freshness;owner:'agent'|'user';now:number;drag:DragHandlers}) {
+function PipCard({source,depth,count,docked,freshness,owner,now,drag}:{source:PipSource;depth:number;count:number;docked:boolean;freshness:Freshness;owner:'agent'|'user';now:number;drag:Pick<DragHandlers,'wasDrag'>}) {
   const {url,failed:imageFailed}=useShot(source);
   const isDevice=source.target==='device'&&!!source.deviceId;
   const ended=freshness==='ended';
@@ -224,7 +249,7 @@ function PipCard({source,depth,count,docked,freshness,owner,now,drag}:{source:Pi
   return <div className={`pip-card${front?' is-front':''}${front&&owner==='user'?' is-user':''}${docked?' is-docked':''}`} style={{'--depth':docked?0:depth,zIndex:docked?0:count-depth} as React.CSSProperties} data-session={sessionKey(source)} data-docked={docked||undefined}>
     <button type="button" className="pip-card-main" tabIndex={docked?-1:0} title={tip} data-status={status}
       aria-label={front?`Open ${title} in the sidebar: ${source.failed?`failed, ${source.failed}`:source.label}`:`Bring ${title} to the front`}
-      onPointerDown={drag.onPointerDown} onPointerMove={drag.onPointerMove} onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onLostPointerCapture={drag.onPointerCancel} onClick={click}>
+      onClick={click}>
       {isDevice?<Suspense fallback={<span className="pip-empty is-starting"><span className="pip-skeleton" aria-hidden="true"/></span>}><LazyDeviceThumb deviceId={source.deviceId!} active={front&&!docked}/></Suspense>
         :url?<img src={url} alt="" draggable={false} decoding="async"/>:<span className={`pip-empty${ended||imageFailed?'':' is-starting'}`} role="status">{ended||imageFailed?<span className="pip-empty-text">{imageFailed?'Preview unavailable':'No preview captured'}</span>:<><span className="pip-skeleton" aria-hidden="true"/><span className="pip-empty-text">Starting…</span></>}</span>}
       {ended&&<span className="pip-ended-badge">Ended</span>}
@@ -364,6 +389,9 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
   useEffect(()=>wireComputerEvents(handlePreviewEvent),[]);
   useEffect(()=>wireDeviceEvents(),[]);
   const cards=useMemo(()=>orderPipSources(sources,ui.raised).slice(0,PIP_STACK_MAX),[sources,ui.raised]);
+  // Front-to-back is style (depth, z-index); the elements keep a stable order so a new frame never moves them (#1315).
+  const firstSeen=useRef(new Map<string,number>());
+  const rendered=useMemo(()=>firstSeenOrder(cards,sessionKey,firstSeen.current),[cards]);
   const docked=useMemo(()=>dockedSessions(cards,paneVisible?visibleTabId:null),[cards,visibleTabId,paneVisible]);
   const dockedKey=docked.values().next().value;
   useLayoutEffect(()=>{onDocked?.(dockedKey);},[dockedKey,onDocked]);
@@ -463,16 +491,16 @@ export function ComputerPip({paneVisible=true,onDocked}:{paneVisible?:boolean; o
   const setOwner=async(next:'agent'|'user')=>{setBusy(true);try{if(deviceSession)await invoke('devices.control',{id:deviceSession.deviceId,owner:next});else await invoke('computer.control',{chatId:source.chatId,owner:next});}catch(cause){notifyError(cause);}finally{setBusy(false);}};
   if(!open.length && !docked.size)return null;
   if(!open.length) return <div className="pip-stack is-empty" aria-hidden="true" ref={stack} style={{top:anchor.top,right:anchor.right,width:anchor.width}}>
-    <div className="pip-cards" style={{height:stackHeight(anchor.width,1)}}>{cards.map(card=><PipCard key={sourceKey(card)} source={card} depth={0} count={1} docked freshness={freshness} owner={owner} now={now} drag={drag}/>)}</div>
+    <div className="pip-cards" style={{height:stackHeight(anchor.width,1)}}>{rendered.map(card=><PipCard key={sourceKey(card)} source={card} depth={0} count={1} docked freshness={freshness} owner={owner} now={now} drag={drag}/>)}</div>
   </div>;
   if(ui.minimized) return <button type="button" className={`pip-pill is-${freshness}`} style={{top:anchor.top,right:anchor.right}} title={`Show the live view · ${source.label}`} aria-label={`Show computer use: ${source.label}`} onClick={()=>setMinimized(false)}>
     <span className="pip-dot" aria-hidden="true"/><AppGlyph app={source.app} target={source.target} size={14}/><span className="pip-pill-title">{title}</span>{open.length>1&&<span className="pip-pill-count">+{open.length-1}</span>}
   </button>;
   const peek=STACK_PEEK*(open.length-1);
   const depthOf=new Map(open.map((card,index)=>[sessionKey(card),index] as const));
-  return <div ref={stack} className={`pip-stack is-${freshness}${position?' is-placed':''}`} style={{top:anchor.top,right:anchor.right,width:anchor.width}} role="region" aria-label={`Computer use: ${open.map(sourceTitle).join(', ')}`} data-owner={owner} data-count={open.length}>
+  return <div ref={stack} className={`pip-stack is-${freshness}${position?' is-placed':''}${drag.dragging?' is-dragging':''}`} style={{top:anchor.top,right:anchor.right,width:anchor.width}} onPointerDown={drag.onPointerDown} role="region" aria-label={`Computer use: ${open.map(sourceTitle).join(', ')}`} data-owner={owner} data-count={open.length}>
     <div className="pip-cards" style={{height:stackHeight(anchor.width,open.length)}}>
-      {cards.map(card=>{const key=sessionKey(card),isDocked=docked.has(key)||key===ui.inlineSession;return <PipCard key={sourceKey(card)} source={card} depth={depthOf.get(key)??0} count={open.length} docked={isDocked} freshness={freshness} owner={owner} now={now} drag={drag}/>;})}
+      {rendered.map(card=>{const key=sessionKey(card),isDocked=docked.has(key)||key===ui.inlineSession;return <PipCard key={sourceKey(card)} source={card} depth={depthOf.get(key)??0} count={open.length} docked={isDocked} freshness={freshness} owner={owner} now={now} drag={drag}/>;})}
     </div>
     <div className="pip-controls" style={{top:peek+6}}>
       {ui.floatingSession===sessionKey(source)&&running&&<Tip label="Return preview to chat"><button type="button" className="pip-control" aria-label="Return preview to chat" onClick={()=>floatSession()}><PictureInPicture2 size={14}/></button></Tip>}
