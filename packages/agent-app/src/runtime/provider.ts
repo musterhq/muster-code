@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import {awaitProviderListing,configuredProviderInstances,providerDataDir,providerListingsSettled,providerNode,type ProviderInstance,revalidateProviderInstances} from './provider-instances.ts';
 import {createAdapterCatalog,type AdapterCatalog} from './adapters/index.ts';
 import {readOwnedCommandOutputs} from './command-output-recovery.ts';
+import {narrowedAccess} from './access-narrowing.ts';
 import {authFailureStatus, authRecovery, coreBudgetOptions, classifyProviderFailure, lifecycleDiagnostic, requestWhileOwned, providerAccessPolicy, type ProviderBudgets, type ProviderRecovery} from './provider-run-lifecycle.ts';
 import {currentProviderUsage, formatResetEta} from './provider-usage.ts';
 import {asSentence} from './admission-retry.ts';
@@ -102,6 +103,8 @@ export interface ProviderInput {
   onSuggestion?(text: string): void;
   /** `options` come from the adapter, never from the provider's parameters: policyOnly asks only for the rules, the guard and a card for a threat or an ask (an adapter that runs its own tools). */
   onRequest(method: string, params: Record<string, unknown>, options?: {policyOnly?: boolean}): Promise<RequestResult>;
+  /** H-5: the chat's effective access now (providerAccessPolicy of the stored chat). Routes that admit each tool call themselves (HTTP) apply a narrower one from the next call. */
+  liveAccess?(): ChatPermissionMode;
   /** The saved provider thread could not be resumed and a fresh one starts. Returns text (a digest of the earlier
    *  conversation) to send ahead of this turn's prompt. `reason` says why (#910, recorded with the notice). */
   onThreadReset?(previousThreadId: string, reason?: ThreadResetReason): string | undefined;
@@ -312,11 +315,13 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
     // A slash command must open the message to be expanded, so a turn that also carries the earlier conversation (a lane
     // seed) keeps the inlined form: the summary has to stay in the thread.
     const native = (lane?.driver ?? route.info.driver) === CLAUDE_CODE_LANE_DRIVER && input.claudeCommand && !lane?.seed?.trim() ? input.claudeCommand : undefined;
+    const routeAccess = (mode: ChatPermissionMode) => mode === 'auto' && !autoApprovalSupported(lane?.driver ?? route.info.driver) ? 'workspace' : mode;
     const browser = adapterBrowser(lane?.driver ?? route.info.driver, input.chat.mode, input.developerInstructions, input.configOverrides, subagentSupport(lane?.driver ?? route.info.driver) !== 'none', access.permissionMode);
     const instructions = native?.context ? [browser.instructions, native.context].filter(Boolean).join('\n\n') : browser.instructions;
     try {
       const result = await adapter.run({
-        chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: access.permissionMode === 'auto' && !autoApprovalSupported(lane?.driver ?? route.info.driver) ? 'workspace' : access.permissionMode, signal: owned.controller.signal,
+        chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: routeAccess(access.permissionMode), signal: owned.controller.signal,
+        ...(input.liveAccess ? {liveAccess: () => routeAccess(narrowedAccess(access.permissionMode, input.liveAccess!()))} : {}),
         contextWindow: input.contextWindow ?? route.info.models.find(entry => entry.id === model)?.contextWindow,
         ...(input.attempts ? {attempts: input.attempts} : {}),
         ...(sandboxedRun(input.configOverrides) ? {sandboxed: true} : {}),

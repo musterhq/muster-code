@@ -124,7 +124,11 @@ export function runSoffice(soffice: string, args: string[], timeoutMs = CONVERT_
   // Deny network to document parsers on the supported macOS host. This is not a full filesystem sandbox. Only IP traffic
   // is denied: `network*` also blocks the local socket soffice talks to itself over, and it then exits 0 with no PDF (#789).
   const isolated=process.platform==='darwin';
-  const child = spawn(isolated?'/usr/bin/sandbox-exec':soffice, isolated?['-p',SOFFICE_SANDBOX,soffice,...args]:args, { stdio: 'ignore', detached: process.platform !== 'win32' });
+  const child = spawn(isolated?'/usr/bin/sandbox-exec':soffice, isolated?['-p',SOFFICE_SANDBOX,soffice,...args]:args, { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
+  // stderr says why a conversion failed (for example "source file could not be loaded"); keep its tail for the error.
+  let stderr = '';
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-SOFFICE_STDERR_LIMIT); });
   const kill = () => {
     try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* already dead */ }
     try { child.kill('SIGKILL'); } catch { /* already dead */ }
@@ -137,9 +141,16 @@ export function runSoffice(soffice: string, args: string[], timeoutMs = CONVERT_
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
     if (code === 0) resolve();
-    else reject(new Error(`LibreOffice exited with code ${code}.`));
+    else reject(new Error(sofficeExitMessage(code, stderr)));
   });
   return promise;
+}
+
+const SOFFICE_STDERR_LIMIT = 2000;
+/** "LibreOffice exited with code N." plus what soffice wrote to stderr, on the lines after it. */
+export function sofficeExitMessage(code: number | null, stderr: string): string {
+  const detail = stderr.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-6).join('\n');
+  return `LibreOffice exited with code ${code}.${detail ? `\n${detail}` : ''}`;
 }
 
 // --- Core ---

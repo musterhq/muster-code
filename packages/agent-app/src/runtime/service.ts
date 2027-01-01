@@ -57,6 +57,7 @@ import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type Remot
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
 import {providerAccessPolicy} from './provider-run-lifecycle.ts';
+import {narrowedAccess} from './access-narrowing.ts';
 import {forProvider, isScheduledRequest, type ConnectedSession, type OpenConnectedServices} from './connected-services.ts';
 import {appCallDecision} from '../shared/mcp-apps.ts';
 import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserProcessThreat} from './user-process-guard.ts';
@@ -103,7 +104,7 @@ import { findBinary } from './adapters/shared.ts';
 import { ASK_MCP, ASK_USER_METHOD, ASK_USER_SPEC, ASK_QUESTION_ID, askUserAnswerMessage, askUserCard, askUserReply, askUserRunOverrides, isNonBlockingQuestion, parseAskUser } from './ask-user.ts';
 import { plural } from '../shared/wording.ts';
 import { device } from '../shared/device-noun.ts';
-import type { RemoteAgentRun } from './domains/types.ts';
+import type { RemoteAgentRun, TakeoverPause } from './domains/types.ts';
 /** #147: the commands that touch a folder's files or repository. */
 const REMOTE_ROUTED = /^(?:files|git|review|github|ci)\./;
 
@@ -136,6 +137,12 @@ function detail(value: unknown): string {
 }
 interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
+interface PendingTakeover { chatId: string; itemId: string; createdAt: number; expiresAt: number; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
+/** #906: the notice of a run paused while the person has control of its computer or browser. */
+const TAKEOVER_NOTICE = 'computer-takeover';
+const TAKEOVER_PAUSED_TEXT = 'You have control. The agent is paused and carries on when you hand control back.';
+const TAKEOVER_RESUME_TEXT = 'The person handed control back to you. Carry on with the task from where you paused. Read the page or app again first: what it showed and its element numbers may have changed while they had control.';
+const takeoverExpiredReason = (minutes: number) => `The run ended: you kept control of the agent's computer or browser for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} without handing it back, so it stopped waiting. Nothing more was done. Send a message to carry on.`;
 interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number }
 /** `null` answers mean the question was dismissed, expired or interrupted: the provider gets a cancel, never empty answers. */
 type QuestionAnswers = Record<string, {answers: string[]}> | null;
@@ -248,6 +255,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** #920: what the newest Fast request in each chat came to, for the composer and for saying it in the transcript only once. */
   const fastOutcomes = new Map<string, {status: FastDecision['status']; reason: string; at: string}>();
   const approvals = new Map<string, PendingApproval>();
+  /** #906: runs paused while the person has control, by chat. */
+  const takeovers = new Map<string, PendingTakeover>();
   const questions = new Map<string, PendingQuestionRequest>();
   const questionsByProviderKey = new Map<string, string>();
   let questionSequence = 0;
@@ -522,6 +531,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const now = Date.now(), due: Array<Promise<void>> = [];
     for (const [itemId, pending] of [...approvals]) if (pending.expiresAt <= now) due.push(expireDue(itemId, pending, () => approvals.get(itemId) === pending, () => finishApproval(itemId, pending, 'decline', 'expired')));
     for (const [itemId, pending] of [...questions]) if (pending.expiresAt <= now) due.push(expireDue(itemId, pending, () => questions.get(itemId) === pending, () => finishQuestion(itemId, pending, null, 'expired')));
+    for (const [chatId, pending] of [...takeovers]) if (pending.expiresAt <= now) due.push(expireDue(pending.itemId, pending, () => takeovers.get(chatId) === pending, () => finishTakeover(pending, 'expired')));
     await Promise.all(due); return due.length;
   }
   /** Why an approval or question can no longer be answered, or null while it still applies. A live handler means the provider is still waiting; the step it was for must also still be unfinished. */
@@ -585,6 +595,73 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     pending.resolve(answers); pending.waiters.splice(0).forEach(resolve => resolve(answers));
     domainHooks.attention({chatId: pending.chatId, itemId, state: 'settled'});
     if (unattended) { const active = runs.get(pending.chatId); if (active) void interruptRun(pending.chatId, active).catch(() => undefined); }
+  }
+  // ── #906: a run paused while the person has control of its computer or browser ──
+  /** When the take-control lease refuses an agent's computer or browser call, the run is told to stop and waits here, like
+   *  an approval: the same attention window and expiry timer (armExpiry), kept in the transcript as a pending notice so a
+   *  restart re-arms it. Hand back queues the run's continuation in its chat; the window running out ends it with the reason. */
+  async function pauseForTakeover(chatId: string): Promise<TakeoverPause | null> {
+    const chat = store.chat(chatId);
+    if (disposed || closing || !chat || chat.archived) return null;
+    const existing = takeovers.get(chatId);
+    if (existing) return takeoverView(existing);
+    const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
+    const again = takeovers.get(chatId);
+    if (again) return takeoverView(again);
+    if (disposed || closing) return null;
+    const item = store.appendItem(chatId, 'notice', TAKEOVER_PAUSED_TEXT, 'pending', {kind: TAKEOVER_NOTICE, expiresAt: new Date(expiresAt).toISOString(), ...(unattendedMinutes ? {unattendedMinutes} : {})});
+    const pending = armTakeover(chatId, item.id, Date.parse(item.createdAt) || Date.now(), expiresAt, unattendedMinutes);
+    timeline(chatId); state();
+    domainHooks.takeoverChanged({chatId, state: 'paused'});
+    return takeoverView(pending);
+  }
+  function armTakeover(chatId: string, itemId: string, createdAt: number, expiresAt: number, unattendedMinutes?: number): PendingTakeover {
+    const pending: PendingTakeover = {chatId, itemId, createdAt, expiresAt, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
+    takeovers.set(chatId, pending);
+    armExpiry(itemId, pending, () => takeovers.get(chatId) === pending, () => finishTakeover(pending, 'expired'));
+    return pending;
+  }
+  const takeoverView = (pending: PendingTakeover): TakeoverPause => ({chatId: pending.chatId, itemId: pending.itemId, expiresAt: new Date(pending.expiresAt).toISOString()});
+  function finishTakeover(pending: PendingTakeover, outcome: 'resumed' | 'expired'): void {
+    if (takeovers.get(pending.chatId) !== pending) return;
+    clearTimeout(pending.timer); takeovers.delete(pending.chatId);
+    const {chatId, itemId} = pending, item = store.item(itemId), chat = store.chat(chatId);
+    if (outcome === 'expired') {
+      const minutes = pending.unattendedMinutes ?? Math.max(1, Math.round((pending.expiresAt - pending.createdAt) / 60_000));
+      const reason = takeoverExpiredReason(minutes);
+      if (item) store.updateItem(itemId, reason, 'expired', {...item.data, expiredReason: pending.unattendedMinutes ? 'unattended-timeout' : 'timeout'});
+      timeline(chatId); state();
+      domainHooks.takeoverChanged({chatId, state: 'expired', reason});
+      // The agent was told to stop; one that kept working is stopped now.
+      const active = runs.get(chatId); if (active) void interruptRun(chatId, active).catch(() => undefined);
+      return;
+    }
+    // The person stopped the run themselves while they had control: Hand back gives control back and nothing carries on.
+    const carryOn = !!chat && !chat.archived && chat.status !== 'interrupted';
+    if (item) store.updateItem(itemId, carryOn ? 'You handed control back, so the agent carried on.' : 'You handed control back. The run was stopped, so it did not carry on.', 'completed', {...item.data, outcome: carryOn ? 'resumed' : 'stopped'});
+    timeline(chatId); state();
+    if (!carryOn) return;
+    domainHooks.takeoverChanged({chatId, state: 'resumed'});
+    try { enqueue(chatId, {text: TAKEOVER_RESUME_TEXT, requestId: `takeover-resume-${itemId}`.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128), attachmentIds: []}); }
+    catch (error) { store.appendItem(chatId, 'notice', `You handed control back, but the run could not carry on: ${error instanceof Error ? error.message : String(error)} Send a message to continue.`, 'completed', {kind: TAKEOVER_NOTICE, outcome: 'failed'}); timeline(chatId); state(); }
+  }
+  function resumeAfterTakeover(chatId: string): boolean {
+    const pending = takeovers.get(chatId);
+    if (!pending) return false;
+    finishTakeover(pending, 'resumed');
+    return true;
+  }
+  domainHooks.hooks.setTakeover?.({
+    pause: pauseForTakeover,
+    resume: resumeAfterTakeover,
+    paused: chatId => { const pending = takeovers.get(chatId); return pending ? takeoverView(pending) : null; },
+  });
+  // A restart keeps a paused run paused: its notice holds the deadline, and a past one expires through the same path.
+  for (const item of store.pendingNotices(TAKEOVER_NOTICE)) {
+    const chat = store.chat(item.chatId), expiresAt = Date.parse(String(item.data?.expiresAt ?? ''));
+    if (!chat || chat.archived || !Number.isFinite(expiresAt) || takeovers.has(item.chatId)) { store.updateItem(item.id, item.text, 'expired', {...item.data, expiredReason: 'stale'}); continue; }
+    const unattendedMinutes = typeof item.data?.unattendedMinutes === 'number' ? item.data.unattendedMinutes : undefined;
+    armTakeover(item.chatId, item.id, Date.parse(item.createdAt) || Date.now(), expiresAt, unattendedMinutes);
   }
   // ── ask_user: non-blocking questions ─────────────────────────────────────
   /** Posts the question card and answers the tool at once with the default. Never waits, in any access mode. */
@@ -877,7 +954,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // #1239: a new message is the person's own way on; an interrupted chat's Resume offer goes away.
     if (autoResume.get(chatId)?.kind === 'restart' && autoResume.get(chatId)?.state === 'off') autoResume.delete(chatId);
     const project = chat.projectId ? store.snapshot().projects.find(p => p.id === chat.projectId) : undefined;
-    const context = project ? `Project: ${project.name}\nShared goal: ${project.goal || '(not set)'}` : '';
+    // #1301: a Project's name and goal ride in the projects domain's packet (masked, bounded, inside its <context> block,
+    // no goal for an archived Project); nothing about the Project is added raw here.
     const skillContext = [...attachedSkills.map(entry => selectedSkillBlock(entry, prompt)), invokedPluginContext(plugins)].filter(Boolean).join('\n\n');
     // #729: the first picked Claude Code skill or command that Claude Code reaches by its name; a Claude Code run sends it as
     // `/<name> <request>` for Claude Code to expand. One a same-named skill or personal entry shadows is inlined, as picked.
@@ -920,7 +998,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const access = providerAccessPolicy(chat);
     // #841: Auto settles routine requests only on routes whose approvals Muster answers; any other route runs it as Workspace.
     // The route's own driver decides (the Messages lanes run only in Full access, so a saved lane never applies here).
-    const autoOn = access.permissionMode === 'auto' && autoApprovalSupported(selectedProvider.driver);
+    const autoOn = (mode: NonNullable<Chat['permissionMode']>) => mode === 'auto' && autoApprovalSupported(selectedProvider.driver);
+    // H-5: the turn keeps the access it was dispatched with, except that a narrower access the user picks mid-turn applies from
+    // the next tool call (checked at each approval request and each tool an adapter runs itself). Widening waits for the next turn.
+    const liveAccess = () => { try { const current = store.chat(chatId); return narrowedAccess(access.permissionMode, current ? providerAccessPolicy(current).permissionMode : 'read-only'); } catch { return 'read-only' as const; } };
     // Only Codex runs commands inside Muster's workspace sandbox; Claude Code runs them on the host.
     const autoSandboxed = selectedProvider.driver === 'codex-app-server';
     // A fork (or a replaced turn) starts a fresh provider conversation: carry the visible history once, bounded.
@@ -1046,9 +1127,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // Static context (project packet, directives, recalled notes, the process note) rides in the user message, which
         // the provider keeps in its thread. Send each unchanged block once per provider thread, not on every turn.
         // Attached skills and a fork digest are per-request and always sent.
-        const projectBlock: ContextBlock | undefined = context ? {label:'project', text:context} : undefined;
         const ownershipBlock: ContextBlock | undefined = ownership ? {label:'processes', text:ownership} : undefined;
-        const staticBlocks = [projectBlock, ...contributed.blocks, ownershipBlock].filter((block): block is ContextBlock => !!block);
+        const staticBlocks = [...contributed.blocks, ownershipBlock].filter((block): block is ContextBlock => !!block);
         const dispatchThread = digest ? null : chat.providerThreadId ?? null;
         const pendingBlocks = new Set(contextLedger.pending(chatId, dispatchThread, staticBlocks));
         let compactedInRun = false;
@@ -1060,7 +1140,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const sent = (block: ContextBlock | undefined) => block && pendingBlocks.has(block) ? block.text : '';
         // Per-turn notes (a goal's token budget) ride in the message, never in the developer instructions: those key the
         // warm app-server, so a line that changes every turn would restart it every turn.
-        const preamble = [sent(projectBlock), digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
+        const preamble = [digest, asks, skillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext].filter(Boolean).join('\n\n');
         let threadReset = false;
         /** #910: the lane the router's answer picked for a new conversation; remembered for this model once the turn completes. */
         let laneChoice: {model: string; driver: string | null} | undefined;
@@ -1069,7 +1149,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // A slash command must be the whole message, so its turn's context moves to the system prompt. A fork's digest
         // has to stay in the thread and images ride in the message, so those turns keep the inlined form.
         const claudeCommand = claudeEntry && !digest && !images.length ? {text: [`/${claudeEntry.name}`, commandArguments(prompt, claudeEntry.name)].filter(Boolean).join(' '),
-          context: [sent(projectBlock), nativeSkillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext, fileLines].filter(Boolean).join('\n\n')} : undefined;
+          context: [nativeSkillContext, ...contributed.blocks.map(sent), sent(ownershipBlock), runOptions.turnContext, fileLines].filter(Boolean).join('\n\n')} : undefined;
         /** The transcript shows the command’s run once, when Claude Code reports it expanded the command. */
         let nativeCommandRan = false;
         let retryNotice: TimelineItem | undefined;
@@ -1099,7 +1179,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
           const attemptPrompt=continuationPrompt ?? contextualPrompt;
           run.providerAttempt = Symbol();
           return provider.run({ chat: {...(continuationPrompt ? store.chat(chatId)! : chat),providerTurnId:undefined,recovery:undefined}, cwd, ...(run.remote ? {remote: run.remote.run} : {}), prompt: directive ? attemptPrompt+'\n\n'+directive : attemptPrompt,
-          contextWindow, attempts, ...(givenServices ? {connectedServices: givenServices} : {}),
+          contextWindow, attempts, liveAccess, ...(givenServices ? {connectedServices: givenServices} : {}),
           ...(images.length ? {images} : {}), ...(effort ?? runOptions.reasoningEffort ? {reasoningEffort: effort ?? runOptions.reasoningEffort} : {}), ...(fastChoice(chatId) ? {fast: true} : {}), onFastDecision: decision => noteFastDecision(chatId, decision), ...(requestsConnectors(prompt) || pluginReloads.wantsConnectors(chatId) ? {connectorsRequested: true, connectorNames: [...requestedConnectorNames(prompt), ...pluginReloads.connectorNames(chatId)]} : {}),
           ...(runOptions.configOverrides ? {configOverrides: runOptions.configOverrides as Record<string, string | number | boolean | string[]>} : {}), ...(runOptions.developerInstructions ? {developerInstructions: runOptions.developerInstructions} : {}),
           ...(!continuationPrompt && claudeCommand ? {claudeCommand} : {}),
@@ -1333,9 +1413,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
                 questions.set(item.id, pending); questionsByProviderKey.set(providerKey, item.id); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: item.id, state: 'pending'});
               });
             }
+            const mode = liveAccess();
             if (isElicitationRequest(method)) {
               const server = elicitationServer(params);
-              const policy = elicitationPolicy(access.permissionMode, server);
+              const policy = elicitationPolicy(mode, server);
               if (policy !== 'ask') return elicitationResult(policy === 'accept');
               const text = elicitationText(params);
               const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
@@ -1351,7 +1432,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               });
               return elicitationResult(decision !== 'decline');
             }
-            if ((access.permissionMode !== 'workspace' && access.permissionMode !== 'auto' && access.permissionMode !== 'full') || !/^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method)) return undefined;
+            const approvalRequest = /^item\/(commandExecution|fileChange|mcpToolCall)\/requestApproval$/.test(method);
+            if (approvalRequest && mode === 'read-only' && access.permissionMode !== 'read-only') {
+              // H-5: access was narrowed to read-only mid-turn; a call the dispatch access allowed is refused, its row never reads "Ran …".
+              const refused = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = refused ? store.item(refused) : undefined;
+              if (row) { store.updateItem(row.id, row.text, row.status, {...row.data, executionDenied: true}); timeline(chatId); }
+              return {decision: 'decline'};
+            }
+            if (mode === 'read-only' || !approvalRequest) return undefined;
             // A change this run is allowed to make goes ahead only once its run-start baseline is recorded (bounded): the card
             // and the decision are never held or dropped, only the go-ahead, so late (background sub-agent) requests still get one.
             const afterBaseline = async <T extends {decision: string}>(answer: T): Promise<T> => { if (answer.decision !== 'decline') await domainHooks.beforeChange(chatId); return answer; };
@@ -1374,10 +1462,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             }
             if (toolPolicy?.effect === 'allow' && !threat && !taint) return afterBaseline({decision: 'accept'});
             // options.policyOnly (set by the adapter, never read from the provider's params): an adapter that runs its own tools (HTTP routes) only wants the rules, the guard and a card for a threat or an ask; workspace edits inside the folder do not need a card.
-            if ((access.permissionMode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
+            if ((mode === 'full' || options?.policyOnly === true) && !threat && !taint && toolPolicy?.effect !== 'ask') return afterBaseline({decision: 'accept'});
             const change = typeof params.itemId === 'string' && toolIds.has(params.itemId) ? store.item(toolIds.get(params.itemId)!)?.data?.changes : params.changes;
             // #841: Auto settles a routine request (a read, an edit inside the folder, a safe or allowlisted command) and says so on its row.
-            if (autoOn && !threat && !taint && toolPolicy?.effect !== 'ask') {
+            if (autoOn(mode) && !threat && !taint && toolPolicy?.effect !== 'ask') {
               const settled = autoApprove(method, params, change ?? params.changes, {cwd: run.remote?.run.root ?? run.cwd, allowlist: autoAllowlist(), sandboxed: autoSandboxed});
               if (settled) {
                 const rowId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined, row = rowId ? store.item(rowId) : undefined;
@@ -3019,6 +3107,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     onBrandWanted(null);
     if (archiveTimer) clearInterval(archiveTimer);
     for (const timer of resumeTimers.values()) clearTimeout(timer); resumeTimers.clear();
+    // #906: paused runs stay paused in the transcript; the next start re-arms them.
+    for (const pending of takeovers.values()) clearTimeout(pending.timer);
     disposal = (async () => {
       watcher.dispose(); watchedFolders.clear();
       for (const [chatId, run] of runs) {
@@ -3027,7 +3117,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // question, one the user was already stopping, or a continuation that was itself cut short.
         const prior = autoResume.get(chatId), chat = store.chat(chatId);
         if (!run.stopped) run.quit = true;
-        if (chat && !run.stopped && !approvalsFor(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
+        if (chat && !run.stopped && !approvalsFor(chatId) && !takeovers.has(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
           run.shutdown = true;
           autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});
         }

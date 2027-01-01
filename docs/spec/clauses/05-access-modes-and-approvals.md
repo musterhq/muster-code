@@ -37,6 +37,11 @@ Boundaries:
 | [MUS-SPEC-05-841F](05-access-modes-and-approvals.md#mus-spec-05-841f) | Environment prefixes, rg preprocessors, git config and output options, writing or executing sed scripts, sort helpers and tools that write output still ask in Auto; project code (tests, scripts, linters) settles only inside Codex's workspace sandbox; edits inside `.git` ask. | [`Auto access: read-only commands that can run programs or write files still ask`](../../../packages/agent-app/tests/auto-approvals-841.test.ts) |
 | [MUS-SPEC-05-44G](05-access-modes-and-approvals.md#mus-spec-05-44g) | The child's approval card is copied onto the parent with the same text and data.delegated naming the child card; approving the parent's copy gives the child "accept" and both cards read approved; declining the next one in the child gives "decline" and the parent's copy reads declined. | [`a child's approval shows on its parent too and can be answered from either chat`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-05-147A](05-access-modes-and-approvals.md#mus-spec-05-147a) | Auto settles the safe command by itself (no card) and the CLI is allowed. | [`approvals on the host go through Muster: Auto settles a safe command, Workspace shows a card`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
+| [MUS-SPEC-05-1275A](05-access-modes-and-approvals.md#mus-spec-05-1275a) | After Full access is narrowed to Read only mid-turn, the next write_file and run_command are refused with a tool error saying access was narrowed and nothing is written or run; reads still work; narrowed to Workspace, an edit is admitted and a command is refused. | [`HTTP tools: a turn dispatched with Full access loses writes and commands at its next call once access is narrowed`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1275B](05-access-modes-and-approvals.md#mus-spec-05-1275b) | A turn dispatched Read only or Workspace keeps refusing writes and commands with its usual message after access is widened to Full. | [`HTTP tools: widening mid-turn does not widen the running turn`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1275C](05-access-modes-and-approvals.md#mus-spec-05-1275c) | A Full access turn accepts a command; after narrowing to Read only its next command and file change are declined; after narrowing to Workspace the next command shows an approval card instead of being accepted. | [`approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1275D](05-access-modes-and-approvals.md#mus-spec-05-1275d) | A Workspace turn widened to Full still shows a card for its next command; the next turn runs with Full access and accepts it. | [`approval gate: widening mid-turn waits for the next turn`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1275E](05-access-modes-and-approvals.md#mus-spec-05-1275e) | Changing access three times during a run with background work never stops the run or releases the provider session, and the run completes. | [`changing access mid-turn never ends the turn or its background work`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 
 ### Confined writes and policy-only requests
 
@@ -275,3 +280,62 @@ A chat another chat started has its parent's access, never more, and its approva
 - Environment: Node test runner with the real agent service (Claude Code, Codex and ACP routes whose local binaries do not exist), a temp data folder and a temp HOME; a stand-in `ssh` on PATH (`tests/fixtures/fake-ssh/`) that runs the remote commands under /bin/sh on this machine with a host PATH of its own, relays reverse forwards over real 127.0.0.1 sockets, and starts each session in its own process group; the fake Claude Code (`fake-ssh/fake-claude.cjs`), the fake Codex app-server and the fake ACP agent "installed on the host". No network, no real host.
 - Known gaps: Auto rules judge paths against the folder’s path on the host; a host whose paths differ only by links is not covered.
 - Evidence: UNVERIFIED
+
+### Narrowing access mid-turn (H-5)
+
+A running turn keeps the access it was dispatched with, with one exception: when the user narrows access mid-turn (for example Full access to Read only), the narrower access applies from the turn's next tool call, with no restart. Widening waits for the next turn. Changing access never stops the run or its background work.
+
+<a id="mus-spec-05-1275a"></a>
+#### MUS-SPEC-05-1275A: On an HTTP route, narrowing access refuses the next write or command
+
+- Precondition: A turn on an HTTP route (Muster runs the tools itself) dispatched with Full access, in a temp folder.
+- Action: Write a file; narrow the chat to Read only; write a file, run a command and read a file; narrow to Workspace; edit a file and run a command.
+- Expected result: The first write goes ahead. After narrowing to Read only, the write and the command are refused with a tool error saying the user narrowed the chat's access while the turn was running, and nothing is written or run; the read works. After narrowing to Workspace, the edit inside the folder is admitted and the command is refused the same way.
+- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::HTTP tools: a turn dispatched with Full access loses writes and commands at its next call once access is narrowed`
+- Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
+- Known gaps: Calls the executor with a live-access callback rather than a full HTTP turn; the service wiring of that callback is covered by MUS-SPEC-05-1275C. The Workspace edit's write needs the native workspace-write helper, so only its admission is asserted.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
+
+<a id="mus-spec-05-1275b"></a>
+#### MUS-SPEC-05-1275B: On an HTTP route, widening access waits for the next turn
+
+- Precondition: HTTP-route turns dispatched with Read only and with Workspace access.
+- Action: Widen the chat to Full access, then ask for a write (Read only turn) and a command (Workspace turn).
+- Expected result: Both are refused with the same message as before the change ("This chat has read-only access.", "Running commands needs Full access in this chat."), and the file is unchanged.
+- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::HTTP tools: widening mid-turn does not widen the running turn`
+- Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
+- Known gaps: None known.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
+
+<a id="mus-spec-05-1275c"></a>
+#### MUS-SPEC-05-1275C: Narrowing access declines or asks about the running turn's next approval request
+
+- Precondition: A running Agent chat dispatched with Full access on a route whose approvals Muster answers.
+- Action: The provider asks to run a command; the user narrows access to Read only; the provider asks to run a command and to change a file; the user narrows to Workspace; the provider asks to run a command.
+- Expected result: The first command is accepted. After narrowing to Read only, the turn's live access reads Read only, and the command and the file change are declined without a card. After narrowing to Workspace, the command shows an approval card and gets the user's answer instead of being accepted.
+- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`
+- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
+- Known gaps: A route that does not ask Muster before each tool call keeps its dispatch access until the turn ends: Claude Code in Full access runs with its own bypass mode, Codex in Full access does not ask before file changes, and Codex in Workspace access makes file changes inside the folder without asking, so narrowing it to Read only does not stop those. The provider is not told the reason for a decline.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
+
+<a id="mus-spec-05-1275d"></a>
+#### MUS-SPEC-05-1275D: Widening access mid-turn still asks, and the next turn gets the wider access
+
+- Precondition: A running Agent chat dispatched with Workspace access.
+- Action: Widen the chat to Full access; the provider asks to run a command; queue a message and finish the turn; the next turn asks to run a command.
+- Expected result: The running turn's live access stays Workspace and the command shows an approval card. The next turn's live access is Full access and its command is accepted without a card.
+- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: widening mid-turn waits for the next turn`
+- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
+- Known gaps: None known.
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
+
+<a id="mus-spec-05-1275e"></a>
+#### MUS-SPEC-05-1275E: Changing access mid-turn never ends the run or its background work
+
+- Precondition: A running Full access chat whose provider reports active background work.
+- Action: Change access to Read only, Workspace and Auto while the turn runs, then let it finish.
+- Expected result: Each change is saved. The run is never stopped, the provider session holding the background work is never released, and the run completes.
+- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::changing access mid-turn never ends the turn or its background work`
+- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
+- Known gaps: No access change ends running work today, so there is nothing to refuse; this case guards that. Starting a new background process already checks the chat's current access (MUS-SPEC-05-473F).
+- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
