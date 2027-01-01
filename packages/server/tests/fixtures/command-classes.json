@@ -569,6 +569,7 @@
  "project.approvals.requestRevision": "write",
  "project.archive": "write",
  "project.breakers.resolve": "write",
+ "project.budget.check": "read",
  "project.chats.preview": "read",
  "project.chats.transfer": "write",
  "project.contextMenu": "desktop",
