@@ -121,7 +121,12 @@ function insideFence(text: string, caret: number): boolean {
   return Boolean(fence);
 }
 
+/** #1262: Chromium grows the composer to its text in CSS (`field-sizing: content` in composer.css, within its min and max height).
+ *  Measuring it in script (height 0, then scrollHeight) forced a style and layout pass over the whole window on every key, which
+ *  took hundreds of milliseconds in a long chat. The script measure only runs where CSS can't size the field. */
+const CSS_SIZED = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
 function resizeComposer(field: HTMLTextAreaElement): void {
+  if (CSS_SIZED) return;
   const style = getComputedStyle(field);
   const maxHeight = parseFloat(style.maxHeight) || 200;
   const minHeight = parseFloat(style.minHeight) || 26;
