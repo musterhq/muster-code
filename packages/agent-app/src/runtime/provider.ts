@@ -63,6 +63,8 @@ export interface ProviderInput {
   /** #147 phase 2: the CLI runs on this SSH host, in `remote.root` there (Claude Code, Codex and ACP routes only). */
   remote?: RemoteRun;
   budgets?: ProviderBudgets;
+  /** #1293: the run's shared count of failed provider calls; routes that retry a request themselves count against it. */
+  attempts?: {fail(): boolean};
   /** Absolute local image paths; the core sends each as a localImage input. */
   images?: string[];
   reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
@@ -316,6 +318,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
       const result = await adapter.run({
         chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: access.permissionMode === 'auto' && !autoApprovalSupported(lane?.driver ?? route.info.driver) ? 'workspace' : access.permissionMode, signal: owned.controller.signal,
         contextWindow: input.contextWindow ?? route.info.models.find(entry => entry.id === model)?.contextWindow,
+        ...(input.attempts ? {attempts: input.attempts} : {}),
         ...(sandboxedRun(input.configOverrides) ? {sandboxed: true} : {}),
         ...(input.images?.length ? {images: input.images} : {}), ...(route.info.models.find(entry => entry.id === model)?.images === true ? {vision: true} : {}), ...(input.reasoningEffort ? {reasoningEffort: input.reasoningEffort} : {}),
         ...(resumeThreadId ? {resumeThreadId} : {}),
