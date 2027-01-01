@@ -9,6 +9,8 @@
 export type ReviewBaseline = 'head' | 'staged' | 'unstaged' | {runId: string} | {ref: string};
 /** A ref the renderer may offer as a review baseline: a branch name, a tag, or a commit-ish (no options, no control characters). */
 export const REVIEW_REF_PATTERN = /^(?!-)[^\s\0-\x1f~^:?*\[]{1,256}$/;
+/** The error a run baseline gives when Git no longer has its snapshot (taken before pins, then cleaned up by `git gc`). The renderer matches it to show a notice. */
+export const REVIEW_BASELINE_EXPIRED = 'Baseline expired: Git cleaned up the snapshot taken before this agent turn.';
 /** A pre-run snapshot. `treeSha` is null when none could be taken; `reason` says why (not a Git folder, timed out). */
 export interface ReviewBaselineInfo {runId: string; chatId: string; folderId: string | null; treeSha: string | null; at: string; reason?: string}
 /**

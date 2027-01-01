@@ -78,6 +78,24 @@ test('node_modules noise is ignored; .git/index notifies; .git/objects does not'
   assert.deepEqual(changed, ['f1']);
 });
 
+// Spec: MUS-SPEC-08-1224D (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1224d)
+test('a review-baseline pin under .git/refs/muster does not notify; a branch ref does', async (t) => {
+  const root = await makeRoot(t);
+  await mkdir(join(root, '.git', 'refs', 'muster', 'baselines', 'chat-1'), { recursive: true });
+  await mkdir(join(root, '.git', 'refs', 'heads'), { recursive: true });
+  const { svc, changed } = makeService(t);
+  await svc.watch('f1', root);
+  await settle(changed);
+
+  await writeFile(join(root, '.git', 'refs', 'muster', 'baselines', 'chat-1', 'run-1'), 'x');
+  await sleep(QUIET_MS);
+  assert.deepEqual(changed, [], 'pinning a turn snapshot is not a change to review');
+
+  await writeFile(join(root, '.git', 'refs', 'heads', 'main'), 'x');
+  await waitFor(() => changed.length === 1);
+  assert.deepEqual(changed, ['f1']);
+});
+
 test('watch rejects missing root and non-directory root', async (t) => {
   const root = await makeRoot(t);
   const { svc } = makeService(t);
