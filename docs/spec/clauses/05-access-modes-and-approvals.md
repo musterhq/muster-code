@@ -315,7 +315,7 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Expected result: The first command is accepted. After narrowing to Read only, the turn's live access reads Read only, and the command and the file change are declined without a card. After narrowing to Workspace, the command shows an approval card and gets the user's answer instead of being accepted.
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
-- Known gaps: A route that does not ask Muster before each tool call keeps its dispatch access until the turn ends: Claude Code in Full access runs with its own bypass mode, and Codex in Full access does not ask before file changes. The provider is not told the reason for a decline.
+- Known gaps: A route that does not ask Muster before each tool call keeps its dispatch access until the turn ends: Claude Code in Full access runs with its own bypass mode, Codex in Full access does not ask before file changes, and Codex in Workspace access makes file changes inside the folder without asking, so narrowing it to Read only does not stop those. The provider is not told the reason for a decline.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275d"></a>
