@@ -390,6 +390,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       try {
         drainRepoEvents();
         for (const event of inbound.pending('webhook')) { if (disposed || suspended) break; await handleWebhookEvent(event).catch(() => undefined); }
+      } catch (error) {
+        // A replay that races a closing database (a start-up cut short, a quit mid-replay) leaves the events pending for the next start.
+        if (!disposed) console.warn('automations: replaying received events failed; they run after the next start', error instanceof Error ? error.message : error);
       } finally { replaying = undefined; }
     })();
   }
