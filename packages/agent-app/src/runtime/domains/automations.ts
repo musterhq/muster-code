@@ -19,6 +19,7 @@ import { plural } from '../../shared/wording.ts';
 import { device } from '../../shared/device-noun.ts';
 import { browserScopeProfile } from '../../shared/browser-protocol.ts';
 import { currentAgentBrowserHost } from '../agent-browser-registry.ts';
+import { sharedResourceScheduler, type ResourceLease } from '../resource-scheduler.ts';
 
 /** Scheduler clock; tests shorten the tick and move `now`. */
 /** #906: the reason an automation run shows while it waits for the person to hand its computer or browser back. */
@@ -177,6 +178,31 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     return tripped ? breakerHold(tripped) : evaluateCaps(db, automation.id, limitsFor(automation.id), automationTiming.now(), trigger === 'catch-up');
   };
   const holdText = (hold: SafetyHold) => `${hold.reason} ${hold.fix}`;
+  // ── #1299: an automation run passes the gates every other agent run passes, before any model call ────────────────────
+  /** The Project an automation's runs belong to: a task or new-chat target's Project, or the target chat's. Null outside a Project. */
+  const projectOf = (target: AutomationTarget): string | null => target.kind === 'chat' ? ctx.store.chat(target.chatId)?.projectId ?? null : target.projectId ?? null;
+  /** The Project's monthly-budget stop (the same one its tasks and team requests pass), or null. Automations outside a Project never stop here. */
+  const budgetRefusal = async (automation: AutomationRow): Promise<string | null> => {
+    const projectId = projectOf(toAutomation(automation).target);
+    return projectId ? await ctx.hooks.projectBudgetStop?.(projectId) ?? null : null;
+  };
+  /** The machine-wide scheduler the Project scheduler admits its runs through. Agent runs are counted by running chats. */
+  const resources = () => {
+    const r = sharedResourceScheduler();
+    r.countAgents ??= () => { try { return Number((db.prepare("SELECT COUNT(*) AS n FROM chats WHERE status IN ('running','stopping')").get() as { n: number }).n) || 0; } catch { return 0; } };
+    return r;
+  };
+  /** Runs waiting for an agent slot. Closing one (paused, edited, deleted) gives its place in the scheduler's queue back. */
+  const slotWaits = new Map<string, AbortController>();
+  /** An automatic run takes an agent slot before it starts. While it waits, the run is `queued`; it starts once admitted. */
+  function takeSlot(runId: string, name: string, onWait: () => void): Promise<ResourceLease> {
+    const controller = new AbortController();
+    slotWaits.set(runId, controller);
+    return resources().acquire('agent', {
+      label: `Automation: ${name}`.slice(0, 120), signal: controller.signal,
+      onQueued: () => { onWait(); if (db.prepare(`UPDATE automation_runs SET status = 'queued', started_at = NULL WHERE id = ? AND status = 'running'`).run(runId).changes) broadcast(); },
+    }).finally(() => { if (slotWaits.get(runId) === controller) slotWaits.delete(runId); });
+  }
   /** Tells the owner once per distinct hold (a notice in the agent's chat, the inbox badge, the automation's status). Returns true the first time. */
   function noticeHold(automation: AutomationRow, hold: SafetyHold): boolean {
     const first = noteOnce(db, automation.id, holdKey(hold), automationTiming.now());
@@ -248,6 +274,15 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   const lastHook = new Map<string, number>();
   const agentByAutomation = (automationId: string) => Boolean(db.prepare('SELECT 1 FROM assistant_agent WHERE automation_id = ?').get(automationId));
   const webhookUrl = (id: string): string | null => webhook?.port ? `http://127.0.0.1:${webhook.port}/hooks/${id}` : null;
+  /** #1299: a webhook or inbox event refused by the Project's budget waits at its sender like a held one. It makes one visible skipped
+   *  run per budget stop, never one per retry, and no model call. */
+  function budgetSkip(automation: AutomationRow, stop: string): { status: 'skipped'; reason: string } {
+    if (noteOnce(db, automation.id, `budget:${stop}`, automationTiming.now())) {
+      const at = Math.max(automationTiming.now(), (lastHook.get(automation.id) ?? 0) + 1); lastHook.set(automation.id, at);
+      insertRun(automation, at, 'webhook', 'skipped', stop);
+    }
+    return { status: 'skipped', reason: stop };
+  }
   async function fireWebhook(id: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed' | 'revoked' | 'duplicate'; reason?: string }> {
     const automation = row(id);
     if (!automation || automation.paused) return { status: 'skipped', reason: 'This automation is paused.' };
@@ -288,11 +323,13 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       if (isEnded(id)) return {status:'skipped',reason:ENDED};
       // Held by a cap or the breaker: the event is not recorded as seen, so it stays queued at its watcher and goes through once the hold lifts.
       const held = safetyHold(automation); if (held) { noticeHold(automation, held); return {status:'skipped',reason:holdText(held)}; }
+      const stop = await budgetRefusal(automation); if (stop) return budgetSkip(automation, stop);
       db.prepare('INSERT OR IGNORE INTO assistant_event_seen(chat_id,event_id,at) VALUES(?,?,?)').run(chatId, variables.event_id, iso());
       db.prepare('DELETE FROM assistant_event_seen WHERE chat_id=? AND rowid NOT IN (SELECT rowid FROM assistant_event_seen WHERE chat_id=? ORDER BY at DESC LIMIT 2000)').run(chatId, chatId);
     }
     if (isEnded(id)) return { status: 'skipped', reason: ENDED };
     const held = safetyHold(automation); if (held) { noticeHold(automation, held); return { status: 'skipped', reason: holdText(held) }; }
+    const stop = await budgetRefusal(automation); if (stop) return budgetSkip(automation, stop);
     const at = Math.max(automationTiming.now(), (lastHook.get(id) ?? 0) + 1); lastHook.set(id, at);
     const run = await fireRun(automation, at, 'webhook', 'Webhook', variables);
     if (!run) return { status: 'skipped', reason: 'A run for this moment already exists.' };
@@ -488,6 +525,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     return runRow(id);
   }
   const finish = (runId: string, status: AutomationRunStatus, reason?: string) => {
+    slotWaits.get(runId)?.abort();
     const changed = db.prepare(`UPDATE automation_runs SET status = ?, ended_at = ?, reason = COALESCE(?, reason) WHERE id = ? AND status IN ('queued','awaiting','running')`).run(status, iso(), reason ?? null, runId).changes;
     if (changed && status === 'completed') { const r = runRow(runId); if (r) rememberActivity(r.automation_id); }
     if (changed && status === 'failed') {
@@ -508,6 +546,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   async function dispatch(automation: AutomationRow, run: RunRow, approvedAt?: Date): Promise<void> {
     if (dispatching.has(run.id)) return;
     dispatching.add(run.id);
+    let lease: ResourceLease | undefined;
     try {
       const value = toAutomation(automation), ext = extFor(automation.id);
       const issues = issuesFor(value.target, value.permissionMode, value.schedule);
@@ -518,11 +557,27 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       let provided: Record<string, string> | undefined; try { provided = given?.vars ? JSON.parse(given.vars) as Record<string, string> : undefined; } catch { provided = undefined; }
       const { values, missing } = resolveVariables(ext.variables, provided, builtins);
       if (missing.length) { finish(run.id, 'failed', `This run needs a value for ${missing.join(', ')}. Use Run now and fill it in, or give it a default.`); return; }
-      // A run the owner is not present for stops here when a cap or the breaker says so: no model call, and the reason says why and how to fix it.
-      if (run.trigger !== 'manual') { const hold = safetyHold(automation, run.trigger); if (hold) { noticeHold(automation, hold); finish(run.id, 'skipped', holdText(hold)); return; } }
+      // A run the owner is not present for stops here when a cap or the breaker says so; any run in a Project whose monthly budget is
+      // reached stops too (#1299). No model call, the run ends skipped, and the reason says why and how to fix it.
+      const refused = async (): Promise<boolean> => {
+        if (run.trigger !== 'manual') { const hold = safetyHold(automation, run.trigger); if (hold) { noticeHold(automation, hold); finish(run.id, 'skipped', holdText(hold)); return true; } }
+        const stop = await budgetRefusal(automation);
+        if (stop) { finish(run.id, 'skipped', stop); return true; }
+        return false;
+      };
+      if (await refused()) return;
       saveRunExt(run.id, { vars: values });
       const prompt = renderTemplate(value.prompt, values);
-      db.prepare(`UPDATE automation_runs SET status = 'running', started_at = ? WHERE id = ?`).run(iso(), run.id);
+      // #1299: an automatic run is admitted by the resource scheduler like the Project scheduler's runs (Run now is a person, like a
+      // typed message). A run that must wait stays queued, and the checks above are made again when it is admitted.
+      if (run.trigger !== 'manual') {
+        let waited = false;
+        try { lease = await takeSlot(run.id, value.name, () => { waited = true; }); }
+        catch { return; } // closed while queued, or Muster is quitting: a queued run left over is drained after the restart
+        if (disposed || (waited && await refused())) return;
+      }
+      if (!db.prepare(`UPDATE automation_runs SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ? AND status IN ('running','queued')`).run(iso(), run.id).changes) return;
+      broadcast();
       const trigger = run.trigger === 'repo' && run.reason ? `\n\nTriggered by: ${run.reason}` : run.trigger === 'webhook' ? '\n\nTriggered by: a webhook call.' : '';
       if (value.target.kind === 'task') {
         const target = value.target;
@@ -558,7 +613,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       broadcast();
     } catch (error) {
       finish(run.id, 'failed', error instanceof Error ? error.message : String(error));
-    } finally { dispatching.delete(run.id); }
+    } finally { dispatching.delete(run.id); lease?.release(); }
   }
 
   /** `approved`: the owner already said yes to this firing (a restored card, #1294), so the pre-run gate does not ask again. */
@@ -603,7 +658,9 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     if (trigger !== 'manual' && extFor(automation.id).approval && !extra?.approved) {
       return holdForApproval(automation,()=>keep(insertRun(automation,scheduledFor,trigger,'awaiting',reason??'Waiting for your approval.')));
     }
-    const run = keep(insertRun(automation, scheduledFor, trigger, 'running', reason));
+    // #1299: with no agent slot free right now the run is stored as queued; its dispatch waits for the slot.
+    const slot = trigger === 'manual' || resources().admits('agent').ok;
+    const run = keep(insertRun(automation, scheduledFor, trigger, slot ? 'running' : 'queued', reason));
     if (run) void dispatch(automation, run);
     return run;
   }
@@ -624,10 +681,13 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     if (!automation || automation.paused) return;
     const active = activeRuns(automationId), queued = active.find(run => run.status === 'queued');
     if (!queued || active.some(run => run.status === 'running' || run.status === 'awaiting')) return;
+    if (dispatching.has(queued.id)) return; // #1299: it is waiting for an agent slot and starts when admitted
     if(queued.version!==automation.version){finish(queued.id,'skipped','Automation changed before the queued run started.');return;}
     const target = toAutomation(automation).target;
     if (target.kind === 'chat' && busy(target.chatId)) return;
-    if(queued.trigger!=='manual' && extFor(automation.id).approval){
+    // A run you already approved (it then waited for an agent slot across a restart, #1299) is not asked about again.
+    const approved=Boolean(db.prepare(`SELECT 1 FROM automation_gates WHERE run_id=? AND status='approved' LIMIT 1`).get(queued.id));
+    if(queued.trigger!=='manual' && extFor(automation.id).approval && !approved){
       holdForApproval(automation,()=>{
         const changed=db.prepare(`UPDATE automation_runs SET status='awaiting',reason=? WHERE id=? AND status='queued'`)
           .run('Waiting for your approval.',queued.id).changes;
@@ -1181,6 +1241,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     },
     dispose() {
       disposed = true;
+      for (const controller of slotWaits.values()) controller.abort();
       if (timer) clearTimeout(timer);
       for (const state of watchState.values()) if (state.timer) clearTimeout(state.timer);
       watchState.clear(); watcher?.dispose(); watcher = undefined;

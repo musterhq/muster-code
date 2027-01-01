@@ -27,7 +27,7 @@ export const BACKGROUND_TOOL_NOTE=`For a long build, test run or deploy that you
 const MAX_BODY=64*1024,PURPOSES:readonly ProcessPurpose[]=['command','build','test','server','task'];
 export const BACKGROUND_TOOL_SPECS=[
   {name:BACKGROUND_RUN_TOOL,description:'Start a long-running shell command (build, tests, deploy, dev server) in this chat’s folder and return at once with its id. It keeps running after your turn ends; when it exits, Muster sends you its exit code and output tail as a new message.',
-    inputSchema:{type:'object',properties:{command:{type:'string',description:'Shell command line, run in the chat’s folder.'},label:{type:'string',description:'Short name shown to the user.'},purpose:{type:'string',enum:[...PURPOSES]}},required:['command']}},
+    inputSchema:{type:'object',properties:{command:{type:'string',description:'Shell command line, run in the chat’s folder.'},label:{type:'string',description:'Short name shown to the user.'},purpose:{type:'string',enum:[...PURPOSES]},monitor:{type:'boolean',description:'True for a watch loop that ends when what it watches happens (e.g. until a URL answers).'}},required:['command']}},
   {name:BACKGROUND_READ_TOOL,description:'Status, exit code and newest output lines of a background process you started (omit id to list them).',
     inputSchema:{type:'object',properties:{id:{type:'string'},lines:{type:'number',description:`Lines of output to return (default ${PROCESS_TAIL_LINES}, at most 400).`}}}},
   {name:BACKGROUND_STOP_TOOL,description:'Stop a background process you started.',inputSchema:{type:'object',properties:{id:{type:'string'}},required:['id']}},
@@ -35,7 +35,8 @@ export const BACKGROUND_TOOL_SPECS=[
 
 /** What the tools need from ProcessSessions. */
 export interface BackgroundProcesses {
-  start(input:ProcessStart,options:{owner:'agent'}):Promise<ProcessSnapshot>;
+  /** `monitor`: the command watches for something and ends when it happens; it is listed as a monitor in the chat's wait list (#1280). */
+  start(input:ProcessStart,options:{owner:'agent';monitor?:boolean}):Promise<ProcessSnapshot>;
   list(input:{chatId:string}):Promise<ProcessListSnapshot>;
   stop(input:ProcessRef):Promise<ProcessSnapshot>;
 }
@@ -51,7 +52,7 @@ export async function callBackgroundTool(processes:BackgroundProcesses,chatId:st
       const command=str(args.command,32768);if(!command)return textResult('Give the command to run.',true);
       const purpose=PURPOSES.includes(args.purpose as ProcessPurpose)?args.purpose as ProcessPurpose:'command';
       const label=(str(args.label,160)??command.replace(/\s+/g,' ')).slice(0,80);
-      const s=await processes.start({chatId,requestId:`agent-${randomUUID()}`,command,label,purpose},{owner:'agent'});
+      const s=await processes.start({chatId,requestId:`agent-${randomUUID()}`,command,label,purpose},{owner:'agent',...(args.monitor===true?{monitor:true}:{})});
       return textResult(`Started ${describe(s)}. It keeps running after your turn; if it ends after your turn ends, Muster sends you its exit code and last ${PROCESS_TAIL_LINES} lines. Use ${BACKGROUND_READ_TOOL} to check on it now.`);
     }
     if(tool===BACKGROUND_READ_TOOL){

@@ -46,7 +46,7 @@ const support = {
   'tests/helpers/user-facing-strings.ts': 'string extraction helper',
   'tests/tools/paperclip-upgrade-probe.ts': 'manual migration probe; permanent checks live in paperclip-import.test.ts',
   'tests/fixtures/tmp-dir.ts': 'temporary directory fixture',
-  'tests/fixtures/delegation-harness.ts': 'real service with a fake provider calling the muster_delegation tools, shared by the delegation workflows (MUS-SPEC-14-1266A..H)',
+  'tests/fixtures/delegation-harness.ts': 'real service with a fake provider calling the muster_delegation tools, shared by the delegation and background-wait workflows (MUS-SPEC-14-1266 and MUS-SPEC-14-1280 cases)',
   'tests/fixtures/multica-fake-server.ts': 'fake Multica server on loopback for the Multica workflows and its page sign-in (MUS-SPEC-12-890A, MUS-SPEC-13-890A, MUS-SPEC-13-894A)',
   'tests/fixtures/mobile-electron-crypto-probe.ts': 'Electron subprocess probe for the phone crypto workflow (MUS-SPEC-23-10G)',
   'tests/fixtures/fake-codex-app-server.cjs': 'subprocess fixture for provider workflows',

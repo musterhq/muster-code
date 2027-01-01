@@ -8,6 +8,7 @@ export const MAX_ATTACHED_SKILL_BYTES = 48 * 1024;
 import type {BrowserCommands, BrowserEvent} from './browser-protocol.ts';
 import type {DomainCommands, DomainEvent} from './domains/index.ts';
 import type {ChatGoal} from './domains/goals-protocol.ts';
+import type {ChatWaits} from './domains/waits-protocol.ts';
 import type {ImageRef} from './domains/files-protocol.ts';
 import type {ExcludedModel, ModelPricing} from './model-catalog.ts';
 import type {FastReport, FastStatus, FastTier} from './fast-mode.ts';
@@ -52,6 +53,9 @@ export interface Chat { assistant?:true; assistantInstructions?:string; id: stri
   snoozeUntilActivity?: boolean }
 export type ChatTitleSource = 'default' | 'generated' | 'user';
 export interface Chat { assistantAvatar?:string }
+/** #1280: present while the chat waits on background work (sub-agents, commands, monitors, pull requests); such a chat is
+ *  working (chatWorking), not idle or done. */
+export interface Chat { waits?: ChatWaits }
 /** What Edit can do with an earlier prompt. Forking is always offered; replacing only when nothing after it touched files. */
 export interface EditResendOptions { canReplace: boolean; replaceBlockedReason?: string; dirtyFiles: number }
 /** CHAT-18: what "Replace and restore files" would put back. `files` are the Muster-owned paths (touched by agent turns after the

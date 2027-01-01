@@ -83,6 +83,7 @@ import { CHAT_CREATE_ID, type DomainFactory } from './domains/types.ts';
 import { createPowerEvents, isPowerState, type PowerOutcome, type PowerState } from './power-events.ts';
 import { ARCHIVE_RUNNING_WARNING, MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES, MAX_QUEUED_MESSAGES, MAX_QUEUED_TEXT, REASONING_EFFORTS, type ReasoningEffort } from '../shared/protocol.ts';
 import type { ChatGoal } from '../shared/domains/goals-protocol.ts';
+import { WAIT_FAILED_SOURCE, type ChatWaits } from '../shared/domains/waits-protocol.ts';
 import { firstReadyModel } from '../shared/domains/settings-protocol.ts';
 import { attentionDeadline, pendingStatusAtRead } from '../shared/attention-expiry.ts';
 import { isAdapterProvider } from './adapters/index.ts';
@@ -357,13 +358,17 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     folderId => emit({type:'workspaceChanged',folderId}),
     (folderId,error) => { watchedFolders.delete(folderId); emit({type:'notice',message:`Live file updates stopped: ${error.message}`}); },
   );
-  /** Queue chips and pause, the goal strip and a usage limit's resume (#448) ride on the snapshot's chats. */
-  function decorateChat(chat: Chat, goal: ChatGoal | undefined, resume: AutoResumeRow | undefined, fallbacks: ChatFallback[] | undefined = autoResume.fallbacks(chat.id)): Chat {
+  /** Queue chips and pause, the goal strip, a usage limit's resume (#448) and what the chat waits on (#1280) ride on the snapshot's chats. */
+  function decorateChat(chat: Chat, goal: ChatGoal | undefined, resume: AutoResumeRow | undefined, fallbacks: ChatFallback[] | undefined = autoResume.fallbacks(chat.id), waits: ChatWaits | undefined = waitsByChat()[chat.id]): Chat {
     const decorated = queue.decorate(chat), view = autoResumeView(resume);
     // #1239: interrupted by a quit or an update and not continued by itself: the chat offers Resume.
     const resumable = resume?.kind === 'restart' && resume.state === 'off' && chat.status === 'interrupted' && !chat.archived ? {cause: resume.cause ?? 'quit' as const} : undefined;
-    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(resumable ? {resumable} : {}), ...(fallbacks?.length ? {fallbacks} : {})};
+    return {...decorated, ...(goal ? {goal} : {}), ...(view ? {autoResume: view} : {}), ...(resumable ? {resumable} : {}), ...(fallbacks?.length ? {fallbacks} : {}), ...(waits ? {waits} : {})};
   }
+  /** #1280: chats with a non-empty wait list. Before the domains exist (during construction) nothing waits. */
+  const waitsByChat = (): Record<string, ChatWaits> => {
+    try { return (domains.internal.get('waits.summary')?.({}) ?? {}) as Record<string, ChatWaits>; } catch { return {}; }
+  };
   /** Goals live in the goals domain table; chats carry them so the composer strip survives restarts. */
   const goalsByChat = (): Map<string, ChatGoal> => {
     // Before the domains exist (during construction) there are simply no goals to show.
@@ -381,8 +386,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     folderStats.set(path, {at, missing}); return missing;
   };
   const snapshot = () => {
-    const stored = store.snapshot(), goals = goalsByChat(), resumes = new Map(autoResume.all().map(row => [row.chatId, row])), fallbacks = autoResume.allFallbacks();
-    const current = {...stored, folders: stored.folders.map(folder => folderMissing(folder.path) ? {...folder, missing: true} : folder), chats: stored.chats.map(chat => decorateChat(chat, goals.get(chat.id), resumes.get(chat.id), fallbacks.get(chat.id)))};
+    const stored = store.snapshot(), goals = goalsByChat(), resumes = new Map(autoResume.all().map(row => [row.chatId, row])), fallbacks = autoResume.allFallbacks(), waits = waitsByChat();
+    const current = {...stored, folders: stored.folders.map(folder => folderMissing(folder.path) ? {...folder, missing: true} : folder), chats: stored.chats.map(chat => decorateChat(chat, goals.get(chat.id), resumes.get(chat.id), fallbacks.get(chat.id), waits[chat.id]))};
     const requests = new Map<string, AttentionRequest[]>();
     const add = (chatId: string, request: AttentionRequest) => {
       const group = requests.get(chatId) ?? []; group.push(request); requests.set(chatId, group);
@@ -392,6 +397,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     for (const [itemId, pending] of approvals) add(pending.chatId, {itemId, kind:'approval', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider approval'});
     for (const [itemId, pending] of questions) add(pending.chatId, {itemId, kind:'question', createdAt:pending.createdAt, expiresAt:new Date(pending.expiresAt).toISOString(), sourceLabel:'Provider question'});
     for (const request of secretRequests.pendingRequests()) add(request.chatId, {itemId:request.itemId, kind:'question', createdAt:request.createdAt, expiresAt:request.expiresAt, sourceLabel:'Secret request'});
+    // #1280: a command, monitor or watch the chat waited on failed; listed until the chat is opened.
+    try { for (const failure of (domains.internal.get('waits.failures')?.({}) ?? []) as {chatId:string;itemId:string;createdAt:string}[]) add(failure.chatId, {itemId:failure.itemId, kind:'question', createdAt:failure.createdAt, sourceLabel:WAIT_FAILED_SOURCE}); } catch { /* before the domains exist */ }
     let waitingTerminals: readonly TerminalAttention[] = [];
     try { waitingTerminals = options.terminalAttention?.() ?? []; } catch { /* terminal registry unavailable */ }
     for (const wait of waitingTerminals) add(wait.chatId, {itemId:wait.itemId, kind:'question', createdAt:wait.since, sourceLabel:'Terminal', terminalId:wait.terminalId, terminalTitle:wait.title.slice(0, 80)});
@@ -2723,7 +2730,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const result = await send(chatId, prompt.text, requestId, undefined, [], {reuseUserItemId: prompt.id});
         return {runId: result.runId, requestId};
       }
-      case 'chat.stop': { const chatId = id(p.id); chatFor(chatId); const run = runs.get(chatId); if (!run) return;
+      case 'chat.stop': { const chatId = id(p.id); chatFor(chatId);
+        // #1280: Stop also stops everything the chat waits on (its sub-agents, commands, monitors and watches), even when
+        // no turn runs and only that background work keeps it working.
+        await Promise.resolve(domains.handlers.get('waits.stop')?.({chatId})).catch(error => console.warn(`[waits] stopping what ${chatId} waits on failed: ${error instanceof Error ? error.message : String(error)}`));
+        const run = runs.get(chatId); if (!run) return;
         // Codex pauses an active goal before interrupting, so the stop never triggers a continuation.
         if (goalsByChat().get(chatId)?.status === 'active') { try { await domains.handlers.get('goals.pause')?.({chatId}); } catch { /* the goal was cleared meanwhile */ } }
         await interruptRun(chatId, run); return; }
@@ -3131,7 +3142,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (!days || disposed || closing) return;
     const keep = new Set<string>([...runs.keys(), ...[...approvals.values()].map(entry => entry.chatId), ...[...questions.values()].map(entry => entry.chatId)]);
     const active = store.activeChatId(); if (active) keep.add(active);
-    for (const chat of store.snapshot().chats) if (chat.unread || chat.recovery?.kind === 'recovery-needed' || provider.hasActiveWork?.(chat.id)) keep.add(chat.id);
+    // #1280: a chat waiting on background work is working, never idle.
+    const waiting = waitsByChat();
+    for (const chat of store.snapshot().chats) if (chat.unread || chat.recovery?.kind === 'recovery-needed' || provider.hasActiveWork?.(chat.id) || waiting[chat.id]) keep.add(chat.id);
     const archived = store.autoArchiveIdle(new Date(Date.now() - days * 86_400_000).toISOString(), keep);
     if (!archived.length) return;
     for (const chatId of archived) { const chat = store.chat(chatId); if (chat) void domainHooks.chatRemoval({chat, kind: 'archive'}); }
