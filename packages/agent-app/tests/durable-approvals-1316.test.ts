@@ -87,7 +87,9 @@ test('a chat approval pending at a quit is the same live card after the start, a
   await idle(s,chatId);
   assert.deepEqual((await cards(s,chatId)).map(i=>i.status),['approved'],'one card, answered; no second card');
   assert.equal(await live(s),0);
-  await assert.rejects(s.invoke('approval.respond',{id:card.id,approved:true}),/no longer pending/);
+  // The same answer again (a surface retrying) is applied once; a different one is refused.
+  await s.invoke('approval.respond',{id:card.id,approved:true});
+  await assert.rejects(s.invoke('approval.respond',{id:card.id,approved:false}),/already answered/);
   await b.close();s=b.open();await settle();
   assert.equal(b.calls.length,2,'a second start continues nothing again');
   assert.deepEqual((await cards(s,chatId)).map(i=>i.status),['approved']);

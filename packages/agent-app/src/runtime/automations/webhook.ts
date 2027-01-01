@@ -33,7 +33,8 @@ export interface WebhookDeps {
   /** Fires the automation. The result is the answer the caller gets. */
   /** The replay memory: kept by the caller, so it outlives the listener (stop, restart) and the app. Bounded to the replay window. */
   replay: { has(signature: string): boolean; add(signature: string, at: number): void };
-  fire(automationId: string, variables: Record<string, string>): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed' | 'revoked' | 'duplicate'; reason?: string }>;
+  /** `key` is the event's idempotency key (#1316): the sender's `idempotency-key` header, else its signature. */
+  fire(automationId: string, variables: Record<string, string>, key: string): Promise<{ status: 'started' | 'queued' | 'awaiting' | 'skipped' | 'failed' | 'revoked' | 'duplicate'; reason?: string }>;
 }
 export class WebhookListener {
   private server: http.Server | null = null;
@@ -77,9 +78,11 @@ export class WebhookListener {
       const recent = (this.hits.get(id) ?? []).filter(t => now - t < 60_000);
       if (recent.length >= WEBHOOK_LIMITS.perMinute) return this.reply(res, 429, { error: 'Too many requests. Try again in a minute.' });
       this.hits.set(id, [...recent, now]); this.deps.replay.add(sig, now);
-      const result = await this.deps.fire(id, variablesFromBody(body));
+      const result = await this.deps.fire(id, variablesFromBody(body), idempotencyKey(header(req, 'idempotency-key')) ?? sig);
       return this.reply(res, result.status === 'failed' ? 422 : 202, { status: result.status, ...(result.reason ? { reason: result.reason } : {}) });
     } catch { try { this.reply(res, 500, { error: 'Something went wrong.' }); } catch { /* the socket is gone */ } }
   }
 }
+/** A sender's own delivery id, if it is a plain token: the same delivery retried with a new timestamp and signature keeps it. */
+const idempotencyKey = (value: string | undefined): string | undefined => value && /^[A-Za-z0-9._:@-]{1,256}$/.test(value) ? `key:${value}` : undefined;
 const header = (req: http.IncomingMessage, name: string): string | undefined => { const v = req.headers[name]; return Array.isArray(v) ? v[0] : v; };

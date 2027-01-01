@@ -13,7 +13,8 @@ import { activityFingerprint } from '../automations/activity.ts';
 import { lastAssistantText } from '../work/agent-run.ts';
 import { describeSchedule, dueBetween, nextOccurrence, onceLabel, parseCron, upcoming, validTimeZone, validateSchedule } from '../automation-schedule.ts';
 import { WorkspaceWatchService } from '../workspace-watch.ts';
-import { readRepoSnapshot, RepoPoller, repoWatchKey, type RepoEvent, type RepoWatch } from '../repo-triggers.ts';
+import { readRepoSnapshot, RepoPoller, repoWatchKey, type RepoEvent, type RepoSnapshot, type RepoWatch } from '../repo-triggers.ts';
+import { INBOUND_LIMITS, InboundEventLog, type InboundEvent } from '../inbound-events.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 import { plural } from '../../shared/wording.ts';
 import { device } from '../../shared/device-noun.ts';
@@ -128,6 +129,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     CREATE TABLE IF NOT EXISTS automation_gates (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, run_id TEXT NOT NULL, trigger TEXT NOT NULL, vars TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT);
     CREATE TABLE IF NOT EXISTS automation_webhook_seen (sig TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS automation_resumed (item_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, new_run_id TEXT, at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS automation_repo_baselines (watch_key TEXT PRIMARY KEY, snapshot TEXT NOT NULL, saved_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS assistant_monitoring (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, state TEXT NOT NULL, success_at TEXT, failure_at TEXT, queue_depth INTEGER NOT NULL DEFAULT 0, error TEXT, checked_at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
     CREATE TABLE IF NOT EXISTS assistant_agent (chat_id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS assistant_revoked (chat_id TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(chat_id, source, account));
@@ -337,6 +339,60 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     const r = runRow(run.id) ?? run;
     return { status: r.status === 'queued' ? 'queued' : r.status === 'awaiting' ? 'awaiting' : r.status === 'skipped' || r.status === 'missed' ? 'skipped' : r.status === 'failed' ? 'failed' : 'started', ...(r.reason ? { reason: r.reason } : {}) };
   }
+  // ── #1316: the durable inbound event log. A webhook (and every watcher that delivers through it) and each repository change is
+  // appended under its idempotency key before anything acts on it: a key runs at most once, an event accepted while this domain
+  // was asleep (or left pending when Muster quit) is replayed after the start, and one a crash left half-handled is never re-run.
+  const inbound = new InboundEventLog(db, () => automationTiming.now());
+  const RAN = new Set(['started', 'queued', 'awaiting']);
+  type HookResult = Awaited<ReturnType<typeof fireWebhook>>;
+  async function ingestWebhook(id: string, variables: Record<string, string>, key: string): Promise<HookResult> {
+    // A watcher's health heartbeat is not an event: it records a state and never runs anything.
+    if (variables.monitoring === 'heartbeat') return fireWebhook(id, variables);
+    const { event, duplicate } = inbound.append({ source: 'webhook', key: `${id}:${key}`, target: id, payload: { variables } });
+    if (duplicate) return { status: 'duplicate', reason: 'This event was already received.' };
+    if (suspended || disposed) return { status: 'queued', reason: 'Received. It runs when Muster is ready.' };
+    return handleWebhookEvent(event);
+  }
+  async function handleWebhookEvent(event: InboundEvent): Promise<HookResult> {
+    if (!inbound.claim(event.seq)) return { status: 'duplicate', reason: 'This event was already received.' };
+    const variables = (event.payload.variables ?? {}) as Record<string, string>;
+    try {
+      const result = await fireWebhook(event.target, variables);
+      // Refused before anything ran (paused, held by a cap, not connected): released, so the sender's retry is accepted again.
+      inbound.finish(event.seq, RAN.has(result.status) ? 'done' : 'released', `${result.status}${result.reason ? `: ${result.reason}` : ''}`);
+      return result;
+    } catch (error) {
+      inbound.finish(event.seq, 'failed', error instanceof Error ? error.message : String(error));
+      throw error;
+    }
+  }
+  /** Repository events of one poll for one automation: each change is logged under its own key, and the new ones become one run. */
+  function logRepoEvents(automationId: string, events: RepoEvent[]): void {
+    for (const event of events) inbound.append({ source: 'repo', key: `${automationId}:${event.key}`, target: automationId, payload: { kind: event.kind, description: event.description } });
+  }
+  function drainRepoEvents(): void {
+    const byAutomation = new Map<string, InboundEvent[]>();
+    for (const event of inbound.pending('repo')) if (inbound.claim(event.seq)) byAutomation.set(event.target, [...(byAutomation.get(event.target) ?? []), event]);
+    for (const [automationId, events] of byAutomation) {
+      const automation = row(automationId);
+      const settle = (state: 'done' | 'failed', outcome: string) => { for (const event of events) inbound.finish(event.seq, state, outcome); };
+      if (!automation || automation.paused) { settle('done', 'The automation was paused or removed, so nothing ran.'); continue; }
+      const descriptions = events.map(event => String(event.payload.description ?? event.key));
+      const reason = descriptions.slice(0, 3).join('; ') + (descriptions.length > 3 ? `; and ${descriptions.length - 3} more` : '');
+      void fireRun(automation, automationTiming.now(), 'repo', reason.slice(0, 1000)).then(run => settle('done', run ? `${run.status}` : 'no run'), error => settle('failed', error instanceof Error ? error.message : String(error)));
+    }
+  }
+  let replaying: Promise<void> | undefined;
+  /** After a start or a wake: what was accepted but not yet handled runs now, in the order it came in. */
+  function replayInbound(): Promise<void> {
+    if (disposed || suspended) return Promise.resolve();
+    return replaying ??= (async () => {
+      try {
+        drainRepoEvents();
+        for (const event of inbound.pending('webhook')) { if (disposed || suspended) break; await handleWebhookEvent(event).catch(() => undefined); }
+      } finally { replaying = undefined; }
+    })();
+  }
   function syncWebhook(): void {
     // A paused personal agent keeps the listener up so a watcher gets a clear refusal and keeps its event queued, instead of a dropped connection.
     const wanted = rows().some(a => (!a.paused || agentByAutomation(a.id)) && extFor(a.id).webhook && extRow(a.id)?.has_secret);
@@ -349,7 +405,7 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
         has: sig => Boolean(db.prepare('SELECT 1 FROM automation_webhook_seen WHERE sig = ? AND at > ?').get(sig, automationTiming.now() - WEBHOOK_LIMITS.replayMemoryMs)),
         add: (sig, at) => { db.prepare('INSERT OR REPLACE INTO automation_webhook_seen (sig, at) VALUES (?, ?)').run(sig, at); db.prepare('DELETE FROM automation_webhook_seen WHERE at <= ?').run(at - WEBHOOK_LIMITS.replayMemoryMs); },
       },
-      fire: fireWebhook,
+      fire: ingestWebhook,
     }, automationTiming.webhookPort);
     void webhook.start().then(() => broadcast());
   }
@@ -767,6 +823,10 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
   reconcile();
   expireGates();
   loop(automationTiming.firstTickMs);
+  // #1316: an event a crash left half-handled is never run again; what was accepted but not handled replays once the runtime is up.
+  inbound.recover();
+  let replayTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => { replayTimer = undefined; void replayInbound(); }, 0);
+  replayTimer.unref?.();
 
   // File-watch triggers: at most one run per cooldown; changes while its own run works (or just after) never retrigger it.
   function onFolderChanged(folderId: string): void {
@@ -815,10 +875,10 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
     for (const { automation, schedule } of repoAutomations()) {
       if (repoWatchKey(schedule) !== repoWatchKey(watch)) continue;
       const mine = events.filter(event => schedule.events.includes(event.kind));
-      if (!mine.length) continue;
-      const reason = mine.slice(0, 3).map(event => event.description).join('; ') + (mine.length > 3 ? `; and ${mine.length - 3} more` : '');
-      void fireRun(automation, automationTiming.now(), 'repo', reason.slice(0, 1000)).catch(() => undefined);
+      if (mine.length) logRepoEvents(automation.id, mine);
     }
+    // #1316: a change already logged (seen before a restart, say) is a duplicate and runs nothing again; the new ones run once.
+    if (!suspended) drainRepoEvents();
   }
   /** #1289: a repository trigger that failed to read too many times in a row stops; each automation on it says so once (a
    *  skipped entry in its history and, for a chat target, a notice there). Never a question or an approval. */
@@ -847,12 +907,21 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       const key = repoWatchKey(schedule), prior = wanted.get(key);
       wanted.set(key, { folderId: schedule.folderId, ...(schedule.branch ? { branch: schedule.branch } : {}), checks: (prior?.checks ?? false) || schedule.events.includes('check-failed') });
     }
+    // #1316: a read kept for a watch nothing wants any more (its automations were paused, edited away or removed) is dropped, so a
+    // repository automation made or resumed later starts from a fresh read instead of replaying what changed in between.
+    const keep = [...wanted.keys()];
+    db.prepare(`DELETE FROM automation_repo_baselines WHERE watch_key NOT IN (${keep.map(() => '?').join(', ') || "''"})`).run(...keep);
     if (!wanted.size && !repoPoller) return;
     repoPoller ??= new RepoPoller({
       read: watch => { const folder = ctx.store.folder(watch.folderId); if (!folder) throw new Error('The watched folder was removed.'); return readRepoSnapshot(folder.path, { ...(watch.branch ? { branch: watch.branch } : {}), checks: watch.checks }); },
       onEvents: onRepoEvents,
       onError: (watch, error, retryInMs) => console.warn(`automations: repository poll for ${watch.folderId} failed; retrying in ${Math.round(retryInMs / 1000)}s`, error instanceof Error ? error.message : error),
       onStopped: onRepoStopped,
+      // #1316: the last read of each watch is kept, so a change made while Muster was closed is found after the start.
+      baseline: {
+        load: key => { const saved = db.prepare('SELECT snapshot, saved_at FROM automation_repo_baselines WHERE watch_key = ?').get(key) as { snapshot: string; saved_at: number } | undefined; if (!saved || automationTiming.now() - saved.saved_at > INBOUND_LIMITS.retentionMs) return undefined; try { return JSON.parse(saved.snapshot) as RepoSnapshot; } catch { return undefined; } },
+        save: (key, snapshot) => { db.prepare('INSERT INTO automation_repo_baselines (watch_key, snapshot, saved_at) VALUES (?, ?, ?) ON CONFLICT(watch_key) DO UPDATE SET snapshot = excluded.snapshot, saved_at = excluded.saved_at').run(key, JSON.stringify(snapshot), automationTiming.now()); },
+      },
       baseMs: automationTiming.repoPollMs, maxMs: automationTiming.repoMaxBackoffMs,
     });
     for (const key of repoPoller.keys()) if (!wanted.has(key)) repoPoller.unwatch(key);
@@ -1238,9 +1307,11 @@ export function createAutomationsDomain(ctx: DomainContext): DomainModule {
       try { tick(); } catch (error) { console.error('automations: tick failed', error); }
       if (!disposed) loop(automationTiming.tickMs);
       repoPoller?.resume();
+      void replayInbound();
     },
     dispose() {
       disposed = true;
+      if (replayTimer) clearTimeout(replayTimer);
       for (const controller of slotWaits.values()) controller.abort();
       if (timer) clearTimeout(timer);
       for (const state of watchState.values()) if (state.timer) clearTimeout(state.timer);
