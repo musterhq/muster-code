@@ -2091,7 +2091,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::an automation run in flight when Muster quits is failed as interrupted by a restart at the next start, never replayed`
 - Environment: Node test runner; the real agent service with a fake provider held open until the quit; no network.
 - Known gaps: Covered through a quit; a crash reaches the same startup path (the chat is interrupted at launch) but is not run here. Catch-up of a missed scheduled slot is unchanged and covered by the existing automation tests, not this one.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
 
 <a id="mus-spec-14-1289a"></a>
 #### MUS-SPEC-14-1289A: A repository trigger stops after 8 failed reads in a row
@@ -2102,7 +2102,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::a repository trigger stops after 8 failed reads in a row; rate limits are not counted, success resets, restart polls again`
 - Environment: Node test runner; the poller with fake timers; no network.
 - Known gaps: None known.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
 
 <a id="mus-spec-14-1289c"></a>
 #### MUS-SPEC-14-1289C: A repository automation that keeps failing says so once and stops polling until resumed
@@ -2113,7 +2113,7 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::service: a repository automation whose reads keep failing says so once in its history and stops polling`
 - Environment: Node test runner; the real agent service with a mocked GitHub transport and short poll timers; no network.
 - Known gaps: Editing the automation restarts the watch through the same call as Resume but is not run here.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
 
 <a id="mus-spec-14-1289b"></a>
 #### MUS-SPEC-14-1289B: An Inbox watcher stops reading an account after 8 failed reads, with one notice and no question
@@ -2124,4 +2124,4 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::an Inbox watcher stops reading an account after 8 failed reads in a row and the chat gets one notice, never a question`
 - Environment: Node test runner; the watcher read helper with scripted failures and the real agent service with a signed loopback heartbeat; no network.
 - Known gaps: The standalone watcher script's timer loop is not started; the test drives the same read helper it calls.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68

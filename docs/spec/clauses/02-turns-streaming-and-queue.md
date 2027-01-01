@@ -1260,7 +1260,7 @@ Boundaries:
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::a restart continuation tells the agent to check its last state-changing step, on native sessions and HTTP routes`
 - Environment: Node test runner; the real agent service with a fake provider and no restart delay; no network.
 - Known gaps: The wording reaching a real model is not checked; the Resume button path uses the same prompt but is covered by update-interrupt-1239.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
 
 <a id="mus-spec-02-1255b"></a>
 #### MUS-SPEC-02-1255B: At most 3 automatic restart continuations per chat within 5 minutes
@@ -1271,4 +1271,4 @@ Boundaries:
 - Test: `packages/agent-app/tests/restart-safeguards.test.ts::a chat continued 3 times within 5 minutes is not continued again after the next restart, and says so once`
 - Environment: Node test runner; the real agent service with a fake provider; the continuation history is seeded in the chat database; no network.
 - Known gaps: A real crash loop of the app process is not run; the count is kept in the database across launches, as the test seeds it.
-- Evidence: UNVERIFIED
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/restart-safeguards.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit dcb4013fc0955415fb830be60817eef1bd38ab68
