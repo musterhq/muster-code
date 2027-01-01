@@ -172,7 +172,7 @@ export interface GovernanceSettings {
   watchdogAgentId: string | null;
   /** Wakes per minute across the project before the storm breaker trips. */
   stormPerMinute: number;
-  /** At 100% of the project's monthly budget, no new run starts (C28). Running work finishes. */
+  /** At 100% of the project's monthly budget, no new run starts (C28), and a running task stops once its reported spend passes it (#1226). */
   budgetHardStop: boolean;
 }
 /** New projects start with the stronger run policy. */

@@ -368,7 +368,8 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         : notDispatched && (result.statusCode === 429 || result.statusCode === 503) ? {kind: 'admission-rejected', retryable: true, reason: `${asSentence(result.errorMessage ?? 'The provider is temporarily unavailable.')} The request was not accepted. Try again later.`}
         : authFailureStatus(result.statusCode, notDispatched ? result.errorMessage : '') ? authRecovery(route.info, authFailureStatus(result.statusCode, notDispatched ? result.errorMessage : '')!, result.errorMessage)
         // #887: a request refused for its size fails the same way every time; it is never resent automatically.
-        : {kind: 'failed', retryable: notDispatched && result.statusCode !== 413 && !REQUEST_TOO_LARGE.test(result.errorMessage ?? ''), reason: result.errorMessage ? `The provider attempt failed: ${result.errorMessage}` : 'The provider attempt failed.'};
+        // #1226: neither does a 404 (the chosen model is not there), so the person sees why at once.
+        : {kind: 'failed', retryable: notDispatched && result.statusCode !== 413 && result.statusCode !== 404 && !REQUEST_TOO_LARGE.test(result.errorMessage ?? ''), reason: result.errorMessage ? `The provider attempt failed: ${result.errorMessage}` : 'The provider attempt failed.'};
       return {status: cancelled ? 'failed' : result.status, finalMessage: result.finalMessage, dispatchState: result.dispatchState, ...(lane ? {driver: lane.driver} : {}), ...(native ? {nativeCommand: true} : {}),
         ...(result.threadId ? {threadId: result.threadId} : {}), ...(result.turnId ? {turnId: result.turnId} : {}),
         ...(recovery ? {recovery, errorMessage: result.errorMessage ?? recovery.reason} : {}),
