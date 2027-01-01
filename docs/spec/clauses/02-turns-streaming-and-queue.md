@@ -111,6 +111,8 @@ Boundaries:
 | [MUS-SPEC-02-147D](02-turns-streaming-and-queue.md#mus-spec-02-147d) | The run settles as interrupted with a sentence that names the host and says to send again. | [`a dropped connection interrupts the run with a sentence, and the next run ends what was left on the host`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-02-1239A](02-turns-streaming-and-queue.md#mus-spec-02-1239a) | Asking for changes after a revision returns only the rows added or changed since then, also after a restart, nothing when up to date, and reset for a cursor ahead of the chat or older than an Edit › Replace. | [`chat.timelineSince replays only the rows changed after a revision, across a restart, and says reset when it cannot`](../../../packages/agent-app/tests/reconnect-replay-1239.test.ts) |
 | [MUS-SPEC-02-1239B](02-turns-streaming-and-queue.md#mus-spec-02-1239b) | A window that missed a whole turn shows it after the next live event, and a stale probe catches up, both through the replay and without downloading the chat again. | [`a window that missed chat events catches up with only the missed rows, without re-reading the whole chat`](../../../packages/agent-app/tests/reconnect-replay-1239.test.ts) |
+| [MUS-SPEC-02-1264A](02-turns-streaming-and-queue.md#mus-spec-02-1264a) | While Muster retries an HTTP 500, the retry row shows the provider’s own error instead of “did not start”; after the retries the chat fails with that error and no rate-limit resume is armed. A 503 or 529, and a 500 whose words say rate limit or quota, still count as limits. | [`an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit`](../../../packages/agent-app/tests/admission-retry.test.ts) |
+| [MUS-SPEC-02-1264B](02-turns-streaming-and-queue.md#mus-spec-02-1264b) | A message sent while a provider retry is pending is queued, not refused; after the retried turn it is sent once, in order. A caller that does not ask for the queue still gets the plain answer. | [`a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back`](../../../packages/agent-app/tests/admission-retry.test.ts) |
 
 ### Tool rows when a turn ends
 
@@ -1193,4 +1195,28 @@ Boundaries:
 - Test: `packages/agent-app/tests/reconnect-replay-1239.test.ts::a window that missed chat events catches up with only the missed rows, without re-reading the whole chat`
 - Environment: Node test runner; the real agent service with a fake provider; the renderer store bundled with esbuild, with a stub bridge that drops events while hidden.
 - Known gaps: The window focus refresh uses the same replay but is not driven here (its debounce needs a real focus event). The phone still reopens the chat after a reconnect.
+- Evidence: UNVERIFIED
+
+### Provider errors while retrying (#1264)
+
+<a id="mus-spec-02-1264a"></a>
+#### MUS-SPEC-02-1264A: an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit
+
+- Precondition: A custom OpenAI-compatible endpoint that answers every request with HTTP 500 and the body "Synthetic upstream failure: model overloaded".
+- Action: Send a message and let the automatic retries run out.
+- Expected result: Each retry row reads "Fixture returned HTTP 500: Synthetic upstream failure: model overloaded. Retrying in Ns (attempt n/5)", never "Provider attempt did not start". After five retries the row reads "… Gave up after 5 automatic retries.", the chat is failed with "The provider attempt failed: Fixture returned HTTP 500: … (after 5 automatic retries)", and no rate-limit resume is armed. A 503, a 529 and a text-only "upstream 503: model overloaded" are still rate limits, and a 500 whose words name a 429 or a quota still counts as one.
+- Test: `packages/agent-app/tests/admission-retry.test.ts::an HTTP 500 says what the provider returned while retrying and ends as a provider error, never a rate limit`
+- Environment: Node test runner with mocked timers and a fake fetch; no provider or network.
+- Known gaps: The endpoint sends Retry-After 30 s so the adapter's own quick in-turn tries do not run; those use real timers.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-02-1264b"></a>
+#### MUS-SPEC-02-1264B: a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back
+
+- Precondition: A chat whose first provider attempt failed before it started, so Muster waits to retry it; no provider turn is live.
+- Action: Steer a message as the composer does (with `queue`), then let the retry run.
+- Expected result: The steer answers queued with the message, and the chat's queue holds it. The retried turn runs, then the queued message is sent once; the transcript has the two user messages in order. A steer without `queue` still answers `{steered: false}`.
+- Test: `packages/agent-app/tests/admission-retry.test.ts::a message sent while a provider retry is pending is queued and follows the retried turn, instead of being handed back`
+- Environment: Node test runner with mocked timers and a scripted provider; no provider or network.
+- Known gaps: The composer side (draft cleared, queued row shown, no refusal) is checked in tests/composer-components.tsx without a running app.
 - Evidence: UNVERIFIED

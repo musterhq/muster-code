@@ -47,9 +47,6 @@ export function buildInlineFileDiff(source:string,patch:string,limit=500):Inline
   return {state:'decorated',rows};
 }
 
-/** Main-thread budget for the cumulative diff; beyond it the file falls back to the Changes tab. */
-export const RENDER_DIFF_MS=300;
-
 export type CumulativeRow =
   | {kind:'source';line:number;text:string;added:boolean;hunkId?:string}
   | {kind:'deleted';line:number;anchorLine:number;text:string;hunkId:string};
@@ -57,16 +54,26 @@ export interface CumulativeHunk {id:string;adds:number;dels:number;hunk:ReviewHu
 export interface CumulativeFileDiff {state:'decorated'|'clean'|'unavailable';rows:CumulativeRow[];hunks:CumulativeHunk[];kept:number;reason?:string}
 
 /**
- * Cursor-style review of everything that changed since a baseline: every
+ * The review of everything that changed since a baseline: every
  * hunk between the baseline text and the current buffer, not just the latest
  * patch. Kept hunks are left undecorated. Each hunk's first row carries its
  * id, so the view can float Keep/Undo there and step between hunks.
  */
 export function buildCumulativeFileDiff(before:string,after:string,kept:ReadonlySet<string>=new Set()):CumulativeFileDiff {
+  return cumulativeFromHunks(after,computeHunks(before,after),kept);
+}
+
+/** The text the editor review explains when a diff is past its limits (see MAX_REVIEW_CHANGED_LINES): Changes shows any size. */
+export const TOO_LARGE_FOR_INLINE_REVIEW='This file changed too much for the inline review. Open Changes to review the complete diff.';
+
+/**
+ * The review model from hunks already computed (by the diff worker, or in slices on the page): cheap, so Keep re-filters
+ * the hunks without diffing again. `all` null means the diff is past the review's limits.
+ */
+export function cumulativeFromHunks(after:string,all:readonly ReviewHunk[]|null,kept:ReadonlySet<string>=new Set()):CumulativeFileDiff {
   const lines=splitLines(after).map(line=>line.replace(/\r?\n$/,''));
   const plain=():CumulativeRow[]=>lines.map((text,index)=>({kind:'source',line:index+1,text,added:false}));
-  const all=computeHunks(before,after,RENDER_DIFF_MS);
-  if(!all)return {state:'unavailable',rows:plain(),hunks:[],kept:0,reason:'This file changed too much for the inline review. Open Changes to review the complete diff.'};
+  if(!all)return {state:'unavailable',rows:plain(),hunks:[],kept:0,reason:TOO_LARGE_FOR_INLINE_REVIEW};
   const hunks=kept.has('*')?[]:all.filter(hunk=>!kept.has(hunk.id));
   const keptCount=all.length-hunks.length;
   if(!hunks.length)return {state:'clean',rows:plain(),hunks:[],kept:keptCount};

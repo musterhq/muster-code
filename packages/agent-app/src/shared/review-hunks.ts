@@ -1,4 +1,4 @@
-import {diffArrays} from 'diff';
+import {countChanges, lineDiffSteps, MAX_DIFF_LINES, runInSlices, runToEnd, splitLinesSteps, type ChunkOptions} from './line-diff.ts';
 
 /**
  * Line hunks shared by the review host and the renderer, so a hunk the user
@@ -31,45 +31,52 @@ function fnv(text: string, seed = 0x811c9dc5): number {
   return hash;
 }
 
-export const HUNK_LINE_LIMIT = 20000;
+/** Lines per side the review diffs (it was 20,000); past it the editor points to the Changes view. */
+export const HUNK_LINE_LIMIT = MAX_DIFF_LINES;
+/**
+ * Changed lines (added plus removed) the editor review shows inline (it gave up at about 1,200 replaced lines before). A diff
+ * past it is still computed in full, but the editor points to the Changes view, which pages through any size.
+ */
+export const MAX_REVIEW_CHANGED_LINES = 40_000;
 
 /**
- * Hunks of `after` against `before`, or null when the files are too large or too different to diff within budget.
- * `timeoutMs` bounds the line diff; the renderer passes a short budget so a pathological file never stalls the UI.
+ * Hunks of `after` against `before`, as paced steps (see shared/line-diff.ts), or null when a side has more than
+ * HUNK_LINE_LIMIT lines or more than MAX_REVIEW_CHANGED_LINES lines changed. There is no time limit: the same texts give the
+ * same hunks in the host, the worker and the page.
  */
-export function computeHunks(before: string, after: string, timeoutMs = 1500): ReviewHunk[] | null {
-  const a = splitLines(before), b = splitLines(after);
+export function* hunkSteps(before: string, after: string): Generator<void, ReviewHunk[] | null, void> {
+  const a = yield* splitLinesSteps(before), b = yield* splitLinesSteps(after);
   if (a.length > HUNK_LINE_LIMIT || b.length > HUNK_LINE_LIMIT) return null;
-  // Lines both sides share at the start and end are never edits, and a file that was only added to or only cut from has nothing to search
-  // for: neither may count against the edit-length budget, or a 5,000-line new file would be "too different to diff".
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head]) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  const midA = a.slice(head, a.length - tail), midB = b.slice(head, b.length - tail);
-  const middle = !midA.length || !midB.length ? [...(midA.length ? [{removed: true, value: midA}] : []), ...(midB.length ? [{added: true, value: midB}] : [])] : diffArrays(midA, midB, {timeout: timeoutMs, maxEditLength: 4000});
-  if (!middle) return null;
-  const parts = [...(head ? [{value: a.slice(0, head)}] : []), ...middle, ...(tail ? [{value: a.slice(a.length - tail)}] : [])] as {added?: boolean; removed?: boolean; value: string[]}[];
+  const parts = yield* lineDiffSteps(a, b);
+  const {adds, dels} = countChanges(parts);
+  if (adds + dels > MAX_REVIEW_CHANGED_LINES) return null;
   const hunks: ReviewHunk[] = [], seen = new Map<string, number>();
-  let oldNo = 1, newNo = 1;
   for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    if (!part.added && !part.removed) { oldNo += part.value.length; newNo += part.value.length; continue; }
-    const removed: string[] = [], added: string[] = [];
-    const oldStart = oldNo, newStart = newNo;
-    while (i < parts.length && (parts[i].added || parts[i].removed)) {
-      if (parts[i].removed) { removed.push(...parts[i].value); oldNo += parts[i].value.length; }
-      else { added.push(...parts[i].value); newNo += parts[i].value.length; }
-      i++;
-    }
-    i--;
+    const part = parts[i]!;
+    if (part.kind === 'equal') continue;
+    // A run of changes is one removed part then one added part (see normalize in line-diff.ts).
+    const next = part.kind === 'removed' && parts[i + 1]?.kind === 'added' ? parts[++i]! : undefined;
+    const removedPart = part.kind === 'removed' ? part : undefined, addedPart = part.kind === 'added' ? part : next;
+    const removed = removedPart ? a.slice(removedPart.aStart, removedPart.aStart + removedPart.count) : [];
+    const added = addedPart ? b.slice(addedPart.bStart, addedPart.bStart + addedPart.count) : [];
     const base = (fnv(removed.join(''), fnv('-')) ^ Math.imul(fnv(added.join(''), fnv('+')), 31)) >>> 0;
     const key = base.toString(16).padStart(8, '0') + removed.length.toString(36) + '.' + added.length.toString(36);
     const occurrence = (seen.get(key) ?? 0) + 1;
     seen.set(key, occurrence);
-    hunks.push({id: occurrence === 1 ? key : `${key}#${occurrence}`, oldStart, oldLines: removed.length, newStart, newLines: added.length, removed, added});
+    hunks.push({id: occurrence === 1 ? key : `${key}#${occurrence}`, oldStart: part.aStart + 1, oldLines: removed.length, newStart: part.bStart + 1, newLines: added.length, removed, added});
+    if (hunks.length % 500 === 0) yield;
   }
   return hunks;
+}
+
+/** Hunks in one go (the review host, a worker, a small file). */
+export function computeHunks(before: string, after: string): ReviewHunk[] | null {
+  return runToEnd(hunkSteps(before, after));
+}
+
+/** The same hunks in short slices that give the event loop a turn, for the page when no worker is available. */
+export function computeHunksChunked(before: string, after: string, options?: ChunkOptions): Promise<ReviewHunk[] | null> {
+  return runInSlices(hunkSteps(before, after), options);
 }
 
 /** `after` with one hunk reverted to its `before` lines. */
