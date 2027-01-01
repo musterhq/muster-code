@@ -152,8 +152,6 @@ Boundaries:
 | [MUS-SPEC-03-1226A](03-providers-models-and-accounts.md#mus-spec-03-1226a) | Requests to OpenRouter carry `provider.allow_fallbacks: false`; other OpenAI-compatible endpoints get no `provider` field. | [`an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 | [MUS-SPEC-03-1226B](03-providers-models-and-accounts.md#mus-spec-03-1226b) | When the gateway can't serve the chosen model, the turn is not retried and the error names that model and says Muster did not switch to another. | [`when the chosen model is unavailable the error names it and says nothing else answered`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 | [MUS-SPEC-03-1226C](03-providers-models-and-accounts.md#mus-spec-03-1226c) | A reply that comes from a different model leaves one chat notice naming both models. | [`a reply from a different model leaves a notice naming both models`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
-| [MUS-SPEC-03-1325A](03-providers-models-and-accounts.md#mus-spec-03-1325a) | Each lane gets the person's CLAUDE.md and global AGENTS.md except the one it reads itself (Claude Code, Codex, OpenCode's fallback); the same text is sent once; Codex's override file and an extra account's home are honoured; a very long file is cut with a note. | [`#1325: each lane gets the person's standing instructions it does not read itself, once`](../../../packages/agent-app/tests/conversation-rules-1325.test.ts) |
-| [MUS-SPEC-03-1325B](03-providers-models-and-accounts.md#mus-spec-03-1325b) | A local run on an API-key route receives the person's standing instructions after Muster's rules; a run on an SSH host does not. | [`#1325: a local run on an API-key route receives the standing instructions after Muster's rules; a remote run does not`](../../../packages/agent-app/tests/conversation-rules-1325.test.ts) |
 
 ### Configured routers
 
@@ -1685,28 +1683,4 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::a reply from a different model leaves a notice naming both models`
 - Environment: Local runtime with a scripted fetch and the agent service with a scripted provider.
 - Known gaps: Only OpenRouter replies are compared. A router model chosen on purpose (`openrouter/auto`, presets) is not reported.
-- Evidence: UNVERIFIED
-
-### The person's standing instructions in every chat (#1325)
-
-<a id="mus-spec-03-1325a"></a>
-#### MUS-SPEC-03-1325A: every lane gets the person's standing instructions it does not read itself
-
-- Precondition: A home folder with Claude Code's `~/.claude/CLAUDE.md` and Codex's `~/.codex/AGENTS.md` (later also `AGENTS.override.md`, OpenCode's own global `AGENTS.md`, an extra Codex account home, a `CLAUDE_CONFIG_DIR`, a CLAUDE.md linked to AGENTS.md, and a file longer than the limit). Muster has no setting of its own for these instructions, so it reuses these files.
-- Action: Ask for the standing instructions of each lane.
-- Expected result: With no files nothing is sent. Any other lane (API-key and router routes, the other CLI lanes, ACP agents) gets both files, each labelled with its path. Claude Code is not sent its own CLAUDE.md, Codex is not sent the AGENTS.md its own home holds, and OpenCode is not sent CLAUDE.md while it has no global AGENTS.md of its own (it reads CLAUDE.md then). Codex's override file wins over AGENTS.md. The same text in both files is sent once, and not at all to a lane that reads either. A file past 16,000 characters is cut with a note naming it.
-- Test: `packages/agent-app/tests/conversation-rules-1325.test.ts::#1325: each lane gets the person's standing instructions it does not read itself, once`
-- Environment: Node test runner; a scratch home folder; no provider or network.
-- Known gaps: Project-level files (AGENTS.md, CLAUDE.md in the folder) are left to each lane as before. Lane-specific files other than these two (Gemini's GEMINI.md, OpenCode's own AGENTS.md) still reach only their own lane.
-- Evidence: UNVERIFIED
-
-<a id="mus-spec-03-1325b"></a>
-#### MUS-SPEC-03-1325B: a local run receives them after Muster's rules; a run on an SSH host does not
-
-- Precondition: A scratch home with a CLAUDE.md, and an API-key route behind the real provider adapter in Agent mode with Full access.
-- Action: Run a turn locally, then a turn on an SSH host, and read the instructions the route receives.
-- Expected result: The local run's instructions end with the person's CLAUDE.md, after Muster's own rules, so the person's preferences are read last. The SSH run does not get it: the agent on the host reads the host's own files.
-- Test: `packages/agent-app/tests/conversation-rules-1325.test.ts::#1325: a local run on an API-key route receives the standing instructions after Muster's rules; a remote run does not`
-- Environment: Node test runner; a stub HTTP adapter behind the real provider adapter; no network.
-- Known gaps: The Codex route's developer instructions use the same function but are not driven through a live app-server here. A hosted Muster Server does not read its own home for them.
 - Evidence: UNVERIFIED

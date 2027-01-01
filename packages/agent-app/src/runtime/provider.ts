@@ -40,7 +40,6 @@ import {routeSandboxNote} from './sandbox-note.ts';
 import {shellAccountEnvironment} from './git-shell-accounts.ts';
 import {fastDecision, fastReport, serviceTierForTurn, type FastDecision, type FastReport} from '../shared/fast-mode.ts';
 import {fastCoverageFor, noteAccountEvent, type CoverageQuery} from './fast-coverage.ts';
-import {userInstructions} from './user-instructions.ts';
 
 /** Identity of the test-only route `createProviderAdapter({available})` builds. */
 export const FIXTURE_PROVIDER = {id: 'fixture', bindingId: 'fixture-binding', model: 'fixture-model'} as const;
@@ -254,10 +253,7 @@ export const CODEX_SANDBOX_FEATURES = ['features.shell_tool=false', 'features.un
 const defaultCatalog = () => process.env.NODE_TEST_CONTEXT && process.env.MUSTER_PROVIDER_ADAPTERS !== '1' ? undefined : createAdapterCatalog();
 interface AdapterRun {controller: AbortController; completed: Promise<void>; inputReady?: Set<() => void>; /** Set by adapters that accept mid-turn messages (Claude Code). */ steer?: (text: string) => boolean | {refused: string}}
 
-export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog; personalInstructions?: typeof userInstructions } = {}): ProviderAdapter {
-  /** #1325: the person's standing instructions a lane does not read itself. A hosted server and a remote host use their own. */
-  const personal = (driver: string | undefined, input: ProviderInput, env?: Record<string, string>, codexHome?: string) =>
-    options.hosted || input.remote ? undefined : (options.personalInstructions ?? userInstructions)(driver, {...(env ? {env: {...process.env, ...env}} : {}), ...(codexHome ? {codexHome} : {})});
+export function createProviderAdapter(options: { hosted?: boolean; core?: CoreClient; available?: () => boolean; command?: string; instances?:()=>ProviderInstance[]; catalog?: AdapterCatalog } = {}): ProviderAdapter {
   // Each warm chat keeps a node proxy + codex app-server (~300 MB) alive; core defaults (8 chats, 30 min) held 1-2.5 GB idle.
   process.env.MUSTER_NATIVE_SESSION_CACHE_SIZE ??= '3';
   process.env.MUSTER_NATIVE_SESSION_IDLE_MS ??= String(5 * 60_000);
@@ -324,7 +320,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
     const native = (lane?.driver ?? route.info.driver) === CLAUDE_CODE_LANE_DRIVER && input.claudeCommand && !lane?.seed?.trim() ? input.claudeCommand : undefined;
     const routeAccess = (mode: ChatPermissionMode) => mode === 'auto' && !autoApprovalSupported(lane?.driver ?? route.info.driver) ? 'workspace' : mode;
     const browser = adapterBrowser(lane?.driver ?? route.info.driver, input.chat.mode, input.developerInstructions, input.configOverrides, subagentSupport(lane?.driver ?? route.info.driver) !== 'none', access.permissionMode);
-    const instructions = [browser.instructions, personal(lane?.driver ?? route.info.driver, input, {...route.env, ...lane?.env}), native?.context].filter(Boolean).join('\n\n') || undefined;
+    const instructions = native?.context ? [browser.instructions, native.context].filter(Boolean).join('\n\n') : browser.instructions;
     try {
       const result = await adapter.run({
         chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: routeAccess(access.permissionMode), signal: owned.controller.signal,
@@ -586,7 +582,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
           : fastDecision({enabled: !!input.fast, model: fastModel, route: fastRoute, coverage: fastCoverage, now: Date.now()});
         const serviceTier = serviceTierForTurn(fastModel, fastCheck);
         if (input.fast || serviceTier !== undefined) input.onFastDecision?.(fastCheck);
-        const developerInstructions = runInstructions(input.chat.mode, [input.developerInstructions, personal(route.info.driver, input, undefined, route.env.MUSTER_CODEX_SOURCE_HOME ?? route.env.CODEX_HOME)].filter(Boolean).join('\n\n') || undefined, true, providerAccessPolicy(input.chat).permissionMode);
+        const developerInstructions = runInstructions(input.chat.mode, input.developerInstructions, true, providerAccessPolicy(input.chat).permissionMode);
         const split = splitSecretOverrides(input.configOverrides);
         const extraOverrides = Object.entries(split.args).filter(([name]) => /^[A-Za-z0-9_.-]{1,128}$/.test(name) && !/^(sandbox|approval_policy)/.test(name)).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
         // #720: link the person's shared configuration into Muster's own home, and bring over a thread from before.
