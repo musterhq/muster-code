@@ -43,6 +43,16 @@ Boundaries:
 | [MUS-SPEC-08-1317D](08-git-changes-and-review.md#mus-spec-08-1317d) | The notice shows, Merge is disabled until Load new commits, and the stale merge shows the plain refusal. | [`#1317 a push by someone else shows New commits were pushed, keeps the reviewed head and Merge waits for Load new commits`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
 | [MUS-SPEC-08-1317E](08-git-changes-and-review.md#mus-spec-08-1317e) | The title, tone and dot move from failure to success while the body says Fixed. | [`#1317 after a repair fixes CI the banner title, colour and the segment dot say passing, not the old failure`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
 | [MUS-SPEC-08-1317F](08-git-changes-and-review.md#mus-spec-08-1317f) | Only Comment is offered on your own PR and the error is plain. | [`#1317 on your own PR the review box offers only Comment and a GitHub refusal reads in plain words`](../../../packages/agent-app/tests/pr-pane-1317-dom.tsx) |
+| [MUS-SPEC-08-1331A](08-git-changes-and-review.md#mus-spec-08-1331a) | The add, the case-insensitive duplicate (which keeps the first source), the issue and the other repository are listed in order and in the snapshot; removes report true then false; four chatLinksChanged events; bad URL, source and chat are refused. | [`#1331 a chat keeps many links: add once, dedupe case-insensitively, remove, and emit chatLinksChanged`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331B](08-git-changes-and-review.md#mus-spec-08-1331b) | The two live chats come back with their sources and title; the archived one, issue #7 and the deleted chat are left out. | [`#1331 the reverse lookup names every unarchived chat linking to a pull request or issue`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331C](08-git-changes-and-review.md#mus-spec-08-1331c) | The list, the snapshot and the reverse lookup after the restart equal what was saved. | [`#1331 links persist across a runtime restart`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331D](08-git-changes-and-review.md#mus-spec-08-1331d) | One new link is added, the key is removed, a second run adds nothing, and the existing link keeps its source. | [`#1331 the old muster.chatPulls.v1 entries are imported once, deduped, and forgotten by the renderer`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331E](08-git-changes-and-review.md#mus-spec-08-1331e) | The links are #7 created, #8 user and #9 agent; ambiguous and other-repository replies link nothing; an unlinked agent link is not linked again. | [`#1331 each entry point records its source: created from the form, opened by the person, followed from the agent’s reply`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331F](08-git-changes-and-review.md#mus-spec-08-1331f) | Each input resolves or gives its sentence, the issue mapping matches, and each sort gives the expected order. | [`#1331 link input, issue rows and the Linked items sorts`](../../../packages/agent-app/tests/chat-item-links.test.ts) |
+| [MUS-SPEC-08-1331G](08-git-changes-and-review.md#mus-spec-08-1331g) | The palette lists the two unarchived chats, narrows to one, links it as the user, the chip reads 1 / Linked from 1 chat, its popover names the chat, and the palette marks it Linked. | [`#1331 Link to chat searches chats, links the pull request, and the header chip then says Linked from 1 chat`](../../../packages/agent-app/tests/chat-item-links-dom.tsx) |
+| [MUS-SPEC-08-1331H](08-git-changes-and-review.md#mus-spec-08-1331h) | Both rows show host titles and facts, the footer counts, the row menu has Copy link / Open / Unlink from chat, and each Unlink removes its row until the empty state shows. | [`#1331 Linked items lists the linked issue and pull request with their state, and Unlink removes each`](../../../packages/agent-app/tests/chat-item-links-dom.tsx) |
+| [MUS-SPEC-08-1331I](08-git-changes-and-review.md#mus-spec-08-1331i) | Words, another repository and #3 each give the expected state; the preview shows "bob wants to merge into main"; two Enters send one link. | [`#1331 Link pull request validates the input, previews who wants to merge into what, and links once`](../../../packages/agent-app/tests/chat-item-links-dom.tsx) |
+| [MUS-SPEC-08-1331J](08-git-changes-and-review.md#mus-spec-08-1331j) | The PR badge shows 1, the issue badge 11 then +2, the PR badge goes on unlink, and a click opens Linked items. | [`#1331 the sidebar badges show the PR count and the issue number and follow chatLinksChanged`](../../../packages/agent-app/tests/chat-item-links-dom.tsx) |
 | [MUS-SPEC-08-1227A](08-git-changes-and-review.md#mus-spec-08-1227a) | Two prepared worktrees have `.env` and `.env.local` but no `node_modules`; their commands see `PORT` 3010 and 3020 with matching offsets; the main checkout's sees none; the list reports port and copied files. | [`with the setup on, a new worktree gets the ignored .env files and its own PORT; the main checkout keeps none`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227B](08-git-changes-and-review.md#mus-spec-08-1227b) | With the setup off the worktree has no `.env`, no setup in the result or list, and no `PORT`. | [`without the setup a new worktree is exactly what git made and gets no PORT`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227C](08-git-changes-and-review.md#mus-spec-08-1227c) | `../secret`, `/etc/passwd` and port 80 are refused and not saved; a removed worktree's block 3010 is given to the next one. | [`the copy list cannot reach outside the repository and a removed worktree frees its port block`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
@@ -1249,6 +1259,25 @@ Boundaries:
 - Expected result: The open row has state open, mergeable, changes-requested, failing, both labels with colour and description, the author with avatar and name, and `viewerReviewRequested` true; the team request is skipped. The merged row is merged and conflicting with no review decision, no checks state and a null author. The closed row’s checks are pending. The non-PR node is dropped.
 - Test: `packages/agent-app/tests/pr-list-search.test.ts::#1331 a search row maps state, checks, conflicts, review, labels, author and your review request`
 - Environment: Node test runner; production runtime/github.ts mapping.
+<a id="mus-spec-08-1331a"></a>
+#### MUS-SPEC-08-1331A: A chat keeps many pull request and issue links, once each
+
+- Precondition: A real runtime with a fresh data directory and one chat.
+- Action: Link PR #7 by URL as the user, then the same PR as `GitHub.com`/`ACME/Widgets` as the agent, issue #11, and PR #9 of another repository as created; remove issue #11 twice; try an unknown URL, source and chat.
+- Expected result: The second add says `added: false` and keeps source `user`. `chat.links.list` and the snapshot list #7, #11, #9 in that order. The first remove says removed, the second does not. Only the three adds and the one remove emit `chatLinksChanged`, the last with #7 and #9. The bad inputs fail with a plain sentence.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 a chat keeps many links: add once, dedupe case-insensitively, remove, and emit chatLinksChanged`
+- Environment: Node test runner; production runtime service with a fake provider.
+- Known gaps: The limit of 200 links per chat is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331b"></a>
+#### MUS-SPEC-08-1331B: The reverse lookup names the unarchived chats linking to a pull request or issue
+
+- Precondition: A real runtime with three chats linking PR #7 and one linking issue #7.
+- Action: Archive the third chat, ask `chat.links.byTarget` for PR #7, issue #7 and PR #8, then delete the first chat and ask again.
+- Expected result: PR #7 names the first chat (created, with its title) and the second (user); issue #7 names the second only; PR #8 names none. After the delete only the second chat is named.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 the reverse lookup names every unarchived chat linking to a pull request or issue`
+- Environment: Node test runner; production runtime service with a fake provider.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 
@@ -1293,6 +1322,46 @@ Boundaries:
 - Expected result: One word per branch in this order: Checks failing, Conflicts with main (or Has conflicts), Changes requested, Draft, Your review, Checks running, Review required, Ready to merge (Approved when no checks are reported), Checks passing; nothing when there is nothing to say. In each tie the earlier word wins, a draft’s conflict outranks the draft, and closed or merged rows have no word.
 - Test: `packages/agent-app/tests/pr-list-logic.test.ts::#1331 the status word follows the priority: failing checks, conflicts, changes requested, draft, your review, running, review required, ready, passing`
 - Environment: Node test runner; the pure renderer logic.
+#### MUS-SPEC-08-1331C: Chat links persist across a runtime restart
+
+- Precondition: A real runtime with a chat linking PR #7 (created) and issue #11 (agent).
+- Action: Dispose the runtime and start a new one on the same data directory.
+- Expected result: Kind, host, repository, number, source and time of both links come back unchanged in `chat.links.list` and the snapshot, and the reverse lookup still names the chat.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 links persist across a runtime restart`
+- Environment: Node test runner; production runtime service with a fake provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331d"></a>
+#### MUS-SPEC-08-1331D: The old local pull request links are imported once and deduped
+
+- Precondition: A runtime with two chats, one already linking PR #7; a `muster.chatPulls.v1` entry list with that link, PR #8 twice in different case, a deleted chat and a non-GitHub URL.
+- Action: Run the renderer import (`migrateChatPulls`) through a bridge to the runtime, then run it again.
+- Expected result: Only PR #8 for the second chat is added (as `user`); the old key is removed; the second run adds nothing; PR #7 keeps source `created`; two `chatLinksChanged` events in all.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 the old muster.chatPulls.v1 entries are imported once, deduped, and forgotten by the renderer`
+- Environment: Node test runner; production runtime and the renderer module with a fake window bridge and localStorage.
+- Known gaps: The import runs at startup in the app; the test calls it directly.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331e"></a>
+#### MUS-SPEC-08-1331E: Each entry point records who made the link
+
+- Precondition: A runtime chat and a fake bridge whose `github.repo` says folder `widgets` is `acme/widgets`.
+- Action: Link a created pull request, an opened reply link, and follow three replies (one link, two links, another repository); unlink #9 and follow its reply again.
+- Expected result: #7 is `created` and its state is shared at once, #8 is `user`, #9 is `agent`; the two-link and other-repository replies add nothing; after unlinking #9 the same reply does not bring it back.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 each entry point records its source: created from the form, opened by the person, followed from the agent’s reply`
+- Environment: Node test runner; production runtime and the renderer module with a fake window bridge.
+- Known gaps: The create form and the reply link are covered through the helpers they call, not by rendering them.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331f"></a>
+#### MUS-SPEC-08-1331F: Link input, issue rows and the Linked items sorts
+
+- Precondition: Pure functions: `resolveLinkPullRequestInput`, `parseChatLinkUrl`, `toIssueSummary`, `sortLinks`.
+- Action: Resolve `#42`, ` 42 `, a files URL, another repository, a number without a repository, words and an issue URL; map a closed not-planned issue; sort four pull requests by each sort.
+- Expected result: Numbers resolve against the chat’s repository; another repository reads "No folder in this chat can read github.com/other/repo."; a number without a repository asks for the full URL; words and issue URLs are not pull requests. The issue maps title, state, reason, author and comments. Merge readiness puts passing first and conflicts last; Blocked on me puts conflicts, then failing checks first; Recently updated follows the host update time; Number groups by repository.
+- Test: `packages/agent-app/tests/chat-item-links.test.ts::#1331 link input, issue rows and the Linked items sorts`
+- Environment: Node test runner; no network.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 
@@ -1304,6 +1373,13 @@ Boundaries:
 - Expected result: Groups read Authored, Review requested, Others with empty ones left out, and a single named group for the other involvements. Merge readiness, Blocked on me (as author and as reviewer), Recently updated, Newest, Oldest, Largest and Smallest give the expected orders; searching keeps the host’s order; a number match ranks first.
 - Test: `packages/agent-app/tests/pr-list-logic.test.ts::#1331 rows group as Authored, Review requested and Others; each sort orders within its group`
 - Environment: Node test runner; the pure renderer logic.
+#### MUS-SPEC-08-1331G: Link to chat links a pull request and the header chip counts it
+
+- Precondition: A fake runtime bridge with three chats (one archived) and no links.
+- Action: Open Link to chat, type "rate limiter", press Enter; open the chip; open the palette again.
+- Expected result: Before linking there is no chip. The palette shows the two unarchived chats, then only the matching one; Enter sends `chat.links.add` with source `user` and closes. The chip shows 1 with the label "Linked from 1 chat" and its popover lists the chat as "Linked by you". The palette then marks that chat Linked and disabled.
+- Test: `packages/agent-app/tests/chat-item-links-dom.tsx::#1331 Link to chat searches chats, links the pull request, and the header chip then says Linked from 1 chat`
+- Environment: Renderer suite (linkedom) with the production components and store, and a fake window.muster bridge.
 - Known gaps: None known.
 - Evidence: UNVERIFIED
 
@@ -1371,4 +1447,34 @@ Boundaries:
 - Test: `packages/agent-app/tests/resource-pane-components.tsx::#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`
 - Environment: Renderer suite (linkedom) with the production Git tab and store.
 - Known gaps: The sidebar item and the palette entry are not driven here.
+#### MUS-SPEC-08-1331H: Linked items lists the linked issue and pull request, and Unlink removes them
+
+- Precondition: The chat links PR #1 and issue #11 of acme/widgets; the fake host answers both.
+- Action: Render Linked items; unlink the issue, then the pull request, from each row’s menu.
+- Expected result: The Issues section shows #11 with its title, 3 comments, author, repository and Open; the pull request row shows #1, its title, +640 −640, author, branches and the checks glyph; the footer reads "1 linked · 1 open · synced just now". Unlink sends `chat.links.remove` and the rows go, leaving "No linked pull requests" and Link pull request.
+- Test: `packages/agent-app/tests/chat-item-links-dom.tsx::#1331 Linked items lists the linked issue and pull request with their state, and Unlink removes each`
+- Environment: Renderer suite (linkedom) with the production components and store, and a fake window.muster bridge.
+- Known gaps: The sort menu itself is not opened here; its order is covered by MUS-SPEC-08-1331F.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331i"></a>
+#### MUS-SPEC-08-1331I: Link pull request validates, previews and links once
+
+- Precondition: A chat whose folder is acme/widgets; the fake host knows PR #3 by bob into main.
+- Action: Open Link pull request from Linked items; type "pull twelve", another repository’s URL, then "#3"; press Enter twice.
+- Expected result: The words read "Use a pull request URL, 123, or #123." with Link disabled; the other repository reads "No folder in this chat can read github.com/someone/else."; #3 shows the bare identity, then the debounced preview "Refactor session cache eviction … bob wants to merge into main … Open". One `chat.links.add` (user) is sent, the dialog closes and the row appears.
+- Test: `packages/agent-app/tests/chat-item-links-dom.tsx::#1331 Link pull request validates the input, previews who wants to merge into what, and links once`
+- Environment: Renderer suite (linkedom) with the production dialog host and store, and a fake window.muster bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1331j"></a>
+#### MUS-SPEC-08-1331J: Sidebar badges follow chatLinksChanged
+
+- Precondition: Two chats in the store; one links PR #1, the other none.
+- Action: Link PR #1, issue #11 and issue #12 to the second chat, then unlink the PR, each through the fake runtime which emits `chatLinksChanged`; click the issue badge.
+- Expected result: The unlinked chat has no badges until the first event; then the PR badge reads 1, the issue badge reads 11 with the label "Issue #11: Rate limiter drops requests…", then +2; after the unlink the PR badge goes while the other chat keeps its own. The click opens the chat’s Linked items tab.
+- Test: `packages/agent-app/tests/chat-item-links-dom.tsx::#1331 the sidebar badges show the PR count and the issue number and follow chatLinksChanged`
+- Environment: Renderer suite (linkedom) with the production store and badges, and a fake window.muster bridge.
+- Known gaps: The full sidebar row is not rendered; the badges are.
 - Evidence: UNVERIFIED

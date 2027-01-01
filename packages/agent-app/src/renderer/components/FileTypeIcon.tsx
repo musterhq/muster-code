@@ -1,5 +1,5 @@
 import React from 'react';
-import {AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, Image, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
+import {AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, Image, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, Link2, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
 import type {WorkspaceTab} from '../store';
 import type {RichKind} from '../../shared/rich-fence';
 import {fileIcon, type FileIconKind} from './filePresentation';
@@ -24,7 +24,7 @@ export function FileTypeIcon({path, directory = false, open = false, size = 13, 
 
 const KIND_GLYPHS: Record<Exclude<WorkspaceTab['kind'], 'file' | 'attachment'>, LucideIcon> = {
   diff: GitCompare, git: GitBranch, changes: GitCompare, files: Files, browser: Globe, processes: SquareTerminal, computer: Monitor, subagents: Bot, pullRequest: GitPullRequest, history: History, conflict: GitMerge,
-  canvas: NotebookPen, sideChat: MessagesSquare, pluginUi: AppWindow, inbox: Inbox, liveView: PictureInPicture2, rich: Workflow, device: Smartphone,
+  canvas: NotebookPen, sideChat: MessagesSquare, pluginUi: AppWindow, inbox: Inbox, liveView: PictureInPicture2, rich: Workflow, device: Smartphone, links: Link2,
 };
 
 const RICH_GLYPHS: Record<RichKind, LucideIcon> = {diagram: Workflow, chart: ChartColumn, report: FileCode, model: Box, device: Smartphone};

@@ -1,5 +1,5 @@
 import type {Folder} from '../../shared/protocol.ts';
-import {pullRequestLog, repoAuthors, repoLabels} from '../github.ts';
+import {getIssueSummary, pullRequestLog, repoAuthors, repoLabels} from '../github.ts';
 import {searchAcrossForges} from '../pull-request-search.ts';
 import type {PullRequestActor, PullRequestLabel} from '../../shared/domains/github-protocol.ts';
 import {forgeFor} from '../forge/index.ts';
@@ -86,6 +86,11 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     'github.pr.ready': async input => { const {path, forge} = await at(input); return forge.ready(path, number(input.number)); },
     'github.pr.requestReview': async input => { const {path, forge} = await at(input); return forge.requestReviewers(path, number(input.number), input.reviewers); },
     'github.pr.review': async input => { const {path, forge} = await at(input); return forge.review(path, number(input.number), input.event, input.body); },
+    'github.issue.summary': async input => {
+      const {path, forge} = await at(input);
+      if (forge.kind !== 'github') throw new Error('Issues are read from GitHub only for now.');
+      return getIssueSummary(path, number(input.number), refresh(input));
+    },
     'github.pr.merge': async input => {
       const {target, path, forge} = await at(input);
       const result = await forge.merge(path, number(input.number), input.method, input.expectedHeadSha);

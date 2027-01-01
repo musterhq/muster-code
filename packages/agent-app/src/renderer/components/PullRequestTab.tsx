@@ -1,4 +1,7 @@
-import {linkChatPull,updateLinkedPulls} from '../chatPulls';
+import {linkCreatedPull,updateLinkedPulls} from '../chatLinks';
+import {parseChatLinkUrl} from '../../shared/chat-links';
+import {LinkToChatButton} from './links/LinkToChatPalette';
+import {LinkedChatsChip} from './links/LinkedChatsChip';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {startActiveInterval} from '../windowActivity';
 import ReactMarkdown from 'react-markdown';
@@ -103,7 +106,7 @@ function CreatePullRequest({folderId, tabId}: {folderId: string; tabId: string})
     try {
       const origin=activeChat();
       const pr = await invoke('github.pr.create', {folderId, base: value.base, title, body, draft: isDraft, push: true});
-      if(origin?.folderId===folderId)linkChatPull(origin.id,folderId,pr.number,pr.url,pr);
+      if(origin?.folderId===folderId)void linkCreatedPull(origin.id,folderId,pr);
       notifySuccess(`Opened pull request #${pr.number}`);
       leaveCreate(tabId, folderId, pr.number, pr.title);
     } catch (cause) { setError(cleanIpcError(cause)); }
@@ -211,6 +214,8 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
     <button type="button" className="pr-button" onClick={() => setReviewed(pr.value)}>Load new commits</button>
   </div>;
   const summary = checksHead===prHead ? checks.value?.summary : undefined;
+  // #1331: the chats linking here (chip) and Link to chat (palette); GitHub links only.
+  const linkTarget = parseChatLinkUrl(value.url);
   if (tab.id.startsWith('pull:')) {
     if (value.url.toLowerCase() !== tab.url?.toLowerCase()) return <ResourceState kind="error" message="This folder now points to another repository.">
       <button type="button" onClick={()=>tab.url && openBrowserTab(tab.url)}>Open original link</button>
@@ -226,6 +231,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
           <Tip label={copied?'Link copied':'Copy pull request link'}><button type="button" aria-label={copied?'Link copied':'Copy pull request link'} onClick={()=>void copyLink()}>{copied?<Check size={15}/>:<Link2 size={15}/>}</button></Tip>
           <Tip label="Open on GitHub"><button type="button" aria-label="Open on GitHub" onClick={()=>openBrowserTab(value.url)}><ArrowUpRight size={16}/></button></Tip>
           <Tip label="Refresh"><button type="button" aria-label="Refresh pull request" disabled={pr.loading} onClick={refreshAll}><RefreshCw size={14}/></button></Tip>
+          {linkTarget && <><LinkedChatsChip target={linkTarget}/><LinkToChatButton target={linkTarget} className=""/></>}
         </div>
         {value.state==='open' && <button type="button" aria-expanded={!!actions} className="pr-detail-review" onClick={()=>showActions(actions ? null : 'review')}>Review <ChevronDown size={13}/></button>}
       </header>
@@ -265,6 +271,7 @@ function PullRequestView({folderId, number, jump, tab}: {tab:WorkspaceTab; folde
       <div className="pr-title-row">
         <h2 className="pr-title">{value.title || `${terms.Noun} ${terms.sigil}${value.number}`} <span className="pr-muted">{terms.sigil}{value.number}</span></h2>
         <Tip label="Refresh"><button type="button" className="icon-button" aria-label={`Refresh ${terms.noun}`} disabled={pr.loading} onClick={refreshAll}><RefreshCw size={13} className={pr.loading ? 'pr-spin' : undefined}/></button></Tip>
+        {linkTarget && <><LinkedChatsChip target={linkTarget}/><LinkToChatButton target={linkTarget}/></>}
         <button type="button" className="pr-button is-quiet" onClick={() => openBrowserTab(value.url)} title={`Open on ${terms.label}`}><ArrowUpRight size={12} aria-hidden="true"/>Open in browser</button>
       </div>
       <div className="pr-meta">

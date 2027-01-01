@@ -2,7 +2,7 @@ import {attachmentsOf,type AttachmentChip} from '../agentFiles';
 import {ProjectConversation,GroupReply,TeamFaces,LinkedThread} from './ProjectConversation';
 import {AssistantProfile} from './AssistantHome';
 import {InlineSession} from './ComputerPip';
-import {followReplyPull} from '../chatPulls';
+import {followReplyPull} from '../chatLinks';
 import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -608,7 +608,7 @@ export function ChatView(): React.ReactElement {
   useEffect(()=>{
     if(!chat?.folderId || newChat.open || chat.status!=='completed')return;
     const reply=liveItems.findLast(item=>item.kind==='assistant');
-    if(reply)return followReplyPull(chat.id,chat.folderId,reply.text);
+    if(reply)return followReplyPull(chat.id,chat.folderId,reply.text,chat.links,reply.id);
   },[chat?.id,chat?.folderId,chat?.status,newChat.open,liveItems]);
   // PER-14: "Reconnecting" only when the transport actually failed; a quiet provider on a healthy
   // transport is just running, and missed events resync from a snapshot instead of spinning forever.

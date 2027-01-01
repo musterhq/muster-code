@@ -112,6 +112,8 @@ import { plural } from '../shared/wording.ts';
 import { device } from '../shared/device-noun.ts';
 import type { RemoteAgentRun, TakeoverPause } from './domains/types.ts';
 import { writeOutcome } from './governance/liveness.ts';
+import { chatLinkSource } from './chat-links.ts';
+import { normalizeChatLinkTarget, parseChatLinkUrl, type LegacyChatPull, type LinkedChat } from '../shared/chat-links.ts';
 /** #1275 (H-10): the crash notice of a chat that Muster continues by itself after launch. */
 const LOCAL_INTERRUPTED_CONTINUES = 'Muster closed while this was running. It continues by itself now that Muster has started again; check the folder for partial changes.';
 /** #147: the commands that touch a folder's files or repository. */
@@ -466,6 +468,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     revision: chatId => store.timelineRevision(chatId),
     items: chatId => store.timeline(chatId),
   });
+  /** #1331: a chat's links changed; the sidebar, summary card and Linked items follow without a reload. */
+  const linksChanged = (chatId: string): void => { emit({type: 'chatLinksChanged', chatId, links: store.links.list(chatId)}); state(); };
   const chatFor = (chatId: string): Chat => { const chat = store.chat(chatId); if (!chat) throw new Error('Chat does not exist.'); return chat; };
   projectTasks.recoverUnlinkedRuns();
   for(const task of projectTasks.listRunningTasks()){
@@ -2508,6 +2512,36 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // #654: an archived chat's sandbox stops (kept, not destroyed) in the background; archiving never waits on Docker.
         if (patch.archived && !chat.archived) void domainHooks.chatRemoval({chat: result, kind: 'archive'});
         state(); return result;
+      }
+      case 'chat.links.list': { const chatId = id(p.chatId); chatFor(chatId); return store.links.list(chatId); }
+      case 'chat.links.add': {
+        const chatId = id(p.chatId); chatFor(chatId);
+        const target = p.url !== undefined ? parseChatLinkUrl(text(p.url, 'link', 2048)) : normalizeChatLinkTarget(object(p.target));
+        if (!target) throw new Error('Use a pull request or issue URL.');
+        const result = store.links.add(chatId, target, chatLinkSource(p.source));
+        if (result.added) linksChanged(chatId);
+        return result;
+      }
+      case 'chat.links.remove': {
+        const chatId = id(p.chatId); chatFor(chatId);
+        const removed = store.links.remove(chatId, normalizeChatLinkTarget(object(p.target)));
+        if (removed) linksChanged(chatId);
+        return {removed};
+      }
+      case 'chat.links.byTarget': {
+        const linked: LinkedChat[] = [];
+        for (const {chatId, link} of store.links.byTarget(normalizeChatLinkTarget(p))) {
+          const chat = store.chat(chatId);
+          if (!chat || chat.archived) continue;
+          linked.push({chatId, title: chat.title, ...(chat.folderId ? {folderId: chat.folderId} : {}), ...(chat.projectId ? {projectId: chat.projectId} : {}), source: link.source, addedAt: link.addedAt});
+        }
+        return linked;
+      }
+      case 'chat.links.migrate': {
+        if (!Array.isArray(p.entries)) throw new Error('Invalid link list.');
+        const changed = store.links.migrate(p.entries as LegacyChatPull[], chatId => typeof chatId === 'string' && !!store.chat(chatId));
+        for (const chatId of changed) linksChanged(chatId);
+        return {added: changed.size};
       }
       case 'chat.markUnread': {
         const chatId = id(p.id); chatFor(chatId);

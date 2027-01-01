@@ -11,7 +11,7 @@ import {promises as fs} from 'node:fs';
 import {githubWebUrl, gitStatus, pushGit, redactGitText} from './git-local.ts';
 import type {
   PullLogPage, GitHubChecks, GitHubCheck, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeMethod, GitHubMergeResult,
-  GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread,
+  GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread, GitHubIssueSummary,
   PullRequestActor, PullRequestChecksState, PullRequestInvolvement, PullRequestLabel, PullRequestListFilters, PullRequestListState,
   PullRequestMergeability, PullRequestReviewDecision, PullRequestRow, PullRequestSearchInput, PullRequestSearchResult,
 } from '../shared/domains/github-protocol.ts';
@@ -288,6 +288,26 @@ export async function getPullRequest(root:string, number:number, refresh = false
   return cached(real, `pr:${n}:head`, 15_000, refresh, async () => {
     const s = await slug(real);
     return toPullRequest(await request<Record<string, unknown>>(real, {method: 'GET', path: `${repoPath(s)}/pulls/${n}`}));
+  });
+}
+
+/** #1331: the few issue facts a Linked items row shows. One REST read (`GET /repos/{o}/{r}/issues/{n}`), cached like a PR
+ *  head. Kept small on purpose: the issues screen extends it. The same endpoint answers for a pull request number. */
+export function toIssueSummary(raw:Record<string, unknown>):GitHubIssueSummary {
+  const reason = str(raw.state_reason);
+  return {
+    number: num(raw.number), title: str(raw.title), url: str(raw.html_url), state: raw.state === 'closed' ? 'closed' : 'open',
+    ...(reason === 'completed' || reason === 'not_planned' || reason === 'reopened' || reason === 'duplicate' ? {stateReason: reason} : {}),
+    author: login(raw.user), comments: num(raw.comments), updatedAt: str(raw.updated_at),
+    ...(raw.pull_request ? {isPullRequest: true} : {}),
+  };
+}
+export async function getIssueSummary(root:string, number:number, refresh = false):Promise<GitHubIssueSummary> {
+  const real = await fs.realpath(root);
+  if (typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 1e9) throw new GitHubError('validation', 'Choose an issue.');
+  return cached(real, `issue:${number}:summary`, 30_000, refresh, async () => {
+    const s = await slug(real);
+    return toIssueSummary(await request<Record<string, unknown>>(real, {method: 'GET', path: `${repoPath(s)}/issues/${number}`}));
   });
 }
 

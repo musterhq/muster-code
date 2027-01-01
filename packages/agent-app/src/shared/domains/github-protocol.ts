@@ -67,6 +67,10 @@ export interface GitHubCreateDraft {
   compareUrl?:string;
 }
 
+/** #1331: what a Linked items row shows for an issue. `isPullRequest` when the number is a pull request. */
+export interface GitHubIssueSummary {number:number; title:string; url:string; state:'open'|'closed'; stateReason?:'completed'|'not_planned'|'reopened'|'duplicate';
+  author:string; comments:number; updatedAt:string; isPullRequest?:true}
+
 export interface GitHubMergeResult {merged:boolean; sha:string; message:string}
 
 export type PullLogItem = Pick<GitHubPullRequest, 'number'|'title'|'state'|'draft'|'author'|'headRef'|'headSha'|'baseRef'|'url'|'updatedAt'>;
@@ -160,6 +164,8 @@ export interface GitHubCommands {
   'github.pr.requestReview': {input:{folderId:string; number:number; reviewers:string[]}; output:GitHubPullRequest};
   'github.pr.review': {input:{folderId:string; number:number; event:GitHubReviewEvent; body?:string}; output:{ok:true}};
   'github.pr.merge': {input:{folderId:string; number:number; method:GitHubMergeMethod; expectedHeadSha:string}; output:GitHubMergeResult};
+  /** #1331: an issue's title and state for the chat's Linked items (GitHub only). */
+  'github.issue.summary': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubIssueSummary};
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
@@ -167,5 +173,5 @@ export const GITHUB_COMMANDS = {
   'github.pr.log': true, 'github.repo': true, 'github.pr.draft': true, 'github.pr.create': true, 'github.pr.get': true, 'github.pr.checks': true,
   'github.pr.files': true, 'github.pr.threads': true, 'github.pr.conversation': true, 'github.pr.comment': true,
   'github.pr.reviewComment': true, 'github.pr.reply': true, 'github.pr.resolve': true, 'github.pr.ready': true,
-  'github.pr.requestReview': true, 'github.pr.review': true, 'github.pr.merge': true,
+  'github.pr.requestReview': true, 'github.pr.review': true, 'github.pr.merge': true, 'github.issue.summary': true,
 } as const satisfies Record<keyof GitHubCommands, true>;

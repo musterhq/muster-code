@@ -10,6 +10,7 @@ import {NetworkBanner} from './components/NetworkBanner';
 import { ChatView } from './components/ChatView';
 import { Sidebar } from './components/Sidebar';
 import { SpotlightSearchHost } from './components/SpotlightSearch';
+import { LinkPullRequestDialogHost } from './components/links/LinkPullRequestDialog';
 import { WorkShortcutsHost } from './components/WorkShortcuts';
 import { ParallelRunHost } from './components/ParallelRunGuard';
 import { ImportConversationsHost } from './components/ImportConversations';
@@ -148,6 +149,7 @@ export function App(): React.ReactElement {
       </nav>
       {!state.navHidden&&<div className="nav-backdrop" aria-hidden="true" onClick={()=>setNavHidden(true,{persist:false})}/>}
       <SpotlightSearchHost/>
+      <LinkPullRequestDialogHost/>
       <WorkShortcutsHost/>
       <ParallelRunHost/>
       <ImportConversationsHost/>
