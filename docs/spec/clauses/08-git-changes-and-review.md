@@ -1576,7 +1576,7 @@ Boundaries:
 
 - Precondition: A pull request with comments (one only an HTML comment), an approval before the newest commit, an empty comment review, a comment review, a change request, a review thread with a reply, two commits, a label and a merge.
 - Action: Build the Timeline, group it, and reverse it.
-- Expected result: Newest first, with no row for the empty comment review; a body of only HTML comments is no body; the earliest thread comment heads the thread and the later one is its reply. Plain comments and the comment review fold into groups that a verdict, thread, commit or event breaks. The approval before the newest commit is outdated, the later change request is current; oldest first starts with the opening.
+- Expected result: Newest first, with no row for the empty comment review; a body of only HTML comments and whitespace is no body (an unterminated `<!--` hides the rest; text around or after a comment, as in `<!<!-- -->-- x -->`, is visible and the body is kept as it was); the earliest thread comment heads the thread and the later one is its reply. Plain comments and the comment review fold into groups that a verdict, thread, commit or event breaks. The approval before the newest commit is outdated, the later change request is current; oldest first starts with the opening.
 - Test: `packages/agent-app/tests/pr-timeline-logic-1341.test.ts::#1331 the Timeline lists every event newest first, folds plain comments into groups, heads each thread with its first comment and marks a verdict before the newest commit as outdated`
 - Environment: Node unit test of the Timeline logic.
 - Known gaps: The rendering is covered by MUS-SPEC-08-1341G.

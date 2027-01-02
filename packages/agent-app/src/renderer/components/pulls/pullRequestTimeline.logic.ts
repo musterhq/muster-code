@@ -57,8 +57,21 @@ const instant = (iso: string) => Date.parse(iso) || 0;
 
 /** Drops surrounding blank lines but keeps leading spaces: four of them open an indented code block. */
 export function trimCommentBody(body: string): string { return body.replace(/^\s*\n/u, '').trimEnd(); }
-/** A body that is only HTML comments (bots' bookkeeping) or blank is no body. */
-export function visibleBody(body: string): string | null { return body.replace(/<!--[\s\S]*?-->/gu, '').trim().length === 0 ? null : trimCommentBody(body); }
+/** A body that is only HTML comments (bots' bookkeeping) or blank is no body. Decided by walking the text, not by
+ *  stripping it: each `<!--` … `-->` span is skipped (an unterminated `<!--` hides the rest), and the body is visible when
+ *  anything other than whitespace is left between spans. The body itself is returned unchanged apart from trimming. */
+export function visibleBody(body: string): string | null {
+  let at = 0;
+  while (at < body.length) {
+    const open = body.indexOf('<!--', at);
+    if (/\S/u.test(open < 0 ? body.slice(at) : body.slice(at, open))) return trimCommentBody(body);
+    if (open < 0) break;
+    const close = body.indexOf('-->', open + 4);
+    if (close < 0) break;
+    at = close + 3;
+  }
+  return null;
+}
 
 const person = (login: string | null | undefined): PullRequestActor | null => login ? {login, avatarUrl: null} : null;
 

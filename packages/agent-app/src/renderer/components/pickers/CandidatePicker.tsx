@@ -12,33 +12,10 @@ import React, {useEffect, useState, type ReactNode} from 'react';
 import {Menu} from '@base-ui/react/menu';
 import {Loader2} from 'lucide-react';
 import {cleanIpcError} from '../resourceErrors';
-import {foldSearch} from '../pulls/pullRequestList.logic';
 import '../pulls/pulls.css';
 import './candidate-picker.css';
 
-/** True when `query` is empty or one of `fields` contains it, ignoring case and accents. */
-export function candidateMatches(query: string, ...fields: ReadonlyArray<string | null | undefined>): boolean {
-  const needle = foldSearch(query.trim());
-  return !needle || fields.some(field => field != null && foldSearch(field).includes(needle));
-}
-
-/** The names picked so far, flipped by one toggle. Names compare without case, as the host's do. */
-export function togglePick(picked: ReadonlyArray<string>, name: string): string[] {
-  const key = name.toLowerCase();
-  return picked.some(item => item.toLowerCase() === key) ? picked.filter(item => item.toLowerCase() !== key) : [...picked, name];
-}
-
-/** What to add and remove to go from `current` to `picked`; null when they are the same names. */
-export function pickerChanges(current: ReadonlyArray<string>, picked: ReadonlyArray<string>): {add: string[]; remove: string[]} | null {
-  const had = new Set(current.map(name => name.toLowerCase())), want = new Set(picked.map(name => name.toLowerCase()));
-  const add = picked.filter(name => !had.has(name.toLowerCase())), remove = current.filter(name => !want.has(name.toLowerCase()));
-  return add.length || remove.length ? {add, remove} : null;
-}
-
-/** The names to write when a picker closes, or null when they equal what the subject has. */
-export function pickerWrite(current: ReadonlyArray<string>, picked: ReadonlyArray<string>): string[] | null {
-  return pickerChanges(current, picked) === null ? null : [...picked];
-}
+export {candidateMatches, pickerChanges, pickerWrite, togglePick} from './pickerSelection';
 
 /** A read made when the picker first opens, kept per `key` while it succeeded; a failed read is asked again on the next open. */
 export function usePickerCandidates<T>(key: string, open: boolean, load: () => Promise<T>): {data: T | null; error: string | null; pending: boolean} {
@@ -63,15 +40,15 @@ export interface CandidatePickerProps {
   pending: boolean; error: string | null; errorLabel: string;
   empty: boolean; emptyLabel: string; noMatch: boolean; noMatchLabel: string;
   truncated: boolean; truncatedLabel: string;
-  /** Extra class on the trigger, for the surface it sits on. */
+  /** The trigger's class, for the surface it sits on (the issue panel keeps its own icon button). */
   triggerClassName?: string;
   children: ReactNode;
 }
 
-export function CandidatePicker({icon, label, allowed, disabledReason, open, onOpenChange, query, onQuery, searchLabel, pending, error, errorLabel, empty, emptyLabel, noMatch, noMatchLabel, truncated, truncatedLabel, triggerClassName = '', children}: CandidatePickerProps): React.ReactElement {
+export function CandidatePicker({icon, label, allowed, disabledReason, open, onOpenChange, query, onQuery, searchLabel, pending, error, errorLabel, empty, emptyLabel, noMatch, noMatchLabel, truncated, truncatedLabel, triggerClassName = 'candidate-picker-trigger', children}: CandidatePickerProps): React.ReactElement {
   // Our own matching, not the menu's: the filter provider with no filter keeps every row the caller passes.
   return <Menu.FilterProvider filter={null}><Menu.Root open={open} onOpenChange={next => onOpenChange(next)}>
-    <Menu.Trigger className={`candidate-picker-trigger ${triggerClassName}`.trim()} aria-label={label} title={allowed ? label : disabledReason} disabled={!allowed}>{icon}</Menu.Trigger>
+    <Menu.Trigger className={triggerClassName} aria-label={label} title={allowed ? label : disabledReason} disabled={!allowed}>{icon}</Menu.Trigger>
     <Menu.Portal><Menu.Positioner side="bottom" align="start" sideOffset={4} className="ui-menu-positioner">
       <Menu.Popup className="ui-menu pulls-menu candidate-picker" aria-label={label}>
         <Menu.Input className="pulls-menu-search" autoFocus value={query} onChange={event => onQuery(event.currentTarget.value)} placeholder={searchLabel} aria-label={searchLabel}/>

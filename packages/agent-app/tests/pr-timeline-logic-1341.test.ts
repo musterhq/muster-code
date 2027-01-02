@@ -43,6 +43,13 @@ test('#1331 the Timeline lists every event newest first, folds plain comments in
   const oldest = groupPullRequestTimelineConversations([...events].reverse());
   assert.equal(oldest[0]!.kind === 'event' && oldest[0]!.event.id, 'opened', 'Oldest first starts with the opening');
   assert.equal(visibleBody('\n\n    indented code\n'), '    indented code', 'leading spaces of the first line stay');
+  // Only comments and whitespace is no body; the decision walks the text instead of stripping comments out of it.
+  assert.equal(visibleBody('<!-- a -->\n  <!-- b -->  '), null);
+  assert.equal(visibleBody('  <!-- never closed\nstill hidden'), null, 'an unterminated comment hides the rest');
+  assert.equal(visibleBody('<!<!-- -->-- x -->'), '<!<!-- -->-- x -->', 'text around an inner comment is visible, and the body is returned as it was');
+  assert.equal(visibleBody('<!-- <!-- nested --> tail -->'), '<!-- <!-- nested --> tail -->', 'the first --> closes the comment; what follows is visible');
+  assert.equal(visibleBody('<!-- note --> Fixed by #2.'), '<!-- note --> Fixed by #2.');
+  assert.equal(visibleBody('   \n '), null);
 });
 
 // Spec: MUS-SPEC-08-1341F (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1341f)
