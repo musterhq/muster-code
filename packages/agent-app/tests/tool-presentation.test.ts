@@ -6,7 +6,7 @@ test('classifies explicit provider item types', () => {
   assert.deepEqual(classifyTool({type: 'fileRead', name: 'src/runtime/service.ts'}),
     {kind: 'read', verb: 'Read', runningVerb: 'Reading', subject: 'src/runtime/service.ts', paths: ['src/runtime/service.ts']});
   assert.deepEqual(classifyTool({type: 'webSearch', name: 'electron csp'}),
-    {kind: 'search', verb: 'Searched', runningVerb: 'Searching', subject: 'electron csp'});
+    {kind: 'search', verb: 'Searched', runningVerb: 'Searching', subject: 'electron csp', web: true});
   assert.equal(classifyTool({type: 'todoList'}).kind, 'list');
   assert.equal(classifyTool({type: 'collabAgentToolCall', name: 'reviewer'}).kind, 'subagent');
   assert.equal(classifyTool({type: 'mcpToolCall', name: 'browser.navigate'}).kind, 'mcp');

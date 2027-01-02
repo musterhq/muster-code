@@ -3,7 +3,7 @@ import {htmlRenderIdOf,htmlRenderTitle,htmlRenderUpdateOf,isHtmlPreviewTool,isHt
 import {countPatch,itemPatches} from '../patchModel.ts';
 export type ToolKind = 'read' | 'edit' | 'search' | 'list' | 'command' | 'subagent' | 'mcp' | 'computer' | 'skill' | 'generic';
 export interface FileStat {path:string;adds:number;dels:number}
-export interface ToolPresentation {kind:ToolKind;verb:string;runningVerb:string;subject:string;paths?:string[];/** Reads that only looked at images (Codex "Viewed 4 images"). */images?:string[];files?:FileStat[];adds?:number;dels?:number;plan?:boolean;/** The plan's own markdown text (ExitPlanMode, or a native plan item) when it wasn't submitted as a steps array. */planText?:string;computer?:ComputerAction;/** #729: a Claude Code slash command, shown with the picker's slash glyph. */slash?:boolean;/** render_html: the stored page the row draws inline (#html-preview). */htmlRender?:{id?:string;title:string}}
+export interface ToolPresentation {kind:ToolKind;verb:string;runningVerb:string;subject:string;paths?:string[];/** Reads that only looked at images (Codex "Viewed 4 images"). */images?:string[];files?:FileStat[];adds?:number;dels?:number;plan?:boolean;/** The plan's own markdown text (ExitPlanMode, or a native plan item) when it wasn't submitted as a steps array. */planText?:string;computer?:ComputerAction;/** #729: a Claude Code slash command, shown with the picker's slash glyph. */slash?:boolean;/** render_html: the stored page the row draws inline (#html-preview). */htmlRender?:{id?:string;title:string};/** #1354: a web search or page fetch (globe glyph), not a search of the files. */web?:true}
 const string=(value:unknown):string=>typeof value==='string'?value:'';
 const objects=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(v=>v&&typeof v==='object'):[];
 export function classifyTool(data:Record<string,unknown>|undefined):ToolPresentation {
@@ -20,7 +20,12 @@ export function classifyTool(data:Record<string,unknown>|undefined):ToolPresenta
  if(type==='imageView'){const path=string(data?.path)||subject;return {kind:'read',verb:'Viewed image',runningVerb:'Viewing image',subject:path,paths:path?[path]:[],images:path?[path]:[]};}
  // #729: Claude Code ran a picked command ("Ran /bar") or skill ("Used foo skill"); its output is what the command expanded to.
  if(type==='claudeCommand'){const name=string(data?.name).replace(/^\//,'')||subject.replace(/^\//,'');return data?.kind==='skill'?{kind:'skill',verb:'Used',runningVerb:'Using',subject:`${name} skill`}:{kind:'skill',verb:'Ran',runningVerb:'Running',subject:[`/${name}`,string(data?.arguments).trim()].filter(Boolean).join(' '),slash:true};}
- if(type==='webSearch')return {kind:'search',verb:'Searched',runningVerb:'Searching',subject:string(data?.query)||subject};
+ if(type==='webSearch')return {kind:'search',verb:'Searched',runningVerb:'Searching',subject:string(data?.query)||subject,web:true};
+ // #1354: a page fetch reads as web work; its wait on background work reads as waiting, not as a tool call.
+ const toolName=string(data?.tool)||subject;
+ if((type==='dynamicToolCall'||type==='functionCall')&&toolName==='WebFetch'){const args=parseArguments(data?.arguments);return {kind:'search',verb:'Fetched',runningVerb:'Fetching',subject:string(args.url),web:true};}
+ if((type==='dynamicToolCall'||type==='functionCall')&&(toolName==='TaskOutput'||toolName==='AgentOutputTool'))return {kind:'subagent',verb:'Waited on background work',runningVerb:'Waiting on background work',subject:''};
+ if((type==='dynamicToolCall'||type==='functionCall')&&toolName==='BashOutput')return {kind:'command',verb:'Read background output',runningVerb:'Waiting on a background command',subject:''};
  if(type==='todoList'||type==='plan'||PLAN_TOOLS.has(string(data?.tool))||PLAN_TOOLS.has(subject)){
   const steps=planSteps(data),text=steps.length?undefined:planText(data);
   return {kind:'list',verb:'Updated plan',runningVerb:'Updating plan',subject:steps.length?planSummary(steps):(text?planPreview(text):''),plan:true,...(text?{planText:text}:{})};
@@ -37,7 +42,9 @@ export function classifyTool(data:Record<string,unknown>|undefined):ToolPresenta
    const parsed=typeof raw==='string'?JSON.parse(raw):raw;
    if(Array.isArray(parsed)) named=parsed.map(entry=>entry&&typeof entry==='object'&&typeof entry.name==='string'?entry.name:'').filter(Boolean).slice(0,3).join(', ');
   } catch {}
-  return {kind:'subagent',verb:data?.tool==='wait'?'Waited for agents':'Agent action',runningVerb:data?.tool==='wait'?'Waiting for agents':'Working with agents',subject:named||string(data?.prompt)||string(data?.tool)||subject};
+  // #1354: a wait names how many sub-agents it waits on ("Waiting on 2 subagents").
+  if(data?.tool==='wait'){const count=Array.isArray(data?.receiverThreadIds)?data.receiverThreadIds.length:0;const what=count===1?'a subagent':count>1?`${count} subagents`:'subagents';return {kind:'subagent',verb:`Waited on ${what}`,runningVerb:`Waiting on ${what}`,subject:''};}
+  return {kind:'subagent',verb:'Agent action',runningVerb:'Working with agents',subject:named||string(data?.prompt)||string(data?.tool)||subject};
  }
  // #html-preview: a page the agent showed inline. The row says so; the page itself is drawn under it.
  if((type==='mcpToolCall'||type==='dynamicToolCall'||!type)&&isHtmlRenderTool(data)){

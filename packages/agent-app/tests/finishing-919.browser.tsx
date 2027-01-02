@@ -412,6 +412,8 @@ async function run() {
 
   // Spec: MUS-SPEC-15-919A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-919a)
   await check('expand mixed activity and inspect a browser step', async () => {
+    // #1354: a finished turn folds into "Worked for"; open it to reach its activity.
+    if (document.querySelector('.turn-worked[aria-expanded="false"]')) { el('.turn-worked').click(); await settle(); await settle(); }
     const group = el('.activity-group');
     const summary = group.querySelector<HTMLElement>('.activity-summary')!;
     if (summary.getAttribute('aria-expanded') !== 'true') summary.click();
@@ -526,8 +528,9 @@ async function run() {
   await check('respect system and app motion preferences', async () => {
     const on = reduced();
     const live = el('#running-activity');
-    const pulsing = [...live.querySelectorAll<HTMLElement>('.app-glyph.is-active, .tool-glyph.is-active')];
-    expect(pulsing.length > 0, 'the running activity has no active glyph');
+    // #1354: a running step shimmers its label (the sweep) instead of pulsing a tool glyph; app marks still pulse.
+    const pulsing = [...live.querySelectorAll<HTMLElement>('.app-glyph.is-active, .tool-glyph.is-active, .live-activity-focus')];
+    expect(pulsing.length > 0, 'the running activity has no live glyph or shimmer');
     const pulse = (node:Element) => { const style = getComputedStyle(node); return style.animationName !== 'none' && (style.animationIterationCount === 'infinite' || longest(style.animationDuration) > 0.01); };
     const stillPulsing = pulsing.filter(pulse);
     const targets = ['.workspace-tab', '.workspace-tab-close', '.workspace-tab-label', '.workspace-tabs-shell', '.tool-chevron', '.tool-glyph', '.app-glyph', '.activity-summary', '.nav-chevron', '.nav-group-panel', '.turn-worked', '.icon-button', '.tool-button', '.nav-footer-action', '.chat-row', '.resource-add-trigger'];

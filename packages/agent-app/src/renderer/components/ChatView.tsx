@@ -50,10 +50,10 @@ import { GalleryCoverage } from './ImageGallery';
 import { ActivityGroup } from './ActivityGroup';
 import { activitySummary, viewedImages, type TranscriptEntry } from './activityGrouping';
 import { MessageBody, localImagePath } from './MessageBody';
-import {MusterReportRow} from './MusterReportRow';
-import {MUSTER_REPORT_ORIGIN} from '../../shared/domains/waits-protocol';
-import {useChatWaits,waitingLabel} from '../chatWaits';
 import {LiveAnnouncer,LiveTurnHeader,TurnHeader,WaitingTail,WorkingTail} from './TurnStatus';
+import {wakeEvent} from './wakeEvent';
+import {WakeEventRow} from './WakeEventRow';
+import {useChatWaits,waitingLabel} from '../chatWaits';
 import {ReasoningRow} from './ReasoningRow';
 import {TurnFileChanges} from './TurnFileChanges';
 import {LaterEditsContext,laterEdits} from '../turnFileChanges';
@@ -137,9 +137,9 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
     case 'activity': return <ActivityGroup items={item.items} prior={item.prior} agents={item.agents} reveal={reveal} live={tail}/>;
     case 'user':
       // #44: a child's report that woke this chat is a notice, not the user's words.
-      // #1371: Muster's own report (background work it waited on) is a note on the left, not the user's bubble.
-      if (item.data?.origin === MUSTER_REPORT_ORIGIN) return <div className="delegation-report-turn"><MusterReportRow item={item}/>{turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>;
       if (item.data?.kind === 'delegation-report') return <div className="delegation-report-turn"><DelegationReportRow item={item}/>{turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>;
+      // #1354, #1371: Muster's own report (background work ended, checks, messages that woke the chat) is an event row, not the user's words.
+      {const wake=wakeEvent(item);if(wake)return <div className="delegation-report-turn"><WakeEventRow item={item} event={wake}/>{turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>;}
       return (
         <div className="user-message-row">
         {editing?<MessageEditor text={item.text} loadOptions={()=>invoke('chat.editOptions',{id:item.chatId,itemId:item.id})} loadRestore={()=>invoke('chat.editRestorePreview',{id:item.chatId,itemId:item.id})} onSubmit={editing.onSubmit} onCancel={editing.onCancel}/>
@@ -261,6 +261,10 @@ export function Timeline({ items, chatId, onScrolled, running, waiting, planMode
   const dividers=useMemo(()=>dividerRows(rows),[rows]);
   const modelMarks=useMemo(()=>modelChangeRows(rows),[rows]);
   const live=running??items.some(item=>item.status==='running');
+  // #1354: "Starting <provider>" names the chat's provider until its first event arrives.
+  const providerId=useStoreSelector(state=>state.snapshot?.chats.find(c=>c.id===chatId)?.providerId??undefined);
+  const providerName=useStoreSelector(state=>state.providers.value?.find(p=>p.id===providerId)?.name);
+  const startingProvider=useMemo(()=>providerId&&providerName?{id:providerId,name:providerName}:undefined,[providerId,providerName]);
   // Plan mode: the settled final answer of the latest turn is the plan.
   const planId=useMemo(()=>planCardId(items,planMode,live),[items,planMode,live]);
   // Only a turn's last reply carries the copy/time/actions row (as Codex does); interim replies sit close together.
@@ -316,7 +320,8 @@ export function Timeline({ items, chatId, onScrolled, running, waiting, planMode
     onSubmit:async(text,mode,restoreFiles)=>{const sent=await editResend(chatId,row.id,text,mode,restoreFiles);if(sent)setEditingId(undefined);return sent;},
   }:undefined;
   const [turnOpen,setTurnOpen]=useState<Record<string,boolean>>({});
-  const isTurnOpen=(id:string)=>turnOpen[id]??turnDisclosures.get(id)??id===turnModel.last;
+  // #1354: a finished turn folds quietly into "Worked for 7s ›", the latest one too, unless the reader opened it.
+  const isTurnOpen=(id:string)=>turnOpen[id]??turnDisclosures.get(id)??false;
   const setTurn=useCallback((id:string,open:boolean)=>{rememberTurn(id,open);setTurnOpen(prev=>prev[id]===open?prev:{...prev,[id]:open});},[]);
   const folded=(index:number)=>{const row=rows[index];if(!foldable(row))return false;const turn=turnModel.turns.get(turnModel.rowTurn[index]??'');return foldedRow(row,turn,!!turn&&isTurnOpen(turn.id));};
   const foldedRef=useRef(folded);foldedRef.current=folded;
@@ -351,7 +356,18 @@ export function Timeline({ items, chatId, onScrolled, running, waiting, planMode
   const lastRevision=useRef(revision);
   const waitingRow=!live&&waiting?waiting:undefined;
   const tail=live||waitingRow?TAIL_HEIGHT:0;
+  // #1354: a row that grows (a disclosure opening, output arriving) moves the rows under it in the same frame. The library
+  // re-renders on React's schedule, so an opened row could paint over the reply below it until React got to it; the rows'
+  // offsets and the list height are written straight away (React writes the same values when it renders).
+  const innerRef=useRef<HTMLDivElement>(null);
+  const placeRows=(instance:{getVirtualItems():{key:React.Key;start:number}[];getTotalSize():number;elementsCache:Map<React.Key,HTMLElement>})=>{
+    const inner=innerRef.current;if(!inner)return;
+    const total=instance.getTotalSize();inner.style.height=`${total}px`;
+    for(const item of instance.getVirtualItems()){const node=instance.elementsCache.get(item.key);if(node)node.style.transform=`translateY(${item.start}px)`;}
+    const tailRow=inner.querySelector<HTMLElement>(':scope > .timeline-tail');if(tailRow)tailRow.style.transform=`translateY(${total-TAIL_HEIGHT}px)`;
+  };
   const virtualizer = useVirtualizer({
+    onChange:instance=>placeRows(instance as never),
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     // Folded rows measure 0; estimating them so keeps long folded histories from inflating the scrollbar.
@@ -541,6 +557,7 @@ export function Timeline({ items, chatId, onScrolled, running, waiting, planMode
     <TimelineNavigation turns={turns} currentId={currentTurn} canGoBack={backCount>0} onTurn={jumpToTurn} onBack={jumpBack} onLatest={jumpToLatest} searchQuery={searchQuery} onSearch={setSearchQuery} searchCount={searchMatches.length} searchIndex={searchIndex} onSearchStep={stepSearch}/>
     <LaterEditsContext.Provider value={editHistory}><div className="timeline" ref={scrollRef} onScroll={onScroll}>
       <div
+        ref={innerRef}
         className="timeline-inner"
         style={{ height: totalSize }}
       >
@@ -574,7 +591,7 @@ export function Timeline({ items, chatId, onScrolled, running, waiting, planMode
             })()}
           </div>;
         })}
-        {live&&<div className="timeline-row timeline-tail" style={{transform:`translateY(${totalSize-TAIL_HEIGHT}px)`}}><WorkingTail items={items}/></div>}
+        {live&&<div className="timeline-row timeline-tail" style={{transform:`translateY(${totalSize-TAIL_HEIGHT}px)`}}><WorkingTail items={items} provider={startingProvider}/></div>}
         {waitingRow&&<div className="timeline-row timeline-tail" style={{transform:`translateY(${totalSize-TAIL_HEIGHT}px)`}}><WaitingTail label={waitingRow.label} since={waitingRow.since}/></div>}
       </div>
     </div></LaterEditsContext.Provider>

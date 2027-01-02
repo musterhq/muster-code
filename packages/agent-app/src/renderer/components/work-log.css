@@ -1,0 +1,59 @@
+/* #1354: work-log rows, live activity shimmer and spinner, ported from the reference design (MIT, THIRD_PARTY_NOTICES.md).
+   Metrics: a 24px line, a 16px glyph at stroke 2 in a 24px slot, 6px between glyph and label, 14px text at 1.625.
+   Colours are Muster's tokens. */
+.work-glyph { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; color: var(--text-dim); }
+.work-glyph > svg { display: block; flex: none; opacity: .7; }
+.work-glyph.is-plain > svg { opacity: 1; }
+.work-glyph.is-failed { color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.live-activity-focus-aligned .work-glyph { color: var(--text); }
+.live-activity-focus-aligned .work-glyph > svg { opacity: 1; }
+
+/* A live row keeps the sweep inside its own box. */
+.live-activity { position: relative; display: block; width: fit-content; max-width: 100%; min-width: 0; overflow: hidden; }
+.live-activity-focus {
+  --live-activity-focus-width: 4.5rem;
+  position: absolute; top: 0; bottom: 0;
+  right: calc(-1 * var(--live-activity-focus-width));
+  left: calc(-1 * var(--live-activity-focus-width));
+  pointer-events: none; user-select: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, rgb(0 0 0 / 12%) .675rem, rgb(0 0 0 / 55%) 1.575rem, black 2.25rem, rgb(0 0 0 / 55%) 2.925rem, rgb(0 0 0 / 12%) 3.825rem, transparent var(--live-activity-focus-width), transparent 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-image: linear-gradient(to right, transparent 0, rgb(0 0 0 / 12%) .675rem, rgb(0 0 0 / 55%) 1.575rem, black 2.25rem, rgb(0 0 0 / 55%) 2.925rem, rgb(0 0 0 / 12%) 3.825rem, transparent var(--live-activity-focus-width), transparent 100%);
+  mask-repeat: no-repeat;
+  animation: live-activity-focus 2.2s steps(30) infinite;
+  animation-play-state: var(--visible-animation-state, paused);
+  will-change: var(--visible-animation-will-change, auto);
+}
+.live-activity-focus-counter {
+  display: block; width: 100%;
+  animation: live-activity-focus-counter 2.2s steps(30) infinite;
+  animation-play-state: var(--visible-animation-state, paused);
+  will-change: var(--visible-animation-will-change, auto);
+}
+.live-activity-focus-aligned { display: block; margin-inline: var(--live-activity-focus-width); color: var(--text); }
+.live-activity-focus-aligned * { color: var(--text); }
+@keyframes live-activity-focus { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes live-activity-focus-counter { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .live-activity-focus { animation: none; opacity: 0; will-change: auto; }
+  .live-activity-focus-counter { animation: none; will-change: auto; }
+}
+
+/* The content both layers draw: glyph slot, then the label. */
+.work-line { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; font-size: var(--fs-14); line-height: 1.625; color: var(--text-dim); white-space: nowrap; }
+.work-line-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-elapsed { flex: none; color: var(--text-faint); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+
+.work-spinner { flex: none; color: var(--text-faint); animation: work-spin 1s linear infinite; animation-play-state: var(--visible-animation-state, paused); will-change: var(--visible-animation-will-change, auto); }
+@keyframes work-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .work-spinner { animation: none; } }
+
+/* #1354: an outside event that woke the chat: a quiet left-aligned row, its report behind a chevron. */
+.wake-event { display: flex; flex-direction: column; min-width: 0; }
+.wake-event-head { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; min-height: 24px; padding: 2px; border-radius: var(--radius-6); color: var(--text); font-size: var(--fs-14); line-height: 1.625; text-align: left; }
+.wake-event-head > .work-glyph { color: var(--text-dim); }
+.wake-event-head:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+.wake-event-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wake-event-head .tool-chevron { opacity: .72; }
+.wake-event[data-open] .wake-event-head .tool-chevron { opacity: .9; transform: rotate(90deg); }
+.wake-event-body { margin: 2px 0 6px 32px; color: var(--text-dim); font-size: var(--fs-13); }

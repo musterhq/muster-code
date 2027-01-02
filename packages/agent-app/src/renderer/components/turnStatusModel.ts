@@ -31,13 +31,14 @@ export const rowEnd=(row:TranscriptEntry|undefined):string|undefined=>{
 };
 const busy=(row:TranscriptEntry)=>row.kind==='activity'?row.items.some(item=>item.status==='running'):row.status==='running'||row.status==='pending';
 export interface TurnInfo {id:string;row:number;end:number;durationMs:number|null;complete:boolean;work:number}
-/** A turn is a user row plus every row up to the next user row. Only the tail turn can be live. */
+/** A turn is a user row plus every row up to the next user row that was not steered into it. Only the tail turn can be live. */
 export function describeTurns(rows:readonly TranscriptEntry[],running:boolean):{turns:Map<string,TurnInfo>;rowTurn:(string|undefined)[];last?:string} {
   const turns=new Map<string,TurnInfo>(),rowTurn:(string|undefined)[]=new Array(rows.length);let current:TurnInfo|undefined,live=false,latest=-Infinity,latestAt:string|undefined;
   const finish=(isLast:boolean)=>{if(!current)return;current.complete=!live&&!(isLast&&running);current.durationMs=current.work?elapsed(rowStart(rows[current.row]),latestAt):null;};
   for(let index=0;index<rows.length;index++){
     const row=rows[index];
-    if(row.kind==='user'){finish(false);current={id:row.id,row:index,end:index,durationMs:null,complete:false,work:0};turns.set(row.id,current);live=false;latest=time(row.createdAt);latestAt=row.createdAt;rowTurn[index]=row.id;continue;}
+    // #1354: a steer (a message sent into the running turn, or a wake steered in) joins that turn, so its clock keeps running.
+    if(row.kind==='user'&&!(current&&row.data?.steered===true)){finish(false);current={id:row.id,row:index,end:index,durationMs:null,complete:false,work:0};turns.set(row.id,current);live=false;latest=time(row.createdAt);latestAt=row.createdAt;rowTurn[index]=row.id;continue;}
     rowTurn[index]=current?.id;if(!current)continue;
     current.end=index;if(row.kind==='activity'||row.kind==='reasoning')current.work++;if(busy(row))live=true;
     // Import and stop notices are stamped when recorded, not when the turn did its work.

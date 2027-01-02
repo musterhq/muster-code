@@ -61,7 +61,7 @@ await check('#1371 after its turn, a chat waiting on a background command shows 
   for(let i=0;i<100&&!document.querySelector('.working-tail.is-waiting');i++)await delay(20);
   const row=document.querySelector('.working-tail.is-waiting');
   assert.ok(row,'the working row shows while the chat waits');
-  assert.equal(row!.querySelector('.shimmer-text')?.textContent,'Waiting on sleep 45');
+  assert.equal(row!.querySelector('.live-activity > .work-line-label')?.textContent,'Waiting on sleep 45');
   assert.match(row!.querySelector('.working-tail-time')?.textContent??'',/^· 0:2[3-5]$/,'a running timer from when the wait began');
   assert.equal(document.querySelectorAll('.working-tail').length,1,'one working row');
   // The sidebar row keeps the working spinner and counts as working; a finished chat does not.
@@ -82,26 +82,28 @@ await check('#1371 after its turn, a chat waiting on a background command shows 
 });
 
 // Spec: MUS-SPEC-14-1371C (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1371c)
-await check('#1371 the wake report reads as Muster\'s note on the left with its markdown, never as the user\'s bubble',async()=>{
+await check('#1371 the wake report reads as Muster\'s event row on the left with its markdown, never as the user\'s bubble',async()=>{
   root.render(<Timeline chatId="bg" items={wokeItems as any} running={false}/>);
-  for(let i=0;i<100&&!document.querySelector('[data-testid="muster-report"]');i++)await delay(15);
-  const note=document.querySelector('[data-testid="muster-report"]');
-  assert.ok(note,'the report is a note');
-  assert.equal(note!.getAttribute('role'),'note');
-  assert.equal(note!.querySelector('.muster-report-head')?.textContent,'Background work ended');
-  assert.ok(!note!.textContent!.includes('Muster ·'),'the note has no "Muster ·" prefix');
+  for(let i=0;i<100&&!document.querySelector('[data-testid="wake-event"]');i++)await delay(15);
+  const row=document.querySelector('[data-testid="wake-event"]');
+  assert.ok(row,'the report is an event row');
+  assert.equal(row!.querySelector('.wake-event-summary')?.textContent,'Command "sleep 45" finished');
+  assert.ok(!row!.textContent!.includes('Muster'),'the row has no "Muster" prefix');
+  await (row!.querySelector('.wake-event-head') as HTMLElement).click();
+  for(let i=0;i<100&&!row!.querySelector('.wake-event-body');i++)await delay(15);
+  const body=row!.querySelector('.wake-event-body');
+  assert.ok(body,'the report opens behind the chevron');
   // Markdown: the fenced output is a code block, not literal fences.
-  assert.equal(note!.querySelector('pre')?.textContent?.trim(),'done');
-  assert.ok(!(note!.textContent??'').includes('```'),'no literal fences');
-  assert.ok(!(note!.textContent??'').includes('not a message from the user'),'the line meant for the agent is not shown');
-  assert.ok((note!.textContent??'').includes('Background process "sleep 45" exited (exit code 0)'),'the report itself is shown');
+  assert.equal(body!.querySelector('pre')?.textContent?.trim(),'done');
+  assert.ok(!(body!.textContent??'').includes('```'),'no literal fences');
+  assert.ok(!(body!.textContent??'').includes('not a message from the user'),'the line meant for the agent is not shown');
   // The instructions for the agent are not shown; what ended, its exit code and its output are.
-  for(const line of ['Continue the task from here','Nothing else is running for you'])assert.ok(!(note!.textContent??'').includes(line),`"${line}" is not shown`);
-  assert.deepEqual([...note!.querySelectorAll('.muster-report-body p')].map(node=>node.textContent),['Background process "sleep 45" exited (exit code 0) after your last turn ended.','Last 40 lines of its output:'],'only the exit line and the output label stay as text');
+  for(const line of ['Continue the task from here','Nothing else is running for you'])assert.ok(!(body!.textContent??'').includes(line),`"${line}" is not shown`);
+  assert.deepEqual([...body!.querySelectorAll('p')].map(node=>node.textContent),['Background process "sleep 45" exited (exit code 0) after your last turn ended.','Last 40 lines of its output:'],'only the exit line and the output label stay as text');
   const bubbles=[...document.querySelectorAll('.msg-user')].map(node=>node.textContent??'');
   assert.equal(bubbles.length,1,'only the user\'s own message is a bubble');
   assert.match(bubbles[0]!,/^Run "sleep 45/);
-  assert.equal(note!.closest('.user-message-row'),null,'the note is not in a user row');
+  assert.equal(row!.closest('.user-message-row'),null,'the row is not in a user row');
   assert.deepEqual(errors,[]);
 });
 root.unmount();
