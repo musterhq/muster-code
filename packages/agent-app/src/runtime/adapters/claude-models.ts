@@ -26,6 +26,17 @@ export const CLAUDE_CODE_ALIASES: Model[] = [
   {id: 'claude-code/sonnet', name: 'Latest Sonnet (alias)'},
   {id: 'claude-code/haiku', name: 'Latest Haiku (alias)'},
 ].map(model => ({...model, efforts: [...EFFORTS]}));
+/** #1362: Claude Code resolves a family name (a sub-agent's `model: "sonnet"` or `"fable"`, a side query, a custom agent's
+ *  pinned id) to a Claude id of its own, which a router, gateway or account without that model refuses with a 400. The
+ *  router lane and the Claude Code sign-in row both pin each of these names to the chat's model, and
+ *  CLAUDE_CODE_SUBAGENT_MODEL_FORCE makes every sub-agent use it, even one that names a model or whose definition does. */
+const CLAUDE_CODE_MODEL_PIN_KEYS = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL'] as const;
+export function claudeCodeModelPins(model: string): Record<string, string> {
+  return {...Object.fromEntries(CLAUDE_CODE_MODEL_PIN_KEYS.map(key => [key, model])), CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1'};
+}
+/** A family alias (or Claude Code's default) that Claude Code resolves itself. Pinning the other names to it would send the
+ *  bare alias to the API, so a chat on one gets no pins. */
+export const claudeCodeFamilyAlias = (model: string): boolean => !model || /^(?:default|opus|sonnet|haiku|fable|opusplan|best)(?:\[1m\])?$/i.test(model);
 export const CLAUDE_CODE_DEFAULT: Model = {id: 'claude-code/default', name: 'Claude Code default', efforts: [...EFFORTS]};
 
 /** Catalog entries → picker models. Malformed entries are skipped, never guessed at. */
