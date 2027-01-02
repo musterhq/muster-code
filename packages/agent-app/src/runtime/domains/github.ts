@@ -1,3 +1,4 @@
+import {promises as fs} from 'node:fs';
 import type {Folder} from '../../shared/protocol.ts';
 import {getIssueSummary, pullRequestLog, repoAuthors, repoLabels} from '../github.ts';
 import {searchAcrossForges} from '../pull-request-search.ts';
@@ -28,16 +29,31 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
   const changed = (target: Folder) => { resetPullRequestCache(); context.emit({type: 'workspaceChanged', folderId: target.id}); };
   /** The folder and its forge. */
   const at = async (input: Record<string, unknown>) => { const target = folder(input.folderId); return {target, path: target.path, forge: await forgeFor(target.path)}; };
-  /** #1331: many folders at once. Unknown ids are skipped: a folder removed while the screen was open is not an error. */
-  const many = async (value: unknown) => {
+  /** #1331: many folders at once. Unknown ids are skipped: a folder removed while the screen was open is not an error.
+   *  #1368: a folder whose path is gone on disk is left out too, and named in `missing`, so the others still load. */
+  const resolveMany = async (value: unknown) => {
     const ids = (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string' && !!id && id.length <= 128).slice(0, 200);
-    const out: Array<{folderId: string; path: string; forge: Awaited<ReturnType<typeof forgeFor>>}> = [];
+    const folders: Array<{folderId: string; path: string; forge: Awaited<ReturnType<typeof forgeFor>>}> = [];
+    const missing: Array<{folderId: string; message: string}> = [];
     for (const id of [...new Set(ids)]) {
       let target: Folder;
       try { target = context.folderFor(id); } catch { continue; }
-      out.push({folderId: target.id, path: target.path, forge: await forgeFor(target.path)});
+      if (!(await fs.stat(target.path).then(stat => stat.isDirectory(), () => false))) {
+        missing.push({folderId: target.id, message: `This folder no longer exists at ${target.path}. Relink it from the sidebar.`});
+        continue;
+      }
+      folders.push({folderId: target.id, path: target.path, forge: await forgeFor(target.path)});
     }
-    return out;
+    return {folders, missing};
+  };
+  const many = async (value: unknown) => (await resolveMany(value)).folders;
+  /** A search across folders, with each missing folder reported beside the others' results on the first page (Load more
+   *  only follows cursors, so it says nothing new about them). */
+  const withMissing = async <R extends {errors: Array<{folderId?: string; message: string}>}>(input: Record<string, unknown>, search: (folders: Awaited<ReturnType<typeof many>>) => Promise<R>): Promise<R> => {
+    const {folders, missing} = await resolveMany(input.folderIds);
+    const result = await search(folders);
+    const firstPage = !input.cursors || typeof input.cursors !== 'object' || Object.keys(input.cursors).length === 0;
+    return missing.length && firstPage ? {...result, errors: [...missing, ...result.errors]} : result;
   };
   /** The first answer per name across the GitHub folders; the first failure, when nothing answered. */
   const gather = async <T>(folders: Awaited<ReturnType<typeof many>>, read: (path: string) => Promise<T[]>, key: (item: T) => string) => {
@@ -62,7 +78,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     return path;
   };
   return {handlers: {
-    'github.issue.search': async input => searchIssuesAcrossForges(await many(input.folderIds), {
+    'github.issue.search': async input => withMissing(input, folders => searchIssuesAcrossForges(folders, {
       folderIds: [], state: input.state === 'closed' || input.state === 'all' ? input.state : 'open',
       involvement: input.involvement === 'assigned' || input.involvement === 'authored' || input.involvement === 'mentioned' ? input.involvement : 'all',
       ...(input.sort === 'created' ? {sort: 'created' as const} : {}),
@@ -72,7 +88,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       ...(input.cursors && typeof input.cursors === 'object' ? {cursors: Object.fromEntries(Object.entries(input.cursors as Record<string, unknown>).filter(([, cursor]) => typeof cursor === 'string')) as Record<string, string>} : {}),
       ...(typeof input.first === 'number' ? {first: input.first} : {}),
       refresh: refresh(input),
-    }),
+    })),
     'github.issue.get': async input => { const {folderId, path, issues: read} = await issues(input); return {...await read.get(path, number(input.number), refresh(input)), folderId}; },
     'github.issue.comments': async input => { const {path, issues: read} = await issues(input); return read.comments(path, number(input.number), input.before); },
     'github.issue.candidates': async input => { const {path, issues: read} = await issues(input); return read.candidates(path, refresh(input)); },
@@ -84,7 +100,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     },
     'github.issue.labels': async input => { const {path, issues: write} = await issues(input); return write.setLabels(path, number(input.number), input.labels); },
     'github.issue.assignees': async input => { const {path, issues: write} = await issues(input); return write.setAssignees(path, number(input.number), input.assignees); },
-    'github.pr.search': async input => searchAcrossForges(await many(input.folderIds), {
+    'github.pr.search': async input => withMissing(input, folders => searchAcrossForges(folders, {
       folderIds: [], state: input.state === 'closed' || input.state === 'merged' || input.state === 'all' ? input.state : 'open',
       involvement: input.involvement === 'reviewing' || input.involvement === 'authored' ? input.involvement : 'all',
       ...(typeof input.q === 'string' ? {q: input.q} : {}),
@@ -92,7 +108,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       ...(input.cursors && typeof input.cursors === 'object' ? {cursors: Object.fromEntries(Object.entries(input.cursors as Record<string, unknown>).filter(([, cursor]) => typeof cursor === 'string')) as Record<string, string>} : {}),
       ...(typeof input.first === 'number' ? {first: input.first} : {}),
       refresh: refresh(input),
-    }),
+    })),
     'github.repo.labels': async input => {
       const {items, error} = await gather<PullRequestLabel>(await many(input.folderIds), path => repoLabels(path, refresh(input)), label => label.name);
       return {labels: items.sort((a, b) => a.name.localeCompare(b.name)), ...(error ? {error} : {})};
