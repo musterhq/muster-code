@@ -110,7 +110,7 @@ class State:
         with self.lock:
             at_ms = at_ms or _now_ms()
             key = "%s/messages/%s" % (space, secrets.token_hex(6))
-            message = dict(name=key, sender=dict(name="users/" + hashlib.sha1(sender.encode()).hexdigest()[:12],
+            message = dict(name=key, sender=dict(name="users/" + hashlib.sha256(sender.encode()).hexdigest()[:12],
                                                  displayName=sender),
                            text=text, createTime=_rfc3339(at_ms), thread=dict(name=space + "/threads/" + key[-12:]))
             self.chat.setdefault(space, []).append(message)
@@ -796,6 +796,7 @@ def main(argv):
     if "--tls-port" in args:
         tls = Server((bind, int(args["--tls-port"])), log)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(args["--cert"], args["--key"])
         tls.socket = context.wrap_socket(tls.socket, server_side=True)
         servers.append(tls)

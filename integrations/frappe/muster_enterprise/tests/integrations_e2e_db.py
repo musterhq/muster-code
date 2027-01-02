@@ -56,7 +56,7 @@ def record(key, **values):
     results.setdefault(key, {}).update(values, at=time.strftime("%H:%M:%S"))
     with open(RESULTS, "w") as out:
         json.dump(results, out, indent=1, default=str)
-    print(key, json.dumps(values, default=str)[:400], flush=True)
+    print("recorded", key, sorted(values), flush=True)  # values go to the results file only
 
 
 def control(verb, **data):
@@ -101,7 +101,7 @@ def seed():
     control("github_issue", repo="acme/site-tools", number=12, title="Pour plan export fails")
     control("aps_item", folder=APS_FOLDER, item=APS_ITEM, name="Pour plan level 3.dwg")
     for account in (EMP1, EMP2):
-        control("file", account=account, id="drive" + hashlib.sha1(account.encode()).hexdigest()[:10],
+        control("file", account=account, id="drive" + account.split("@")[0],
                 name="Pour plan %s.pdf" % account.split("@")[0])
     config = {
         "muster_google_enabled": 1, "muster_google_origin": "https://" + SITE,
@@ -493,7 +493,8 @@ def expiry():
         frappe.db.rollback()
         frappe.set_user("Administrator")
         event_watch.wake("event", EMP2, ws)
-    calls = [r for r in control("log")["requests"][before:] if r["host"].endswith("googleapis.com")]
+    google = {"oauth2.googleapis.com", "gmail.googleapis.com", "chat.googleapis.com", "www.googleapis.com"}
+    calls = [r for r in control("log")["requests"][before:] if r["host"] in google]
     frappe.db.rollback()
     time.sleep(int(os.environ.get("MUSTER_E2E_DEFERRED_WAIT", "300")))  # deferred inserts flush on a scheduler tick
     frappe.db.rollback()
