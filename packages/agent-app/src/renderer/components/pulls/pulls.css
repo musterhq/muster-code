@@ -155,10 +155,12 @@
 
 /* The pull request beside the list: the one slot the detail panel fills. */
 .pulls-detail { display: flex; flex-direction: column; flex: 1 1 56%; min-width: 0; min-height: 0; border-left: 1px solid var(--hairline); background: var(--bg); }
-.pulls-detail-head { position: relative; height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; -webkit-app-region: drag; }
-.pulls-detail-head > * { -webkit-app-region: no-drag; }
-.pulls-detail-tab { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--radius-6); background: var(--bg-hover); font-family: var(--mono); font-size: var(--fs-12); }
-.pulls-detail-body { flex: 1; min-height: 0; overflow: auto; }
+.pulls-detail .prd-chrome { height: 48px; -webkit-app-region: drag; }
+.pulls-detail .prd-chrome > * { -webkit-app-region: no-drag; }
+.pulls-detail-body { flex: 1; min-height: 0; overflow: hidden; }
+/* #1331: the detail view's maximize hides the list. */
+.pulls-screen[data-maximized='true'] .pulls-column { display: none; }
+.pulls-screen[data-maximized='true'] .pulls-detail { border-left: 0; }
 
 .is-spinning { animation: pulls-spin 900ms linear infinite; }
 @keyframes pulls-spin { to { transform: rotate(360deg); } }

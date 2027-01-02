@@ -19,6 +19,7 @@ export const LazyCompareScreen = lazyNamed(screenLoaders.compare, 'CompareScreen
 export const LazyPullRequestsScreen = lazyNamed(screenLoaders.pulls, 'PullRequestsScreen');
 export const LazyPreferencesScreen = lazyNamed(screenLoaders.settings, 'PreferencesScreen');
 export const LazyPullRequestTab = lazyNamed(screenLoaders.pullRequest, 'PullRequestTab');
+export const LazyPullRequestDetail = lazyNamed(screenLoaders.pullRequest, 'PullRequestDetail');
 export const LazyGitHistoryTab = lazyNamed(screenLoaders.history, 'GitHistoryTab');
 export const LazyScopedComputerTab = lazyNamed(screenLoaders.computer, 'ScopedComputerTab');
 export const LazyDeviceTab = lazyNamed(screenLoaders.device, 'DeviceTab');

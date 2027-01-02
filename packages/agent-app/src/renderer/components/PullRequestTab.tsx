@@ -10,6 +10,8 @@ import './pull-request.css';
 import {forgeTerms} from '../../shared/forge';
 import {useQuery} from './pulls/PullRequestSections';
 import {PullRequestDetail, type PullRequestSection} from './pulls/PullRequestDetail';
+/** Re-exported so the Pull requests screen's slot loads the detail view from this same lazy chunk. */
+export {PullRequestDetail};
 
 // ---------------------------------------------------------------------------
 // Entry
