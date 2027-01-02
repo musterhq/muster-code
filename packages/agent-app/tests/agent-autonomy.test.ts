@@ -40,7 +40,7 @@ test('an API-key route in Full access gets the no-asking rule and a tool note th
   assert.ok(seen[0]!.instructions!.includes(FULL_ACCESS_NO_ASKING_RULE), 'Full access: the route is told never to ask permission');
   assert.ok(!seen[1]!.instructions!.includes(FULL_ACCESS_NO_ASKING_RULE), 'Workspace: no such rule');
   const note = toolInstructions('full', '/w');
-  assert.match(note, /Do not ask for permission to proceed \(commit, push, install, restart/);
+  assert.match(note, /Do not ask for permission to proceed \(install, restart, run commands/);
   assert.match(note, /ask in chat only before irreversibly deleting user data/);
   assert.doesNotMatch(note, /force-pushing|changing system settings/);
 });

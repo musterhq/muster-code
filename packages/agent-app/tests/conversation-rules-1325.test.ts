@@ -12,10 +12,11 @@ test('#1325: agent mode talks when the person is talking, and still does the obv
   assert.match(AGENT_AUTONOMY_RULE, /ask one real question only if the answer changes what happens next/);
   assert.match(AGENT_AUTONOMY_RULE, /Match their length and tone; short message, short reply\./);
   assert.doesNotMatch(AGENT_AUTONOMY_RULE, /Work autonomously/, 'no blanket "work silently until done" on every turn');
-  // A task: still no permission questions for the obvious next step, and Full access still does it all itself.
+  // A task: still no permission questions for the obvious next step, and Full access still runs commands itself (#1370:
+  // but commits or pushes only when asked).
   assert.match(AGENT_AUTONOMY_RULE, /When handed a task, work until it is done: do the next obvious step without asking/);
   assert.match(FULL_ACCESS_NO_ASKING_RULE, /"reply go"/);
-  assert.match(FULL_ACCESS_NO_ASKING_RULE, /Commit, push, install, restart and run commands yourself\./);
+  assert.match(FULL_ACCESS_NO_ASKING_RULE, /Install, restart and run commands yourself\./);
   assert.match(FULL_ACCESS_NO_ASKING_RULE, /This is about permission, not conversation\./);
   assert.ok(agent.includes(AGENT_AUTONOMY_RULE) && agent.includes(FULL_ACCESS_NO_ASKING_RULE));
   // Sent on every agent turn: both stay short.
