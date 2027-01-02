@@ -87,6 +87,7 @@ export function PullRequestsScreen(): React.ReactElement {
   const setIntent = usePullRequestIntentPrefetch(row => shownKeys.has(pullRequestEntryKey(row)));
 
   const [selected, setSelected] = useState<PullRequestRow | null>(null);
+  const [maximized, setMaximized] = useState(false);
   const selectedKey = selected ? pullRequestEntryKey(selected) : null;
   const folderName = (id?: string) => folders.find(folder => folder.id === id)?.name;
   const listErrors = (data?.errors ?? []).map(error => ({message: `${error.repository ?? folderName(error.folderId) ?? 'A folder'}: ${error.message}`}));
@@ -141,7 +142,7 @@ export function PullRequestsScreen(): React.ReactElement {
     </>;
   }
 
-  return <section className="pulls-screen" aria-label="Pull requests" data-detail={selected ? 'open' : undefined}>
+  return <section className="pulls-screen" aria-label="Pull requests" data-detail={selected ? 'open' : undefined} data-maximized={selected && maximized ? 'true' : undefined}>
     <PullRequestsColumn active={active} refreshing={list.refreshing} onRefresh={list.refresh}
       scopeLabel={scopeFolder?.name} onClearScope={() => setPreferences({...preferences, folderId: undefined})}
       searchRef={searchRef}
@@ -156,6 +157,6 @@ export function PullRequestsScreen(): React.ReactElement {
       savedViewsMenu={<SavedViewsMenu preferences={preferences} onApply={next => { setPreferences(next); search.set(next.q ?? ''); }}/>}
       hostMenu={<PullRequestHostMenu host={host} hosts={hosts} onHost={setHost}/>}
       listBody={body}/>
-    {selected && <PullRequestDetailSlot entry={selected} onClose={() => setSelected(null)}/>}
+    {selected && <PullRequestDetailSlot entry={selected} onClose={() => { setSelected(null); setMaximized(false); }} maximized={maximized} onMaximize={() => setMaximized(value => !value)}/>}
   </section>;
 }

@@ -8,10 +8,10 @@ import {spawn} from 'node:child_process';
 import {accountFor, routingEnabled} from './github-accounts.ts';
 export {configureGitHubAccounts} from './github-accounts.ts';
 import {promises as fs} from 'node:fs';
-import {githubWebUrl, gitStatus, pushGit, redactGitText} from './git-local.ts';
+import {githubWebUrl, gitBranchName, gitStatus, pushGit, redactGitText, runGit} from './git-local.ts';
 import type {
   PullLogPage, GitHubChecks, GitHubCheck, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeMethod, GitHubMergeResult,
-  GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread, GitHubIssueSummary,
+  GitHubMergeRules, GitHubPullFile, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReview, GitHubReviewEvent, GitHubReviewThread, GitHubIssueSummary,
   PullRequestActor, PullRequestChecksState, PullRequestInvolvement, PullRequestLabel, PullRequestListFilters, PullRequestListState,
   PullRequestMergeability, PullRequestReviewDecision, PullRequestRow, PullRequestSearchInput, PullRequestSearchResult,
 } from '../shared/domains/github-protocol.ts';
@@ -227,9 +227,13 @@ export async function repoInfo(root:string, refresh = false, viewer = false):Pro
     if (raw.allow_merge_commit !== false) methods.push('merge');
     if (raw.allow_squash_merge !== false) methods.push('squash');
     if (raw.allow_rebase_merge !== false) methods.push('rebase');
-    const permissions = raw.permissions as {push?:boolean} | undefined;
+    const permissions = raw.permissions as {push?:boolean; triage?:boolean; maintain?:boolean; admin?:boolean} | undefined;
+    // #1331: the viewer's permissions gate the detail panel's controls; `allow_auto_merge` offers Auto-merge.
+    const write = permissions?.push === true || permissions?.maintain === true || permissions?.admin === true;
     return {nameWithOwner: str(raw.full_name, `${s.owner}/${s.name}`), url: str(raw.html_url, s.url), defaultBranch: str(raw.default_branch, 'main'),
-      mergeMethods: methods.length ? methods : ['merge'], viewerCanPush: permissions?.push !== false};
+      mergeMethods: methods.length ? methods : ['merge'], viewerCanPush: permissions?.push !== false,
+      ...(permissions ? {viewerPermissions: {merge: write, write, triage: write || permissions.triage === true}} : {}),
+      ...(typeof raw.allow_auto_merge === 'boolean' ? {allowAutoMerge: raw.allow_auto_merge} : {})};
   });
   if (!viewer) return info;
   // #1317: the signed-in login (through this repository's account routing), so the PR pane can tell your own PR.
@@ -241,9 +245,14 @@ export async function repoInfo(root:string, refresh = false, viewer = false):Pro
 // ---------------------------------------------------------------------------
 // Pull requests
 
+const MERGE_METHODS = new Set<GitHubMergeMethod>(['merge', 'squash', 'rebase']);
+const mergeMethodOf = (value:unknown):GitHubMergeMethod => { const method = String(value ?? '').toLowerCase() as GitHubMergeMethod; return MERGE_METHODS.has(method) ? method : 'merge'; };
 export function toPullRequest(raw:Record<string, unknown>):GitHubPullRequest {
   const head = (raw.head ?? {}) as Record<string, unknown>, base = (raw.base ?? {}) as Record<string, unknown>;
   const merged = raw.merged === true || !!raw.merged_at;
+  const avatar = str((raw.user as {avatar_url?:unknown} | null)?.avatar_url);
+  const headRepo = 'repo' in head ? head.repo === null ? null : str((head.repo as {full_name?:unknown} | undefined)?.full_name) || undefined : undefined;
+  const autoMerge = raw.auto_merge as {merge_method?:unknown} | null | undefined;
   return {
     number: num(raw.number), nodeId: str(raw.node_id), title: str(raw.title), body: str(raw.body), url: str(raw.html_url),
     state: merged ? 'merged' : raw.state === 'closed' ? 'closed' : 'open', draft: raw.draft === true, author: login(raw.user),
@@ -253,6 +262,8 @@ export function toPullRequest(raw:Record<string, unknown>):GitHubPullRequest {
     ...(Array.isArray(raw.labels) ? {labels:raw.labels.map(label=>str(label?.name)).filter(Boolean)} : {}),
     requestedReviewers: Array.isArray(raw.requested_reviewers) ? raw.requested_reviewers.map(login) : [],
     createdAt: str(raw.created_at), updatedAt: str(raw.updated_at),
+    ...(avatar ? {avatarUrl: avatar} : {}), ...(headRepo !== undefined ? {headRepo} : {}), ...(str(base.sha) ? {baseSha: str(base.sha)} : {}),
+    ...('auto_merge' in raw ? {autoMerge: autoMerge ? {method: mergeMethodOf(autoMerge.merge_method)} : null} : {}),
   };
 }
 
@@ -385,12 +396,14 @@ export function latestCheckRuns(runs:Record<string, unknown>[], workflows?:Map<s
   return kept.map(entry => entry.check);
 }
 
-export async function listChecks(root:string, number:number, refresh = false):Promise<GitHubChecks> {
+/** `headSha`: #1331 pins the checks to the head the pane shows while a newer push waits to be loaded; without it, the latest head. */
+export async function listChecks(root:string, number:number, refresh = false, headSha?:unknown):Promise<GitHubChecks> {
   const real = await fs.realpath(root); const n = prNumber(number);
-  const pr = await getPullRequest(real, n, refresh);
-  return cached(real, `pr:${n}:checks:${pr.headSha}`, 10_000, refresh, async () => {
+  const pinned = typeof headSha === 'string' && /^[0-9a-f]{7,64}$/i.test(headSha) ? headSha : undefined;
+  const head = pinned ?? (await getPullRequest(real, n, refresh)).headSha;
+  return cached(real, `pr:${n}:checks:${head}`, 10_000, refresh, async () => {
     const s = await slug(real);
-    const sha = encodeURIComponent(pr.headSha);
+    const sha = encodeURIComponent(head);
     // Check runs page at 100: a monorepo PR can carry more, and a failure on page 2 must not read as "all passed".
     const checkRuns = async () => {
       const all:Record<string, unknown>[] = [];
@@ -411,7 +424,7 @@ export async function listChecks(root:string, number:number, refresh = false):Pr
     const items = [...latestCheckRuns(runRows, await suiteWorkflows(real, repoPath(s), sha, runRows)), ...(combined?.statuses ?? []).map(checkFromStatus)];
     const order = (check:GitHubCheck) => check.status !== 'completed' ? 1 : check.conclusion === 'success' ? 3 : check.conclusion === 'skipped' || check.conclusion === 'neutral' ? 4 : 0;
     items.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
-    return {headSha: pr.headSha, items, summary: summarizeChecks(items)};
+    return {headSha: head, items, summary: summarizeChecks(items)};
   });
 }
 
@@ -631,6 +644,161 @@ export async function mergePullRequest(root:string, number:number, method:unknow
     });
   invalidate(real);
   return {merged: result?.merged === true, sha: str(result?.sha), message: str(result?.message, 'Merged.')};
+}
+
+// ---------------------------------------------------------------------------
+// #1331: the pull request detail panel (rename, describe, close/reopen, draft, update branch, delete branch, auto-merge)
+
+/** The PR as the detail panel reads it: how far the head is behind its base, what the viewer may do and what the
+ *  repository allows. REST only (GET), so the panel's background poll never sends a POST. */
+export async function getPullRequestDetail(root:string, number:number, refresh = false):Promise<GitHubPullRequest> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const [pr, repo] = await Promise.all([getPullRequest(real, n, refresh), repoInfo(real)]);
+  let behindBy:number|null = null;
+  if (pr.state === 'open' && pr.baseRef && pr.headSha) {
+    behindBy = await cached(real, `pr:${n}:behind:${pr.baseSha ?? pr.baseRef}:${pr.headSha}`, 60_000, refresh, async () => {
+      const s = await slug(real);
+      const body = await request<{behind_by?:unknown}>(real, {method: 'GET', path: `${repoPath(s)}/compare/${encodeURIComponent(pr.baseRef)}...${encodeURIComponent(pr.headSha)}?per_page=1`});
+      return typeof body?.behind_by === 'number' ? body.behind_by : null;
+    }).catch(() => null);
+  }
+  const write = repo.viewerPermissions ?? {merge: repo.viewerCanPush, write: repo.viewerCanPush, triage: repo.viewerCanPush};
+  return {...pr, behindBy, viewerPermissions: write,
+    capabilities: {mergeMethods: repo.mergeMethods, autoMerge: repo.allowAutoMerge === true, updateBranch: true, deleteBranch: true}};
+}
+
+const RULES_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){baseRef{branchProtectionRule{requiresConversationResolution}} reviewThreads(first:100){nodes{isResolved}}}}}`;
+/** Whether the base branch's rules keep this PR from merging while conversations are unresolved. */
+export async function mergeRules(root:string, number:number, refresh = false):Promise<GitHubMergeRules> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  return cached(real, `pr:${n}:rules`, 60_000, refresh, async () => {
+    const s = await slug(real);
+    type Rules = {repository?:{pullRequest?:{baseRef?:{branchProtectionRule?:{requiresConversationResolution?:boolean}|null}|null; reviewThreads?:{nodes?:{isResolved?:boolean}[]}}}};
+    const data = await graphql<Rules>(real, RULES_QUERY, {owner: s.owner, name: s.name, number: n});
+    const pull = data?.repository?.pullRequest;
+    const requires = pull?.baseRef?.branchProtectionRule?.requiresConversationResolution === true;
+    const unresolved = (pull?.reviewThreads?.nodes ?? []).filter(node => node?.isResolved !== true).length;
+    return {requiresConversationResolution: requires, unresolvedThreads: unresolved, unresolvedThreadsBlockMerge: requires && unresolved > 0};
+  });
+}
+
+/** `PATCH /pulls/{n}`: a new title or description, close or reopen (`state`), or a new base branch. */
+export async function updatePullRequest(root:string, number:number, input:{title?:unknown; body?:unknown; state?:unknown; base?:unknown}):Promise<GitHubPullRequest> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const patch:Record<string, string> = {};
+  if (input.title !== undefined) patch.title = text(input.title, 'a title', 256);
+  if (input.body !== undefined) patch.body = text(input.body, 'a description', 65_000, false);
+  if (input.state !== undefined) {
+    if (input.state !== 'open' && input.state !== 'closed') throw new GitHubError('validation', 'Choose open or closed.');
+    patch.state = input.state;
+  }
+  if (input.base !== undefined) patch.base = text(input.base, 'a base branch', 255);
+  if (!Object.keys(patch).length) throw new GitHubError('validation', 'Nothing to change.');
+  const s = await slug(real);
+  const raw = await request<Record<string, unknown>>(real, {method: 'PATCH', path: `${repoPath(s)}/pulls/${n}`, body: patch});
+  invalidate(real, `pr:${n}:`);
+  return toPullRequest(raw);
+}
+
+export async function convertToDraft(root:string, number:number):Promise<GitHubPullRequest> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const pr = await getPullRequest(real, n, true);
+  if (pr.draft || pr.state !== 'open') return pr;
+  await graphql(real, `mutation($id:ID!){convertPullRequestToDraft(input:{pullRequestId:$id}){pullRequest{id isDraft}}}`, {id: pr.nodeId});
+  invalidate(real, `pr:${n}:`);
+  return getPullRequest(real, n, true);
+}
+
+/** GitHub's update-branch refusals in plain words: a head that moved, or a base that doesn't merge cleanly. */
+export function updateBranchError(error:unknown):unknown {
+  if (!(error instanceof GitHubError) || (error.code !== 'validation' && error.code !== 'conflict')) return error;
+  const message = /expected.{0,20}(?:head|oid)|head.{0,12}(?:sha|ref|oid).{0,40}(?:match|changed)/i.test(error.message)
+    ? 'New commits were pushed to this pull request since you loaded it. Load the new commits, then update the branch.'
+    : /conflict|could not (?:be )?merge|not mergeable|merge.{0,10}failed/i.test(error.message)
+      ? 'The base branch can’t be merged into this branch cleanly. Resolve the conflicts first.'
+      : 'GitHub couldn’t update this branch. Refresh the pull request and try again.';
+  return new GitHubError(error.code, message, error.status);
+}
+
+/** Bring the base into the head with a merge commit (`PUT update-branch`) or a rebase (GraphQL), pinned to the head shown. */
+export async function updateBranch(root:string, number:number, method:unknown, expectedHeadSha:unknown):Promise<{ok:true}> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  if (method !== 'merge' && method !== 'rebase') throw new GitHubError('validation', 'Choose merge or rebase.');
+  const sha = text(expectedHeadSha, 'the head commit', 64);
+  const s = await slug(real);
+  const run = method === 'rebase'
+    ? getPullRequest(real, n).then(pr => graphql(real, `mutation($id:ID!,$sha:GitObjectID!){updatePullRequestBranch(input:{pullRequestId:$id,expectedHeadOid:$sha,updateMethod:REBASE}){pullRequest{id}}}`, {id: pr.nodeId, sha}))
+    : request(real, {method: 'PUT', path: `${repoPath(s)}/pulls/${n}/update-branch`, body: {expected_head_sha: sha}});
+  await run.catch((error:unknown) => { throw updateBranchError(error); });
+  invalidate(real, `pr:${n}:`);
+  return {ok: true};
+}
+
+/** Delete the head branch on the host, only once the pull request is merged or closed. */
+export async function deleteBranch(root:string, number:number):Promise<{ok:true}> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const pr = await getPullRequest(real, n, true);
+  if (pr.state === 'open') throw new GitHubError('validation', 'Merge or close the pull request before deleting its branch.');
+  if (pr.headRepo === null) throw new GitHubError('not_found', 'The repository that held this branch was deleted.');
+  const s = await slug(real);
+  const repo = pr.headRepo ? `repos/${pr.headRepo.split('/').map(encodeURIComponent).join('/')}` : repoPath(s);
+  const ref = pr.headRef.split('/').map(encodeURIComponent).join('/');
+  await request(real, {method: 'DELETE', path: `${repo}/git/refs/heads/${ref}`}).catch((error:unknown) => {
+    if (error instanceof GitHubError && error.code === 'validation') throw new GitHubError('validation', 'This branch was already deleted.', error.status);
+    throw error;
+  });
+  invalidate(real, `pr:${n}:`);
+  return {ok: true};
+}
+
+/** Arm or disarm auto-merge (GraphQL): the host merges once the branch rules pass. */
+export async function setAutoMerge(root:string, number:number, enable:boolean, method?:unknown, expectedHeadSha?:unknown):Promise<{ok:true}> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const pr = await getPullRequest(real, n, true);
+  if (enable) {
+    if (method !== undefined && method !== 'merge' && method !== 'squash' && method !== 'rebase') throw new GitHubError('validation', 'Choose a merge method.');
+    const sha = typeof expectedHeadSha === 'string' && expectedHeadSha ? expectedHeadSha : undefined;
+    await graphql(real, `mutation($id:ID!,$method:PullRequestMergeMethod,$sha:GitObjectID){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$method,expectedHeadOid:$sha}){pullRequest{id}}}`,
+      {id: pr.nodeId, method: String(method ?? 'merge').toUpperCase(), ...(sha ? {sha} : {})});
+  } else {
+    await graphql(real, `mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{id}}}`, {id: pr.nodeId});
+  }
+  invalidate(real, `pr:${n}:`);
+  return {ok: true};
+}
+
+/** Fetch a pull request's head into `refs/remotes/<remote>/pr/<n>` and name the branch to check it out on: the head
+ *  branch's own name for a branch of this repository, `pr-<n>-<branch>` for a fork's. */
+export async function fetchPullHead(root:string, number:number):Promise<{sha:string; branch:string; exists:boolean}> {
+  const real = await fs.realpath(root); const n = prNumber(number);
+  const [pr, s] = await Promise.all([getPullRequest(real, n, true), slug(real)]);
+  const remotes = (await runGit(real, ['remote'])).split('\n').map(line => line.trim()).filter(Boolean);
+  let remote = remotes.includes('origin') ? 'origin' : remotes[0];
+  for (const name of remotes) {
+    const url = githubWebUrl((await runGit(real, ['config', '--get', `remote.${name}.url`]).catch(() => '')).trim());
+    if (url && url.toLowerCase() === s.url.toLowerCase()) { remote = name; break; }
+  }
+  if (!remote) throw new GitHubError('unavailable', 'This repository has no GitHub remote.');
+  await runGit(real, ['fetch', '--quiet', '--no-tags', remote, `+refs/pull/${n}/head:refs/remotes/${remote}/pr/${n}`], 120_000)
+    .catch((error:unknown) => { throw new GitHubError('network', `Couldn’t fetch the pull request: ${redactGitText(error instanceof Error ? error.message : String(error)).slice(0, 200)}`); });
+  const sha = (await runGit(real, ['rev-parse', `refs/remotes/${remote}/pr/${n}`])).trim();
+  const fork = !!pr.headRepo && pr.headRepo.toLowerCase() !== `${s.owner}/${s.name}`.toLowerCase();
+  const branch = await gitBranchName(real, fork ? `pr-${n}-${pr.headRef}` : pr.headRef);
+  const exists = await runGit(real, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
+  return {sha, branch, exists};
+}
+
+/** Check the pull request out in this folder: its branch is created at the head, or switched to and fast-forwarded. */
+export async function checkoutHere(root:string, number:number):Promise<{branch:string}> {
+  const real = await fs.realpath(root);
+  const head = await fetchPullHead(real, number);
+  const fail = (error:unknown) => { throw new GitHubError('validation', redactGitText(error instanceof Error ? error.message : String(error)).split('\n').find(line => line.trim())?.slice(0, 240) || 'Git refused to switch branches.'); };
+  if (!head.exists) { await runGit(real, ['switch', '-c', head.branch, head.sha], 60_000).catch(fail); return {branch: head.branch}; }
+  await runGit(real, ['switch', head.branch], 60_000).catch(fail);
+  await runGit(real, ['merge', '--ff-only', '--quiet', head.sha], 60_000).catch(() => {
+    throw new GitHubError('conflict', `Switched to ${head.branch}, but it has commits the pull request doesn’t, so it wasn’t updated.`);
+  });
+  return {branch: head.branch};
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 /** Run with npm run test:renderer (suite pr-list-screen-dom): the Pull requests screen (#1331) against a fake bridge. Rows,
  *  groups and counts; every empty, error and partial state with its buttons; Clear search; one search per typed word after
- *  the pause; and the Watching list with its observation history. */
+ *  the pause; and the Watching list with its observation history. #1332: a row opens the detail view beside the list. */
 import {check} from './dom-check.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -214,8 +214,32 @@ await check('#1331 resting on a row prefetches its pull request, and a click ope
   await until(()=>host.querySelector('.pulls-detail'),'the pull request beside the list');
   assert.equal(host.querySelector('.pulls-screen')!.getAttribute('data-detail'),'open');
   assert.equal(host.querySelector('.pulls-row-main')!.getAttribute('aria-current'),'true');
+  // #1332: Close is in the detail view's own chrome, which loads with the view.
+  await until(()=>button('Close pull request'),'the detail view\u2019s close button');
   button('Close pull request')!.click();
   await until(()=>!host.querySelector('.pulls-detail'),'the pane to close');
+  root.unmount();
+});
+
+// Spec: MUS-SPEC-08-1332L (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1332l)
+await check('#1332 opening a row on the Pull requests screen mounts the detail view on the page, with maximize and close', async () => {
+  answer=()=>({rows:[row(12,{title:'Open me'})]});
+  const root=await mount();
+  await until(()=>text().includes('Open me'),'the row');
+  host.querySelector<HTMLButtonElement>('.pulls-row-main')!.click();
+  await until(()=>host.querySelector('.pulls-detail .prd .prd-title'),'the detail view beside the list');
+  const detail=host.querySelector('.pulls-detail .prd')!;
+  assert.equal(detail.getAttribute('data-context'),'page');
+  assert.equal(host.querySelector('.pulls-detail .prd-title')!.textContent,'Pull request 12');
+  assert.match(host.querySelector('.pulls-detail .prd-chrome-tab')!.textContent??'',/#12/);
+  assert.ok(host.querySelector('.pulls-detail [role="tab"][data-tab="summary"][aria-selected="true"]'),'the Summary tab');
+  assert.ok(calls.some(call=>call.command==='github.pr.get'&&call.input.number===12&&call.input.detail===true),'the detail read');
+  button('Maximize panel')!.click();
+  await until(()=>host.querySelector('.pulls-screen')!.getAttribute('data-maximized')==='true','maximize to hide the list');
+  button('Restore panel')!.click();
+  await until(()=>host.querySelector('.pulls-screen')!.getAttribute('data-maximized')===null,'restore');
+  button('Close pull request')!.click();
+  await until(()=>!host.querySelector('.pulls-detail'),'the detail to close');
   root.unmount();
 });
 process.exit(0);

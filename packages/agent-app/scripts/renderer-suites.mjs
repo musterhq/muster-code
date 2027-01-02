@@ -71,6 +71,8 @@ export const split = new Set([
   'visual-edit-829-dom',
   'visual-update-829-dom',
   'mcp-apps-844-dom',
+  'pr-pane-1317-dom',
+  'pr-detail-dom',
 ]);
 
 /** tests/*.tsx files that are deliberately not suites, with the reason. */
@@ -78,6 +80,7 @@ export const excluded = {
   'sidebar-chrome-403.browser': 'isolated browser review fixture served by tests/serve-sidebar-chrome-403.mjs; DOM workflows run in sidebar-chrome-403-dom',
   'workspace-memory.browser': 'workspace memory visual fixture, exercised by server-memory-settings-dom',
   'team-setup.browser': 'isolated visual fixture for the hosted setup screen, covered by team-setup-dom',
+  'pr-detail.browser': 'isolated visual fixture for the pull request detail view (#1331), covered by pr-detail-dom',
   'sidebar-visibility-1085.browser': 'isolated browser review fixture served by tests/serve-sidebar-visibility-1085.mjs; DOM workflows run in sidebar-visibility-dom',
   'ui-sweep.browser': 'browser-only visual fixture served by scripts/ui-sweep-preview.mjs',
   'reading.browser': 'real layout in tests/run-reading.mjs',

@@ -11,7 +11,22 @@ export interface GitHubRepo {nameWithOwner:string; url:string; defaultBranch:str
   /** #1317: the signed-in GitHub login, when known; the PR pane offers only Comment on the viewer's own PR. */
   viewerLogin?:string;
   /** #329: which code host this repository is on; the surfaces label and gate features by it (absent reads as GitHub). */
-  forge?:ForgeKind}
+  forge?:ForgeKind;
+  /** What the signed-in account may do here (from the repository's `permissions`); absent when the host does not say. */
+  viewerPermissions?:GitHubViewerPermissions;
+  /** The repository lets a pull request merge itself once its requirements pass. */
+  allowAutoMerge?:boolean}
+
+/** #1331: what the viewer may do on a repository. `merge` and `write` need push access, `triage` labels and reviewers. */
+export interface GitHubViewerPermissions {merge:boolean; triage:boolean; write:boolean}
+/** #1331: what the host and repository allow on a pull request, whoever the viewer is. */
+export interface GitHubPullCapabilities {mergeMethods:GitHubMergeMethod[]; autoMerge:boolean; updateBranch:boolean; deleteBranch:boolean}
+export type GitHubUpdateMethod = 'merge' | 'rebase';
+/** #1331: branch rules that can block a merge. `unresolvedThreadsBlockMerge`: the base branch requires every conversation
+ *  resolved and some are not. */
+export interface GitHubMergeRules {requiresConversationResolution:boolean; unresolvedThreads:number; unresolvedThreadsBlockMerge:boolean}
+/** #1331: where a pull request was checked out. `worktree` adds a folder; `local` switched the folder's own branch. */
+export interface GitHubCheckoutResult {mode:'worktree'|'local'; branch:string; folderId:string; path:string}
 
 export interface GitHubPullRequest {
   number:number; nodeId:string; title:string; body:string; url:string;
@@ -23,6 +38,18 @@ export interface GitHubPullRequest {
   mergeableState:string;
   additions:number; deletions:number; changedFiles:number; commits:number;
   labels?:string[]; requestedReviewers:string[]; createdAt:string; updatedAt:string;
+  /** The author's avatar, when the host sends one. */
+  avatarUrl?:string;
+  /** `owner/name` of the repository holding the head branch (a fork for a fork's PR); null when that fork was deleted. */
+  headRepo?:string|null;
+  baseSha?:string;
+  /** Auto-merge as the host reports it: null when off, the method when armed; absent when the host does not say. */
+  autoMerge?:{method:GitHubMergeMethod}|null;
+  // #1331: the detail panel's read (`github.pr.get` with `detail`) adds these.
+  /** Commits on the base branch the head does not have yet; null when unknown. */
+  behindBy?:number|null;
+  viewerPermissions?:GitHubViewerPermissions;
+  capabilities?:GitHubPullCapabilities;
 }
 
 export interface GitHubCheck {
@@ -150,8 +177,10 @@ export interface GitHubCommands {
   'github.repo': {input:{folderId:string; refresh?:boolean; viewer?:boolean}; output:GitHubRepo};
   'github.pr.draft': {input:{folderId:string; base?:string}; output:GitHubCreateDraft};
   'github.pr.create': {input:{folderId:string; base:string; title:string; body?:string; draft?:boolean; push?:boolean}; output:GitHubPullRequest};
-  'github.pr.get': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubPullRequest};
-  'github.pr.checks': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubChecks};
+  /** `detail`: also read how far behind the base the head is, the viewer's permissions and the repository's merge capabilities (#1331). */
+  'github.pr.get': {input:{folderId:string; number:number; refresh?:boolean; detail?:boolean}; output:GitHubPullRequest};
+  /** `headSha`: the checks of the head the pane shows while a newer push waits (#1331); absent reads the latest head. */
+  'github.pr.checks': {input:{folderId:string; number:number; refresh?:boolean; headSha?:string}; output:GitHubChecks};
   /** `headSha`: the head the pane shows; its files are served from an earlier read when there is one (#1317). */
   'github.pr.files': {input:{folderId:string; number:number; refresh?:boolean; headSha?:string}; output:GitHubPullFiles};
   'github.pr.threads': {input:{folderId:string; number:number; refresh?:boolean}; output:{items:GitHubReviewThread[]}};
@@ -166,6 +195,18 @@ export interface GitHubCommands {
   'github.pr.merge': {input:{folderId:string; number:number; method:GitHubMergeMethod; expectedHeadSha:string}; output:GitHubMergeResult};
   /** #1331: an issue's title and state for the chat's Linked items (GitHub only). */
   'github.issue.summary': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubIssueSummary};
+  // #1331: the pull request detail panel.
+  /** Rename, edit the description, close or reopen (`state`), or change the base. */
+  'github.pr.update': {input:{folderId:string; number:number; title?:string; body?:string; state?:'open'|'closed'; base?:string}; output:GitHubPullRequest};
+  'github.pr.convertToDraft': {input:{folderId:string; number:number}; output:GitHubPullRequest};
+  /** Bring the base branch into the head; refused when the head moved past `expectedHeadSha`. */
+  'github.pr.updateBranch': {input:{folderId:string; number:number; method:GitHubUpdateMethod; expectedHeadSha:string}; output:{ok:true}};
+  /** Deletes the head branch on the host; refused while the pull request is open. */
+  'github.pr.deleteBranch': {input:{folderId:string; number:number}; output:{ok:true}};
+  'github.pr.autoMerge': {input:{folderId:string; number:number; enable:boolean; method?:GitHubMergeMethod; expectedHeadSha?:string}; output:{ok:true}};
+  /** Read on open and on Refresh only (a GraphQL POST): background polling stays GET-only. */
+  'github.pr.mergeRules': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubMergeRules};
+  'github.pr.checkout': {input:{folderId:string; number:number; mode:'worktree'|'local'}; output:GitHubCheckoutResult};
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
@@ -174,4 +215,6 @@ export const GITHUB_COMMANDS = {
   'github.pr.files': true, 'github.pr.threads': true, 'github.pr.conversation': true, 'github.pr.comment': true,
   'github.pr.reviewComment': true, 'github.pr.reply': true, 'github.pr.resolve': true, 'github.pr.ready': true,
   'github.pr.requestReview': true, 'github.pr.review': true, 'github.pr.merge': true, 'github.issue.summary': true,
+  'github.pr.update': true, 'github.pr.convertToDraft': true, 'github.pr.updateBranch': true, 'github.pr.deleteBranch': true,
+  'github.pr.autoMerge': true, 'github.pr.mergeRules': true, 'github.pr.checkout': true,
 } as const satisfies Record<keyof GitHubCommands, true>;

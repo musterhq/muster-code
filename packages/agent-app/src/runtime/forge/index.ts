@@ -8,6 +8,7 @@ import {checkLog as githubCheckLog} from '../github-ci.ts';
 import {
   addComment, addReviewComment, conversation, createDraft, createPullRequest, getPullRequest, listChecks, listFiles, listThreads,
   markReady, mergePullRequest, replyToThread, repoInfo, requestReviewers, resolveThread, searchPullRequests, submitReview,
+  checkoutHere, convertToDraft, deleteBranch, fetchPullHead, getPullRequestDetail, mergeRules, setAutoMerge, updateBranch, updatePullRequest,
 } from '../github.ts';
 import {compareUrl, gitStatus, listPullRequests} from '../git-local.ts';
 import {bitbucketForge} from './bitbucket.ts';
@@ -41,6 +42,15 @@ export const githubForge: Forge = {
   ready: markReady,
   requestReviewers,
   review: submitReview,
+  detail: getPullRequestDetail,
+  mergeRules,
+  update: updatePullRequest,
+  convertToDraft,
+  updateBranch,
+  deleteBranch,
+  autoMerge: setAutoMerge,
+  fetchHead: fetchPullHead,
+  checkoutHere,
 };
 
 /** The forge for this folder's branch remote (or origin). Anything that is not GitLab or Bitbucket is GitHub, as before. */

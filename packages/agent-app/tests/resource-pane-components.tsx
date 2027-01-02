@@ -209,26 +209,32 @@ await check('a linked pull request opens beside chat with summary changes and co
   await waitForReview(()=>container.querySelectorAll('a').length===2);
   const links=container.querySelectorAll('a');
   links[0].click();
-  await waitForReview(()=>host.querySelector('.pr-detail .pr-title'));
+  await waitForReview(()=>host.querySelector('.prd .prd-title'));
   assert.equal(store.getState().activeTabId,'pull:f:9');
   assert.ok(store.getState().tabs.some(t=>t.id==='git:f'));
-  assert.match(host.querySelector('.pr-detail .pr-title')!.textContent!,/Ship it/);
-  assert.equal(host.querySelector('.pr-detail .pr-markdown strong')?.textContent,'12 tests');
-  assert.match(host.querySelector('.pr-detail')!.textContent!,/1 failing/);
-  const copy=host.querySelector<HTMLButtonElement>('[aria-label="Copy pull request link"]')!;
-  copy.click();
-  await waitForReview(()=>copy.getAttribute('aria-label')==='Link copied');
+  assert.match(host.querySelector('.prd .prd-title')!.textContent!,/Ship it/);
+  assert.equal(host.querySelector('.prd .pr-markdown strong')?.textContent,'12 tests');
+  await waitForReview(()=>/1 of 3 failing/.test(host.querySelector('.prd-checks-trigger')?.getAttribute('aria-label')??''));
+  // #1331: Copy link lives in the ⋯ menu.
+  host.querySelector<HTMLButtonElement>('[aria-label="More pull request actions"]')!.click();
+  await waitForReview(()=>Array.from(document.querySelectorAll('[role=menuitem]')).some(item=>item.textContent?.startsWith('Copy link')));
+  (Array.from(document.querySelectorAll('[role=menuitem]')).find(item=>item.textContent?.startsWith('Copy link')) as HTMLElement).click();
+  await waitForReview(()=>calls.some(c=>c.command==='clipboard.write'));
   assert.equal(calls.filter(c=>c.command==='clipboard.write').at(-1)?.input.text,'https://github.com/o/r/pull/9');
-  const tabs=host.querySelectorAll<HTMLButtonElement>('.pr-detail [role=tab]');
-  assert.match(tabs[1].textContent!,/Changes.*\+4.*−2/);
-  tabs[1].click();await waitForReview(()=>tabs[1].getAttribute('aria-selected')==='true');
-  tabs[0].click();await waitForReview(()=>host.querySelector('.pr-detail .pr-markdown strong'));
+  assert.match(host.querySelector('.prd-header-body .prd-size')!.textContent!,/\+4.*−2/);
+  const tabs=host.querySelectorAll<HTMLButtonElement>('.prd [role=tab]');
+  assert.deepEqual(Array.from(tabs).map(tab=>tab.textContent),['Summary','Timeline','Code']);
+  tabs[2].click();await waitForReview(()=>tabs[2].getAttribute('aria-selected')==='true');
+  tabs[0].click();await waitForReview(()=>host.querySelector('.prd .pr-markdown strong'));
   // Spec: MUS-SPEC-08-960A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-960a)
   await check('pending checks do not imply a failed pull request',async()=>{
     rerunning=true;
-    host.querySelector<HTMLButtonElement>('[aria-label="Refresh pull request"]')!.click();
-    await waitForReview(()=>host.querySelector('.pr-detail-facts .lucide-circle-dot')?.parentElement?.textContent==='1 running');
-    assert.doesNotMatch(host.querySelector('.pr-detail-facts')!.textContent!,/failing|failed/i);
+    host.querySelector<HTMLButtonElement>('[aria-label="More pull request actions"]')!.click();
+    await waitForReview(()=>Array.from(document.querySelectorAll('[role=menuitem]')).some(item=>item.textContent==='Refresh'));
+    (Array.from(document.querySelectorAll('[role=menuitem]')).find(item=>item.textContent==='Refresh') as HTMLElement).click();
+    await waitForReview(()=>host.querySelector('.prd-checks-trigger')?.getAttribute('data-checks-state')==='pending');
+    assert.equal(host.querySelector('.prd-checks-trigger')!.getAttribute('aria-label'),'Open checks: 1 of 1 running');
+    assert.doesNotMatch(host.querySelector('.prd-tabbar')!.textContent!,/failing|failed/i);
     rerunning=false;
   });
   links[1].click();
@@ -342,8 +348,8 @@ assert.deepEqual(segments().map(s=>s.split(':')[0]),['changes','history','pullRe
 assert.match(segments()[2],/Pull request #9/);
 assert.ok(host.querySelector('.git-segment[data-view="pullRequest"] .pr-state.is-open'),'the segment icon is the open (green) PR state');
 assert.equal(host.querySelector('.git-segment[data-view="pullRequest"] .git-dot')?.getAttribute('data-check'),'failure','failing CI shows as a red dot on the segment');
-assert.equal(host.querySelector('.pr-view .git-state-pill.pr-state')?.getAttribute('data-pr-state'),'open');
-assert.equal(host.querySelector('.pr-view .git-state-pill.pr-state')?.textContent,'Open');
+// #1331: the detail view carries the state in the tone of its #N crumb.
+assert.ok(host.querySelector('.pr-view .prd-number.pr-state.is-open'),'the #9 crumb is the open (green) PR state');
 await delay(100);
 const reviews=Array.from(host.querySelectorAll('.pr-comment .review-state')).map(pill=>pill.getAttribute('data-review-state'));
 assert.deepEqual(reviews,['approved','changes'],'review states are coloured: approved green, changes requested red');
@@ -357,7 +363,8 @@ assert.ok(host.querySelector('[data-testid="ci-banner"]'),'the CI banner stays v
 (Array.from(host.querySelectorAll<HTMLButtonElement>('[data-testid="ci-banner"] button')).find(b=>b.textContent==='View checks'))!.click();
 await delay(300);
 assert.equal(store.getState().tabs.find(t=>t.id==='git:f')?.gitView,'pullRequest');
-assert.match(host.querySelector('.pr-section-tab[aria-selected="true"]')?.textContent??'',/^Checks/,'View checks lands on the Checks section');
+assert.match(host.querySelector('.prd [role=tab][aria-selected="true"]')?.textContent??'',/^Summary/);
+assert.equal(host.querySelector('.prd-section[data-section="checks"] .prd-section-head')?.getAttribute('aria-expanded'),'true','View checks lands on the Checks section');
 const checkStates=Array.from(host.querySelectorAll('.pr-check-row [data-check]')).map(icon=>icon.getAttribute('data-check'));
 assert.deepEqual(checkStates,['failure','success','pending'],'checks: failure red, success green, running amber');
 // Keyboard: ← from the Pull request segment goes to History.

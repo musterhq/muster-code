@@ -3,6 +3,7 @@ import {getIssueSummary, pullRequestLog, repoAuthors, repoLabels} from '../githu
 import {searchAcrossForges} from '../pull-request-search.ts';
 import type {PullRequestActor, PullRequestLabel} from '../../shared/domains/github-protocol.ts';
 import {forgeFor} from '../forge/index.ts';
+import {unsupported} from '../forge/common.ts';
 import {resetPullRequestCache} from '../git-local.ts';
 import type {DomainContext, DomainModule} from './types.ts';
 
@@ -74,8 +75,12 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       try { return await forge.create(path, {base: input.base, title: input.title, body: input.body, draft: input.draft, push: input.push}); }
       finally { changed(target); }
     },
-    'github.pr.get': async input => { const {path, forge} = await at(input); return forge.get(path, number(input.number), refresh(input)); },
-    'github.pr.checks': async input => { const {path, forge} = await at(input); return forge.checks(path, number(input.number), refresh(input)); },
+    'github.pr.get': async input => {
+      const {path, forge} = await at(input);
+      // #1331: the detail panel's read adds behind-by, permissions and capabilities where the host has them.
+      return input.detail === true && forge.detail ? forge.detail(path, number(input.number), refresh(input)) : forge.get(path, number(input.number), refresh(input));
+    },
+    'github.pr.checks': async input => { const {path, forge} = await at(input); return forge.checks(path, number(input.number), refresh(input), input.headSha); },
     'github.pr.files': async input => { const {path, forge} = await at(input); return forge.files(path, number(input.number), refresh(input), input.headSha); },
     'github.pr.threads': async input => { const {path, forge} = await at(input); return forge.threads(path, number(input.number), refresh(input)); },
     'github.pr.conversation': async input => { const {path, forge} = await at(input); return forge.conversation(path, number(input.number), refresh(input)); },
@@ -96,6 +101,49 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       const result = await forge.merge(path, number(input.number), input.method, input.expectedHeadSha);
       changed(target);
       return result;
+    },
+    // #1331: the pull request detail panel.
+    'github.pr.mergeRules': async input => {
+      const {path, forge} = await at(input);
+      // A host without branch rules here never blocks a merge on them.
+      return forge.mergeRules ? forge.mergeRules(path, number(input.number), refresh(input)) : {requiresConversationResolution: false, unresolvedThreads: 0, unresolvedThreadsBlockMerge: false};
+    },
+    'github.pr.update': async input => {
+      const {target, path, forge} = await at(input);
+      if (!forge.update) return unsupported(forge.kind, 'Editing from here');
+      const result = await forge.update(path, number(input.number), {title: input.title, body: input.body, state: input.state, base: input.base});
+      if (input.state !== undefined) changed(target);
+      return result;
+    },
+    'github.pr.convertToDraft': async input => { const {path, forge} = await at(input); return forge.convertToDraft ? forge.convertToDraft(path, number(input.number)) : unsupported(forge.kind, 'Converting to a draft from here'); },
+    'github.pr.updateBranch': async input => {
+      const {target, path, forge} = await at(input);
+      if (!forge.updateBranch) return unsupported(forge.kind, 'Updating the branch from here');
+      const result = await forge.updateBranch(path, number(input.number), input.method, input.expectedHeadSha);
+      changed(target);
+      return result;
+    },
+    'github.pr.deleteBranch': async input => {
+      const {target, path, forge} = await at(input);
+      if (!forge.deleteBranch) return unsupported(forge.kind, 'Deleting the branch from here');
+      const result = await forge.deleteBranch(path, number(input.number));
+      changed(target);
+      return result;
+    },
+    'github.pr.autoMerge': async input => { const {path, forge} = await at(input); return forge.autoMerge ? forge.autoMerge(path, number(input.number), input.enable === true, input.method, input.expectedHeadSha) : unsupported(forge.kind, 'Auto-merge'); },
+    'github.pr.checkout': async input => {
+      const {target, path, forge} = await at(input);
+      if (input.mode !== 'worktree' && input.mode !== 'local') throw new Error('Choose where to check it out.');
+      if (input.mode === 'local') {
+        if (!forge.checkoutHere) return unsupported(forge.kind, 'Checking out from here');
+        const {branch} = await forge.checkoutHere(path, number(input.number));
+        changed(target);
+        return {mode: 'local' as const, branch, folderId: target.id, path};
+      }
+      if (!forge.fetchHead) return unsupported(forge.kind, 'Checking out from here');
+      const head = await forge.fetchHead(path, number(input.number));
+      const worktree = await context.invoke('git.worktree.create', {folderId: target.id, branch: head.branch, ...(head.exists ? {} : {base: head.sha})});
+      return {mode: 'worktree' as const, branch: worktree.branch, folderId: worktree.folder.id, path: worktree.path};
     },
   }};
 }

@@ -26,6 +26,7 @@ const support = {
   'tests/sidebar-visibility-1085.browser.tsx': 'browser review fixture served by tests/serve-sidebar-visibility-1085.mjs',
   'tests/serve-sidebar-visibility-1085.mjs': 'manual screenshot server for the sidebar visibility review',
   'tests/serve-sidebar-chrome-403.mjs': 'manual screenshot server for the sidebar chrome review',
+  'tests/pr-detail.browser.tsx': 'isolated visual review fixture for the pull request detail view (#1331), built by hand for screenshots; its behaviour runs in pr-detail-dom',
   'tests/team-setup.browser.tsx': 'isolated visual review fixture for the hosted setup screen (#1077), built by hand for screenshots; its behaviour runs in team-setup-dom',
   'tests/workspace-memory.browser.tsx': 'isolated visual review fixture for workspace memory settings, built by hand for screenshots; its behaviour runs in server-memory-settings-dom',
   'tests/ui-sweep.browser.tsx': 'browser visual fixture served by scripts/ui-sweep-preview.mjs',
