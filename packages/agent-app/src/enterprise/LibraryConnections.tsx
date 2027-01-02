@@ -131,7 +131,11 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
   }
   const status=managed&&connected?'Managed by your organisation':denied?'Needs admin setup':loading?'Checking…':phase==='opening'?'Opening sign-in…':phase==='checking'?'Checking connection…'
     :phase==='removing'?'Disconnecting…':connected?'Connected':expired?'Access expired':phase==='waiting'?'Waiting for approval':'Not connected';
-  const message=denied
+  // Granted here but waiting on the provider's sign-in setup: name that step instead of asking to enable it again.
+  const setup=!usable&&!!space.needs_setup?.includes(app);
+  const message=setup
+    ?`${label} is turned on for this workspace, but ${provider} sign-in isn’t set up yet. Ask your administrator to finish the ${provider} setup in Frappe.`
+    :denied
     ?`Ask your administrator to enable ${name} for this workspace.`
     :problem==='cancelled'?'Sign-in was cancelled. Connect again when you’re ready.'
     :expired?`Your ${provider} access expired. Connect again to keep using ${name}.`

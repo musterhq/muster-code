@@ -80,7 +80,18 @@ test('Preview selected work files locally and remove them without sending or ope
         Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,val);
         el.dispatchEvent(new Event('input',{bubbles:true}));
       };
-      const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return true;await tick();}return false;};
+      // Wait on what the page does (DOM changes, loaded images, focus moves), not on fixed sleeps. A slow machine only
+      // waits longer: the condition is checked once more at the deadline before it counts as a failure.
+      const wait=fn=>new Promise(resolve=>{
+        if(fn())return resolve(true);
+        const events=['load','focusin','transitionend'];
+        const done=value=>{observer.disconnect();for(const e of events)document.removeEventListener(e,recheck,true);clearTimeout(deadline);resolve(value);};
+        const recheck=()=>{if(fn())done(true);};
+        const observer=new MutationObserver(recheck);
+        observer.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
+        for(const e of events)document.addEventListener(e,recheck,true);
+        const deadline=setTimeout(()=>done(!!fn()),10000);
+      });
       const button=name=>[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===name||b.innerText===name);
       const panel=()=>document.querySelector('.local-preview');
       const text=()=>panel()?.innerText||'';
@@ -119,26 +130,28 @@ test('Preview selected work files locally and remove them without sending or ope
         else await expect(()=>!!panel().querySelector('[role=alert]'));
         if(name!=='broken.docx'&&!panel().querySelector('[role=alert]')){
           if(!button('Annotate'))throw Error('Missing annotation action on '+name);
-          button('Annotate').click();await tick();
+          button('Annotate').click();
           await expect(()=>text().includes('Private · Frappe'));
           if(panel().querySelector('.pin-number'))throw Error('Note leaked to '+name);
-          const point=panel().querySelector('canvas, .local-grid td, .document-page, .local-text, .image-file img, .local-scroll');
-          if(!point)throw Error('No surface '+name);
+          // Wait for the surface itself: a PDF reopened a moment ago may still be drawing its page into a new canvas.
+          const surface=()=>panel()?.querySelector('canvas, .local-grid td, .document-page, .local-text, .image-file img, .local-scroll');
+          if(!await wait(()=>{const s=surface();return !!s&&(s.tagName!=='CANVAS'||s.width>300);}))throw Error('No surface '+name);
+          const point=surface();
           const rect=point.getBoundingClientRect();
           for(const event of ['pointerdown','pointerup'])point.dispatchEvent(new PointerEvent(event,{bubbles:true,clientX:rect.left+6,clientY:rect.top+6,pointerId:4,button:0}));
           await expect(()=>panel().querySelector('[aria-label="Add a comment"]'));
-          set(panel().querySelector('[aria-label="Add a comment"]'),'Check '+name);await tick();
+          set(panel().querySelector('[aria-label="Add a comment"]'),'Check '+name);await expect(()=>button('Save comment')&&!button('Save comment').disabled);
           button('Save comment').click();await expect(()=>panel().querySelector('.pin-number')&&text().includes('Private · Frappe')&&text().includes('Check '+name));
-          button('Annotate').click();await tick();
-          button('Remove '+name).click();await tick();
+          button('Annotate').click();
+          button('Remove '+name).click();await expect(()=>!button('Remove '+name));
           const fresh=new DataTransfer();fresh.items.add(new File([Uint8Array.from(atob(files[name]),c=>c.charCodeAt(0))],name));
           const current=document.querySelector('input[type=file][multiple][accept]');
           current.files=fresh.files;current.dispatchEvent(new Event('change',{bubbles:true}));
           if(!await wait(()=>button('Preview '+name)))throw Error('No repeat preview for '+name);button('Preview '+name).click();await expect(()=>button('Annotate'));
           button('Annotate').click();await expect(()=>text().includes('Check '+name));
         }
-        button('Remove '+name).click();await tick();
-        if(panel())throw Error('removed preview still visible');
+        button('Remove '+name).click();
+        if(!await wait(()=>!panel()&&!button('Remove '+name)))throw Error('removed preview still visible');
       };
       (async()=>{
         await wait(()=>document.querySelector('#site'));set(document.querySelector('#site'),site_id);await tick();
@@ -162,7 +175,7 @@ test('Preview selected work files locally and remove them without sending or ope
     try{
       const value=await new Promise<string>((resolve,reject)=>{
         let log='';
-        const timer=setTimeout(()=>reject(Error('Preview timed out '+log.slice(-500))),20000);
+        const timer=setTimeout(()=>reject(Error('Preview timed out '+log.slice(-500))),60000);
         browser.stderr.on('data',chunk=>{
           log+=chunk;
           const match=log.match(/preview-result=(\{[^}]+\})/);

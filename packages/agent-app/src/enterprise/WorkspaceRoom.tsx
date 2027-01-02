@@ -29,6 +29,8 @@ export function roomMention(body: string) {
   const match = /(^|\s)@([a-z0-9_-]*)$/i.exec(body);
   return match ? { query: match[2].toLowerCase(), start: match.index + match[1].length } : undefined;
 }
+/** The Orchestrator's headline: how many agents are on open work, in plain words (no engine names in the UI). */
+export const roomWorking = (count: number) => `${count} ${count === 1 ? 'agent' : 'agents'} working`;
 export function roomTime(at: string, now = new Date()) {
   at = at?.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T').replace(/(\.\d{3})\d+/, '$1');
   if (!at || !isoStamp.test(at)) return at;
@@ -347,7 +349,7 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
     </div>}
     {view === 'Board' && (typeof board==='function' ? board(canAssign ? id=>{setPick(id);setFocus(id);openTask(id);setView('Conversation');} : undefined) : board)}
     {orchestrating&&<div className="room-panel">
-      <div className="catalog-line"><strong>Agensh · {tasks.filter(t=>roomOngoing(t)).length} active</strong>
+      <div className="catalog-line"><strong>{roomWorking(tasks.filter(t=>roomOngoing(t)).length)}</strong>
       {threadPanel&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide discussion':'Show discussion'}</button>}</div>
       {notice??<>{members.length>0&&<ul className="room-tree">{roots.map(member=>tree(member,new Set()))}</ul>}
       {(!talking||threadPanel)&&composer}

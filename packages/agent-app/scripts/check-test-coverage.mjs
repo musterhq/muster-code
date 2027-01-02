@@ -78,11 +78,24 @@ const support = {
   'tests/server-e2e/server-workflows.e2e.ts': 'real Muster Server workflows run by npm run test:server-e2e',
   'tests/server-e2e/real-server.ts': 'real Muster Server harness for npm run test:server-e2e',
 };
+// Enterprise tests live beside their components (#PRNUM). A .dom.tsx file is a DOM script built and run by the .test.ts
+// file of the same name, so it is owned when that test is.
+const colocated = {
+  'src/enterprise/WorkspaceRoom.direct.dom.tsx': 'src/enterprise/WorkspaceRoom.direct.test.ts',
+  'src/enterprise/FlowApprovals.dom.tsx': 'src/enterprise/FlowApprovals.test.ts',
+  'src/enterprise/WorkLabels.dom.tsx': 'src/enterprise/WorkLabels.test.ts',
+  'src/enterprise/RecordDrawings.dom.tsx': 'src/enterprise/RecordDrawings.test.ts',
+};
 const problems = [];
 for (const entry of globSync(['tests/**/*', 'test/**/*'], {cwd: root})) {
   const file = entry.replaceAll('\\', '/');
   if (!/\.(?:[cm]?[jt]sx?)$/.test(file)) continue;
   if (!node.has(file) && !renderer.has(file) && !support[file]) problems.push(`${file} belongs to no test runner`);
+}
+for (const entry of globSync(['src/enterprise/**/*.{test,dom}.{ts,tsx,mjs,cjs}', 'src/main/enterprise/**/*.{test,dom}.{ts,tsx,mjs,cjs}'], {cwd: root})) {
+  const file = entry.replaceAll('\\', '/');
+  const owner = colocated[file];
+  if (owner ? !node.has(owner) : !node.has(file)) problems.push(`${file} belongs to no test runner`);
 }
 // A support file the renderer job still discovers would be run as a suite and fail there (it happened to a browser page).
 for (const file of Object.keys(support)) if (renderer.has(file)) problems.push(`${file} is listed as support but test:renderer would run it: exclude it in scripts/renderer-suites.mjs`);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 
@@ -50,4 +50,27 @@ test('renderer discovery picks up new tsx and run scripts without editing a list
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /NEW TSX SUITE RAN/);
   assert.match(result.stdout, /NEW SCRIPT DRIVER RAN/);
+});
+
+// Spec: MUS-SPEC-22-PRNUMA (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-prnuma)
+test('enterprise tests beside their components run under npm test and the guard flags one that does not', t => {
+  const {scripts} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {scripts: Record<string, string>};
+  for (const pattern of ['src/enterprise/*.test.ts', 'src/main/enterprise/*.test.ts']) assert.ok(scripts.test.includes(`'${pattern}'`), pattern);
+  const dir = mkdtempSync(join(tmpdir(), 'muster-test-coverage-src-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  mkdirSync(join(dir, 'tests'));
+  mkdirSync(join(dir, 'src/enterprise'), {recursive: true});
+  mkdirSync(join(dir, 'src/main/enterprise'), {recursive: true});
+  writeFileSync(join(dir, 'src/enterprise/Pane.test.ts'), '');
+  writeFileSync(join(dir, 'src/main/enterprise/bridge.test.ts'), '');
+  writeFileSync(join(dir, 'src/enterprise/FlowApprovals.test.ts'), '');
+  writeFileSync(join(dir, 'src/enterprise/FlowApprovals.dom.tsx'), '');
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({scripts: {test: "node --test 'tests/*.test.ts'"}}));
+  const orphan = check(dir);
+  assert.equal(orphan.status, 1);
+  for (const file of ['src/enterprise/Pane.test.ts', 'src/main/enterprise/bridge.test.ts', 'src/enterprise/FlowApprovals.dom.tsx'])
+    assert.ok(orphan.stderr.includes(`${file} belongs to no test runner`), orphan.stderr);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({scripts: {test: "node --test 'tests/*.test.ts' 'src/enterprise/*.test.ts' 'src/main/enterprise/*.test.ts'"}}));
+  const owned = check(dir);
+  assert.equal(owned.status, 0, owned.stdout + owned.stderr);
 });

@@ -51,6 +51,10 @@ export type Space = {
   gmail: boolean;
   gchat?: boolean;
   drive: boolean;
+  /** Connections the administrator granted that still wait on the provider's sign-in setup in Frappe. */
+  needs_setup?: string[];
+  /** Whether Flow tools can load here. Absent from older sites, which are asked anyway. */
+  flow?: boolean;
   documents: boolean;
   records: boolean;
   record_types: string[];
@@ -158,6 +162,7 @@ const oauth = '/api/method/frappe.integrations.oauth2.';
 const api = '/api/method/muster_enterprise.api.';
 const nonce = () => randomBytes(32).toString('base64url');
 const invalid = () => new Error('Your organisation could not verify this request.');
+const setupKeys = new Set(['atlassian', 'email', 'outlook', 'gmail', 'drive', 'gchat', 'github', 'autodesk', 'whatsapp', 'mattermost']);
 const record = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid();
   return v as Record<string, unknown>;
@@ -996,6 +1001,8 @@ export class ManagedSession {
             email:w.email===true, outlook:w.outlook===true, gmail: w.gmail === true,
             gchat: w.gchat === true,
             drive: w.drive === true,
+            needs_setup: Array.isArray(w.needs_setup) ? [...new Set(w.needs_setup.filter((key): key is string => typeof key === 'string' && setupKeys.has(key)))] : [],
+            ...(typeof w.flow === 'boolean' ? { flow: w.flow } : {}),
             private: w.private === true,
             team: w.team === true,
             orders: w.orders === true,

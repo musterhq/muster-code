@@ -1,5 +1,5 @@
 import {FileFeedback} from '../renderer/components/FileFeedback';
-import { PlanModel } from './PlanModel';
+import { PlanModel, type OpenDrawing } from './PlanModel';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -99,6 +99,8 @@ type PaneProps = {
   close: () => void;
   space: Space;
   ask?: (item: Preview & { kind: 'record' }) => void;
+  /** Opens a DXF or DWG attached to the record in the CAD pane. */
+  openDrawing?: OpenDrawing;
 };
 export function DocumentPane(props: PaneProps) {
   const [linked, setLinked] = useState<Preview>();
@@ -126,6 +128,7 @@ function PaneContents({
   back,
   open,
   ask,
+  openDrawing,
 }: PaneProps & { back?: () => void; open: (value: Preview) => void }) {
   const workspace = space.id;
   const currentPane = useRef(true);
@@ -361,6 +364,7 @@ function PaneContents({
             workspace={space.id}
             doctype={item.doctype}
             record={item.id}
+            openDrawing={openDrawing}
           />
         )}
         {item.kind === 'record' && item.doctype !== 'Daily brief' && sheet && (

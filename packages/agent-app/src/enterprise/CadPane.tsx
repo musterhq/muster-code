@@ -5,7 +5,8 @@ import {Box,Download,Maximize2,Minimize2} from 'lucide-react';
 import React, { useState, useRef } from 'react';
 import { Minus, Plus, Scan, X, Layers } from 'lucide-react';
 import type { readPlan } from './dxf';
-export type LocalDrawing = { source?:string;parts?:ReturnType<typeof warehouse>['parts'];name: string; plan: ReturnType<typeof readPlan> };
+/** `record` names the ERP record a drawing is attached to; without it the drawing came from this device. */
+export type LocalDrawing = { source?:string;parts?:ReturnType<typeof warehouse>['parts'];name: string; plan: ReturnType<typeof readPlan>; record?: string };
 const palette = ['#e6ecef', '#79d7cc', '#dda166', '#8ab9fa', '#e092bc', '#c3c194'];
 export function CadPane({ workspace,drawing, close,expanded,toggle }: {expanded?:boolean;toggle?:()=>void;workspace?:string;drawing: LocalDrawing; close: () => void }) {
   const [model,setModel]=useState(false),[selected,choose]=useState(-1),[hover,onHover]=useState(-1);
@@ -23,7 +24,7 @@ export function CadPane({ workspace,drawing, close,expanded,toggle }: {expanded?
     <section className="document-pane cad-pane" aria-label="Drawing preview">
       <div className="cad-head">
         <div>
-          <small>{drawing.parts?'Sample · 24 × 16 m':'Local drawing · Read only'}</small>
+          <small>{drawing.parts?'Sample · 24 × 16 m':drawing.record?<><bdi>{drawing.record}</bdi> · Read only</>:'Local drawing · Read only'}</small>
           <strong>{name}</strong>
         </div>
         {drawing.parts&&<button type="button" aria-pressed={model} title={model?'Show CAD plan':'Show 3D model'} onClick={()=>setModel(!model)}><Box/>{model?'2D':'3D'}</button>}
