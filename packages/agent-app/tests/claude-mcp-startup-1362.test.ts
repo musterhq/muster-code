@@ -13,7 +13,8 @@ import {mkdtemp, rm, writeFile, readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {claudeCodeAdapter, forgetClaudeMcpTimeouts} from '../src/runtime/adapters/claude-code.ts';
+import {spawn as nodeSpawn, type ChildProcess} from 'node:child_process';
+import {claudeCodeAdapter, closeWarmClaudeProcesses, forgetClaudeMcpTimeouts, type Spawn} from '../src/runtime/adapters/claude-code.ts';
 import {createClaudeLane} from '../src/runtime/claude-lane.ts';
 import type {AdapterRunInput, AdapterRunResult} from '../src/runtime/adapters/types.ts';
 
@@ -95,7 +96,7 @@ process.stdin.on('end', () => queue.then(() => process.exit(0)));
 
 interface Router {url: string; models: string[]; close(): Promise<void>}
 /** A router that knows one model: any other model is a 400 ("not enabled"). A prompt with SPAWN_AGENT gets an Agent call that names `fable`. */
-async function fakeRouter(known: string): Promise<Router> {
+async function fakeRouter(known: string[]): Promise<Router> {
   const models: string[] = [];
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let body = ''; req.on('data', chunk => { body += chunk; }); req.on('end', () => {
@@ -104,13 +105,15 @@ async function fakeRouter(known: string): Promise<Router> {
       try { json = JSON.parse(body); } catch { /* empty */ }
       if (req.url.includes('count_tokens')) { res.writeHead(200, {'content-type': 'application/json'}).end('{"input_tokens":1}'); return; }
       const model = json.model ?? ''; models.push(model);
-      if (model !== known) { res.writeHead(400, {'content-type': 'application/json'}).end(JSON.stringify({type: 'error', error: {type: 'invalid_request_error', message: `${model} not enabled`}})); return; }
+      if (!known.includes(model)) { res.writeHead(400, {'content-type': 'application/json'}).end(JSON.stringify({type: 'error', error: {type: 'invalid_request_error', message: `${model} not enabled`}})); return; }
       const last = (json.messages ?? []).filter(message => message.role === 'user').at(-1)?.content;
       const text = typeof last === 'string' ? last : Array.isArray(last) ? last.map(part => (part as {type?: string; text?: string}).type === 'text' ? (part as {text: string}).text : '[tool_result]').join(' ') : '';
       const tools = (json.tools ?? []).map(tool => tool.name), agentTool = tools.includes('Agent') ? 'Agent' : tools.includes('Task') ? 'Task' : REAL ? undefined : 'Agent';
       const spawnAgent = text.includes('SPAWN_AGENT') && !text.includes('[tool_result]') && agentTool;
       const content = spawnAgent ? [{type: 'tool_use', id: 'toolu_1', name: agentTool, input: {description: 'child', prompt: 'say hi', subagent_type: 'general-purpose', model: 'fable'}}] : [{type: 'text', text: 'hello from the router'}];
       const stop = spawnAgent ? 'tool_use' : 'end_turn';
+      // A long turn, so it can be stopped while it runs.
+      if (text.includes('SLOW_TURN')) { setTimeout(() => res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({id: 'msg', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage: {input_tokens: 1, output_tokens: 1}})), 20_000).unref(); return; }
       if (!json.stream) { res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({id: 'msg', type: 'message', role: 'assistant', model, content, stop_reason: stop, usage: {input_tokens: 1, output_tokens: 1}})); return; }
       res.writeHead(200, {'content-type': 'text/event-stream'});
       const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -142,15 +145,20 @@ async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: 
   // The user's own Claude Code config: a server that never answers (the founder's dead server, as a stdio script).
   await writeFile(join(configDir, '.claude.json'), JSON.stringify({hasCompletedOnboarding: true, ...(options.deadServer === false ? {} : {mcpServers: {dead: {type: 'stdio', command: process.execPath, args: [join(dir, 'hang.cjs')]}}})}));
   const model = options.model ?? 'advisor';
-  const router = await fakeRouter(model);
+  const router = await fakeRouter([model, `${model}-2`]);
   const lane = createClaudeLane({endpoint: `${router.url}/v1`, headers: async () => ({authorization: 'Bearer test-token'}), label: 'Router'});
   const laneEnv = await lane.claudeCodeEnv(model);
   const base: NodeJS.ProcessEnv = {...process.env, CLAUDE_CONFIG_DIR: configDir, DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'};
   for (const name of ['CLAUDE_CODE_MCP_STARTUP_WAIT_MS', 'MCP_TIMEOUT', 'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS']) delete base[name];
-  const adapter = claudeCodeAdapter({binary, env: base, killGraceMs: 500, ...(options.keepWarm ? {keepWarm: true} : {})});
+  // Every start of Claude Code, counted (the adapter's own spawn, wrapped).
+  const spawned: Array<{args: string[]; child: ChildProcess}> = [];
+  const spawn = ((command, args, spawnOptions) => { const child = nodeSpawn(command, args, spawnOptions); spawned.push({args, child}); return child; }) as Spawn;
+  const adapter = claudeCodeAdapter({binary, env: base, killGraceMs: 500, spawn, ...(options.keepWarm ? {keepWarm: true} : {})});
   const running = new Set<AbortController>();
   t.after(async () => {
     for (const controller of running) controller.abort();
+    closeWarmClaudeProcesses();
+    for (const {child} of spawned) { try { process.kill(-child.pid!, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
     // Ends every Claude Code process the adapter still keeps (a warm one, too).
     for (const launch of existsSync(log) ? JSON.parse(await readFile(log, 'utf8')) as Launch[] : []) { try { process.kill(-launch.pid, 'SIGKILL'); } catch { try { process.kill(launch.pid, 'SIGKILL'); } catch { /* gone */ } } }
     await router.close(); forgetClaudeMcpTimeouts();
@@ -168,7 +176,7 @@ async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: 
     running.delete(controller);
     return {result, firstTextMs, text, events};
   }
-  return {turn, router, launches: async () => existsSync(log) ? JSON.parse(await readFile(log, 'utf8')) as Launch[] : [], dir};
+  return {turn, router, spawned, launches: async () => existsSync(log) ? JSON.parse(await readFile(log, 'utf8')) as Launch[] : [], dir};
 }
 const flag = (argv: string[], name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 
@@ -176,7 +184,7 @@ const flag = (argv: string[], name: string) => { const i = argv.indexOf(name); r
 test('#1362 a Claude Code turn shows first text within 8 s although a user MCP server never answers, and Muster\'s own server is loaded', {timeout: 60_000}, async t => {
   const h = await setup(t);
   const first = await h.turn('hello');
-  assert.equal(first.result.status, 'completed', first.result.errorMessage);
+  assert.equal(first.result.status, 'completed', first.result.errorMessage ?? '');
   assert.equal(first.text, 'hello from the router');
   t.diagnostic(`first text after ${first.firstTextMs} ms`);
   assert.ok(first.firstTextMs >= 0 && first.firstTextMs < 8000, `first text after ${first.firstTextMs} ms (the acceptance is under 8 s)`);
@@ -191,10 +199,10 @@ test('#1362 a Claude Code turn shows first text within 8 s although a user MCP s
 test('#1362 a later Claude Code start in the same app session does not wait again for a server that timed out', {timeout: 90_000}, async t => {
   const h = await setup(t);
   const first = await h.turn('hello');
-  assert.equal(first.result.status, 'completed', first.result.errorMessage);
+  assert.equal(first.result.status, 'completed', first.result.errorMessage ?? '');
   // A new process for the same chat (the resume path: no process kept warm here).
   const second = await h.turn('again', {resumeThreadId: first.result.threadId!});
-  assert.equal(second.result.status, 'completed', second.result.errorMessage);
+  assert.equal(second.result.status, 'completed', second.result.errorMessage ?? '');
   t.diagnostic(`first turn ${first.firstTextMs} ms, later start ${second.firstTextMs} ms to first text`);
   assert.ok(second.firstTextMs >= 0 && second.firstTextMs < 4000, `a later turn's first text after ${second.firstTextMs} ms (the acceptance is under 4 s)`);
   if (!REAL) {
@@ -203,4 +211,59 @@ test('#1362 a later Claude Code start in the same app session does not wait agai
     assert.equal(flag(launches[1]!.argv, '--resume'), first.result.threadId, 'the second start resumes the session');
     assert.equal(launches[1]!.turns[0]!.mcp.muster_ok, 'connected', 'Muster\'s own server still loads before the first request');
   }
+});
+
+// Spec: MUS-SPEC-20-1362C (docs/spec/clauses/20-performance.md#mus-spec-20-1362c)
+test('#1362 the second turn of a chat streams into the Claude Code process that is already running', {timeout: 60_000}, async t => {
+  const h = await setup(t, {keepWarm: true});
+  const first = await h.turn('hello');
+  assert.equal(first.result.status, 'completed', first.result.errorMessage ?? '');
+  const second = await h.turn('again', {resumeThreadId: first.result.threadId!});
+  assert.equal(second.result.status, 'completed', second.result.errorMessage ?? '');
+  assert.equal(second.text, 'hello from the router');
+  assert.equal(second.result.threadId, first.result.threadId, 'the same session');
+  t.diagnostic(`first turn ${first.firstTextMs} ms, second turn ${second.firstTextMs} ms to first text`);
+  assert.equal(h.spawned.length, 1, 'the second turn did not start Claude Code again');
+  assert.ok(second.firstTextMs >= 0 && second.firstTextMs < 4000, `the second turn's first text after ${second.firstTextMs} ms (the acceptance is under 4 s)`);
+  if (!REAL) assert.deepEqual((await h.launches())[0]!.turns.map(turn => turn.prompt), ['hello', 'again'], 'one process answered both turns');
+});
+
+// Spec: MUS-SPEC-20-1362D (docs/spec/clauses/20-performance.md#mus-spec-20-1362d)
+test('#1362 a changed setting, a stopped turn or an exited process starts Claude Code again, and it resumes the session', {timeout: 120_000}, async t => {
+  const h = await setup(t, {keepWarm: true});
+  const first = await h.turn('hello');
+  const session = first.result.threadId!;
+  assert.equal(first.result.status, 'completed', first.result.errorMessage ?? '');
+  const resumed = (index: number) => flag(h.spawned[index]!.args, '--resume');
+  // A setting Claude Code cannot change while it runs: permission mode, then effort, then model.
+  const steps: Array<[string, Partial<AdapterRunInput>]> = [['permission mode', {permissionMode: 'workspace'}], ['effort', {permissionMode: 'workspace', reasoningEffort: 'high'}], ['model', {permissionMode: 'workspace', reasoningEffort: 'high', model: 'advisor-2'}]];
+  for (const [index, [name, change]] of steps.entries()) {
+    const run = await h.turn(`after ${name}`, {resumeThreadId: session, ...change});
+    assert.equal(run.result.status, 'completed', run.result.errorMessage ?? '');
+    assert.equal(h.spawned.length, index + 2, `a new ${name} started Claude Code again`);
+    assert.equal(resumed(index + 1), session, `and it resumed the session after the ${name} change`);
+  }
+  const same = {resumeThreadId: session, permissionMode: 'workspace', reasoningEffort: 'high', model: 'advisor-2'} as const;
+  const kept = await h.turn('same settings', same);
+  assert.equal(kept.result.status, 'completed', kept.result.errorMessage ?? '');
+  assert.equal(h.spawned.length, 4, 'unchanged settings reuse the running process');
+  // Stop: the turn ends and its process goes; the next turn resumes in a new one.
+  const controller = new AbortController();
+  const stopping = h.turn('SLOW_TURN please', same, controller);
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  controller.abort();
+  const stopped = await stopping;
+  assert.equal(stopped.result.status, 'failed'); assert.equal(stopped.result.errorMessage, 'Stopped.');
+  const afterStop = await h.turn('after stop', same);
+  assert.equal(afterStop.result.status, 'completed', afterStop.result.errorMessage ?? '');
+  assert.equal(h.spawned.length, 5, 'the turn after Stop started Claude Code again');
+  assert.equal(resumed(4), session, 'and resumed the session');
+  // The kept process exits on its own (a crash): the next turn falls back to resuming in a new process.
+  const last = h.spawned[4]!.child;
+  const exited = new Promise(resolve => last.once('close', resolve));
+  process.kill(last.pid!, 'SIGKILL'); await exited;
+  const afterExit = await h.turn('after exit', same);
+  assert.equal(afterExit.result.status, 'completed', afterExit.result.errorMessage ?? '');
+  assert.equal(h.spawned.length, 6, 'a process that exited is not reused');
+  assert.equal(resumed(5), session, 'the new one resumes the session');
 });
