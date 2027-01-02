@@ -140,10 +140,9 @@ assert.equal(document.querySelector('[data-testid="new-chat"] .chat-empty-prompt
 assert.equal(document.querySelector('[data-testid="new-chat"] .new-chat-target-chip')?.getAttribute('aria-label'),'Start in: Folder');
 assert.ok((document.querySelector('[data-testid="new-chat"] .composer-send') as HTMLButtonElement).disabled,'nothing to send yet');
 await typeDraft('Build the thing');await sendDraft();
-// CHAT-06: "two" is still running in Folder, so the second run in that checkout asks first; Run anyway sends it here.
+// #1355: "two" is still running in Folder, yet a new chat just starts in that checkout: no queue / worktree question.
 const guard=await import('../src/renderer/components/ParallelRunGuard');
-await delay(20);assert.deepEqual(guard.pendingParallelRun()?.siblingIds,['two'],'the question names the chat working in Folder');
-guard.answerParallelRun('run');await delay(40);
+assert.equal(guard.pendingParallelRun(),null,'a new chat never asks to queue, continue or use a worktree');
 assert.equal(creates().length,createsBefore+1,'the first message creates exactly one chat');
 assert.equal(creates().at(-1)!.input.folderId,'folder','in the chosen folder');
 assert.equal(sends().at(-1)?.input.id,'created-1');assert.equal(sends().at(-1)?.input.text,'Build the thing','and sends the message there');
@@ -164,9 +163,7 @@ assert.equal(creates().length,createsBefore+2,'the folder + only opens a draft, 
 assert.ok(document.querySelector('[data-testid="new-chat"]'),'and the draft opens, targeted at the folder');
 assert.equal(document.querySelector('[data-testid="new-chat"] .new-chat-target-chip')?.getAttribute('aria-label'),'Start in: Folder');
 await typeDraft('Use the blank one');await sendDraft();
-await delay(20);assert.equal(guard.pendingParallelRun()?.chatId,'blank','CHAT-06: the same-checkout question again');guard.answerParallelRun('run');await delay(40);
-// From here on "two" keeps running in Folder: every later send in this fixture answers Run anyway.
-setInterval(()=>{if(guard.pendingParallelRun())guard.answerParallelRun('run');},5).unref();
+await delay(20);assert.equal(guard.pendingParallelRun(),null,'#1355: reusing an unused chat in a busy folder does not ask either');
 assert.equal(creates().length,createsBefore+2,'sending reuses the unused chat instead of creating another');assert.equal(sends().at(-1)?.input.id,'blank');assert.equal(store.getState().activeChatId,'blank');
 // F22/CHAT-06/NAV-06: the running chat in the same folder keeps streaming (snapshots that even suggest it as the
 // host's active chat) — the view stays on the second chat, its folder stays open, and it owns the one composer.

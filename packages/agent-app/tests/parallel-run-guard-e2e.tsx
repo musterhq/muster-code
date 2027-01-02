@@ -1,11 +1,12 @@
 /**
- * CHAT-06 end to end: the real runtime and the real renderer store. A second run in a checkout where another
- * chat is working asks first; queue waits for the other run, cancel sends nothing, run anyway sends now, and
- * "Run in a worktree" moves an empty chat onto its own branch and checkout before sending.
+ * CHAT-06 end to end: the real runtime and the real renderer store. A new chat, or a chat whose edits do not
+ * overlap, just runs in a checkout where another chat is working (#1355). Only a chat that edited the same
+ * uncommitted file as the running one is asked: queue waits for the other run, cancel sends nothing, run anyway
+ * sends now, and "Run in a worktree" opens a new chat on its own branch and checkout.
  */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp, mkdir, realpath, rm, writeFile} from 'node:fs/promises';
+import {appendFile, mkdtemp, mkdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -16,7 +17,7 @@ import type {AgentEvent} from '../src/shared/protocol';
 const root = await realpath(await mkdtemp(join(tmpdir(), 'muster-parallel-e2e-')));
 const repo = join(root, 'repo'); await mkdir(repo);
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {cwd: repo});
-git('init', '-q'); await writeFile(join(repo, 'a.ts'), 'a\n'); git('add', '.'); git('commit', '-qm', 'init');
+git('init', '-q'); git('config', 'gc.auto', '0'); await writeFile(join(repo, 'a.ts'), 'a\n'); git('add', '.'); git('commit', '-qm', 'init');
 const listeners = new Set<(event: AgentEvent) => void>();
 const gates = new Map<string, (result: ProviderResult) => void>();
 const dispatched: string[] = [];
@@ -24,7 +25,15 @@ const provider: ProviderAdapter = {
   info: () => [{id: 'hybrow', name: 'Hybrow', available: true, identityMasked: 'Hidden', bindingId: 'gateway', models: [{id: 'claude/claude-fable-5', name: 'Fable'}]}],
   dispose() {},
   async stop(id) { gates.get(id)?.({status: 'failed', finalMessage: '', recovery: {kind: 'cancelled', retryable: false, reason: 'Stopped.'}}); return true; },
-  run(input) { dispatched.push(input.chat.id); return new Promise(resolve => gates.set(input.chat.id, resolve)); },
+  async run(input) {
+    dispatched.push(input.chat.id);
+    // A message that says "edit" changes a.ts (left uncommitted), as an agent's file edit would.
+    if (input.prompt.includes('edit')) {
+      await appendFile(join(input.cwd, 'a.ts'), `${input.chat.id}\n`);
+      input.onEvent('item/completed', {item: {id: `edit-${dispatched.length}`, type: 'fileChange', status: 'completed', changes: [{path: 'a.ts', kind: {type: 'update'}}]}});
+    }
+    return new Promise(resolve => gates.set(input.chat.id, resolve));
+  },
 };
 const service = createAgentService({dataDir: join(root, 'state'), provider, onEvent: event => { for (const listener of listeners) listener(event); }});
 const saved = new Map<string, string>();
@@ -46,23 +55,44 @@ try {
   const settle = async (id: string) => { await until(`run ${id} dispatched`, () => gates.has(id)); gates.get(id)!({status: 'completed', finalMessage: 'done'}); gates.delete(id); };
   const a = await service.invoke('chat.create', {folderId: folder.id});
   const b = await service.invoke('chat.create', {folderId: folder.id});
+  const d = await service.invoke('chat.create', {folderId: folder.id});
   const other = await service.invoke('chat.create', {});
+  const hasUserTurn = (id: string) => (store.getState().timelines[id]?.value ?? []).some(item => item.kind === 'user');
 
   // No sibling running → no question, straight send.
-  assert.equal(await guard.sendWithCheckoutGuard(a.id, {hasAttachments: false}, target => store.sendMessage(target, 'first run')), true);
+  assert.equal(await guard.sendWithCheckoutGuard(a.id, {hasAttachments: false}, target => store.sendMessage(target, 'first run, edit a.ts')), true);
   await until('A is running', () => status(a.id) === 'running');
   assert.equal(guard.pendingParallelRun(), null, 'the first run in a checkout never asks');
   // A chat without a folder never collides.
   assert.equal(await guard.sendWithCheckoutGuard(other.id, {hasAttachments: false}, target => store.sendMessage(target, 'no folder')), true);
   await settle(other.id);
 
-  // Cancel: nothing starts.
+  // #1355: a new chat in the busy checkout just starts here. No queue / continue / worktree question.
+  await store.selectChat(b.id);
+  assert.equal(await guard.sendWithCheckoutGuard(b.id, {hasAttachments: false}, target => store.sendMessage(target, 'new chat, edit a.ts too')), true);
+  assert.equal(guard.pendingParallelRun(), null, 'a new chat never asks, even while another chat runs in its checkout');
+  await until('B dispatched without a question', () => dispatched.includes(b.id));
+  await settle(b.id);
+  await until('B has history', () => hasUserTurn(b.id) && status(b.id) !== 'running');
+
+  // A chat with history but no edits in common with the running chat does not ask either.
+  await store.selectChat(d.id);
+  assert.equal(await guard.sendWithCheckoutGuard(d.id, {hasAttachments: false}, target => store.sendMessage(target, 'look around')), true);
+  await settle(d.id);
+  await until('D has history', () => hasUserTurn(d.id) && status(d.id) !== 'running');
+  assert.equal(await guard.sendWithCheckoutGuard(d.id, {hasAttachments: false}, target => store.sendMessage(target, 'look again')), true);
+  assert.equal(guard.pendingParallelRun(), null, 'no shared edit, no question');
+  await settle(d.id);
+  await store.selectChat(b.id);
+
+  // B and the running A both edited a.ts (uncommitted): the real collision asks. Cancel: nothing starts.
+  const dispatchedBefore = dispatched.filter(id => id === b.id).length;
   let result = guard.sendWithCheckoutGuard(b.id, {hasAttachments: false}, target => store.sendMessage(target, 'cancelled'));
   await until('B is asked', () => guard.pendingParallelRun()?.chatId === b.id);
   assert.deepEqual(guard.pendingParallelRun()!.siblingIds, [a.id], 'the question names the chat working here');
   guard.answerParallelRun('cancel');
   assert.equal(await result, false);
-  assert.equal(dispatched.includes(b.id), false, 'cancel sends nothing');
+  assert.equal(dispatched.filter(id => id === b.id).length, dispatchedBefore, 'cancel sends nothing');
 
   // Queue: waits for A, then starts by itself.
   result = guard.sendWithCheckoutGuard(b.id, {hasAttachments: false}, target => store.sendMessage(target, 'queued run'));
@@ -70,11 +100,11 @@ try {
   guard.answerParallelRun('queue');
   await until('B is queued', () => guard.isCheckoutQueued(b.id));
   await sleep(50);
-  assert.equal(dispatched.includes(b.id), false, 'a queued run does not start while A works');
+  assert.equal(dispatched.filter(id => id === b.id).length, dispatchedBefore, 'a queued run does not start while A works');
   await settle(a.id);
   assert.equal(await result, true, 'A finishing releases the queue');
   assert.equal(guard.isCheckoutQueued(b.id), false);
-  await until('B dispatched', () => dispatched.includes(b.id));
+  await until('B dispatched', () => dispatched.filter(id => id === b.id).length === dispatchedBefore + 1);
 
   // Run anyway: B is now the running sibling; A sends immediately.
   await until('B running', () => status(b.id) === 'running');
@@ -84,19 +114,6 @@ try {
   assert.equal(await result, true);
   await until('A dispatched again', () => dispatched.filter(id => id === a.id).length === 2);
 
-  // Run in a worktree: an empty chat moves to a new branch/checkout, then sends there.
-  const c = await service.invoke('chat.create', {folderId: folder.id});
-  await until('C in snapshot', () => !!status(c.id));
-  result = guard.sendWithCheckoutGuard(c.id, {hasAttachments: false}, target => store.sendMessage(target, 'isolated run'));
-  await until('C is asked', () => guard.pendingParallelRun()?.chatId === c.id);
-  guard.answerParallelRun('worktree');
-  assert.equal(await result, true, (store.getState().notices ?? []).map((n: {message: string}) => n.message).join(' | '));
-  const moved = (await service.invoke('app.snapshot', undefined)).chats.find(chat => chat.id === c.id)!;
-  assert.notEqual(moved.folderId, folder.id, 'C left the shared checkout');
-  const worktreeFolder = (await service.invoke('app.snapshot', undefined)).folders.find(f => f.id === moved.folderId)!;
-  const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {cwd: worktreeFolder.path}).toString().trim();
-  assert.match(branch, /^muster\/chat-\d{4}-\d{4}$|^muster\/[a-z0-9-]+-\d{4}-\d{4}$/, `worktree branch ${branch}`);
-  await until('C dispatched in its worktree', () => dispatched.includes(c.id));
   for (const id of [...gates.keys()]) await settle(id);
 
   // #591: a chat with history moves to a NEW chat in the worktree, which keeps the original's access.
@@ -127,7 +144,7 @@ try {
   await until('A selected', () => store.getState().activeChatId === a.id);
   const related = await (async () => { const ids = new Set((await service.invoke('app.snapshot', undefined)).chats.map(chat => chat.id)); assert.equal(await picker.startWorktreeChat(folder.id, 'opus-related'), true); return (await service.invoke('app.snapshot', undefined)).chats.find(chat => !ids.has(chat.id))!; })();
   assert.equal(related.permissionMode, 'read-only', 'the branched folder\'s chat passes on its access');
-  console.log('PASS: same-checkout runs ask first; cancel, queue, run anyway and worktree each behave; worktree chats inherit only from their own chat');
+  console.log('PASS: new chats and non-overlapping chats run without a question; a shared edit asks, and cancel, queue, run anyway and worktree each behave; worktree chats inherit only from their own chat');
 } catch (error) {
   failed = true; console.error(error instanceof Error ? error.stack : error);
 } finally {
@@ -136,6 +153,6 @@ try {
   // Dispose waits for the runtime's own Git work (turn snapshots write into the repository's objects); none may outlive it.
   const children = (process as unknown as {_getActiveHandles(): unknown[]})._getActiveHandles().filter((handle): handle is {spawnargs: string[]} => (handle as {constructor?: {name?: string}})?.constructor?.name === 'ChildProcess');
   if (children.length) { failed = true; console.error(`still running after dispose: ${children.map(child => child.spawnargs.join(' ')).join(' | ')}`); }
-  await rm(root, {recursive: true, force: true});
+  await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
 }
 process.exit(failed ? 1 : 0);
