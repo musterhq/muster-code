@@ -101,6 +101,7 @@ import {useDragReorder,useReorderAutoscroll,type ItemDragProps} from './useDragR
 import {compactAge,exactTime,relativeLabel} from '../relativeTime';
 import './sidebar-disclosure.css';
 import './sidebar-agent.css';
+import './sidebar-polish.css';
 import {EnvironmentFilter, RecentChats, useEnvironmentFilter} from './RecentChats';
 import {SidebarVisibilityControl} from './SidebarVisibility';
 import {readVisibility, saveVisibility} from '../sidebarVisibility';

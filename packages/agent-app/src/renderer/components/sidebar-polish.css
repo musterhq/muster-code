@@ -1,0 +1,59 @@
+/* Design 2027-01 — sidebar polish. Structure unchanged; one grid for every row.
+   Grid: 8px nav inset + 10px row inset → every leading glyph at x=18, every label at x=44.
+   Rows 32px, section headers 28px (12px above), one icon family (lucide) at 16px / 1.75 stroke. */
+.nav { --row-x: 10px; --row-gap: 10px; --glyph: 16px; }
+.nav svg.lucide { width: var(--glyph); height: var(--glyph); stroke-width: 1.75; }
+/* Trailing controls are secondary: 14px, same stroke. */
+.nav .chat-row-actions svg.lucide, .nav .nav-section-actions svg.lucide, .nav .nav-heading .icon-button svg.lucide { width: 14px; height: 14px; }
+.nav .nav-chevron { width: 12px !important; height: 12px !important; color: var(--text-faint); }
+
+/* Primary rows: toolbar, footer */
+.nav-toolbar .tool-button, .nav-footer-action { min-height: 32px; padding: 0 var(--row-x); gap: var(--row-gap); border-radius: var(--radius-8); font-size: var(--fs-14); color: var(--text-dim); }
+.nav-toolbar .tool-button > svg, .nav-footer-action > svg { color: var(--text-faint); }
+.nav-toolbar .tool-button:hover, .nav-footer-action:hover { background: rgb(var(--fg-rgb) / 4%); color: var(--text); }
+.nav-toolbar .tool-button:hover > svg, .nav-footer-action:hover > svg { color: var(--text-dim); }
+.nav-toolbar .tool-button.is-active { background: rgb(var(--fg-rgb) / 7%); color: var(--text-strong); }
+
+/* Section headers: one style for Pinned, Folders, Projects, Chats, Snoozed, Archived — 12px/500, sentence case, no leading icon. */
+.nav-heading, .nav-section-head:not(.is-nested) { min-height: 28px; margin-top: 12px; padding: 0 4px 0 var(--row-x); }
+.nav-heading .nav-heading-title, .nav-section-head:not(.is-nested) .nav-section-title { color: var(--text-faint); font-size: var(--fs-12); font-weight: 500; letter-spacing: .01em; }
+.nav-section-head:not(.is-nested) .nav-section-icon { display: none; }
+.nav-section-head:not(.is-nested) .nav-disclosure { gap: 4px; }
+.nav-section-head:not(.is-nested) .nav-chevron { order: 2; opacity: 0; transition: opacity 120ms ease; }
+.nav-section-head:not(.is-nested):hover .nav-chevron, .nav-section-head:not(.is-nested) .nav-disclosure:focus-visible .nav-chevron { opacity: 1; }
+.nav-heading .icon-button, .nav-section-actions .icon-button { width: 24px; height: 24px; color: var(--text-faint); opacity: 0; transition: opacity 120ms ease; }
+.nav-heading:hover .icon-button, .nav-section-head:hover .nav-section-actions .icon-button, .nav-heading .icon-button:focus-visible { opacity: 1; }
+
+/* Folder and project group rows: same 32px row, folder glyph in the leading slot. */
+.nav-section-head.is-nested { min-height: 32px; padding: 0 4px 0 var(--row-x); }
+/* The folder glyph holds the leading slot; on hover it turns into the disclosure chevron (Codex/VS Code), so nothing shifts. */
+.nav-section-head.is-nested .nav-disclosure { gap: var(--row-gap); }
+.nav-section-head.is-nested .nav-chevron { display: none; }
+.nav-section-head.is-nested:hover .nav-section-icon { display: none; }
+.nav-section-head.is-nested:hover .nav-chevron { display: block; width: var(--glyph) !important; }
+.nav-section-head.is-nested .nav-section-icon { display: inline-grid; place-items: center; width: var(--glyph); }
+.nav-section-head.is-nested .nav-section-title { color: var(--text-dim); font-size: var(--fs-14); font-weight: 400; }
+.nav-section-head.is-nested .nav-section-icon { color: var(--text-faint); }
+.nav-section-head.is-nested:hover { background: rgb(var(--fg-rgb) / 4%); border-radius: var(--radius-8); }
+
+/* Chat rows: 32px, the status slot sits where the icons sit, the title where the labels sit. */
+.chat-row { min-height: 32px; border-radius: var(--radius-8); }
+.chat-row-main { min-height: 32px; gap: var(--row-gap); padding-left: var(--row-x); }
+.chat-row:hover { background: rgb(var(--fg-rgb) / 4%); }
+.chat-row.is-active, :root .nav .chat-row.is-active:not(.is-selected) { background: rgb(var(--fg-rgb) / 7%); box-shadow: none; color: var(--text-strong); }
+.chat-row.is-active .chat-title { color: var(--text-strong); }
+.chat-title { color: var(--text-dim); }
+.chat-row.is-unread .chat-title { color: var(--text); font-weight: 500; }
+.chat-row-age { color: var(--text-faint); font-size: var(--fs-12); }
+
+/* Status slot: settled chats show nothing (calm); live and exceptional states get a 7px dot or the 12px ring. */
+.nav .chat-row .status-dot { display: inline-grid; place-items: center; flex: none; width: var(--glyph); height: var(--glyph); }
+.nav .chat-row .status-dot:is([data-status='idle'], [data-status='completed']):not(.is-unread) > svg { visibility: hidden; }
+.nav .chat-row .status-dot:is([data-status='waiting'], [data-status='failed'], [data-status='queued'], [data-status='interrupted'], [data-status='limited']) > svg { display: none; }
+.nav .chat-row .status-dot:is([data-status='waiting'], [data-status='failed'], [data-status='queued'], [data-status='interrupted'], [data-status='limited'])::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.nav .chat-row .status-dot[data-status='waiting']::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.nav .chat-row .status-dot[data-status='queued']::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+.nav .chat-row .status-dot[data-status='running'] > svg { width: 13px; height: 13px; stroke-width: 2.25; }
+.nav .status-unread-dot { width: 7px; height: 7px; background: var(--accent); }
+.nav .chat-row-actions .icon-button { width: 24px; height: 24px; }
+.nav-group-panel.is-nested-chats .chat-row-main { padding-left: 24px; }
