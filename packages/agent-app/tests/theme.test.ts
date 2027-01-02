@@ -39,7 +39,7 @@ test('BASE_TOKENS equals the stylesheet values, so Muster Light/Dark are the shi
 test('every colour token in the :root blocks is themeable or deliberately fixed', () => {
   // Device frames (#363) are physical finishes and a powered-off screen: the same in every theme.
   const DEVICE = ['device-frame-dark', 'device-frame-titanium', 'device-frame-light', 'device-frame-rim', 'device-frame-rim-bright', 'device-frame-rim-dark', 'device-frame-mark', 'device-frame-mark-edge', 'device-frame-home', 'device-screen-off'];
-  const FIXED = new Set(['focus-ring', 'on-tint', 'media-bg', 'paper', 'paper-ink', 'media-scrim', 'on-media', 'shadow-xs', 'shadow-sm', 'shadow-popover', 'shadow-dialog', ...DEVICE]);
+  const FIXED = new Set(['focus-ring', 'on-tint', 'media-bg', 'paper', 'paper-ink', 'media-scrim', 'on-media', 'shadow-xs', 'shadow-sm', 'shadow-popover', 'shadow-dialog', 'brand-claude', 'brand-gemini', 'brand-deepseek', ...DEVICE]);
   const all = {...block(':root'), ...block(":root[data-theme='light']")};
   const colourish = Object.entries(all).filter(([, v]) => /^(#|rgb|hsl|color-mix)/.test(v)).map(([k]) => k);
   const missing = colourish.filter(k => !(TOKEN_KEYS as string[]).includes(k) && !FIXED.has(k));
@@ -67,14 +67,14 @@ test('default settings select the stock themes', () => {
   assert.equal(pickTheme('light', 'sepia', 'muster-dark').id, 'sepia');
 });
 
-test('there are 27 built-ins: stock pair, six classics and 19 studio palettes', () => {
-  assert.deepEqual(BUILT_IN_THEMES.map(t => t.id), ['muster-light', 'muster-dark', 'high-contrast-dark', 'high-contrast-light', 'solarized-dark', 'solarized-light', 'github-dark', 'sepia', 'charcoal', 'chalk', 'midnight', 'daylight', 'indigo-night', 'indigo-day', 'deep-navy', 'phosphor', 'ink', 'linen', 'slate', 'stone', 'ember-dark', 'ember-light', 'aubergine', 'moss', 'pure-black', 'pure-white', 'studio']);
-  assert.equal(new Set(BUILT_IN_THEMES.map(t => t.id)).size, 27);
+test('there are 28 built-ins: stock pair, Muster Black, six classics and 19 studio palettes', () => {
+  assert.deepEqual(BUILT_IN_THEMES.map(t => t.id), ['muster-light', 'muster-dark', 'muster-black', 'high-contrast-dark', 'high-contrast-light', 'solarized-dark', 'solarized-light', 'github-dark', 'sepia', 'charcoal', 'chalk', 'midnight', 'daylight', 'indigo-night', 'indigo-day', 'deep-navy', 'phosphor', 'ink', 'linen', 'slate', 'stone', 'ember-dark', 'ember-light', 'aubergine', 'moss', 'pure-black', 'pure-white', 'studio']);
+  assert.equal(new Set(BUILT_IN_THEMES.map(t => t.id)).size, 28);
 });
 
 // Spec: MUS-SPEC-15-622A (docs/spec/clauses/15-settings-and-themes.md#mus-spec-15-622a)
 test('contrast: every theme meets WCAG AA on its text/background pairs (the six new ones on every pair at 4.5:1)', () => {
-  assert.equal(BUILT_IN_THEMES.length, 27, 'the 8 earlier themes and the 19 new ones are all loaded, so the checks below cover every one');
+  assert.equal(BUILT_IN_THEMES.length, 28, 'the 9 earlier themes and the 19 new ones are all loaded, so the checks below cover every one');
   for (const theme of BUILT_IN_THEMES) {
     const t = effectiveTokens(theme);
     for (const key of TOKEN_KEYS) if (key !== 'bg-sunken') assert.ok(Number.isFinite(contrastRatio(t[key], t.bg)) || key === 'fg-rgb' || key === 'hue-l', `${theme.id} --${key} parses`);

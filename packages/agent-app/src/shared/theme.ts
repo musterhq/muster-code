@@ -240,9 +240,19 @@ function make(id: string, name: string, base: ThemeBase, p: Palette, fgRgb: stri
 export const MUSTER_DARK: Theme = {id: 'muster-dark', name: 'Muster Dark', base: 'dark', tokens: {}};
 export const MUSTER_LIGHT: Theme = {id: 'muster-light', name: 'Muster Light', base: 'light', tokens: {}};
 
+/** Design 2027-01: a true-black canvas (like T3's default dark) with a darker, calmer blue. Sidebar and menus sit one
+ *  and two steps above black so the layout still reads without borders. */
+export const MUSTER_BLACK: Theme = make('muster-black', 'Muster Black', 'dark', {
+  bg: '#000000', raised: '#0c0c0c', nav: '#0a0a0a', menu: '#121212', text: '#ececec', accent: '#4c77ad', link: '#79a0d4', selection: '#1c3150',
+  danger: '#ee6a80', ok: '#74b292', warn: '#e6ac62', primary: '#ececec', primaryFg: '#0a0a0a', onAccent: '#ffffff',
+  alpha: [4.5, 7.5, 8, 70, 46], files: ['#6f9fdc', '#d9b860', '#8cc370', '#e57f72', '#b89ae0', '#5fb9b5'],
+  info: '#8aa9cf', violet: '#a3a6e0', pink: '#d48fba', sunken: '#000000', hueL: '62%',
+}, '255 255 255', '#000', 'rgb(0 0 0 / 60%)');
+
 export const BUILT_IN_THEMES: readonly Theme[] = [
   MUSTER_LIGHT,
   MUSTER_DARK,
+  MUSTER_BLACK,
   make('high-contrast-dark', 'High Contrast Dark', 'dark', {
     bg: '#000000', raised: '#0a0a0a', nav: '#050505', menu: '#141414', text: '#ffffff', accent: '#6fc3ff', link: '#8fd0ff', selection: '#264f78',
     danger: '#ff8095', ok: '#6be39a', warn: '#ffc857', primary: '#ffffff', primaryFg: '#000000', onAccent: '#000000',

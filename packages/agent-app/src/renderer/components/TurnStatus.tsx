@@ -4,6 +4,7 @@ import {CircleAlert,ChevronRight} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {announcements,createThrottledAnnouncer,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
 import './turn-status.css';
+import './loaders.css';
 
 /** Codex text shimmer for live labels; static under reduced motion (CSS). */
 export function Shimmer({children,active=true}:{children:React.ReactNode;active?:boolean}) {
@@ -36,9 +37,19 @@ export function WorkingTail({items}:{items:readonly TimelineItem[]}) {
   </div>;
 }
 function WorkingLabel({status}:{status:ReturnType<typeof tailStatus>}) {
-  const ref=useRef<HTMLSpanElement>(null),now=useVisibleNow(ref,status.kind==='retry');
+  const ref=useRef<HTMLSpanElement>(null),now=useVisibleNow(ref,status.kind!=='approval');
   const label=status.kind==='retry'?retryLabel(status.retryAt,now):status.label;
-  return <span ref={ref}><Shimmer active={status.kind!=='approval'}>{label}</Shimmer></span>;
+  const since=status.since?time(status.since):NaN;
+  // Design 2027-01: one loader per moment — thinking (three stepped dots), running (ring), waiting (still amber dot).
+  return <>
+    <Loader kind={status.kind}/>
+    <span ref={ref}><Shimmer active={status.kind!=='approval'}>{label}</Shimmer></span>
+    {status.kind!=='retry'&&Number.isFinite(since)&&<span className="working-tail-time">{formatDuration(Math.max(0,now-since))}</span>}
+  </>;
+}
+/** The app's one loader glyph: `thinking` and `tool` move in 12 steps (no 60 Hz composite, #356); waiting states never move. */
+export function Loader({kind,size=14}:{kind:'thinking'|'tool'|'responding'|'approval'|'retry'|'waiting';size?:number}) {
+  return <span className={`loader is-${kind}`} style={{width:size,height:size}} aria-hidden="true">{kind==='thinking'&&<><i/><i/><i/></>}</span>;
 }
 
 /** Live turn header (Codex "Working for 11m 31s" with a rule): ticks while on screen. */

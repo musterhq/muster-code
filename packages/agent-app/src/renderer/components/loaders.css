@@ -1,0 +1,27 @@
+/* Design 2027-01 — one loader family for the three moments.
+   thinking: three dots lit in turn · running: a 270° ring on a faint track · waiting: a still amber dot (never looks like progress).
+   Stepped timing keeps the compositor at ~10 fps like the existing status spinner (#356). */
+.loader { position: relative; display: inline-grid; flex: none; place-items: center; align-self: center; color: var(--accent); }
+.loader.is-tool, .loader.is-responding { border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 22%, transparent); }
+.loader.is-tool::after, .loader.is-responding::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: currentColor; border-right-color: currentColor; }
+.loader.is-thinking { display: inline-flex; gap: 2px; width: auto !important; }
+.loader.is-thinking i { width: 3.5px; height: 3.5px; border-radius: 50%; background: currentColor; opacity: .25; }
+.loader.is-approval, .loader.is-waiting { color: var(--warn); }
+.loader.is-approval::before, .loader.is-waiting::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
+.loader.is-retry::before { content: ''; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-faint); }
+@media (prefers-reduced-motion: no-preference) {
+  .loader.is-tool::after, .loader.is-responding::after { animation: loader-ring 1.2s steps(12, end) infinite; }
+  .loader.is-thinking i { animation: loader-dot 1.2s steps(3, jump-none) infinite; }
+  .loader.is-thinking i:nth-child(2) { animation-delay: .4s; }
+  .loader.is-thinking i:nth-child(3) { animation-delay: .8s; }
+}
+@keyframes loader-ring { to { transform: rotate(360deg); } }
+@keyframes loader-dot { 0%, 66% { opacity: .25; } 33% { opacity: 1; } }
+/* The tail: loader · label · elapsed, on the prose edge. */
+.working-tail { align-items: center; }
+.working-tail .working-tail-time { color: var(--text-faint); }
+/* The sidebar's running chat uses the same ring. */
+.nav .chat-row .status-dot[data-status='running'] > svg { display: none; }
+.nav .chat-row .status-dot[data-status='running']::before { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); border-right-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .nav .chat-row .status-dot[data-status='running']::before { animation: loader-ring 1.2s steps(12, end) infinite; } }
+.composer-run-spinner { display: inline-grid; place-items: center; }
