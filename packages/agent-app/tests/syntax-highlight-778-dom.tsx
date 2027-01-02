@@ -98,13 +98,18 @@ const painted = () => [...host.querySelectorAll('.code-line span[style]')].filte
 const mountedRows = () => host.querySelectorAll('tr[data-line]').length;
 const sourcesSent = () => requests.filter(request => typeof request.source === 'number');
 const scrollTo = async (top: number) => { const scroller = host.querySelector<HTMLElement>('.code-scroll')!; scroller.scrollTop = top; scroller.dispatchEvent(new window.Event('scroll')); await delay(40); };
+// Find helpers wait on the Find bar itself, not a fixed delay: on a loaded runner React can commit later than any
+// fixed pause, and typing into a bar that was not there failed with a bare "defineProperty called on non-object".
+const findInput = () => host.querySelector<HTMLInputElement>('.file-find-bar input');
+const reactProps = (input: HTMLInputElement) => (input as unknown as Record<string, {value?: string; onChange: (event: unknown) => void}>)[Object.keys(input).find(name => name.startsWith('__reactProps'))!];
 const type = async (value: string) => {
-  const input = host.querySelector('.file-find-bar input')! as HTMLInputElement & Record<string, {onChange: (event: unknown) => void}>;
+  await until(() => !!findInput(), `the Find bar input is there to type "${value}" into`);
+  const input = findInput()!;
   Object.defineProperty(input, 'value', {configurable: true, get: () => value, set: () => {}});
-  const props = input[Object.keys(input).find(name => name.startsWith('__reactProps'))!];
-  props.onChange({target: input, currentTarget: input}); await delay(60);
+  reactProps(input).onChange({target: input, currentTarget: input});
+  await until(() => !!findInput() && reactProps(findInput()!).value === value, `the Find bar shows the query "${value}"`);
 };
-const openFind = async () => { const event = new window.Event('keydown', {bubbles: true, cancelable: true}); Object.assign(event, {key: 'f', metaKey: true, ctrlKey: false}); window.dispatchEvent(event); await delay(60); };
+const openFind = async () => { const event = new window.Event('keydown', {bubbles: true, cancelable: true}); Object.assign(event, {key: 'f', metaKey: true, ctrlKey: false}); window.dispatchEvent(event); await until(() => !!findInput(), 'Cmd+F opens the Find bar'); };
 
 await store.openFile('f', 'big.ts');
 const tab = () => store.getState().tabs.find(item => item.path === path)!;
@@ -146,6 +151,9 @@ await check('Find keeps the colours and marks the matches, in a windowed file an
   await store.openFile('f', 'notes.ts');
   root.render(<FileTab tab={tab()}/>);
   await until(() => !!host.querySelector('.source-code-table') && !host.querySelector('.virtual-file-source'), 'a small file opens as a full table');
+  // The new tab closes the old file's Find bar in an effect that can land after the table renders; open Find only
+  // once that has happened, or the reset wipes the query typed into the old bar.
+  await until(() => !findInput(), 'opening another file closes its Find bar');
   await openFind();
   await type('beta');
   await until(() => host.querySelectorAll('mark').length === 3, 'every match is marked');
