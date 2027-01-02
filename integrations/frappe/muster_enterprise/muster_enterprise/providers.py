@@ -8,7 +8,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 import frappe
-from muster_enterprise.config import get as setting, require
+from muster_enterprise.config import get as setting, is_set, require, require_secret
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from muster_enterprise import api
@@ -55,13 +55,13 @@ def configured(service):
     origin = urlsplit(setting("muster_providers_origin") or "")
     if service == "mattermost":
         from muster_enterprise import mattermost
-        if not mattermost.origin() or not setting("muster_mattermost_client_secret"):
+        if not mattermost.origin() or not is_set("muster_mattermost_client_secret"):
             return False
     return bool(service in AUTH and setting("muster_providers_enabled") == 1
                 and (_local(service) or origin.scheme == "https" and origin.hostname and not origin.path
                 and not origin.query and not origin.fragment and not origin.username and not origin.password)
                 and _client(service) and (service not in ("github", "atlassian")
-                                          or setting(f"muster_{service}_client_secret")))
+                                          or is_set(f"muster_{service}_client_secret")))
 
 
 def _target(row, service):
@@ -181,13 +181,13 @@ def _exchange(service, **fields):
         from muster_enterprise import mattermost
         endpoint = mattermost.origin() + "/oauth/access_token"
         fields.setdefault("grant_type", "authorization_code")
-        fields["client_secret"] = require("muster_mattermost_client_secret")
+        fields["client_secret"] = require_secret("muster_mattermost_client_secret")
     elif service == "github":
-        fields["client_secret"] = require("muster_github_client_secret")
+        fields["client_secret"] = require_secret("muster_github_client_secret")
     elif service == "atlassian":
         fields.pop("code_verifier", None)
         fields.setdefault("grant_type", "authorization_code")
-        fields["client_secret"] = require("muster_atlassian_client_secret")
+        fields["client_secret"] = require_secret("muster_atlassian_client_secret")
     elif "refresh_token" in fields:
         fields["scope"] = SCOPE[service]
     else:
@@ -285,7 +285,7 @@ def disconnect(workspace, service):
                     revoked = False
                 elif service == "github":
                     _http("DELETE", GITHUB + "/applications/" + quote(record.client_id, safe="") + "/token",
-                          auth=(record.client_id, require("muster_github_client_secret")),
+                          auth=(record.client_id, require_secret("muster_github_client_secret")),
                           json={"access_token": token})
                 else:
                     _http("POST", APS + "/authentication/v2/revoke",

@@ -9,7 +9,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 import frappe
-from muster_enterprise.config import get as setting, require
+from muster_enterprise.config import get as setting, require, secret
 
 from muster_enterprise import api
 
@@ -40,7 +40,7 @@ def _require(value):
 
 def _client(service):
     prefix = "muster_google_" + service + "_client_"
-    return setting(prefix + "id"), setting(prefix + "secret")
+    return setting(prefix + "id"), secret(prefix + "secret")
 
 
 def _local():

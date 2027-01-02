@@ -150,7 +150,7 @@ def from_settings(key):
     if not raw or not raw.strip():
         return None
     if kind == SECRET:
-        return _password(field)
+        return None  # Secrets are read only through secret(), never through get().
     if kind == SWITCH:
         return 1 if raw == ON else 0 if raw == OFF else None
     if kind == JSON:
@@ -161,8 +161,14 @@ def from_settings(key):
     return raw.strip()
 
 
+def _is_secret(key):
+    return FIELDS.get(key, (None, None))[1] == SECRET
+
+
 def get(key, default=None):
-    """Muster Settings first, then site_config. Never log or return a secret from this."""
+    """Muster Settings first, then site_config. Not for secrets: use secret()."""
+    if _is_secret(key):
+        raise ValueError("Read secrets with config.secret()")
     value = from_settings(key)
     if value is not None:
         return value
@@ -171,6 +177,44 @@ def get(key, default=None):
     except Exception:
         return default
     return default if value is None else value
+
+
+def secret(key):
+    """A secret: the encrypted Password field first, then site_config. Server-side only; never return or log it."""
+    if not _is_secret(key):
+        raise ValueError("Not a secret setting")
+    field = FIELDS[key][0]
+    raw = _raw(_doc(), field)
+    if raw and raw.strip():
+        value = _password(field)
+        if value:
+            return value
+    try:
+        value = _site_config().get(key)
+    except Exception:
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def require_secret(key):
+    value = secret(key)
+    if not value:
+        raise KeyError(key)
+    return value
+
+
+def is_set(key):
+    """True when a value is saved in Muster Settings or site_config. Never decrypts anything."""
+    spec = FIELDS.get(key)
+    if spec and key not in SITE_CONFIG_ONLY:
+        raw = _raw(_doc(), spec[0])
+        if raw and raw.strip() and (spec[1] != JSON or from_settings(key) is not None):
+            return True
+    try:
+        value = _site_config().get(key)
+    except Exception:
+        value = None
+    return value not in (None, "", {}, [])
 
 
 def has(key):
@@ -185,7 +229,12 @@ def has(key):
 
 def source(key):
     """Where the value comes from: "settings", "site_config" or None. Never the value itself."""
-    if from_settings(key) is not None:
+    spec = FIELDS.get(key)
+    if spec and spec[1] == SECRET and key not in SITE_CONFIG_ONLY:
+        raw = _raw(_doc(), spec[0])
+        if raw and raw.strip():
+            return "settings"
+    elif from_settings(key) is not None:
         return "settings"
     try:
         value = _site_config().get(key)

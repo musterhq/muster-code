@@ -150,8 +150,8 @@ def _status_google():
     ready = [label for key, label in GOOGLE_SERVICES if google.configured(key)]
     missing = []
     for key, label in GOOGLE_SERVICES:
-        has_id = config.get(f"muster_google_{key}_client_id")
-        has_secret = config.get(f"muster_google_{key}_client_secret")
+        has_id = config.is_set(f"muster_google_{key}_client_id")
+        has_secret = config.is_set(f"muster_google_{key}_client_secret")
         if bool(has_id) != bool(has_secret):
             missing.append(f"Add the {label} client {'secret' if has_id else 'ID'}.")
     if config.get("muster_google_enabled") != 1:
@@ -182,7 +182,7 @@ def _status_provider(service):
         if not mattermost.origin():
             return PROBLEM, "Use the Mattermost https address with nothing after the name, for example https://chat.example.com."
     for key in keys:
-        if not config.get(key):
+        if not config.is_set(key):
             label = "secret" if key.endswith("secret") else "ID" if key.endswith("_id") else "address"
             return PROBLEM, f"Add the {name} app {label}."
     return PROBLEM, f"The {name} details are incomplete."
@@ -192,7 +192,7 @@ def _status_hindsight():
     from muster_enterprise import memory_config
     if not any(config.source(k) for k in SECTIONS["hindsight"]):
         return NOT_SET_UP, "Add your Hindsight address and key to publish reviewed lessons."
-    url, key = config.get("muster_hindsight_url"), config.get("muster_hindsight_key")
+    url, key = config.is_set("muster_hindsight_url"), config.is_set("muster_hindsight_key")
     if url and not key:
         return PROBLEM, "Add the Hindsight key."
     if key and not url:
@@ -372,7 +372,7 @@ def _test_google(deadline):
 def _test_provider(service, deadline):
     from muster_enterprise import providers
     client_id = config.get(f"muster_{service}_client_id")
-    secret = config.get(f"muster_{service}_client_secret") if service != "autodesk" else ""
+    secret = config.secret(f"muster_{service}_client_secret") if service != "autodesk" else ""
     origin = config.get("muster_providers_origin") or ""
     if not client_id or (service != "autodesk" and not secret):
         return False, "Add the app ID and secret first, then save."

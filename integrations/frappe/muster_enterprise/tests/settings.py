@@ -212,12 +212,19 @@ class Precedence(Base):
     # Spec: MUS-SPEC-13-1338A (docs/spec/clauses/13-1338-settings.md#mus-spec-13-1338a)
     def test_secrets_come_from_password_fields(self):
         frappe.conf = {"muster_github_client_secret": "conf-secret"}
-        self.assertEqual(config.get("muster_github_client_secret"), "conf-secret")
+        self.assertEqual(config.secret("muster_github_client_secret"), "conf-secret")
+        self.assertTrue(config.is_set("muster_github_client_secret"))
         self.store.set_secret("github_client_secret", SECRETS[1])
-        self.assertEqual(config.get("muster_github_client_secret"), SECRETS[1])
+        self.assertEqual(config.secret("muster_github_client_secret"), SECRETS[1])
+        self.assertEqual(config.source("muster_github_client_secret"), "settings")
         self.assertNotIn(SECRETS[1], json.dumps(self.store.singles))
+        # Secrets have their own reader: the general one refuses them, so no setting flows from the password store.
+        with self.assertRaises(ValueError):
+            config.get("muster_github_client_secret")
+        with self.assertRaises(ValueError):
+            config.secret("muster_github_client_id")
         with self.assertRaises(KeyError):
-            config.require("muster_atlassian_client_secret")
+            config.require_secret("muster_atlassian_client_secret")
 
     # Spec: MUS-SPEC-13-1338A (docs/spec/clauses/13-1338-settings.md#mus-spec-13-1338a)
     def test_json_secrets_are_encrypted_at_rest_and_usable(self):
