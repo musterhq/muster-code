@@ -15,6 +15,8 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-01-1369A](01-chat-and-composer.md#mus-spec-01-1369a) | After a New chat send with an image is accepted, the new chat's composer shows no attachment tile, though it mounted and listed the still-staged image before the send landed. | [`an image sent from New chat is gone from the new chat composer once the send is accepted`](../../../packages/agent-app/tests/new-chat-attachments-1369-dom.tsx) |
+| [MUS-SPEC-01-1369B](01-chat-and-composer.md#mus-spec-01-1369b) | When that send fails, the runtime keeps the image staged and the new chat's composer still shows its one tile. | [`an image from a New chat send that fails stays in the new chat composer`](../../../packages/agent-app/tests/new-chat-attachments-1369-dom.tsx) |
 | [MUS-SPEC-01-1275A](01-chat-and-composer.md#mus-spec-01-1275a) | The draft lists the active project agents under "Project agents", above Files, and the typed name filters them. | [`a fresh New chat draft in a project lists the project agents in the @ menu, above its files`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
 | [MUS-SPEC-01-1275B](01-chat-and-composer.md#mus-spec-01-1275b) | Picking an agent and sending creates the project chat, sends one team message to that agent with the typed text, sends no plain chat message, and opens the chat. | [`picking an agent in the New chat draft and sending makes the project chat and sends a team message to that agent`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
 | [MUS-SPEC-01-978A](01-chat-and-composer.md#mus-spec-01-978a) | System scrollbars preserve alignment. | [`a reserved scrollbar keeps the reply aligned with the draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -636,6 +638,28 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/composer-s3a-components.tsx::answer privately without using the chat draft`
 - Environment: Renderer with an in-memory question handler and fake storage.
 - Known gaps: No live provider or OS input method.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1369a"></a>
+#### MUS-SPEC-01-1369A: An image sent from New chat leaves the new chat's composer
+
+- Precondition: New chat is open on a folder, with an image attached and a message typed. The runtime answers the send after a short delay, so the new chat opens, and its composer restores the image still staged there, before the send is accepted.
+- Action: Press Send and wait for the send to be accepted.
+- Expected result: The send carries the image. Once it is accepted, the new chat's composer shows no attachment tile.
+- Test: `packages/agent-app/tests/new-chat-attachments-1369-dom.tsx::an image sent from New chat is gone from the new chat composer once the send is accepted`
+- Environment: Node script with a fake DOM (linkedom), the real New chat screen, composer and store, and a stub bridge that stages files and marks them sent when chat.send is accepted.
+- Known gaps: Not the built app. The runtime's own staged-to-sent change is covered by the attachment tests; here a stub plays it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1369b"></a>
+#### MUS-SPEC-01-1369B: A failed New chat send keeps its image in the new chat's composer
+
+- Precondition: As in MUS-SPEC-01-1369A, but the runtime refuses the send.
+- Action: Press Send and wait for the refusal.
+- Expected result: The image is still staged in the runtime, and the new chat's composer shows it, so it can be sent again.
+- Test: `packages/agent-app/tests/new-chat-attachments-1369-dom.tsx::an image from a New chat send that fails stays in the new chat composer`
+- Environment: As in MUS-SPEC-01-1369A.
+- Known gaps: As in MUS-SPEC-01-1369A.
 - Evidence: UNVERIFIED
 
 <a id="mus-spec-01-1275a"></a>
