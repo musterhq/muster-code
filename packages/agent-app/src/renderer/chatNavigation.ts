@@ -10,7 +10,8 @@ export function readChatSort(storage:Pick<Storage,'getItem'>):ChatSort {
 export function saveChatSort(storage:Pick<Storage,'setItem'>,sort:ChatSort):boolean {
   try {storage.setItem(SORT_KEY,sort);return true;} catch {return false;}
 }
-export function isChatRunning(chat:Pick<Chat,'status'>):boolean {return chat.status==='running'||chat.status==='stopping';}
+/** Working: a turn runs, or (#1371) the chat waits on background work it started. */
+export function isChatRunning(chat:Pick<Chat,'status'>&Partial<Pick<Chat,'waits'>>):boolean {return chat.status==='running'||chat.status==='stopping'||(chat.waits?.count??0)>0;}
 /** Pins keep their explicit order regardless of the sort chosen for other chats. */
 export function compareChats(sort:ChatSort):(a:Chat,b:Chat)=>number {
   return (a,b)=>{

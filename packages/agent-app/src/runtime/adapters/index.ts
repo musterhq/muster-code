@@ -118,7 +118,7 @@ export function createAdapterCatalog(options: AdapterCatalogOptions = {}): Adapt
       const bindingId = hash('claude-code', claude);
       const row = gate({id: 'claude-code', name: 'Claude Code', driver: 'claude-code-cli', bindingId, identityMasked: 'Claude Code sign-in', models: [], available: false, source: claude},
         claudeReady(claude), version => ({models: claudeCodeModels({home, env: e, dataDir: providerDataDir(), live: liveAnthropic()}), detail: `Runs Claude Code ${version} in the chat folder with its own tools, settings and MCP servers. Read-only and Plan chats use plan mode.`}),
-        () => adapter(`claude:${bindingId}`, () => claudeCodeAdapter({binary: claude, env: e, spawn: options.spawn})));
+        () => adapter(`claude:${bindingId}`, () => claudeCodeAdapter({binary: claude, env: e, spawn: options.spawn, keepWarm: true})));
       rows.push(row.info.available && claudeAuth.busy ? {...row, info: {...row.info, checking: true}} : row);
     }
     const openCode = openCodeBinary();

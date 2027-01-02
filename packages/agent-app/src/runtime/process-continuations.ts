@@ -13,6 +13,7 @@
  */
 import type {ChatStatus} from '../shared/protocol.ts';
 import type {ProcessSnapshot} from '../shared/process-protocol.ts';
+import {WAIT_AGENT_LINES} from '../shared/domains/waits-protocol.ts';
 
 export const PROCESS_TAIL_LINES = 40;
 const MAX_TAIL_CHARS = 16 * 1024;
@@ -34,7 +35,7 @@ export function processContinuationText(exit: ProcessExit): string {
   return [
     `Background process "${exit.label}" exited (${how}) after your last turn ended.`,
     tail ? `Last ${PROCESS_TAIL_LINES} lines of its output:\n\`\`\`\n${tail}\n\`\`\`` : 'It printed no output.',
-    'Continue the task from here: check the result, carry on with the next step, and report what happened.',
+    WAIT_AGENT_LINES.continue,
   ].join('\n\n');
 }
 

@@ -3,7 +3,7 @@ import {classifyTool} from './toolPresentation.ts';
 
 /** Header status: a usage limit waiting to reset shows Limited; an open approval or question outranks running (and, restored after a restart, interrupted); a stall shows Reconnecting; an idle chat with queued follow-ups shows Queued.
  *  Kept in its own non-JSX module so it (and planCardId below) can be unit tested with plain `node --test`, no DOM. */
-export function displayStatus(chat:Pick<Chat,'status'|'queue'|'autoResume'>,items:readonly TimelineItem[],stalled=false):ChatStatus {
+export function displayStatus(chat:Pick<Chat,'status'|'queue'|'autoResume'|'waits'>,items:readonly TimelineItem[],stalled=false):ChatStatus {
   const live=chat.status==='running'||chat.status==='stopping';
   // #448: a run stopped on a usage limit reads Limited until it continues (or the retries gave up).
   if(!live&&chat.autoResume&&!chat.autoResume.gaveUp)return 'limited';
@@ -13,6 +13,8 @@ export function displayStatus(chat:Pick<Chat,'status'|'queue'|'autoResume'>,item
   if(chat.status==='interrupted'&&items.some(item=>item.kind==='approval'&&item.status==='pending'))return 'waiting';
   if(live&&stalled)return 'reconnecting';
   if(!live&&chat.queue?.length&&chat.status!=='failed'&&chat.status!=='interrupted')return 'queued';
+  // #1371: a chat waiting on background work it started is working, not done: it keeps the working spinner.
+  if(!live&&(chat.status==='completed'||chat.status==='idle')&&(chat.waits?.count??0)>0)return 'running';
   return chat.status;
 }
 

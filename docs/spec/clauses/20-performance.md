@@ -62,6 +62,10 @@ Boundaries:
 | [MUS-SPEC-20-1216G](20-performance.md#mus-spec-20-1216g) | Stopping the runtime while a scheduled backup runs resolves only after that backup has finished; retention queued behind it never starts; after that nothing in the data folder changes for 500 ms, no change is announced, no timer is armed, and a backup asked for is refused. | [`stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1218A](20-performance.md#mus-spec-20-1218a) | Only `Cache` and `Code Cache` folders over their limit, in `muster-browser-*` partitions, are planned; anything at the limit, other partitions and other folders never are. | [`only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 | [MUS-SPEC-20-1218B](20-performance.md#mus-spec-20-1218b) | Measuring marks over-limit caches; the next start moves just those folders away and the trash is emptied later; cookies, local storage, IndexedDB, service workers and other partitions are byte-identical; a forged mark is ignored. | [`a marked cache is moved away at the next start before any session opens, and cookies and storage stay`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
+| [MUS-SPEC-20-1362A](20-performance.md#mus-spec-20-1362a) | With a user MCP server that never answers, the first text arrives in under 8 s, Muster's own server is connected before the first request and the dead one is left pending. | [`#1362 a Claude Code turn shows first text within 8 s although a user MCP server never answers, and Muster's own server is loaded`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
+| [MUS-SPEC-20-1362B](20-performance.md#mus-spec-20-1362b) | After that server timed out once, a new Claude Code start for the same chat resumes the session and shows first text in under 4 s, with Muster's own server still connected. | [`#1362 a later Claude Code start in the same app session does not wait again for a server that timed out`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
+| [MUS-SPEC-20-1362C](20-performance.md#mus-spec-20-1362c) | The second turn of a chat is answered by the Claude Code process the first turn started: one start in all, the same session, first text in under 4 s. | [`#1362 the second turn of a chat streams into the Claude Code process that is already running`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
+| [MUS-SPEC-20-1362D](20-performance.md#mus-spec-20-1362d) | A new permission mode, effort or model, a stopped turn, and a kept process that exited each lead to a new start that resumes the same session; unchanged settings reuse the running process. | [`#1362 a changed setting, a stopped turn or an exited process starts Claude Code again, and it resumes the session`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
 
 ### Startup size
 
@@ -613,3 +617,49 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Environment: Node test runner, temporary folders, small limits passed in; no Electron.
 - Known gaps: The trim runs at the next start, not while a session is open, so a cache can stay over its limit until then.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-cache-1218.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
+
+### A Claude chat never waits long for an MCP server (#1362)
+
+<a id="mus-spec-20-1362a"></a>
+#### MUS-SPEC-20-1362A: A dead MCP server does not hold a Claude Code turn
+
+- Precondition: The user's Claude Code config lists a stdio MCP server that never answers `initialize`. The chat also has one of Muster's own tool servers, which answers at once. The chat runs on a router model through Claude Code.
+- Action: Send the first message of the chat.
+- Expected result: The first text of the reply arrives in under 8 seconds (it took about 30 seconds before). Muster's own server is connected before the first request, so its tools are there on the first turn. The dead server is left pending and keeps starting in the background.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 a Claude Code turn shows first text within 8 s although a user MCP server never answers, and Muster's own server is loaded`
+- Environment: Node test runner; real Claude Code adapter and processes; a stand-in `claude` that waits for MCP servers the way Claude Code 2.1.358 was measured to; a fake router on 127.0.0.1. `MUSTER_TEST_CLAUDE_BIN` runs the same test against the real Claude Code CLI.
+- Known gaps: The test drives the Claude Code adapter, not the whole agent service. In CI the stand-in models Claude Code's wait; the real CLI runs only where `MUSTER_TEST_CLAUDE_BIN` is set. A user who sets `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` or `MCP_TIMEOUT` themselves keeps their own wait.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1362b"></a>
+#### MUS-SPEC-20-1362B: A server that timed out once is not waited for again
+
+- Precondition: The same setup. The first turn has run, and Claude Code reported the dead server as pending.
+- Action: Start Claude Code again for the same chat (the resume path, as after a restart of the process).
+- Expected result: The new start resumes the same session and the first text arrives in under 4 seconds. Muster's own server is still connected before the first request.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 a later Claude Code start in the same app session does not wait again for a server that timed out`
+- Environment: Node test runner; as for MUS-SPEC-20-1362A.
+- Known gaps: The list of slow servers lives for the app session only. A server that was slow once still gets a short wait of about 1 second on each later start, not none.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1362c"></a>
+#### MUS-SPEC-20-1362C: A later turn uses the Claude Code process that is already running
+
+- Precondition: A chat on a router model through Claude Code, with the same dead MCP server in the user's config. The first turn has finished.
+- Action: Send a second message in the same chat with the same settings.
+- Expected result: Claude Code is not started again. The process the first turn started answers the second turn in the same session, and its first text arrives in under 4 seconds.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 the second turn of a chat streams into the Claude Code process that is already running`
+- Environment: Node test runner; as for MUS-SPEC-20-1362A. Starts are counted through the adapter's own spawn.
+- Known gaps: A kept process waits up to 10 minutes for the next turn, and at most 4 are kept at once (the oldest goes first); after that the next turn resumes in a new process. The test drives the adapter, not the whole agent service.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1362d"></a>
+#### MUS-SPEC-20-1362D: A change Claude Code cannot take while running starts it again, and the chat goes on
+
+- Precondition: A chat whose Claude Code process is kept between turns.
+- Action: Change the permission mode, then the effort, then the model, sending a message after each. Send one more with the same settings. Stop a long turn, then send a message. Then end the kept process from outside and send a message.
+- Expected result: Each change of setting, the turn after Stop and the turn after the process ended each start Claude Code again, and each new start resumes the same session. The message with unchanged settings reuses the running process. Every turn except the stopped one completes.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 a changed setting, a stopped turn or an exited process starts Claude Code again, and it resumes the session`
+- Environment: Node test runner; as for MUS-SPEC-20-1362A.
+- Known gaps: Stop ends the process instead of interrupting the turn inside it, so the turn after Stop pays the start-up again. A change of instructions, tool servers or environment also starts Claude Code again; the test checks only permission mode, effort and model.
+- Evidence: UNVERIFIED

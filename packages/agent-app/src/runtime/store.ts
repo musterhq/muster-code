@@ -12,6 +12,7 @@ import { canonicalFolderKey, canonicalFolderPath, mergeDuplicateFolders, pending
 import { runSchemaMigrations, type MigrationResult, type SchemaMigration } from './schema-migrations.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from './chat-title.ts';
+import { isMusterReport, MUSTER_REPORT_ORIGIN } from '../shared/domains/waits-protocol.ts';
 import { shellPatchChanges } from './shell-patch.ts';
 import { ChatLinks } from './chat-links.ts';
 import type { TimelineDigest, TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
@@ -980,8 +981,8 @@ export class AgentStore {
       options.within?.();
       const sets: Record<string, unknown> = { status: 'running', ...(options.preserveDraft ? {} : {draft:''}), error: null, providerTurnId: null, recovery: null };
       // Provisional name while the first turn runs; settleTitle() makes it final. Renamed chats keep their name, even 'New chat'.
-      // #1366: Muster's own carry-on message after a restored approval is not the person's words, so it never names the chat.
-      if (chat.titleSource === 'default' && !options.userData?.approvalAnswer) { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
+      // #1366, #1371: Muster's own messages (a carry-on after a restored approval, a wake report) are not the person's words, so they never name the chat.
+      if (chat.titleSource === 'default' && !options.userData?.approvalAnswer && !isMusterReport(options.userData)) { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
       this.updateChatRaw(chatId, sets);
       this.bumpVersion();
       return { runId, replay: false };
@@ -993,7 +994,9 @@ export class AgentStore {
     return this.tx(() => {
       const chat = this.chat(chatId);
       if (!chat || chat.titleSource !== 'default') return false;
-      const first = (kind: string) => (this.db.prepare("SELECT text FROM timeline WHERE chat_id = ? AND kind = ? AND (data IS NULL OR json_extract(data, '$.forked') IS NULL) ORDER BY seq LIMIT 1").get(chatId, kind) as { text: string } | undefined)?.text ?? '';
+      // #1371: Muster's own reports (wakes, delegated chats' reports) are not the user's words and never name the chat.
+      const first = (kind: string) => (this.db.prepare(`SELECT text FROM timeline WHERE chat_id = ? AND kind = ? AND (data IS NULL OR (json_extract(data, '$.forked') IS NULL
+        AND COALESCE(json_extract(data, '$.origin'), '') != '${MUSTER_REPORT_ORIGIN}' AND COALESCE(json_extract(data, '$.kind'), '') != 'delegation-report')) ORDER BY seq LIMIT 1`).get(chatId, kind) as { text: string } | undefined)?.text ?? '';
       const prompt = first('user');
       if (!prompt) return false;
       const title = generateChatTitle(redactKnownSecrets(prompt), redactKnownSecrets(first('assistant'))) ?? chat.title;
