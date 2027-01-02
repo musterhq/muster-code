@@ -70,6 +70,8 @@ Boundaries:
 | [MUS-SPEC-01-1265B](01-chat-and-composer.md#mus-spec-01-1265b) | The goal field, note and buttons compute the same styles as the chat goal editor. | [`the new-chat goal box uses the goal editor field, note and buttons of a chat`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 | [MUS-SPEC-01-1265C](01-chat-and-composer.md#mus-spec-01-1265c) | The running send button reads Queue Ctrl+Enter on Linux. | [`on Linux the send button names Ctrl+Enter, never the Mac key`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 | [MUS-SPEC-01-1318A](01-chat-and-composer.md#mus-spec-01-1318a) | The no-provider prompt is hidden while the chat works and for five minutes after its provider answered, and shown otherwise when nothing is ready. | [`the composer never asks to enable a provider while the chat runs or right after its provider answered`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-01-1357A](01-chat-and-composer.md#mus-spec-01-1357a) | A new chat opens on the last model and effort picked, until the Settings default changes. | [`a new chat opens on the model and effort last picked, until the Settings default changes`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
+| [MUS-SPEC-01-1357B](01-chat-and-composer.md#mus-spec-01-1357b) | A folder default wins over the last pick in its folder. | [`a folder default still wins over the last pick in its folder`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
 
 ### Imported chats keep their own model
 
@@ -702,4 +704,26 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/provider-live-1318.test.ts::the composer never asks to enable a provider while the chat runs or right after its provider answered`
 - Environment: Node test runner; the pure rule the composer uses; no DOM.
 - Known gaps: The composer's use of the rule is read, not rendered, by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1357a"></a>
+#### MUS-SPEC-01-1357A: A new chat opens on the last model and effort picked
+
+- Precondition: Settings › General's default model is Advisor with no effort, and nothing has been picked yet.
+- Action: Open New chat, pick Fable at High and send. Open New chat again and send without picking. Then change the Settings default and open New chat.
+- Expected result: Before any pick the draft shows Advisor. The second draft opens on Fable · High, and its chat runs its first message on Fable at High. After the Settings default changes, the draft shows that default again.
+- Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a new chat opens on the model and effort last picked, until the Settings default changes`
+- Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
+- Known gaps: Picks made in a chat's composer are checked in composer-components, not in this flow.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1357b"></a>
+#### MUS-SPEC-01-1357B: A folder default wins over the last pick in its folder
+
+- Precondition: A model was picked last, and the target folder has its own default model.
+- Action: Open New chat in that folder, then remove the folder default.
+- Expected result: The draft shows the folder default. Without it, the draft shows the last pick again.
+- Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a folder default still wins over the last pick in its folder`
+- Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
+- Known gaps: Project defaults follow the same rule and are covered by the unit test only.
 - Evidence: UNVERIFIED
