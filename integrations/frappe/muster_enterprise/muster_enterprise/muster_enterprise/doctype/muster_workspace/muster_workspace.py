@@ -41,6 +41,9 @@ class MusterWorkspace(Document):
                 (self.order_skill and self.allow_orders) or (self.recall_lessons and self.allow_learning)):
             frappe.throw("Select a model or enable a workspace skill before allowing agent access.")
         if self.get("flow_enabled"):
+            from muster_enterprise import compat
+            if not compat.flow_installed():
+                frappe.throw("Frappe Flow isn’t installed on this site. Turn off “Use Frappe Flow in this workspace”. " + compat.FLOW_NOTE)
             if not self.allow_agent or not self.allow_records or not self.get("flow_agent"):
                 frappe.throw("Select a Flow agent and enable records and agent access.")
             if self.get("flow_allow_changes") and not self.allow_inbox:

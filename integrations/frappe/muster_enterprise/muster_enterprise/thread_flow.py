@@ -124,6 +124,9 @@ def _check(guard):
 def _binding(user, workspace):
     # The workspace binding follows the employee's current membership. Legacy configs
     # remain available only for sites that never configured an agent on this workspace.
+    from muster_enterprise import compat
+    if not compat.flow_installed():
+        raise Denied
     agent_id = frappe.db.get_value("Muster Workspace", workspace, "flow_agent")
     if isinstance(agent_id, str) and agent_id:
         doc = frappe.get_doc("Muster Workspace", workspace)

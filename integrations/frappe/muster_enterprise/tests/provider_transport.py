@@ -13,6 +13,8 @@ frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.conf = {}
 flow = sys.modules["frappe.flow.lib.model"] = MagicMock()
 from muster_enterprise import agent, assigned_models, flow_chat
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 KEY = "server-side-fixture-secret"
 USER = "employee@example.test"

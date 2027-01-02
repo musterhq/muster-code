@@ -1,0 +1,37 @@
+name: Enterprise deploy branches
+
+# Frappe sites install muster_enterprise from its deploy branches. This fails when one of them is behind the
+# app pinned in integrations/frappe/muster_enterprise.pin.json at a release tag, so sites would lack methods the
+# released desktop calls (#1338). It reads the pin at the pushed agent-v* tag, or at the newest release tag on
+# the weekly run. It never pushes: RELEASING.md in muster_enterprise says how to move the branches.
+on:
+  push:
+    tags:
+      - "agent-v*"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ref whose pin to check (a tag, branch or commit). Empty: the newest agent-v* tag with a pin."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: packages/agent-app/.nvmrc
+      - name: Check the deploy branches against the pin
+        env:
+          REF: ${{ github.event_name == 'push' && github.ref_name || inputs.ref }}
+        run: node scripts/check-enterprise-deploy.mjs ${REF:+--ref "$REF"}

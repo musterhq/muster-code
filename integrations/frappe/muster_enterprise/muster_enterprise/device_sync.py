@@ -4,6 +4,8 @@ import uuid
 
 import frappe
 
+from muster_enterprise import compat
+
 
 def _key(user):
     return "muster:device:" + hashlib.sha256(user.encode()).hexdigest()
@@ -16,7 +18,7 @@ def enabled():
 def marker(user):
     if not user or user == "Guest" or not enabled():
         return ""
-    value = frappe.cache.get_value(_key(user), use_local_cache=False)
+    value = compat.shared_value(_key(user))
     return value if isinstance(value, str) else ""
 
 

@@ -4,7 +4,7 @@ from datetime import timedelta
 import json
 
 import frappe
-from muster_enterprise import agent, api, policy
+from muster_enterprise import agent, api, compat, policy
 
 AGENT = "Muster Resident Agent"
 TURN = "Muster Resident Turn"
@@ -161,7 +161,7 @@ def _scheduled_access(site, user, workspace):
             or not frappe.db.get_value("User", user, "enabled")):
         api.deny()
     client = frappe.get_doc("OAuth Client", current.oauth_client)
-    if not client.is_public_client() or client.skip_authorization or not client.user_has_allowed_role():
+    if not compat.public_client(client) or client.skip_authorization or not client.user_has_allowed_role():
         api.deny()
     row = next((w for w in api.workspaces(user) if w.name == workspace), None)
     if not row or not api.agent_available(row):

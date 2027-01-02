@@ -8,6 +8,8 @@ frappe.PermissionError=PermissionError
 frappe.throw.side_effect=PermissionError
 frappe.whitelist=lambda **kw:lambda f:f
 from muster_enterprise import flow_bridge as bridge
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 class Flow(unittest.TestCase):
     def test_implementation_names(self):

@@ -32,6 +32,7 @@ Boundaries:
 | [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
 | [MUS-SPEC-13-1234P](13-muster-server.md#mus-spec-13-1234p) | Every Frappe method the desktop calls exists in the pinned Frappe app | [`every Frappe method the desktop calls has a whitelisted def in the pinned api.py`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
 | [MUS-SPEC-13-1234Q](13-muster-server.md#mus-spec-13-1234q) | The vendored Frappe app is an exact copy of the recorded muster_enterprise commit | [`the vendored Frappe app matches the recorded muster_enterprise tree`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
+| [MUS-SPEC-13-1338F](13-muster-server.md#mus-spec-13-1338f) | A Frappe deploy branch behind the app pinned at a release fails the check | [`a deploy branch behind the pinned muster_enterprise commit fails until it is moved forward`](../../../packages/agent-app/tests/enterprise-deploy-pin-1338.test.ts) |
 | [MUS-SPEC-13-1207D](13-muster-server.md#mus-spec-13-1207d) | Workspace chat and task assignment endpoints are not called. Reject a missing project. | [`Project messages stay on the selected project and never use Team or task assignment`](../../../packages/agent-app/tests/project-discussion-1207.test.ts) |
 | [MUS-SPEC-13-1207C](13-muster-server.md#mus-spec-13-1207c) | Only sending creates the project chat. The archived project stays read-only. | [`MUS-SPEC-13-1207C a project with no discussion starts one scoped to it; archived is read-only`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
 | [MUS-SPEC-13-1207B](13-muster-server.md#mus-spec-13-1207b) | The selected thread stays open and retains the unsent message. | [`MUS-SPEC-13-1207B opens the real transcript with a working input, keeps draft and chat on new replies`](../../../packages/agent-app/src/renderer/components/ProjectDiscussion.test.tsx) |
@@ -6601,6 +6602,17 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-backend-pin.test.ts::the vendored Frappe app matches the recorded muster_enterprise tree`
 - Environment: Node 24 and git; no network. The tree id of a muster_enterprise commit is `git rev-parse <commit>^{tree}` in that repository.
 - Known gaps: Does not fetch muster_enterprise to confirm the commit still exists upstream; the refresh command is in the pin file.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338f"></a>
+#### MUS-SPEC-13-1338F: A Frappe deploy branch behind the app pinned at a release fails the check
+
+- Precondition: `integrations/frappe/muster_enterprise.pin.json` at an `agent-v*` tag names a muster_enterprise commit and tree. Sites install from muster_enterprise `deploy/frappe-enterprise-v16`, from `deploy/frappe-enterprise-v15` once it exists, and older installs from muster-code `deploy/frappe-enterprise-v16`.
+- Action: Run `scripts/check-enterprise-deploy.mjs` (the Enterprise deploy branches workflow runs it on each `agent-v*` tag, weekly and by hand).
+- Expected result: It reads the pin at the newest release tag, not the tip of main. It fails when a muster_enterprise deploy branch does not contain the pinned commit, when the published v15 branch falls behind, when muster-code's deploy branch does not hold the pinned tree, or when the pinned commit is not in muster_enterprise. Each failure names the command that fixes it. It never pushes.
+- Test: `packages/agent-app/tests/enterprise-deploy-pin-1338.test.ts::a deploy branch behind the pinned muster_enterprise commit fails until it is moved forward`
+- Environment: Node 24 and git, with local synthetic repositories standing in for both GitHub repositories.
+- Known gaps: With no release tag that has a pin yet, the scheduled run has nothing to check. It checks commits, not that sites ran `bench update`.
 - Evidence: UNVERIFIED
 
 ### Enterprise audit fixes (#1339)

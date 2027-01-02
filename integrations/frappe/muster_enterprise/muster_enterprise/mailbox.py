@@ -37,9 +37,11 @@ def _accounts(user, service):
     linked = set(frappe.get_all("User Email", filters={"parent": user}, pluck="email_account"))
     if not address or not linked:
         return []
+    # Frappe v15 has no frappe_mail_site field (Frappe Mail accounts arrived in v16).
+    meta = frappe.get_meta("Email Account")
     rows = frappe.get_all("Email Account", filters={"name": ["in", sorted(linked)], "enable_incoming": 1},
-                          fields=["name", "email_id", "service", "auth_method", "connected_app",
-                                  "connected_user", "backend_app_flow", "frappe_mail_site"])
+                          fields=["name", "email_id", "service", "auth_method", "connected_app", "connected_user",
+                                  *[f for f in ("backend_app_flow", "frappe_mail_site") if meta.has_field(f)]])
     owned = []
     for account in rows:
         account = frappe._dict(account)

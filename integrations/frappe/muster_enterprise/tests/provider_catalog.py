@@ -19,6 +19,8 @@ def fail(message,exc=ValueError,**kwargs):
     raise exc(message)
 frappe.throw.side_effect=fail
 from muster_enterprise import provider_catalog as catalog
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 PUBLIC="93.184.216.34"
 KEY="fixture-only-token"

@@ -17,13 +17,19 @@ concurrency:
 
 jobs:
   test:
+    name: Offline tests (Python ${{ matrix.python }})
+    # Frappe v16 runs on Python 3.14. Frappe v15 benches run 3.11, and 3.10 up to v15.127.
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.14"]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
 
@@ -69,3 +75,37 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+
+  frappe-api:
+    name: Real Frappe ${{ matrix.frappe }} (Python ${{ matrix.python }})
+    # Installs the app beside a real Frappe (no bench or site), so pip checks the dependency pins against
+    # Frappe's own, then compat/frappe_api.py checks every Frappe name and call keyword the app uses.
+    # v15.99.0 is the lowest Frappe in pyproject.toml; version-15 and version-16 are the latest of each.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {frappe: v15.99.0, ref: tags/v15.99.0, python: "3.10"}
+          - {frappe: version-15, ref: heads/version-15, python: "3.11"}
+          - {frappe: version-16, ref: heads/version-16, python: "3.14"}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Frappe and the app
+        # mysqlclient (Frappe v16) builds against libmysqlclient.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0 libmysqlclient-dev pkg-config
+          python -m pip install --quiet "frappe @ https://github.com/frappe/frappe/archive/refs/${{ matrix.ref }}.tar.gz"
+          python -m pip install --quiet .
+          python -m pip check
+
+      - name: Check Frappe names and imports
+        run: python compat/frappe_api.py

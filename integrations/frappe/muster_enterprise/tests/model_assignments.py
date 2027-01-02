@@ -22,6 +22,8 @@ class Row(dict):
 
 sys.modules["frappe.model.document"] = SimpleNamespace(Document=Row)
 from muster_enterprise import api, agent, policy
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 
 class ModelAssignments(unittest.TestCase):

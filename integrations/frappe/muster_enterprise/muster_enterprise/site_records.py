@@ -93,7 +93,7 @@ def choices():
 
 
 def visible(f):
-    return (f.fieldtype in DISPLAY and not any((f.hidden, f.is_virtual, f.mask, f.get("is_masked"),
+    return (f.fieldtype in DISPLAY and not any((f.hidden, f.is_virtual, f.get("mask"), f.get("is_masked"),
             f.get("depends_on"), f.get("password"), f.get("options") in ("Password", "Attach", "Attach Image"))))
 
 

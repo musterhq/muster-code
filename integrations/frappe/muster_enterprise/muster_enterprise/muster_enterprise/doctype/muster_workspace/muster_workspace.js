@@ -3,7 +3,11 @@ frappe.ui.form.on("Muster Workspace", {
     if (frm.is_new() && !frm.doc.flow_allowed_tools) frm.set_value("flow_follow_agent", 1);
   },
   refresh(frm) {
-
+    if (!frappe.boot.muster_flow_installed) {
+      // Frappe Flow ships with Frappe v16. Without it the Flow settings below it stay hidden.
+      frm.set_df_property("flow_enabled", "read_only", 1);
+      frm.set_df_property("flow_enabled", "description", __("Available when Frappe Flow is installed."));
+    }
     if (!frm.is_new()) {
       if (frappe.user.has_role("System Manager")) {
         frm.add_custom_button(__("Assign model to user"),()=>frappe.new_doc("Muster Model Assignment",{workspace:frm.doc.name}),__("Agent setup"));
@@ -20,7 +24,7 @@ frappe.ui.form.on("Muster Workspace", {
       frm.add_custom_button(__("Manage members"), () => frappe.set_route("Form", "User Group", frm.doc.user_group));
     }
     const workspace=frm.is_new()?"":frm.doc.name;
-    if(workspace && frm.doc.allow_agent && frappe.user.has_role("System Manager")){
+    if(workspace && frm.doc.allow_agent && frappe.user.has_role("System Manager") && frappe.boot.muster_flow_installed){
       frm.add_custom_button(__("Enable provider catalog"),()=>{
         if(frm.is_dirty())return frappe.msgprint(__("Save the workspace before loading models."));
         frappe.confirm(__("Enable all compatible chat models from the current gateway for members of this workspace? The default, individual assignments and budgets stay unchanged."),async()=>{
@@ -46,8 +50,12 @@ frappe.ui.form.on("Muster Workspace", {
       // Rebuild the control, not just the metadata of a Data input.
       const field=frm.fields_dict.agent_profile;
       frm.set_df_property("agent_profile","description",message.length
-        ? __("Choose an approved site profile or Flow model. Employees keep their own permissions.")
-        : __("No models available. Add an enabled chat provider and model in Flow, then reload."));
+        ? (frappe.boot.muster_flow_installed
+          ? __("Choose an approved site profile or Flow model. Employees keep their own permissions.")
+          : __("Choose an approved site profile. Employees keep their own permissions."))
+        : frappe.boot.muster_flow_installed
+          ? __("No models available. Add an enabled chat provider and model in Flow, then reload.")
+          : __("No models available. Ask the site operator to add a model profile, then reload."));
       if (field.df.fieldtype!=="Autocomplete") {
         frm.set_df_property("agent_profile","fieldtype","Autocomplete");
       }

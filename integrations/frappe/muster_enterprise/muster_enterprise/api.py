@@ -3,7 +3,7 @@
 import frappe
 import json
 import re
-from muster_enterprise import guidance, policy, records as panels
+from muster_enterprise import compat, guidance, policy, records as panels
 
 
 def no_direct_access(doc, user=None, permission_type=None, **kwargs):
@@ -29,10 +29,10 @@ def settings():
 def discover():
     site = settings()
     client = frappe.get_doc("OAuth Client", site.oauth_client)
-    if not client.is_public_client() or client.skip_authorization:
+    if not compat.public_client(client) or client.skip_authorization:
         deny()
     mobile = frappe.get_doc("OAuth Client", site.mobile_client) if site.mobile_client else None
-    mobile_id = mobile.client_id if mobile and mobile.is_public_client() and not mobile.skip_authorization else None
+    mobile_id = mobile.client_id if mobile and compat.public_client(mobile) and not mobile.skip_authorization else None
     mcp = bool(frappe.get_system_settings("enable_mcp") and not frappe.conf.get("disable_mcp_server"))
     return dict(version=1, mcp=mcp, mobile_client_id=mobile_id, site_id=site.site_id, client_id=client.client_id, name=site.organisation_name)
 
@@ -56,7 +56,7 @@ def member():
     if not grant.client or grant.client not in (site.oauth_client, site.mobile_client, site.cli_client):
         deny()
     client = frappe.get_doc("OAuth Client", grant.client)
-    if not client.is_public_client() or client.skip_authorization or not client.user_has_allowed_role():
+    if not compat.public_client(client) or client.skip_authorization or not client.user_has_allowed_role():
         deny()
     return site, user
 

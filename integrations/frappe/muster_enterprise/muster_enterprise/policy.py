@@ -3,6 +3,8 @@ import hashlib
 import json
 import frappe
 
+from muster_enterprise import compat
+
 
 def can_review_flow(user):
     """Identity eligibility only. A decision also needs the desktop grant and live workspace checks."""
@@ -48,6 +50,8 @@ def effective(user, rows, site, groups):
     for row in rows:
         if not restrict(row, [r for r in exceptions if r.workspace == row.name]):
             continue
+        from muster_enterprise import agent_tools
+        agent_tools.restrict(row, site, user)
         row.allowed_hosts=[]
         row.allow_browser = bool(site.allow_browser and row.allow_browser)
         if row.allow_browser:
@@ -139,4 +143,4 @@ def invalidate(doc, method=None):
 
 
 def version():
-    return frappe.cache.get_value("muster:access-version", use_local_cache=False) or "initial"
+    return compat.shared_value("muster:access-version") or "initial"

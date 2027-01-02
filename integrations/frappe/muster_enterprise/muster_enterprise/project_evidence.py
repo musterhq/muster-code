@@ -1,15 +1,19 @@
-"""Read-only project evidence for a code-registered Flow tool."""
+"""Read-only project evidence. Registered as a Flow tool only where Frappe Flow exists (v16).
+
+On a site without Flow (every v15 site) `inspect_evidence` is the same check without the Flow decorator."""
 import hashlib
 import frappe
-from frappe.flow.lib.tool import tool, ToolContext
 from muster_enterprise import api, records, drawings
 
+try:
+    from frappe.flow.lib.tool import tool, ToolContext
+except ImportError:  # Frappe v15 has no Flow. Nothing reads the flow_tools hook there.
+    tool = ToolContext = None
 
-@tool
-def inspect_project_evidence(project: str, doctype: str, record: str, *, ctx: ToolContext) -> dict:
+
+def inspect_evidence(project: str, doctype: str, record: str, user: str) -> dict:
     """Inspect a named project record and its visible attachments. For construction use the Unit Inspection ID. Reports evidence references, PDF page counts and exact reference matches."""
-    user = frappe.session.user
-    if user in ("Guest", "Administrator") or ctx.user != user or not project:
+    if user != frappe.session.user or user in ("Guest", "Administrator") or not project:
         api.deny()
     eligible = [row for row in api.workspaces(user) if row.erp_project == project and row.allow_records
                 and row.allow_drawings and row.allow_agent and row.allow_projects and doctype in records.allowed(row)]
@@ -37,3 +41,13 @@ def inspect_project_evidence(project: str, doctype: str, record: str, *, ctx: To
                         entry["reference_in_text"] = any(ref in reader[i].get_textpage().get_text_bounded() for i in range(pages))
             files.append(entry)
     return dict(record=info,files=files,scope="Employee-visible record and project files only. Text matches do not certify the work.")
+
+
+def _flow_tool(project: str, doctype: str, record: str, *, ctx: "ToolContext") -> dict:
+    return inspect_evidence(project, doctype, record, ctx.user)
+
+
+_flow_tool.__doc__ = inspect_evidence.__doc__
+_flow_tool.__name__ = _flow_tool.__qualname__ = "inspect_project_evidence"
+# The flow_tools hook names this attribute. Flow reads the signature, so keep `ctx` keyword-only.
+inspect_project_evidence = tool(_flow_tool) if tool else _flow_tool
