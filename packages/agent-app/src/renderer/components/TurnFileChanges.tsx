@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {FileContextMenu,fileActions} from './FileContextMenu';
 import {ChevronRight,FilePlus2,FileMinus2,PencilLine} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {FileChangeView,useFileReview,useTurnReviewCounts} from './FileDiffEditor';
@@ -47,7 +48,7 @@ export function EditedFileRow({entry,chatId,scope,defaultOpen=false,inline=true,
   const openReview=()=>{if(to)void openDiff(to.folderId,to.path);};
   const displayName=label??basename(entry.path);
   const name=<>{to&&entry.kind!=='delete'
-    ?<button type="button" className="tool-file-link" title={`${entry.path} — Open in the side pane`} onClick={event=>{event.stopPropagation();openSource();}}>{displayName}</button>
+    ?<FileContextMenu folderId={to.folderId} path={to.path}><button type="button" className="tool-file-link" title={`${entry.path} — Click to preview, double-click to open`} onClick={event=>{event.stopPropagation();fileActions.preview(to.folderId,to.path);}} onDoubleClick={event=>{event.stopPropagation();openSource();}}>{displayName}</button></FileContextMenu>
     :<span className="tool-file-name" title={entry.path}>{displayName}</span>}
     {entry.movePath&&<><span className="tool-row-sep"> → </span><span className="tool-file-name" title={entry.movePath}>{basename(entry.movePath)}</span></>}</>;
   const running=entry.status==='running';

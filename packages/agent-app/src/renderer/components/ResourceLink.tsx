@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {FileContextMenu,fileActions} from './FileContextMenu';
 import {PreviewCard} from '@base-ui/react/preview-card';
 import {Menu} from '@base-ui/react/menu';
 import {Braces, GitPullRequest, Copy, Eye, ExternalLink, FileCode2, FileImage, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Presentation, Settings2, SquareTerminal} from 'lucide-react';
@@ -68,14 +69,14 @@ function FileReference({reference,children}:{reference:NonNullable<ReturnType<ty
   }).catch(()=>{if(live)setPreview({text:'',note:'Preview unavailable. Open the reference for details.'});});
   return()=>{live=false;};
  },[open,reference.folderId,reference.path,reference.line]);
- return <PreviewCard.Root open={open} onOpenChange={setOpen}>
-  <PreviewCard.Trigger render={<button type="button"/>} className="md-resource-link md-file-link" aria-label={`${reference.path}${reference.line?':'+reference.line:''} — Open in adjoining pane`} delay={450} closeDelay={120} onClick={()=>{setOpen(false);void openFile(reference.folderId,reference.path,reference.line);}}><FileGlyph path={reference.path}/>{children}</PreviewCard.Trigger>
+ return <FileContextMenu folderId={reference.folderId} path={reference.path}><PreviewCard.Root open={open} onOpenChange={setOpen}>
+  <PreviewCard.Trigger render={<button type="button"/>} className="md-resource-link md-file-link" aria-label={`${reference.path}${reference.line?':'+reference.line:''} — Click to preview, double-click to open`} delay={450} closeDelay={120} onClick={()=>{setOpen(false);fileActions.preview(reference.folderId,reference.path,reference.line);}} onDoubleClick={()=>{setOpen(false);fileActions.open(reference.folderId,reference.path,reference.line);}}><FileGlyph path={reference.path}/>{children}</PreviewCard.Trigger>
   <PreviewCard.Portal><PreviewCard.Positioner side="top" sideOffset={8} className="file-preview-positioner"><PreviewCard.Popup className="file-reference-preview" data-native-preview-overlay>
    <header><FileText size={14}/><span>{reference.path}{reference.line?':'+reference.line:''}</span></header>
    {preview?.text&&<pre>{preview.text}</pre>}
    <p>{preview?preview.note??'Open in adjoining pane':'Loading preview…'}</p>
   </PreviewCard.Popup></PreviewCard.Positioner></PreviewCard.Portal>
- </PreviewCard.Root>;
+ </PreviewCard.Root></FileContextMenu>;
 }
 
 /** TRN-12: a path outside the conversation's folders. Nothing is read; the menu offers Reveal, Open with an

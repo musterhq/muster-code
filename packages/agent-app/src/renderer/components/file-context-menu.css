@@ -1,0 +1,12 @@
+/* Design 2027-01 — the one file context menu (FileContextMenu.tsx). */
+.file-context-trigger { display: contents; }
+.file-context-positioner { z-index: var(--z-popover); }
+.file-context-menu { min-width: 260px; padding: 4px; }
+.file-context-head { display: flex; align-items: center; gap: 8px; max-width: 320px; padding: 6px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline); color: var(--text-faint); font-size: var(--fs-12); }
+.file-context-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.file-context-menu [role='menuitem'] { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--radius-6); color: var(--text); font-size: var(--fs-13); cursor: default; outline: none; }
+.file-context-menu [role='menuitem'] > svg { flex: none; color: var(--text-faint); }
+.file-context-menu [role='menuitem'][data-highlighted] { background: var(--accent); color: var(--on-accent); }
+.file-context-menu [role='menuitem'][data-highlighted] > svg, .file-context-menu [role='menuitem'][data-highlighted] kbd { color: inherit; }
+.file-context-menu kbd { margin-left: auto; padding-left: 16px; color: var(--text-faint); font: inherit; font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.file-context-sep { height: 1px; margin: 4px 6px; background: var(--hairline); }

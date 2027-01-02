@@ -1,4 +1,5 @@
 import React, {createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore} from 'react';
+import {FileContextMenu} from './FileContextMenu';
 import {ChevronDown, ChevronRight, Copy, FolderOpen as RevealIcon, Paperclip, Trash2, X} from 'lucide-react';
 import {activeChat, closeTab, dirKey, getState, loadDir, makeTabPermanent, notifyError, openFile, pushNotice, setComposerDraft} from '../store';
 import {useStoreSelector} from '../useStore';
@@ -226,8 +227,8 @@ export const FileTree = React.memo(function FileTreeView({
       </li>;
     }
     return <li key={entry.path} role="none">
-      <div className="tree-item-line" onContextMenu={event => { event.preventDefault(); (event.currentTarget.querySelector('.file-action-trigger') as HTMLElement | null)?.click(); }}>
-        <button
+      <div className="tree-item-line">
+        <FileContextMenu folderId={folderId} path={entry.path}><button
           type="button"
           role="treeitem"
           aria-level={level}
@@ -242,7 +243,7 @@ export const FileTree = React.memo(function FileTreeView({
           <FileTypeIcon path={entry.path}/>
           <span>{entry.name}</span>
           <GitDot badge={badges.get(entry.path)}/>
-        </button>
+        </button></FileContextMenu>
         <FileActions folderId={folderId} path={entry.path} kind="file"/>
       </div>
     </li>;
