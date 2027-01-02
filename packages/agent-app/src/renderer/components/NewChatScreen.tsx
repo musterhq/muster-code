@@ -39,6 +39,7 @@ import {WelcomeChecklist} from './WelcomeChecklist';
 import {Tip} from './Tooltip';
 import {MenuPopup} from './AppMenu';
 import {firstReadyModel} from '../../shared/domains/settings-protocol';
+import {newChatDefault,readModelPick,rememberModelPick,usableModelPick} from '../lastModelPick';
 import {GOAL_MAX_TEXT} from '../../shared/domains/goals-protocol';
 import {DICTATION_SHORTCUT_LABEL,useDictation} from '../dictation';
 
@@ -99,7 +100,7 @@ export function NewChatScreen():React.ReactElement {
   const [fullConfirm,setFullConfirm]=useState(false);
   const cancelFull=useRef<HTMLButtonElement>(null);
   const [chosenModel,setChosenModel]=useState<{providerId:string;id:string}|null>(null);
-  const [resolvedDefault,setResolvedDefault]=useState<{providerId:string;id:string;effort?:ReasoningEffort}|null>(null);
+  const [resolvedDefault,setResolvedDefault]=useState<{providerId:string;id:string;effort?:ReasoningEffort;source?:string}|null>(null);
   const [effort,setEffort]=useState<ReasoningEffort|null>(null);
   const [attachments,setAttachments]=useState<ComposerAttachment[]>([]);
   const [starting,setStarting]=useState(false);
@@ -134,11 +135,15 @@ export function NewChatScreen():React.ReactElement {
   // else the runtime default) — never the first list entry, which the created chat would not use.
   // Before chat.defaults answers: the same first-ready-provider rule the runtime applies (empty when nothing is ready).
   const firstReady=firstReadyModel(providers);
-  const createdModel=chosenModel??resolvedDefault??{providerId:firstReady.providerId,id:firstReady.model};
+  // #1357: the model and effort last picked in any chat, until Settings › General's default changes (a Project or folder
+  // default still wins in its place).
+  const settingsDefault=state.settings['general.defaultModel'];
+  const startDefault=newChatDefault(resolvedDefault,usableModelPick(readModelPick(),providers,settingsDefault));
+  const createdModel=chosenModel??startDefault??{providerId:firstReady.providerId,id:firstReady.model};
   const displayModel=modelOptions.find(model=>model.providerId===createdModel.providerId&&model.id===createdModel.id);
   const modelName=displayModel?.name??(state.providers.phase==='loading'?'Loading…':(createdModel.providerId?createdModel.id.split('/').pop()||'No model':'Connect a model'));
   const modelEfforts=displayModel?.efforts??[];
-  const defaultEffort:ReasoningEffort=(!chosenModel&&resolvedDefault?.effort)||displayModel?.defaultEffort||'medium';
+  const defaultEffort:ReasoningEffort=(!chosenModel&&startDefault?.effort)||displayModel?.defaultEffort||'medium';
   // #841: a route whose approvals Muster cannot answer runs Auto as Workspace; the Auto row says so.
   const routeDriver=providers.find(provider=>provider.id===createdModel.providerId)?.driver;
   const accessRows=accessOptions(routeDriver===undefined||autoApprovalSupported(routeDriver));
@@ -187,7 +192,7 @@ export function NewChatScreen():React.ReactElement {
   useEffect(()=>{
     let live=true;
     invoke('chat.defaults',{...(folderId?{folderId}:{}),...(projectId?{projectId}:{})})
-      .then(defaults=>{if(live)setResolvedDefault({providerId:defaults.providerId,id:defaults.model,...(defaults.effort?{effort:defaults.effort}:{})});})
+      .then(defaults=>{if(live)setResolvedDefault({providerId:defaults.providerId,id:defaults.model,...(defaults.effort?{effort:defaults.effort}:{}),source:defaults.source});})
       .catch(()=>{if(live)setResolvedDefault(null);});
     return ()=>{live=false;};
   },[folderId,projectId,userDefaultModel,providersReady,defaultsRevision]);
@@ -401,9 +406,12 @@ export function NewChatScreen():React.ReactElement {
     let chatId=prior?.chatId??unusedChatIn(target);
     // F9: a reused (unused) chat may predate the current default; it must still start on the model the draft shows.
     const reused=chatId?state.snapshot?.chats.find(chat=>chat.id===chatId):undefined;
-    const modelToApply=chosenModel??(reused&&resolvedDefault&&(reused.model!==resolvedDefault.id||(reused.providerId??'')!==resolvedDefault.providerId)?resolvedDefault:null);
-    // The effort the draft shows (explicit pick, else the resolved default's) is seeded into the new chat's composer.
-    const seedEffort=effort??(!chosenModel?resolvedDefault?.effort:undefined);
+    // A new chat is created on chat.defaults' model: the last pick (#1357) differing from it is applied, as for a reused chat.
+    const differs=(model:{providerId?:string;id?:string;model?:string},from:{providerId:string;id:string})=>(model.id??model.model)!==from.id||(model.providerId??'')!==from.providerId;
+    const modelToApply=chosenModel??(startDefault&&(reused?differs(reused,startDefault):!resolvedDefault||differs(resolvedDefault,startDefault))?startDefault:null);
+    // The effort the draft shows (explicit pick, else the last pick's or the resolved default's) goes with the first message
+    // and is seeded into the new chat's composer.
+    const seedEffort=effort??(!chosenModel?startDefault?.effort:undefined);
     if(!hasExtras&&!modelToApply&&!background&&!seedEffort){void submitNewChat();return;}
     setStartError('');setStarting(true);
     if(!chatId){
@@ -434,7 +442,7 @@ export function NewChatScreen():React.ReactElement {
     const revokePreviews=()=>{for(const item of attachments)if(item.previewUrl?.startsWith('blob:'))URL.revokeObjectURL(item.previewUrl);};
     if(!background)revokePreviews();
     const {skillIds,pluginIds}=chipPayload(text,chips,vocabulary);
-    const extras:SendExtras={...(effort?{effort}:{}),...(skillIds.length?{skillIds}:{}),...(pluginIds.length?{pluginIds}:{})};
+    const extras:SendExtras={...(seedEffort?{effort:seedEffort}:{}),...(skillIds.length?{skillIds}:{}),...(pluginIds.length?{pluginIds}:{})};
     if(seedEffort)seedChatEffort(id,seedEffort);
     const reset=()=>{if(mounted.current){setAttachments([]);setAccessState(readFolderAccess(folderId)??'workspace');setChosenModel(null);setEffort(null);setPlanMode(false);setGoalText('');setChips([]);setStarting(false);}};
     if(background){
@@ -461,7 +469,7 @@ export function NewChatScreen():React.ReactElement {
     setComposerDraft(id,text);
     setNewChatText('');closeNewChat();
     void selectChat(id);
-    // CHAT-06: a second run in a checkout where another chat is working asks first (worktree / queue / run / cancel).
+    // #1355: a new chat starts in this checkout with no question, even while another chat works here.
     await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},at=>
       sendMessage(at,text,extras,at===id?attachmentIds:[]));
     reset();
@@ -543,9 +551,9 @@ export function NewChatScreen():React.ReactElement {
       {capturePickerOpen&&<CaptureSourcePicker sources={captureSources} onCapture={chooseCapture} onClose={()=>setCapturePickerOpen(false)}/>}
       {modelControls&&toolMenu==='model'&&<div data-testid="composer-popover" className="composer-popover composer-model-popover" role="dialog" aria-label="Select model">
         <ModelPicker providers={providers} selected={createdModel.providerId?{providerId:createdModel.providerId,model:createdModel.id}:null} phase={state.providers.phase} error={state.providers.error}
-          onSelect={model=>{setChosenModel({providerId:model.providerId,id:model.id});setEffort(null);}}
+          onSelect={model=>{setChosenModel({providerId:model.providerId,id:model.id});setEffort(null);rememberModelPick({providerId:model.providerId,model:model.id},settingsDefault);}}
           onManageHidden={()=>{setToolMenu(null);openAppSettings('models');}}
-          efforts={modelEfforts} effort={effort??defaultEffort} onEffort={setEffort}/>
+          efforts={modelEfforts} effort={effort??defaultEffort} onEffort={value=>{setEffort(value);rememberModelPick({providerId:createdModel.providerId,model:createdModel.id,effort:value},settingsDefault);}}/>
       </div>}
       {/* #1265: the same field, note and buttons as the chat's goal editor (GoalStrip.tsx), inside the composer popover. */}
       {goalOpen&&<div className="composer-popover composer-plus-popover new-chat-goal-popover" role="dialog" aria-label="Goal">

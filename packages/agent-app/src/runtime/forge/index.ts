@@ -67,7 +67,8 @@ export const githubForge: Forge = {
 
 /** The forge for this folder's branch remote (or origin). Anything that is not GitLab or Bitbucket is GitHub, as before. */
 export async function forgeFor(root: string): Promise<Forge> {
-  const status = await gitStatus(await fs.realpath(root)).catch(() => undefined);
+  // #1368: a folder whose path is gone has no remote to read; its realpath failure must not escape.
+  const status = await fs.realpath(root).then(gitStatus).catch(() => undefined);
   if (!status || status.remoteUrl) return githubForge;
   if (status.forge === 'gitlab') return gitlabForge;
   if (status.forge === 'bitbucket') return bitbucketForge;

@@ -40,6 +40,8 @@ Boundaries:
 | [MUS-SPEC-08-1331K](08-git-changes-and-review.md#mus-spec-08-1331k) | The read count during and after typing, and the words sent. | [`#1331 typing a search reads once after the pause, not on every keystroke`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-1331L](08-git-changes-and-review.md#mus-spec-08-1331l) | The prefetch timing, the opened pane and the current row. | [`#1331 resting on a row prefetches its pull request, and a click opens it beside the list`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-1331M](08-git-changes-and-review.md#mus-spec-08-1331m) | The screen, the folder it opens on and the unchanged tabs. | [`#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
+| [MUS-SPEC-08-1368A](08-git-changes-and-review.md#mus-spec-08-1368a) | With one folder deleted on disk, the pull request search returns the other folder's pull request, one error for the deleted folder only, in plain words with no ENOENT or realpath, and `forgeFor` on the deleted path does not throw. | [`#1368 the Pull requests search lists the other folders when one folder path is gone, and names the missing folder`](../../../packages/agent-app/tests/forge-missing-folder-1368.test.ts) |
+| [MUS-SPEC-08-1368B](08-git-changes-and-review.md#mus-spec-08-1368b) | With one folder deleted on disk, the issue search returns the other folder's issue and one error for the deleted folder only, and the label list still answers. | [`#1368 the Issues search lists the other folders when one folder path is gone, and names the missing folder`](../../../packages/agent-app/tests/forge-missing-folder-1368.test.ts) |
 | [MUS-SPEC-08-1340A](08-git-changes-and-review.md#mus-spec-08-1340a) | Every state and involvement gives its terms, labels and assignee are quoted, and scope qualifiers are dropped. | [`#1331 the issue search query names the repository, the state, the involvement, labels, assignee and order, and drops scope qualifiers`](../../../packages/agent-app/tests/github-issues.test.ts) |
 | [MUS-SPEC-08-1340B](08-git-changes-and-review.md#mus-spec-08-1340b) | Every field and every close reason, and the dropped pull request. | [`#1331 an issue row maps its state and close reason, author, assignees, labels and comment count; a pull request node is dropped`](../../../packages/agent-app/tests/github-issues.test.ts) |
 | [MUS-SPEC-08-1340C](08-git-changes-and-review.md#mus-spec-08-1340c) | The request count and aliases, the per-repository error, the tracker and the Load more variables. | [`#1331 two repositories share one request with an alias each; a failing alias leaves the other; Load more follows its cursor`](../../../packages/agent-app/tests/github-issues.test.ts) |
@@ -2024,6 +2026,30 @@ Boundaries:
 - Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`
 - Environment: Renderer suite (linkedom) with the production IssueDetailPanel and the chat-link components.
 - Known gaps: Linking from the palette and the chip’s popover are covered by the chat links suite.
+- Evidence: UNVERIFIED
+
+### A folder whose path is gone (#1368)
+
+<a id="mus-spec-08-1368a"></a>
+#### MUS-SPEC-08-1368A: One missing folder does not break the Pull requests screen
+
+- Precondition: Two folders. One is a GitHub repository; the other was deleted on disk after it was added. GitHub answers the search with one open pull request.
+- Action: Run the Pull requests screen's search for both folders.
+- Expected result: The pull request of the folder that exists is listed. The deleted folder gets one error in plain words that says it no longer exists and how to relink it; no other folder reports an error. Picking a forge for the deleted path does not throw.
+- Test: `packages/agent-app/tests/forge-missing-folder-1368.test.ts::#1368 the Pull requests search lists the other folders when one folder path is gone, and names the missing folder`
+- Environment: Node with the real GitHub domain handler, a real git repository and a deleted folder in a temp directory, and a mocked GitHub transport (no network, no gh).
+- Known gaps: The screen is not rendered; it already shows each folder error in its error line.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1368b"></a>
+#### MUS-SPEC-08-1368B: One missing folder does not break the Issues screen
+
+- Precondition: As in MUS-SPEC-08-1368A, with GitHub answering one open issue.
+- Action: Run the Issues screen's search for both folders, then ask for the label list of both.
+- Expected result: The issue of the folder that exists is listed, the deleted folder gets one plain-words error, and the label list answers instead of failing.
+- Test: `packages/agent-app/tests/forge-missing-folder-1368.test.ts::#1368 the Issues search lists the other folders when one folder path is gone, and names the missing folder`
+- Environment: As in MUS-SPEC-08-1368A.
+- Known gaps: As in MUS-SPEC-08-1368A.
 - Evidence: UNVERIFIED
 
 ### Pull request Code tab: commit scope, Viewed files and a pending review (#1331 part 6)

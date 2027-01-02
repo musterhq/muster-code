@@ -1,7 +1,8 @@
 /**
- * CHAT-06 same-checkout isolation. Before a chat starts a run in a folder where another chat is still working,
- * the user chooses: run in a new worktree (existing git.worktree.create), queue until the other run finishes,
- * run anyway, or cancel. Overlapping pending edits (both chats edited the same uncommitted file) are named.
+ * CHAT-06 same-checkout isolation. A chat just runs in its checkout, even while another chat works there (#1355):
+ * a new chat never asks, and "New worktree for a parallel chat…" in the composer's checkout menu is the explicit
+ * way to split off. The question (worktree / queue / run anyway / cancel) is kept for the one real collision:
+ * this chat and a running chat in the same checkout have both edited the same uncommitted file.
  *
  * Mount <ParallelRunHost/> once near the app root. Callers wrap their send in `sendWithCheckoutGuard`.
  */
@@ -81,8 +82,9 @@ function waitForCheckout(chatId: string): Promise<'send' | 'cancel'> {
 // --- The guard ---------------------------------------------------------------------------------
 
 /**
- * Sends through `send(chatId)` unless another chat is running in the same checkout, in which case the user
- * decides first. Resolves true once the message was sent (here or in a worktree chat), false if not sent.
+ * Sends through `send(chatId)` unless this chat and another chat running in the same checkout have both edited
+ * the same uncommitted file, in which case the user decides first. Resolves true once the message was sent (here or
+ * in a worktree chat), false if not sent.
  */
 export async function sendWithCheckoutGuard(chatId: string, options: { hasAttachments: boolean }, send: (targetChatId: string) => Promise<boolean>): Promise<boolean> {
   const { snapshot, timelines, timelineEarlier } = getState();
@@ -91,11 +93,25 @@ export async function sendWithCheckoutGuard(chatId: string, options: { hasAttach
   const siblings = siblingsNow(chatId);
   if (!siblings.length) return send(chatId);
   const hasHistory = Boolean(timelineEarlier[chatId]) || (timelines[chatId]?.value ?? []).some((item) => item.kind === 'user');
+  // #1355: a new chat has edited nothing, so it cannot collide: it starts here, no question. Neither does a chat
+  // whose edits do not overlap the running chat's (checked too when this chat's timeline is not loaded).
+  if (!hasHistory && timelines[chatId]?.phase === 'ready') return send(chatId);
+  if (!(await sharedPendingEdits(chat, siblings)).length) return send(chatId);
   const choice = await askParallelRun({ chat, siblings, hasAttachments: options.hasAttachments, hasHistory });
   if (choice === 'cancel') return false;
   if (choice === 'run') return send(chatId);
   if (choice === 'queue') return (await waitForCheckout(chatId)) === 'send' ? send(chatId) : false;
   return runInWorktree(chat, hasHistory, send);
+}
+
+/** Uncommitted files this chat and a running sibling have both edited. Unknown (lookup failed) counts as none. */
+async function sharedPendingEdits(chat: Chat, siblings: readonly Chat[]): Promise<string[]> {
+  try {
+    const [owners, changes] = await Promise.all([invoke('chat.editOwners', { folderId: chat.folderId! }), invoke('git.changes', { folderId: chat.folderId! })]);
+    return overlappingPaths(owners, chat.id, siblings.map((item) => item.id), new Set(changes.map((file) => file.path)));
+  } catch {
+    return [];
+  }
 }
 
 async function runInWorktree(chat: Chat, hasHistory: boolean, send: (targetChatId: string) => Promise<boolean>): Promise<boolean> {
