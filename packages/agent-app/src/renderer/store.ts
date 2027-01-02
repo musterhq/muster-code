@@ -124,7 +124,11 @@ export type FileBody = {native?: boolean; text: string; truncated: boolean; revi
 export interface AppState {
   /** Settings › Chat "Follow-up behavior": what Enter does while a turn runs (this Mac). */
   followUpMode: FollowUpMode;
-  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare' | 'pulls';
+  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare' | 'pulls' | 'issues';
+  /** screen 'issues' (#1331): one folder to open the list on; taken once by the screen. */
+  issuesFolderId?: string;
+  /** Bumps on each openIssuesScreen, so a second visit with a folder re-applies it. */
+  issuesRequest?: number;
   /** screen 'pulls' (#1331): one folder to open the list on (the Git tab's Pull requests button); taken once by the screen. */
   pullsFolderId?: string;
   /** Bumps on each openPullsScreen, so a second visit with a folder re-applies it. */
@@ -1589,6 +1593,10 @@ export function openProjectsScreen(): void { set({ screen: 'projects', revealed:
 /** #1331: the Pull requests screen, across every folder, or opened on one folder. */
 export function openPullsScreen(options: {folderId?: string} = {}): void {
   set({screen: 'pulls', revealed: {}, pullsFolderId: options.folderId, pullsRequest: (state.pullsRequest ?? 0) + 1});
+}
+/** #1331: the Issues screen, across every folder, or opened on one folder. */
+export function openIssuesScreen(options: {folderId?: string} = {}): void {
+  set({screen: 'issues', revealed: {}, issuesFolderId: options.folderId, issuesRequest: (state.issuesRequest ?? 0) + 1});
 }
 export function openAutomationsScreen(): void { openAssistantRoutine(); }
 export function openAssistantRoutine(assistantId?:string): void { set({ screen: 'automations', routineAssistantId:assistantId, revealed: {} }); void loadAutomations(true); }

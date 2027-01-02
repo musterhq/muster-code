@@ -7,12 +7,27 @@
 import type {CiCheckLog} from '../../shared/domains/ci-protocol.ts';
 import type {
   GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeResult, GitHubMergeRules, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReviewThread,
+  IssueCandidates, IssueComment, IssueDetail, IssueSearchInput, IssueSearchResult, IssueState, PullRequestActor, PullRequestLabel,
   PullRequestSearchInput, PullRequestSearchResult,
 } from '../../shared/domains/github-protocol.ts';
 import type {ForgeKind} from '../../shared/forge.ts';
 import type {GitCompareUrl, GitPullRequestList} from '../../shared/protocol.ts';
 
 export interface CreateInput {base: unknown; title: unknown; body?: unknown; draft?: unknown; push?: unknown}
+
+/** #1331: the Issues screen's reads and writes on one host. Only GitHub has them for now; the others are refused with a
+ *  message naming the host (`unsupportedIssues`). */
+export interface ForgeIssues {
+  search(targets: Array<{root: string; folderId: string}>, input: IssueSearchInput): Promise<IssueSearchResult>;
+  get(root: string, number: number, refresh?: boolean): Promise<IssueDetail>;
+  comments(root: string, number: number, before: unknown): Promise<{comments: IssueComment[]; cursor: string | null}>;
+  candidates(root: string, refresh?: boolean): Promise<IssueCandidates>;
+  comment(root: string, number: number, body: unknown): Promise<IssueComment>;
+  setState(root: string, number: number, state: unknown): Promise<{state: IssueState}>;
+  update(root: string, number: number, input: {title?: unknown; body?: unknown}): Promise<{title: string; body: string}>;
+  setLabels(root: string, number: number, labels: unknown): Promise<{labels: PullRequestLabel[]}>;
+  setAssignees(root: string, number: number, assignees: unknown): Promise<{assignees: PullRequestActor[]}>;
+}
 
 export interface Forge {
   kind: ForgeKind;
@@ -23,6 +38,8 @@ export interface Forge {
   /** #1331: the Pull requests screen's search over many folders of this host. A host without it falls back to `list`:
    *  open requests only, the repository reported in `openOnly`. */
   search?(targets: Array<{root: string; folderId: string}>, input: PullRequestSearchInput): Promise<PullRequestSearchResult>;
+  /** #1331: issues, where the host has them in Muster. */
+  issues?: ForgeIssues;
   compareUrl(root: string): Promise<GitCompareUrl>;
   draft(root: string, base?: unknown): Promise<GitHubCreateDraft>;
   create(root: string, input: CreateInput): Promise<GitHubPullRequest>;

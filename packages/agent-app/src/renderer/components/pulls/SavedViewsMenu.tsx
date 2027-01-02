@@ -9,25 +9,24 @@ import {Dialog} from '@base-ui/react/dialog';
 import {Bookmark, Check, ChevronDown, Plus, X} from 'lucide-react';
 import {notifyError} from '../../store';
 import {device} from '../../../shared/device-noun';
-import {
-  readSavedViews, SAVED_VIEW_NAME_MAX_LENGTH, savedViewNameError, savedViewSelection, suggestedViewName, writeSavedViews, pullRequestListPreferences,
-  type PullRequestListPreferences, type SavedView,
-} from './pullRequestListPreferences';
+import {PULL_REQUEST_SAVED_VIEWS, type PullRequestListPreferences} from './pullRequestListPreferences';
+import {readSavedViewsOf, SAVED_VIEW_NAME_MAX_LENGTH, savedViewNameError, savedViewSelectionOf, writeSavedViewsOf, type SavedView, type SavedViewsKind} from './savedViews';
 import '../file-actions.css';
 
 const randomId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
-export function SavedViewsMenu({preferences, onApply}: {preferences: PullRequestListPreferences; onApply: (preferences: PullRequestListPreferences) => void}) {
-  const [views, setViews] = useState<SavedView[]>(() => readSavedViews());
+/** `kind` binds the list: the Pull requests screen by default, the Issues screen its own (#1331). */
+export function SavedViewsMenu<P = PullRequestListPreferences>({preferences, onApply, kind = PULL_REQUEST_SAVED_VIEWS as unknown as SavedViewsKind<P>}: {preferences: P; onApply: (preferences: P) => void; kind?: SavedViewsKind<P>}) {
+  const [views, setViews] = useState<SavedView<P>[]>(() => readSavedViewsOf(kind));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{id?: string; name: string} | null>(null);
   const inputId = useId(), errorId = useId();
-  const {view: selectedView, modified} = savedViewSelection(views, selectedId, preferences);
+  const {view: selectedView, modified} = savedViewSelectionOf(kind, views, selectedId, preferences);
   if ((selectedView?.id ?? null) !== selectedId) setSelectedId(selectedView?.id ?? null);
   const nameError = editor ? savedViewNameError(editor.name, views, editor.id) : null;
 
-  const persist = (next: SavedView[]): boolean => {
-    if (!writeSavedViews(next)) { notifyError(new Error(`Could not save pull request views. Storage on ${device().lower} is unavailable or full.`)); return false; }
+  const persist = (next: SavedView<P>[]): boolean => {
+    if (!writeSavedViewsOf(kind, next)) { notifyError(new Error(`Could not save ${kind.storageNoun}. Storage on ${device().lower} is unavailable or full.`)); return false; }
     setViews(next);
     return true;
   };
@@ -40,12 +39,12 @@ export function SavedViewsMenu({preferences, onApply}: {preferences: PullRequest
       return;
     }
     const id = randomId();
-    if (persist([...views, {id, name, preferences: pullRequestListPreferences(preferences)}])) { setSelectedId(id); setEditor(null); }
+    if (persist([...views, {id, name, preferences: kind.normalize(preferences)}])) { setSelectedId(id); setEditor(null); }
   };
 
   return <>
     <Menu.Root>
-      <Menu.Trigger className="pulls-tool" aria-label="Saved pull request views" title={selectedView?.name ?? 'Saved pull request views'}>
+      <Menu.Trigger className="pulls-tool" aria-label={kind.menuLabel} title={selectedView?.name ?? kind.menuLabel}>
         <Bookmark size={15} aria-hidden="true"/>
         <span className="pulls-tool-name" dir={selectedView ? 'auto' : undefined}>{selectedView?.name ?? 'Views'}</span>
         {modified ? <span aria-label="Modified view">*</span> : null}
@@ -53,14 +52,14 @@ export function SavedViewsMenu({preferences, onApply}: {preferences: PullRequest
       </Menu.Trigger>
       <Menu.Portal><Menu.Positioner side="bottom" align="start" sideOffset={4} className="ui-menu-positioner">
         <Menu.Popup className="ui-menu pulls-menu">
-          {views.map(view => <Menu.Item key={view.id} onClick={() => { setSelectedId(view.id); onApply(pullRequestListPreferences(view.preferences)); }}>
+          {views.map(view => <Menu.Item key={view.id} onClick={() => { setSelectedId(view.id); onApply(kind.normalize(view.preferences)); }}>
             {selectedView?.id === view.id && !modified ? <Check size={14} aria-hidden="true"/> : <Bookmark size={14} aria-hidden="true"/>}
             <span className="pulls-menu-text" dir="auto">{view.name}</span>
           </Menu.Item>)}
           {views.length > 0 ? <Menu.Separator/> : null}
-          <Menu.Item onClick={() => setEditor({name: suggestedViewName(preferences)})}><Plus size={14} aria-hidden="true"/><span>Save current view…</span></Menu.Item>
+          <Menu.Item onClick={() => setEditor({name: kind.suggestedName(preferences)})}><Plus size={14} aria-hidden="true"/><span>Save current view…</span></Menu.Item>
           {selectedView ? <>
-            {modified ? <Menu.Item onClick={() => persist(views.map(view => view.id === selectedView.id ? {...view, preferences: pullRequestListPreferences(preferences)} : view))}><span>Update saved view</span></Menu.Item> : null}
+            {modified ? <Menu.Item onClick={() => persist(views.map(view => view.id === selectedView.id ? {...view, preferences: kind.normalize(preferences)} : view))}><span>Update saved view</span></Menu.Item> : null}
             <Menu.Item onClick={() => setEditor({id: selectedView.id, name: selectedView.name})}><span>Rename view…</span></Menu.Item>
             <Menu.Item className="is-danger" onClick={() => { if (persist(views.filter(view => view.id !== selectedView.id))) setSelectedId(null); }}><span>Delete view</span></Menu.Item>
           </> : null}
@@ -70,11 +69,11 @@ export function SavedViewsMenu({preferences, onApply}: {preferences: PullRequest
     <Dialog.Root open={editor !== null} onOpenChange={open => { if (!open) setEditor(null); }}>
       <Dialog.Portal><Dialog.Backdrop className="file-dialog-backdrop"/>
         <Dialog.Popup className="file-dialog pulls-view-dialog">
-          <div className="file-dialog-heading"><Dialog.Title>{editor?.id ? 'Rename PR view' : 'Save PR view'}</Dialog.Title><Dialog.Close className="icon-button" aria-label="Close"><X size={16}/></Dialog.Close></div>
+          <div className="file-dialog-heading"><Dialog.Title>{editor?.id ? `Rename ${kind.dialogNoun}` : `Save ${kind.dialogNoun}`}</Dialog.Title><Dialog.Close className="icon-button" aria-label="Close"><X size={16}/></Dialog.Close></div>
           <Dialog.Description>Save your search, filters, and sort order on {device().lower}.</Dialog.Description>
           <form onSubmit={event => { event.preventDefault(); saveName(); }}>
             <label htmlFor={inputId}>View name</label>
-            <input id={inputId} autoFocus value={editor?.name ?? ''} maxLength={SAVED_VIEW_NAME_MAX_LENGTH} placeholder="PRs Requesting My Review"
+            <input id={inputId} autoFocus value={editor?.name ?? ''} maxLength={SAVED_VIEW_NAME_MAX_LENGTH} placeholder={kind.placeholder}
               aria-invalid={Boolean(editor?.name && nameError)} aria-describedby={nameError && editor?.name ? errorId : undefined}
               onChange={event => { const name = event.target.value; setEditor(current => current ? {...current, name} : null); }}/>
             {nameError && editor?.name ? <p id={errorId} className="file-action-error" role="alert">{nameError}</p> : null}

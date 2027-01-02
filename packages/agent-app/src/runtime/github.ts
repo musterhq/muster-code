@@ -968,20 +968,19 @@ export function toPullRequestRow(node:Record<string, unknown>, folderId:string, 
 }
 
 /** Repositories of one search request: the account `gh` routes a GraphQL call by is the owner of the cwd's repository. */
-interface SearchRepo {repository:string; folderId:string; root:string}
+export interface SearchRepo {repository:string; folderId:string; root:string}
 
-async function searchGroup(group:SearchRepo[], input:PullRequestSearchInput, first:number):Promise<PullRequestSearchResult> {
+/** What one aliased search request gives back: rows, the next cursor per repository, per-repository errors, the viewer. */
+export interface AliasedSearchAnswer<Row> {rows:Row[]; cursors:Record<string, string>; errors:Array<{folderId:string; repository:string; message:string}>; viewer:string}
+
+/** One GraphQL request for a group of repositories, an aliased `search` (`r<i>`) per repository, so each pages and fails on
+ *  its own. A whole-request failure fails every repository of the group; a failed alias only its own. */
+export async function runAliasedSearch<Row>(group:SearchRepo[], query:string, variables:Record<string, unknown>, toRow:(node:Record<string, unknown>, repo:SearchRepo, viewer:string) => Row | null):Promise<AliasedSearchAnswer<Row>> {
   const cwd = group[0]!.root;
-  const variables:Record<string, unknown> = {first};
-  group.forEach((repo, i) => {
-    variables[`q${i}`] = buildPullRequestQuery({repository: repo.repository, q: input.q, state: input.state, involvement: input.involvement, ...(input.filters ? {filters: input.filters} : {})});
-    const after = input.cursors?.[repo.repository];
-    variables[`a${i}`] = typeof after === 'string' && after ? after : null;
-  });
-  const result:PullRequestSearchResult = {rows: [], cursors: {}, errors: [], openOnly: [], viewers: {}};
+  const result:AliasedSearchAnswer<Row> = {rows: [], cursors: {}, errors: [], viewer: ''};
   let body:{data?:Record<string, unknown> | null; errors?:Array<{message?:string; type?:string; path?:unknown[]}>};
   try {
-    body = await request(cwd, {method: 'POST', path: 'graphql', body: {query: pullRequestSearchQuery(group.length), variables}});
+    body = await request(cwd, {method: 'POST', path: 'graphql', body: {query, variables}});
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     for (const repo of group) result.errors.push({folderId: repo.folderId, repository: repo.repository, message});
@@ -996,22 +995,32 @@ async function searchGroup(group:SearchRepo[], input:PullRequestSearchInput, fir
     if (alias) failed.set(Number(alias[1]), message);
     else group.forEach((_, i) => { if (!data[`r${i}`]) failed.set(i, message); });
   }
-  const viewer = str((data.viewer as {login?:unknown} | null)?.login);
-  if (viewer) result.viewers['github.com'] = viewer;
+  result.viewer = str((data.viewer as {login?:unknown} | null)?.login);
   group.forEach((repo, i) => {
     const page = data[`r${i}`] as Page | null | undefined;
     if (failed.has(i) || !page) { result.errors.push({folderId: repo.folderId, repository: repo.repository, message: failed.get(i) ?? 'GitHub didn’t answer for this repository.'}); return; }
-    for (const node of page.nodes ?? []) { const row = node && toPullRequestRow(node, repo.folderId, viewer); if (row) result.rows.push(row); }
+    for (const node of page.nodes ?? []) { const row = node && toRow(node, repo, result.viewer); if (row) result.rows.push(row); }
     const next = nextCursor(page);
     if (next) result.cursors[repo.repository] = next;
   });
   return result;
 }
 
-/** Pull requests across many folders. Folders on one repository are read once; one request per account, cached 30 s. */
-export async function searchPullRequests(targets:PullRequestSearchTarget[], input:PullRequestSearchInput):Promise<PullRequestSearchResult> {
-  const result:PullRequestSearchResult = {rows: [], cursors: {}, errors: [], openOnly: [], viewers: {}};
-  const first = Math.min(PULL_SEARCH_PAGE, Math.max(1, Number.isInteger(input.first) ? input.first! : PULL_SEARCH_PAGE));
+async function searchGroup(group:SearchRepo[], input:PullRequestSearchInput, first:number):Promise<PullRequestSearchResult> {
+  const variables:Record<string, unknown> = {first};
+  group.forEach((repo, i) => {
+    variables[`q${i}`] = buildPullRequestQuery({repository: repo.repository, q: input.q, state: input.state, involvement: input.involvement, ...(input.filters ? {filters: input.filters} : {})});
+    const after = input.cursors?.[repo.repository];
+    variables[`a${i}`] = typeof after === 'string' && after ? after : null;
+  });
+  const answer = await runAliasedSearch(group, pullRequestSearchQuery(group.length), variables, (node, repo, viewer) => toPullRequestRow(node, repo.folderId, viewer));
+  return {rows: answer.rows, cursors: answer.cursors, errors: answer.errors, openOnly: [], viewers: answer.viewer ? {'github.com': answer.viewer} : {}};
+}
+
+/** The folders' repositories, once each (the first folder on a repository is the one its rows open through), in groups that
+ *  share one GraphQL request: accounts are chosen per owner, so repositories of one owner share a request. With cursors
+ *  (Load more), only the repositories that said they had more. Shared by the pull request and issue searches. */
+export async function searchRepositoryGroups(targets:PullRequestSearchTarget[], cursors:Record<string, string>|undefined, errors:Array<{folderId?:string; repository?:string; message:string}>, resolved?:Map<string, string>):Promise<SearchRepo[][]> {
   const repos = new Map<string, SearchRepo>();
   const read = await Promise.all(targets.map(async target => {
     try {
@@ -1022,34 +1031,44 @@ export async function searchPullRequests(targets:PullRequestSearchTarget[], inpu
       return {target, error: error instanceof Error ? error.message : String(error)};
     }
   }));
-  // The first folder on a repository (in the order given) is the one its rows open through.
   for (const entry of read) {
     if ('error' in entry) {
-      // A folder that is no repository, or has no GitHub remote, simply has no pull requests.
-      if (!/no GitHub remote|not a git repository/i.test(entry.error!)) result.errors.push({folderId: entry.target.folderId, message: entry.error!});
+      // A folder that is no repository, or has no GitHub remote, simply has nothing to list.
+      if (!/no GitHub remote|not a git repository/i.test(entry.error!)) errors.push({folderId: entry.target.folderId, message: entry.error!});
       continue;
     }
+    resolved?.set(entry.target.folderId, entry.repository);
     const key = entry.repository.toLowerCase();
     if (!repos.has(key)) repos.set(key, {repository: entry.repository, folderId: entry.target.folderId, root: entry.real});
   }
-  // Load more reads only the repositories that said they had more.
-  const wanted = [...repos.values()].filter(repo => !input.cursors || Object.keys(input.cursors).length === 0 || typeof input.cursors[repo.repository] === 'string')
+  const wanted = [...repos.values()].filter(repo => !cursors || Object.keys(cursors).length === 0 || typeof cursors[repo.repository] === 'string')
     .sort((a, b) => a.repository.localeCompare(b.repository));
   const groups = new Map<string, SearchRepo[]>();
   for (const repo of wanted) {
-    // Accounts are chosen per owner, so repositories of one owner share a request.
     const key = routingEnabled() ? repo.repository.split('/')[0]!.toLowerCase() : '';
     groups.set(key, [...(groups.get(key) ?? []), repo]);
   }
-  const answers = await Promise.all([...groups.values()].map(async group => {
+  return [...groups.values()];
+}
+
+/** A cached read that is kept only when `keep` says so: a failed repository is not kept, and the next read asks again. */
+async function cachedIf<T>(root:string, key:string, ttl:number, refresh:boolean, load:() => Promise<T>, keep:(value:T) => boolean):Promise<T> {
+  const hit = cache.get(root)?.get(key);
+  if (!refresh && hit && Date.now() - hit.at < ttl) return hit.value as T;
+  const value = await load();
+  if (keep(value)) await cached(root, key, ttl, true, async () => value);
+  return value;
+}
+
+/** Pull requests across many folders. Folders on one repository are read once; one request per account, cached 30 s. */
+export async function searchPullRequests(targets:PullRequestSearchTarget[], input:PullRequestSearchInput):Promise<PullRequestSearchResult> {
+  const result:PullRequestSearchResult = {rows: [], cursors: {}, errors: [], openOnly: [], viewers: {}};
+  const first = Math.min(PULL_SEARCH_PAGE, Math.max(1, Number.isInteger(input.first) ? input.first! : PULL_SEARCH_PAGE));
+  const groups = await searchRepositoryGroups(targets, input.cursors, result.errors);
+  const answers = await Promise.all(groups.map(async group => {
     const root = group[0]!.root;
     const key = `pr-search:${JSON.stringify({repos: group.map(repo => repo.repository), q: searchTerms(input.q), state: input.state, involvement: input.involvement, filters: input.filters ?? {}, cursors: group.map(repo => input.cursors?.[repo.repository] ?? ''), first})}`;
-    const hit = cache.get(root)?.get(key);
-    if (input.refresh !== true && hit && Date.now() - hit.at < SEARCH_TTL) return hit.value as PullRequestSearchResult;
-    const answer = await searchGroup(group, input, first);
-    // A failed repository is not kept: the next read asks again.
-    if (!answer.errors.length) await cached(root, key, SEARCH_TTL, true, async () => answer);
-    return answer;
+    return cachedIf(root, key, SEARCH_TTL, input.refresh === true, () => searchGroup(group, input, first), answer => !answer.errors.length);
   }));
   for (const answer of answers) {
     result.rows.push(...answer.rows);
@@ -1089,4 +1108,10 @@ export const githubApi = {
   slug: (root:string) => slug(root),
   repoPath: (s:{owner:string; name:string}) => repoPath(s as Slug),
   cached: <T>(root:string, key:string, ttl:number, refresh:boolean, load:() => Promise<T>):Promise<T> => cached(root, key, ttl, refresh, load),
+  /** #1331: a cached read kept only when `keep` accepts it (a failed search is never kept). */
+  cachedIf: <T>(root:string, key:string, ttl:number, refresh:boolean, load:() => Promise<T>, keep:(value:T) => boolean):Promise<T> => cachedIf(root, key, ttl, refresh, load, keep),
+  /** #1331: a GraphQL read or write with the same error mapping as the pull request reads. */
+  graphql: <T = unknown>(cwd:string, query:string, variables:Record<string, unknown>):Promise<T> => graphql<T>(cwd, query, variables),
+  /** #1331: drop a repository's cached reads whose key starts with `prefix`. */
+  invalidate: (root:string, prefix?:string):void => invalidate(root, prefix),
 };

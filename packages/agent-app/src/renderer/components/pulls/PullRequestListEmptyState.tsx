@@ -22,7 +22,8 @@ function BranchMark() {
   </svg>;
 }
 
-function Empty({title, description, children, art = <BranchMark/>}: {title: React.ReactNode; description?: React.ReactNode; children?: React.ReactNode; art?: React.ReactNode}) {
+/** The centred empty or error block of a list screen (shared with the Issues screen, #1331). */
+export function ListEmpty({title, description, children, art = <BranchMark/>}: {title: React.ReactNode; description?: React.ReactNode; children?: React.ReactNode; art?: React.ReactNode}) {
   return <div className="pulls-empty" role="status">
     {art}
     <h2 className="pulls-empty-title">{title}</h2>
@@ -55,15 +56,15 @@ export function PullRequestListEmptyState({query, filtered, searching, listError
 }) {
   const shownQuery = shortQuery(query);
   const loadMoreButton = canLoadMore ? <button type="button" className="pulls-button" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? 'Loading...' : 'Load more pull requests'}</button> : null;
-  if (!hasFolders) return <Empty title="No folders in this workspace" description="Add a folder, and the pull requests from its repository appear here.">
+  if (!hasFolders) return <ListEmpty title="No folders in this workspace" description="Add a folder, and the pull requests from its repository appear here.">
     <button type="button" className="pulls-button is-primary" onClick={onAddFolder}><Plus size={13} aria-hidden="true"/>Add folder</button>
-  </Empty>;
+  </ListEmpty>;
   if (searching) return <PullRequestListGhost rows={5} caption={`Searching every host for “${shownQuery}”`}/>;
   const listError = listErrors[0];
   const others = listErrors.length - 1;
   const errorDetail = listError === undefined || others === 0 ? listError?.message
     : `${listError.message} ${others === 1 ? '1 more folder could not be searched.' : `${others} more folders could not be searched.`}`;
-  if (query.length > 0) return <Empty
+  if (query.length > 0) return <ListEmpty
     title={listError ? <>Could not finish searching for “{shownQuery}”</> : <>Nothing matches “{shownQuery}”</>}
     description={listError === undefined
       ? canLoadMore ? 'Nothing loaded so far matches it. Load more pull requests to search older ones, or try fewer words.' : 'The hosts were searched for it. Try fewer words, or search by number, author or branch.'
@@ -71,28 +72,33 @@ export function PullRequestListEmptyState({query, filtered, searching, listError
     {loadMoreButton}
     <button type="button" className="pulls-button" onClick={onClearQuery}><Search size={13} aria-hidden="true"/>Clear search</button>
     <CheckAgain refreshing={refreshing} onRefresh={onRefresh}/>
-  </Empty>;
-  return <Empty
+  </ListEmpty>;
+  return <ListEmpty
     title={listError ? 'Could not load pull requests' : filtered ? 'Nothing under these filters' : 'No pull requests'}
     description={errorDetail ?? (filtered ? 'Widen the state, involvement or folder filter to see more.' : 'Pull requests from every folder in this workspace appear here.')}>
     {loadMoreButton}
     <CheckAgain refreshing={refreshing} onRefresh={onRefresh}/>
-  </Empty>;
+  </ListEmpty>;
 }
 
 /** Muster's Watching list with nothing watched yet. */
 export function PullRequestWatchingEmpty() {
-  return <Empty title="Nothing watched yet" description="Use the bell beside a pull request to follow it. Its checks and reviews are read each minute while this list is open."/>;
+  return <ListEmpty title="Nothing watched yet" description="Use the bell beside a pull request to follow it. Its checks and reviews are read each minute while this list is open."/>;
 }
 
 /** Nothing could be read at all: the host refused, the CLI is signed out, or it could not be reached. */
-export function PullRequestsUnavailableState({title = 'Could not load pull requests', error, onRetry, refreshing, onOpenSettings}: {
+export function PullRequestsUnavailableState({title = 'Could not load pull requests', error, onRetry, refreshing, onOpenSettings, icon = <GitPullRequest size={18}/>, children}: {
   title?: string; error?: string | undefined; onRetry?: () => void; refreshing?: boolean; onOpenSettings?: (() => void) | undefined;
+  /** The mark above the title; the Issues screen (#1331) shows its own. */
+  icon?: React.ReactNode;
+  /** More actions after Retry (the issue detail's Open on GitHub). */
+  children?: React.ReactNode;
 }) {
-  return <Empty art={<span className="pulls-unavailable-icon" aria-hidden="true"><GitPullRequest size={18}/></span>} title={title} description={error}>
+  return <ListEmpty art={<span className="pulls-unavailable-icon" aria-hidden="true">{icon}</span>} title={title} description={error}>
     {onOpenSettings && <button type="button" className="pulls-button" onClick={onOpenSettings}><Settings size={13} aria-hidden="true"/>Open settings</button>}
     {onRetry && <button type="button" className="pulls-button" disabled={refreshing} onClick={onRetry}><RefreshCw size={13} aria-hidden="true" className={refreshing ? 'is-spinning' : undefined}/>Retry</button>}
-  </Empty>;
+    {children}
+  </ListEmpty>;
 }
 
 /** Rows are shown, but part of the read failed (one folder, or a refresh): what failed, and Retry. */

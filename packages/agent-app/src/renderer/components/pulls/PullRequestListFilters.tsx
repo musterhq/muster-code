@@ -56,7 +56,7 @@ const CHECKS_OPTIONS: ReadonlyArray<PullRequestFilterOption<string>> = [
 // ---------------------------------------------------------------------------
 // Menu plumbing
 
-function MenuShell({trigger, label, children, align = 'end', className = ''}: {trigger: ReactNode; label: string; children: ReactNode; align?: 'start' | 'end'; className?: string}) {
+export function MenuShell({trigger, label, children, align = 'end', className = ''}: {trigger: ReactNode; label: string; children: ReactNode; align?: 'start' | 'end'; className?: string}) {
   return <Menu.Root>
     <Menu.Trigger className="pulls-tool" aria-label={label}>{trigger}</Menu.Trigger>
     <Menu.Portal><Menu.Positioner side="bottom" align={align} sideOffset={4} className="ui-menu-positioner">
@@ -64,7 +64,7 @@ function MenuShell({trigger, label, children, align = 'end', className = ''}: {t
     </Menu.Positioner></Menu.Portal>
   </Menu.Root>;
 }
-function Submenu({trigger, children}: {trigger: ReactNode; children: ReactNode}) {
+export function Submenu({trigger, children}: {trigger: ReactNode; children: ReactNode}) {
   return <Menu.SubmenuRoot>
     <Menu.SubmenuTrigger className="pulls-menu-sub">{trigger}<ChevronRight size={13} aria-hidden="true" className="pulls-menu-chevron"/></Menu.SubmenuTrigger>
     <Menu.Portal><Menu.Positioner side="right" align="start" sideOffset={2} className="ui-menu-positioner">
@@ -72,7 +72,7 @@ function Submenu({trigger, children}: {trigger: ReactNode; children: ReactNode})
     </Menu.Positioner></Menu.Portal>
   </Menu.SubmenuRoot>;
 }
-function RadioGroup<Value extends string>({label, value, options, onChange}: {label: string; value: Value; options: ReadonlyArray<PullRequestFilterOption<Value>>; onChange: (value: Value) => void}) {
+export function RadioGroup<Value extends string>({label, value, options, onChange}: {label: string; value: Value; options: ReadonlyArray<PullRequestFilterOption<Value>>; onChange: (value: Value) => void}) {
   return <Menu.RadioGroup value={value} onValueChange={next => { if (next !== value) onChange(next as Value); }}>
     <Menu.Group><Menu.GroupLabel className="ui-menu-label">{label}</Menu.GroupLabel>
       {options.map(option => <Menu.RadioItem key={option.value} value={option.value} disabled={option.unavailable !== undefined} title={option.unavailable}>
@@ -117,9 +117,14 @@ export function PullRequestSearchInput({value, busy, label, placeholder, inputRe
 }
 
 export function PullRequestSortMenu({value, onChange}: {value: PullRequestListSort; onChange: (sort: PullRequestListSort) => void}) {
-  return <MenuShell label="Sort" align="start" trigger={<><ArrowDownUp size={15} aria-hidden="true"/><span>Sort</span></>}>
-    <Menu.RadioGroup value={value} onValueChange={next => onChange(next as PullRequestListSort)}>
-      {SORT_OPTIONS.map(option => <Menu.RadioItem key={option.value} value={option.value}>
+  return <ListSortMenu value={value} options={SORT_OPTIONS} onChange={onChange}/>;
+}
+
+/** The Sort button and its choices; the Issues screen (#1331) gives its own. */
+export function ListSortMenu<Value extends string>({value, options, onChange, label = 'Sort'}: {value: Value; options: ReadonlyArray<PullRequestFilterOption<Value>>; onChange: (sort: Value) => void; label?: string}) {
+  return <MenuShell label={label} align="start" trigger={<><ArrowDownUp size={15} aria-hidden="true"/><span>Sort</span></>}>
+    <Menu.RadioGroup value={value} onValueChange={next => onChange(next as Value)}>
+      {options.map(option => <Menu.RadioItem key={option.value} value={option.value}>
         <option.Icon size={14} aria-hidden="true"/><span className="pulls-menu-text">{option.label}</span>
         <Menu.RadioItemIndicator className="pulls-menu-check"><Check size={13}/></Menu.RadioItemIndicator>
       </Menu.RadioItem>)}
@@ -136,7 +141,7 @@ function useDebounced<T>(value: T, ms: number): T {
   useEffect(() => { const timer = setTimeout(() => setHeld(value), ms); return () => clearTimeout(timer); }, [value, ms]);
   return held;
 }
-function useHostedOptions<T>(folderIds: readonly string[], kind: 'labels' | 'authors', query: string): {items: T[]; error: string | null; pending: boolean} {
+export function useHostedOptions<T>(folderIds: readonly string[], kind: 'labels' | 'authors', query: string): {items: T[]; error: string | null; pending: boolean} {
   const typed = query.trim().slice(0, 100);
   const sent = useDebounced(typed, OPTION_SEARCH_DEBOUNCE_MS);
   const [answer, setAnswer] = useState<{key: string; items: T[]; error: string | null}>();
@@ -152,7 +157,11 @@ function useHostedOptions<T>(folderIds: readonly string[], kind: 'labels' | 'aut
   return sent === typed && answer?.key === key ? {items: answer.items, error: answer.error, pending: false} : {items: [], error: null, pending: true};
 }
 
-function AuthorChoices({value, options, folderIds, onChange}: {value: string | undefined; options: ReadonlyArray<PullRequestAuthorFacet>; folderIds: readonly string[]; onChange: (author: string | undefined) => void}) {
+export function AuthorChoices({value, options, folderIds, onChange, searchLabel = 'Search authors', emptyLabel = 'No authors found', errorLabel = 'Couldn’t search authors on the host'}: {
+  value: string | undefined; options: ReadonlyArray<PullRequestAuthorFacet>; folderIds: readonly string[]; onChange: (author: string | undefined) => void;
+  /** The Issues screen's Assignee picker (#1331) says people. */
+  searchLabel?: string; emptyLabel?: string; errorLabel?: string;
+}) {
   const [query, setQuery] = useState('');
   const hosted = useHostedOptions<PullRequestActor>(folderIds, 'authors', query);
   const login = value?.toLowerCase() ?? '';
@@ -161,7 +170,7 @@ function AuthorChoices({value, options, folderIds, onChange}: {value: string | u
     ...pullRequestAuthorChoices(options, hosted.items, query).filter(option => option.actor.login.toLowerCase() !== login),
   ].slice(0, 30);
   return <>
-    <Menu.Input className="pulls-menu-search" autoFocus value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search authors" aria-label="Search authors"/>
+    <Menu.Input className="pulls-menu-search" autoFocus value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder={searchLabel} aria-label={searchLabel}/>
     <Menu.List>
       <Menu.RadioGroup value={value ?? ''} onValueChange={next => { if (String(next).toLowerCase() !== login) onChange(String(next) || undefined); }}>
         <Menu.RadioItem value=""><Layers size={14} aria-hidden="true"/><span className="pulls-menu-text">Anyone</span><Menu.RadioItemIndicator className="pulls-menu-check"><Check size={13}/></Menu.RadioItemIndicator></Menu.RadioItem>
@@ -170,13 +179,13 @@ function AuthorChoices({value, options, folderIds, onChange}: {value: string | u
           {option.mergedCount > 0 ? <span className="pulls-menu-aside">{option.mergedCount === 1 ? '1 merge loaded' : `${option.mergedCount} merges loaded`}</span> : null}
           <Menu.RadioItemIndicator className="pulls-menu-check"><Check size={13}/></Menu.RadioItemIndicator>
         </Menu.RadioItem>)}
-        {visible.length === 0 && !hosted.pending ? <Menu.Item disabled>{hosted.error === null ? 'No authors found' : 'Couldn’t search authors on the host'}</Menu.Item> : null}
+        {visible.length === 0 && !hosted.pending ? <Menu.Item disabled>{hosted.error === null ? emptyLabel : errorLabel}</Menu.Item> : null}
       </Menu.RadioGroup>
     </Menu.List>
   </>;
 }
 
-function LabelChoices({value, options, folderIds, onChange}: {value: ReadonlyArray<string>; options: ReadonlyArray<PullRequestLabelFacet>; folderIds: readonly string[]; onChange: (labels: ReadonlyArray<string>) => void}) {
+export function LabelChoices({value, options, folderIds, onChange}: {value: ReadonlyArray<string>; options: ReadonlyArray<PullRequestLabelFacet>; folderIds: readonly string[]; onChange: (labels: ReadonlyArray<string>) => void}) {
   const [query, setQuery] = useState('');
   const hosted = useHostedOptions<PullRequestLabel>(folderIds, 'labels', '');
   const selected = new Set(value.map(name => name.toLowerCase()));
@@ -250,8 +259,15 @@ export function PullRequestFiltersMenu({state, onState, involvement, onInvolveme
 
 /** The host menu: every host, or one. Shown as an icon only while a host is picked, like the upstream provider menu. */
 export function PullRequestHostMenu({host, hosts, onHost}: {host: string | undefined; hosts: readonly string[]; onHost: (host: string | undefined) => void}) {
-  return <MenuShell label="Filter by host" trigger={<><Plug2 size={15} aria-hidden="true"/><span>{host ?? 'All'}</span></>}>
-    <RadioGroup label="Host" value={host ?? ''} onChange={next => onHost(next || undefined)}
-      options={[{value: '', label: 'All hosts', Icon: Layers}, ...hosts.map(name => ({value: name, label: name, Icon: Plug2}))]}/>
+  return <ListOptionMenu label="Filter by host" groupLabel="Host" value={host ?? ''} triggerLabel={host ?? 'All'} onChange={next => onHost(next || undefined)}
+    options={[{value: '', label: 'All hosts', Icon: Layers}, ...hosts.map(name => ({value: name, label: name, Icon: Plug2}))]}/>;
+}
+
+/** One toolbar button with a single choice (the host menu; the Issues screen's tracker menu, #1331). */
+export function ListOptionMenu<Value extends string>({label, groupLabel, value, triggerLabel, options, onChange}: {
+  label: string; groupLabel: string; value: Value; triggerLabel: string; options: ReadonlyArray<PullRequestFilterOption<Value>>; onChange: (value: Value) => void;
+}) {
+  return <MenuShell label={label} trigger={<><Plug2 size={15} aria-hidden="true"/><span>{triggerLabel}</span></>}>
+    <RadioGroup label={groupLabel} value={value} onChange={onChange} options={options}/>
   </MenuShell>;
 }

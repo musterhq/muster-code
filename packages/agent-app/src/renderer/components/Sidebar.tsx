@@ -34,6 +34,7 @@ import {
   FolderOpen,
   GitBranch,
   GitPullRequest,
+  CircleDot,
   Layers,
   LayoutGrid,
   MailOpen,
@@ -74,6 +75,7 @@ import {
   openMemoryScreen,
   openAutomationsScreen,
   openPullsScreen,
+  openIssuesScreen,
   selectChat,
   updateChat,
   notifyError,
@@ -598,6 +600,7 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><BookOpen size={15}/><span>Memory</span></button>
         <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><Zap size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
         <button type="button" className={`tool-button${state.screen==='pulls'?' is-active':''}`} title="Pull requests across every folder" aria-current={state.screen==='pulls'?'page':undefined} onClick={()=>openPullsScreen()}><GitPullRequest size={15}/><span>Pull requests</span></button>
+        <button type="button" className={`tool-button${state.screen==='issues'?' is-active':''}`} title="Issues across every folder" aria-current={state.screen==='issues'?'page':undefined} onClick={()=>openIssuesScreen()}><CircleDot size={15}/><span>Issues</span></button>
         <HubEntry screen={state.screen} page="ledger" icon={<LedgerIcon size={15}/>} label={NAMES.ledger} title="Every agent turn: receipts, timeline and costs"/>
 
       </div>

@@ -8,6 +8,7 @@ What the user can do:
 - act on a commit in the history graph: copy it, check it out, branch from it, cherry-pick or revert it;
 - create branches and worktrees, commit, push, open a pull request and follow its CI checks.
 - browse the pull requests of every folder on one screen: search the host, filter, sort, save views, watch some, and open one beside the list.
+- browse the issues of every folder on one screen, grouped by tracker, and open one beside the list to comment, close or reopen it, edit it and change its labels and assignees.
 
 Boundaries:
 - Nothing is discarded, reset or force-pushed without a confirm.
@@ -37,6 +38,24 @@ Boundaries:
 | [MUS-SPEC-08-1331K](08-git-changes-and-review.md#mus-spec-08-1331k) | The read count during and after typing, and the words sent. | [`#1331 typing a search reads once after the pause, not on every keystroke`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-1331L](08-git-changes-and-review.md#mus-spec-08-1331l) | The prefetch timing, the opened pane and the current row. | [`#1331 resting on a row prefetches its pull request, and a click opens it beside the list`](../../../packages/agent-app/tests/pr-list-screen-dom.tsx) |
 | [MUS-SPEC-08-1331M](08-git-changes-and-review.md#mus-spec-08-1331m) | The screen, the folder it opens on and the unchanged tabs. | [`#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
+| [MUS-SPEC-08-1340A](08-git-changes-and-review.md#mus-spec-08-1340a) | Every state and involvement gives its terms, labels and assignee are quoted, and scope qualifiers are dropped. | [`#1331 the issue search query names the repository, the state, the involvement, labels, assignee and order, and drops scope qualifiers`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340B](08-git-changes-and-review.md#mus-spec-08-1340b) | Every field and every close reason, and the dropped pull request. | [`#1331 an issue row maps its state and close reason, author, assignees, labels and comment count; a pull request node is dropped`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340C](08-git-changes-and-review.md#mus-spec-08-1340c) | The request count and aliases, the per-repository error, the tracker and the Load more variables. | [`#1331 two repositories share one request with an alias each; a failing alias leaves the other; Load more follows its cursor`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340D](08-git-changes-and-review.md#mus-spec-08-1340d) | Request counts after each step. | [`#1331 an issue search is kept for 30 seconds, asked again on refresh, and a failed read is never kept`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340E](08-git-changes-and-review.md#mus-spec-08-1340e) | The mapped reactions, comments, links, events and both permission sets. | [`#1331 the issue detail maps reactions, comments, closing and mentioning pull requests, events and permissions`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340F](08-git-changes-and-review.md#mus-spec-08-1340f) | The requests sent, in order. | [`#1331 reading an issue is one GraphQL query, cached 30 seconds, and a write drops it`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340G](08-git-changes-and-review.md#mus-spec-08-1340g) | The REST bodies and the refusals. | [`#1331 state changes send the close reason, reopen, refuse to change a closed reason, and edits send only what changed`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340H](08-git-changes-and-review.md#mus-spec-08-1340h) | The write requests and their bodies. | [`#1331 labels and assignees are set by adding and removing the difference, and an assignee GitHub skipped is reported`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340I](08-git-changes-and-review.md#mus-spec-08-1340i) | The tracker list, both refusals and the command names. | [`#1331 a GitLab folder is named as a tracker issues are not read from, and its issue commands are refused naming GitLab`](../../../packages/agent-app/tests/github-issues.test.ts) |
+| [MUS-SPEC-08-1340J](08-git-changes-and-review.md#mus-spec-08-1340j) | The search input, group headers, row order, assignees, comments, labels and glyphs. | [`#1331 the Issues screen lists every folder’s issues grouped by tracker, with labels, assignees, comments and closed glyphs`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
+| [MUS-SPEC-08-1340K](08-git-changes-and-review.md#mus-spec-08-1340k) | The queries sent, each state’s copy and buttons, and the dimmed snapshot. | [`#1331 filters, order and the debounced search reach the query; empty, no-match, tracker-error and failed states say what happened`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
+| [MUS-SPEC-08-1340L](08-git-changes-and-review.md#mus-spec-08-1340l) | The ghost, the loaded panel and the error panel. | [`#1331 a row opens its issue beside the list: the row stands in while it loads, then the full issue; a failed read offers Retry and Open on GitHub`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
+| [MUS-SPEC-08-1340M](08-git-changes-and-review.md#mus-spec-08-1340m) | The menu items, the writes sent, the toast and the saved title. | [`#1331 the state menu closes with a reason or reopens, the title edits inline, and a refused change says why`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
+| [MUS-SPEC-08-1340N](08-git-changes-and-review.md#mus-spec-08-1340n) | The stored draft, the toast, the writes and the shown comment and label. | [`#1331 a failed comment keeps its draft, a posted one clears it, and the label picker writes its picks when it closes`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
+| [MUS-SPEC-08-1340O](08-git-changes-and-review.md#mus-spec-08-1340o) | Group order, rows, errors, Load more and both sort orders. | [`#1331 issues group per tracker in name order with their own errors and Load more; rows sort by the chosen time`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
+| [MUS-SPEC-08-1340P](08-git-changes-and-review.md#mus-spec-08-1340p) | Every returned value. | [`#1331 facets, event sentences, picker writes, state choices and saved views`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
+| [MUS-SPEC-08-1340Q](08-git-changes-and-review.md#mus-spec-08-1340q) | The chord, the palette entry and the sheet. | [`#1331 Go to Issues is in the palette and on g u, a chord no other screen uses`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
+| [MUS-SPEC-08-1340R](08-git-changes-and-review.md#mus-spec-08-1340r) | The chip’s label, the reverse lookup target and the palette opened by the button. | [`#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
 | [MUS-SPEC-08-1317A](08-git-changes-and-review.md#mus-spec-08-1317a) | The pane keeps head `aaa` with its counts, reports `bbb`, and the 409 merge on `aaa` reads "New commits were pushed…"; the merge on `bbb` succeeds. | [`#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317B](08-git-changes-and-review.md#mus-spec-08-1317b) | Each ordering picks the expected summary and the five titles match. | [`#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317C](08-git-changes-and-review.md#mus-spec-08-1317c) | Only Comment is offered to the author, the login is read only when asked, and each refusal reads as the plain sentence. | [`#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
@@ -1635,4 +1654,204 @@ Boundaries:
 - Test: `packages/agent-app/tests/resource-pane-components.tsx::#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`
 - Environment: Renderer suite (linkedom) with the production Git tab and store.
 - Known gaps: The sidebar item and the palette entry are not driven here.
+- Evidence: UNVERIFIED
+
+### Issues screen and issue detail (#1331)
+
+<a id="mus-spec-08-1340a"></a>
+#### MUS-SPEC-08-1340A: The issue search query names the repository, state, involvement, labels, assignee and order; words cannot leave the repository
+
+- Precondition: One repository; each state (open, closed, all), each involvement (everyone, assigned, authored, mentioned), Newest; labels with quotes and a non-string, an assignee with `@`, and words carrying `repo:`, `is:` and `org:`.
+- Action: Build the issue search query for each combination.
+- Expected result: Each query starts `is:issue repo:acme/widgets`, adds `is:open` or `is:closed` (none for all), `assignee:@me`, `author:@me` or `mentions:@me`, quoted `label:` and `assignee:` terms with quotes stripped, `sort:updated-desc` or `sort:created-desc`, then the words without their scope qualifiers. A repository name with a space is refused.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 the issue search query names the repository, the state, the involvement, labels, assignee and order, and drops scope qualifiers`
+- Environment: Node test runner; the production query builder in runtime/github-issues.ts.
+- Known gaps: The query is checked as text; GitHub’s own reading of it is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340b"></a>
+#### MUS-SPEC-08-1340B: An issue row maps its state and close reason; a pull request node is dropped
+
+- Precondition: GraphQL search nodes: an open issue with an author, an assignee, a label and three comments; closed as not planned; closed with no reason; a node whose URL is a pull request; a node with no author, assignees, labels or comments.
+- Action: Map each node to a list row, and each GitHub state and reason to an issue state.
+- Expected result: The open row carries every field; `CLOSED` + `NOT_PLANNED` is “Not planned”, `COMPLETED` “Completed”, `DUPLICATE` “Duplicate”, no reason plain “Closed”, and `REOPENED` is open. The pull request node gives no row; missing lists give none and a count of 0.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 an issue row maps its state and close reason, author, assignees, labels and comment count; a pull request node is dropped`
+- Environment: Node test runner; the production mapping in runtime/github-issues.ts.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340c"></a>
+#### MUS-SPEC-08-1340C: Two repositories share one issue search request; a failing alias leaves the other; Load more follows its cursor
+
+- Precondition: Two folders on `acme/widgets` and `acme/gadgets` (temporary git repositories, no network); a mocked GitHub that fails the `acme/gadgets` alias and gives `acme/widgets` a next page.
+- Action: Search issues, then Load more with the cursors returned.
+- Expected result: One GraphQL request with `r0` and `r1` and fifty rows each; the widgets row, a per-repository error for gadgets, the widgets cursor, the GitHub tracker naming both folders and the viewer. Load more sends only the widgets query with its cursor and returns the next row.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 two repositories share one request with an alias each; a failing alias leaves the other; Load more follows its cursor`
+- Environment: Node test runner; the production search in runtime/github-issues.ts with a mocked transport.
+- Known gaps: The tracker count is per folder, as the header reads it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340d"></a>
+#### MUS-SPEC-08-1340D: An issue search is kept for 30 seconds, asked again on refresh, and a failed read is never kept
+
+- Precondition: One folder; a mocked GitHub that first answers 502, then succeeds.
+- Action: Search, search again, refresh, change the words, and search after 31 seconds.
+- Expected result: The failure is not kept (the next search asks again); a good answer is reused; refresh, other words and 30 seconds later each ask again.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 an issue search is kept for 30 seconds, asked again on refresh, and a failed read is never kept`
+- Environment: Node test runner; the production cache in runtime/github.ts with a mocked transport and clock.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340e"></a>
+#### MUS-SPEC-08-1340E: The issue detail maps reactions, comments, linked pull requests, events and permissions
+
+- Precondition: A GraphQL issue closed as completed, triage permission: reactions (one with none), a visible and a hidden comment with an older-page cursor, a closing pull request, a pull request that only mentions the issue, labeled, assigned, renamed, cross-referenced, closed (not planned) and an unknown event; the same issue read by a reader while locked.
+- Action: Map the detail.
+- Expected result: Reactions nobody gave and the hidden comment are left out; the cursor and count are kept; the closing pull request leads with “closes this issue” and the mentioning one follows once; each event has its words and the reference its source; triage grants every action and the reader of a locked issue none. A missing issue reads “Not found on GitHub, or this account can’t see it.”
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 the issue detail maps reactions, comments, closing and mentioning pull requests, events and permissions`
+- Environment: Node test runner; the production mapping in runtime/github-issues.ts.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340f"></a>
+#### MUS-SPEC-08-1340F: Reading an issue is one GraphQL query, cached 30 seconds; a comment is posted and drops it
+
+- Precondition: One folder; a mocked GitHub answering the detail query and the comment POST.
+- Action: Read the issue twice, post a comment, read again; post an empty comment and read issue 0.
+- Expected result: The first read is one `query`, never a mutation; the second is served from the cache; the comment is `POST repos/acme/widgets/issues/11/comments` with the trimmed body; the next read asks again. An empty comment and issue 0 are refused before any request.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 reading an issue is one GraphQL query, cached 30 seconds, and a write drops it`
+- Environment: Node test runner; the production reads and writes in runtime/github-issues.ts with a mocked transport.
+- Known gaps: The list and detail polling that never writes is covered by the renderer reading only `github.issue.search` and `github.issue.get` on a timer.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340g"></a>
+#### MUS-SPEC-08-1340G: State changes send the close reason and reopen; a closed reason is never silently changed; edits send only what changed
+
+- Precondition: One folder; a mocked GitHub issue that starts open.
+- Action: Close as not planned, try to close as completed, reopen twice, edit the title, empty the description, and send a blank title and nothing.
+- Expected result: Closing sends `{state: closed, state_reason: not_planned}`; closing an already closed issue for another reason is refused with “GitHub cannot change why a closed issue was closed. Reopen it, then close it again.” and sends nothing; reopen sends `{state: open}` once; the title is trimmed; an empty description is sent; a blank title and an empty edit are refused.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 state changes send the close reason, reopen, refuse to change a closed reason, and edits send only what changed`
+- Environment: Node test runner; the production writes in runtime/github-issues.ts with a mocked transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340h"></a>
+#### MUS-SPEC-08-1340H: Labels and assignees are set by adding and removing the difference; an assignee GitHub skipped is reported
+
+- Precondition: One folder; a mocked GitHub issue with labels `bug` and `docs` and assignee `bob`, that cannot assign `stranger`.
+- Action: Set labels to `docs` + `good first issue`, assignees to `alice`, then `alice` + `stranger`, then the same labels again.
+- Expected result: Labels: one POST with the new label and one DELETE for `bug`; assignees: one POST for `alice` and one DELETE for `bob`; GitHub skipping `stranger` is reported; setting the same labels sends only the read. Names compare without case.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 labels and assignees are set by adding and removing the difference, and an assignee GitHub skipped is reported`
+- Environment: Node test runner; the production writes in runtime/github-issues.ts with a mocked transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340i"></a>
+#### MUS-SPEC-08-1340I: A GitLab folder is named as a tracker issues are not read from, and its issue commands are refused naming GitLab
+
+- Precondition: A GitHub folder and a GitLab folder (temporary repositories, no network).
+- Action: Search issues across both forges, and read and comment on an issue in the GitLab folder through the runtime domain.
+- Expected result: The GitHub rows come back with the GitHub tracker; GitLab is listed as `gitlab.com`, not configured, with “Issues on GitLab are not shown in Muster yet. Open the repository on GitLab to see them.”; its read and comment are refused with that message. Every issue command is a runtime command.
+- Test: `packages/agent-app/tests/github-issues.test.ts::#1331 a GitLab folder is named as a tracker issues are not read from, and its issue commands are refused naming GitLab`
+- Environment: Node test runner; the production cross-forge search and GitHub domain.
+- Known gaps: Bitbucket follows the same path and is not driven separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340j"></a>
+#### MUS-SPEC-08-1340J: The Issues screen lists every folder’s issues grouped by tracker
+
+- Precondition: A fake bridge with four issues on GitHub (open with labels, an assignee and comments; open with four labels; completed; not planned) and a GitLab tracker that cannot be read.
+- Action: Open the Issues screen.
+- Expected result: One search for every folder, open, everyone, fifty a page; headers “GitHub · github.com · 1 folder” and “GitLab · gitlab.com · 1 folder”, the GitLab note where its rows would be; rows recently updated first with assignee avatars, “3 comments”, three label chips then +1, and the open, completed and not-planned glyphs in their own tones.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the Issues screen lists every folder’s issues grouped by tracker, with labels, assignees, comments and closed glyphs`
+- Environment: Renderer suite (linkedom) with the production IssuesScreen and a fake window.muster bridge.
+- Known gaps: Avatars are checked by their labels, not their images.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340k"></a>
+#### MUS-SPEC-08-1340K: Filters, order and the debounced search reach the query; every empty and error state says what happened
+
+- Precondition: A fake bridge; saved preferences closed, assigned to me, Newest, label `bug`, assignee `bob`; then answers with no rows, a failed repository, a failed sign-in, no trackers, and a saved snapshot of the last visit.
+- Action: Open the screen with each; type a search one letter at a time; press Retry.
+- Expected result: The preferences reach the query; typing reads once after the pause and the words are kept; “Nothing matches that.”, “No issues under these filters.”, “acme/widgets: Can’t reach GitHub…” (and no empty line), “Could not load issues” with Retry and Open settings, and “No trackers to read” / “Add a folder whose remote is on a supported tracker.”; the snapshot paints at once, dimmed, until the first read answers.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 filters, order and the debounced search reach the query; empty, no-match, tracker-error and failed states say what happened`
+- Environment: Renderer suite (linkedom) with the production IssuesScreen and a fake window.muster bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340l"></a>
+#### MUS-SPEC-08-1340L: A row opens its issue beside the list, seeded from the row while it loads; a failed read offers Retry and Open on GitHub
+
+- Precondition: A fake bridge whose issue read waits, then answers; then fails with “Not found…”.
+- Action: Press a row; let the read answer; close; press it again with the read failing; press Retry.
+- Expected result: The ghost “Loading issue” shows the row’s number, repository, title and labels; then the description, the state menu “Issue state, Open”, reactions, “Linked pull requests … Closes this issue … #1” and the activity in time order; the row is current. The failed read shows “Could not load this issue”, the reason, Retry and Open on GitHub; Retry loads it.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 a row opens its issue beside the list: the row stands in while it loads, then the full issue; a failed read offers Retry and Open on GitHub`
+- Environment: Renderer suite (linkedom) with the production IssuesScreen and IssueDetailPanel.
+- Known gaps: The linked pull request opening beside the list is not pressed here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340m"></a>
+#### MUS-SPEC-08-1340M: The state menu closes with a reason or reopens; the title edits inline; a refused change says why
+
+- Precondition: A fake bridge with an open issue; the host refuses the reopen.
+- Action: Open the state menu and pick Not planned; refresh as closed and pick Reopen; edit the title, press Escape, edit again and save.
+- Expected result: An open issue offers Completed, Not planned and Duplicate, and Not planned sends `state: not-planned`; a closed issue offers only Reopen; the refusal reads “The state could not be changed. GitHub cannot change why…”; Escape cancels the edit and saving sends the new title, which then shows.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the state menu closes with a reason or reopens, the title edits inline, and a refused change says why`
+- Environment: Renderer suite (linkedom) with the production IssueDetailPanel and Base UI menus.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340n"></a>
+#### MUS-SPEC-08-1340N: A failed comment keeps its draft, a posted one clears it, and the label picker writes its picks when it closes
+
+- Precondition: A fake bridge whose first comment fails and whose second succeeds; the repository offers labels `bug` and `docs`.
+- Action: Type a comment, post it with ⌘Enter, post it again; open Change labels, pick `docs`, unpick `bug`, close the menu.
+- Expected result: The draft is kept per issue on this computer; the failure reads “The comment could not be posted. Not found…” and every word stays; the second post clears the box and the draft and the comment shows. Closing the picker sends one write with `labels: [docs]`, and the new label shows.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 a failed comment keeps its draft, a posted one clears it, and the label picker writes its picks when it closes`
+- Environment: Renderer suite (linkedom) with the production IssueCommentComposer and label picker.
+- Known gaps: The assignee picker takes the same path and is not driven separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340o"></a>
+#### MUS-SPEC-08-1340O: Issues group per tracker with their own errors and Load more; rows sort by the chosen time
+
+- Precondition: Rows on GitHub across two folders (one with no time), a per-repository error, a folder error no tracker claims, a GitHub cursor and a GitLab tracker that cannot be read.
+- Action: Group for Recently updated and for one host; sort for Newest.
+- Expected result: GitHub then GitLab; GitHub’s rows newest first with the untimed one last, its repository error and Load more; GitLab with no rows or Load more; the unclaimed error named by its folder; Newest orders by when each issue was opened; the tracker menu keeps one host.
+- Test: `packages/agent-app/tests/issue-list-logic.test.ts::#1331 issues group per tracker in name order with their own errors and Load more; rows sort by the chosen time`
+- Environment: Node test runner; the production list logic.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340p"></a>
+#### MUS-SPEC-08-1340P: Facets, event sentences, picker writes, state choices and saved views
+
+- Precondition: Rows with labels and assignees in mixed case; each event kind; picks in another order; each state; saved settings with unknown values.
+- Action: Collect the facets, word the events, compare the picks, list the state choices, clean the settings and compare saved views.
+- Expected result: Facets count without case, most used first; each event reads as upstream words it; equal picks write nothing; an open issue closes for a reason and a closed one only reopens; unknown settings are dropped; label order does not change a view, a changed view is marked modified, and issue views are stored apart from pull request views.
+- Test: `packages/agent-app/tests/issue-list-logic.test.ts::#1331 facets, event sentences, picker writes, state choices and saved views`
+- Environment: Node test runner; the production list logic and saved views.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340q"></a>
+#### MUS-SPEC-08-1340Q: Go to Issues is in the palette and on g u, a chord no other screen uses
+
+- Precondition: The palette commands, the g chords and the shortcuts sheet.
+- Action: Read them.
+- Expected result: `g u` goes to Issues; every g chord goes to one place, Inbox keeps `g i` and Pull requests `g m`; the palette has “Go to Issues” on `g u` and no two entries share a chord; the shortcuts sheet lists it.
+- Test: `packages/agent-app/tests/issue-list-logic.test.ts::#1331 Go to Issues is in the palette and on g u, a chord no other screen uses`
+- Environment: Node test runner; the production shortcut and palette tables.
+- Known gaps: The sidebar item is not pressed here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340r"></a>
+#### MUS-SPEC-08-1340R: The issue header shows Linked from n chats, and Link to chat opens the link palette
+
+- Precondition: A fake bridge whose reverse lookup (`chat.links.byTarget`) names two chats linking issue #11 of `acme/widgets`.
+- Action: Open the issue beside the list, then press Link to chat in its header.
+- Expected result: The header chip reads “Linked from 2 chats” and the lookup names `{kind: issue, host: github.com, repo: acme/widgets, number: 11}`; Link to chat opens the palette “Link issue to a chat”.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`
+- Environment: Renderer suite (linkedom) with the production IssueDetailPanel and the chat-link components.
+- Known gaps: Linking from the palette and the chip’s popover are covered by the chat links suite.
 - Evidence: UNVERIFIED
