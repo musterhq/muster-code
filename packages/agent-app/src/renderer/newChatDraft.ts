@@ -78,7 +78,7 @@ export async function submitNewChat():Promise<boolean> {
   draft={...closed};openedOver=chatId;
   for(const listener of listeners)listener();
   void selectChat(chatId);
-  // CHAT-06: another chat running in this checkout asks first (worktree / queue / run anyway / cancel).
+  // #1355: a new chat starts in this checkout with no question, even while another chat works here.
   const sent=await sendWithCheckoutGuard(chatId,{hasAttachments:false},at=>sendMessage(at,text));
   focusComposer();
   return sent;

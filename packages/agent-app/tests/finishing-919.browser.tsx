@@ -24,6 +24,8 @@ const reviewAgents=['editor','reviewer'].map(id=>({id,projectId:'dispatch',kind:
 let reviewRecord={...reviewTask,owner:{kind:'agent',id:'editor'},revision:7,dependencies:[],acceptance:'Confirm all three batches.',budgetMinutes:15,permissionMode:'read-only',ready:true};
 const reviewWrites:string[]=[];
 let withReports=false;
+// #1355: the checkout question only comes up when this chat and the running one both edited the same uncommitted file.
+let sharedEdit=false;
 const reportExample={body:'```html-report\n<h1>Order counts</h1>\n```',createdAt:reviewTask.createdAt};
 const listeners=new Set<(event:any)=>void>();
 window.muster = {
@@ -60,7 +62,8 @@ window.muster = {
       case 'chat.contextTelemetry': return {usedTokens:null,windowTokens:null,source:null,compacted:false,updatedAt:null};
       case 'providers.list': return [{id:'fixture',name:'Fixture',available:true,models:[{id:'fixture',name:'Fixture'}]}];
       case 'artifacts.sideChat.list': return {sideChats:[]};
-      case 'chat.editOwners': case 'git.changes': return [];
+      case 'chat.editOwners': return sharedEdit?chats.slice(0,3).map(row=>({path:'src/app.ts',chatId:row.id,title:row.title,status:row.status})):[];
+      case 'git.changes': return sharedEdit?[{path:'src/app.ts',status:'M'}]:[];
       case 'checkout.leases': return {leases:[]};
       case 'processes.list': case 'processes.attach': return {sessions:[]};
       case 'browser.status': case 'browser.open': return {owner:input.owner,profileId:'personal',url:'about:blank',title:'Browser',loading:false};
@@ -165,9 +168,12 @@ async function run() {
     for(const listener of listeners)listener({type:'snapshot',snapshot});
   };
   const mountGuard=()=>{
+    // A chat with history that edited the same file as the running one (a new chat never asks, #1355).
+    sharedEdit=true;
+    for(const listener of listeners)listener({type:'timeline',chatId:chat.id,items:[{id:'asked',chatId:chat.id,kind:'user',text:'Edit src/app.ts',createdAt:new Date().toISOString()}]});
     const host=document.createElement('div');document.body.appendChild(host);
     const root=createRoot(host);root.render(<guard.ParallelRunHost/>);
-    return ()=>{root.unmount();host.remove();};
+    return ()=>{root.unmount();host.remove();sharedEdit=false;for(const listener of listeners)listener({type:'timeline',chatId:chat.id,items:[]});};
   };
   const mountTask=async()=>{
     const {TaskView}=await import('../src/renderer/components/HubTask');

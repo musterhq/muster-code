@@ -24,7 +24,7 @@ Boundaries:
 | [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-938A](01-chat-and-composer.md#mus-spec-01-938a) | The transcript follows the composer at wide and split widths without losing the draft. | [`the chat and composer share a reading column as the workspace resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-95A](01-chat-and-composer.md#mus-spec-01-95a) | An imported Codex chat and an imported Claude Code chat each record the model and provider their own session ran, in the import note. | [`an imported chat records the model and provider its own session ran`](../../../packages/agent-app/tests/conversation-import.test.ts) |
-| [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat note shows the session model and provider as plain text, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
+| [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat header chip reads only "From <source>"; its tooltip names the session model and provider, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
 | [MUS-SPEC-01-554A](01-chat-and-composer.md#mus-spec-01-554a) | The message box has `dir="auto"`, so it follows the direction of what is typed (the draft here is Arabic). | [`the message field follows the direction of what is typed`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
 | [MUS-SPEC-01-554B](01-chat-and-composer.md#mus-spec-01-554b) | Every chat title in the sidebar has `dir="auto"`, including an Arabic title. | [`sidebar chat titles follow their own text direction`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
 | [MUS-SPEC-01-554C](01-chat-and-composer.md#mus-spec-01-554c) | Each of your messages in the transcript has `dir="auto"`, for an Arabic message and an English one. | [`each user message takes its text direction from its own first strong character`](../../../packages/agent-app/tests/chat-rtl-dom.tsx) |
@@ -70,6 +70,9 @@ Boundaries:
 | [MUS-SPEC-01-1265B](01-chat-and-composer.md#mus-spec-01-1265b) | The goal field, note and buttons compute the same styles as the chat goal editor. | [`the new-chat goal box uses the goal editor field, note and buttons of a chat`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 | [MUS-SPEC-01-1265C](01-chat-and-composer.md#mus-spec-01-1265c) | The running send button reads Queue Ctrl+Enter on Linux. | [`on Linux the send button names Ctrl+Enter, never the Mac key`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 | [MUS-SPEC-01-1318A](01-chat-and-composer.md#mus-spec-01-1318a) | The no-provider prompt is hidden while the chat works and for five minutes after its provider answered, and shown otherwise when nothing is ready. | [`the composer never asks to enable a provider while the chat runs or right after its provider answered`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-01-1357A](01-chat-and-composer.md#mus-spec-01-1357a) | A new chat opens on the last model and effort picked, until the Settings default changes. | [`a new chat opens on the model and effort last picked, until the Settings default changes`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
+| [MUS-SPEC-01-1357B](01-chat-and-composer.md#mus-spec-01-1357b) | A folder default wins over the last pick in its folder. | [`a folder default still wins over the last pick in its folder`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
+| [MUS-SPEC-01-1356A](01-chat-and-composer.md#mus-spec-01-1356a) | Memory a turn used is one row of its work log, never a caption above the reply. | [`memory use sits in the turn’s work log as one row, never as a caption above the reply`](../../../packages/agent-app/tests/memory-context-row-1356-dom.tsx) |
 
 ### Imported chats keep their own model
 
@@ -88,8 +91,8 @@ Boundaries:
 #### MUS-SPEC-01-95B: The imported-chat note shows the session model read-only
 
 - Precondition: An imported chat whose import note holds the model `gpt-6-codex` and the provider `openai`.
-- Action: Open the chat, and look at the note at the top.
-- Expected result: The note names the model and the provider as plain text. It has no button, input or menu for either. A note with no model records shows no model text.
+- Action: Open the chat, and look at the origin chip in the chat header.
+- Expected result: The chip reads only "From Codex", with no line of its own under the header. Its tooltip and accessible name name the model and the provider. It has no button, input or menu for either. A chip with no model recorded shows no model text.
 - Test: `packages/agent-app/tests/import-origin-dom.tsx::the imported chat note shows the session model and provider read-only`
 - Environment: DOM suite in linkedom; the real ImportOrigin component.
 - Known gaps: Does not render the whole chat screen.
@@ -575,7 +578,7 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 <a id="mus-spec-01-974a"></a>
 #### MUS-SPEC-01-974A: Refresh the checkout warning as runs settle
 
-- Precondition: A second chat tries to send in a busy folder.
+- Precondition: A chat that edited the same uncommitted file as a running chat in its folder tries to send. A new chat never asks (#1355).
 - Action: Interrupt the blocker, start a different sibling, finish it and confirm Send now.
 - Expected result: Only current blockers appear. The draft never sends silently, and confirmation sends exactly once.
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the checkout warning follows the current run and waits for confirmation when the checkout becomes free`
@@ -702,4 +705,37 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/provider-live-1318.test.ts::the composer never asks to enable a provider while the chat runs or right after its provider answered`
 - Environment: Node test runner; the pure rule the composer uses; no DOM.
 - Known gaps: The composer's use of the rule is read, not rendered, by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1357a"></a>
+#### MUS-SPEC-01-1357A: A new chat opens on the last model and effort picked
+
+- Precondition: Settings › General's default model is Advisor with no effort, and nothing has been picked yet.
+- Action: Open New chat, pick Fable at High and send. Open New chat again and send without picking. Then change the Settings default and open New chat.
+- Expected result: Before any pick the draft shows Advisor. The second draft opens on Fable · High, and its chat runs its first message on Fable at High. After the Settings default changes, the draft shows that default again.
+- Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a new chat opens on the model and effort last picked, until the Settings default changes`
+- Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
+- Known gaps: Picks made in a chat's composer are checked in composer-components, not in this flow.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1357b"></a>
+#### MUS-SPEC-01-1357B: A folder default wins over the last pick in its folder
+
+- Precondition: A model was picked last, and the target folder has its own default model.
+- Action: Open New chat in that folder, then remove the folder default.
+- Expected result: The draft shows the folder default. Without it, the draft shows the last pick again.
+- Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a folder default still wins over the last pick in its folder`
+- Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
+- Known gaps: Project defaults follow the same rule and are covered by the unit test only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1356a"></a>
+#### MUS-SPEC-01-1356A: Memory a turn used sits in its work log, not above the reply
+
+- Precondition: A chat has a prose-only turn and a turn that ran a command, and recalled notes joined both runs ("Context from Memory (5)").
+- Action: Open the chat, then fold and reopen the latest turn's work log.
+- Expected result: No "Context from Memory" caption shows above either reply. The prose-only turn shows no work log for it. The open work log lists one "Context from Memory (5)" row, naming the recalled notes on hover, and folding hides it.
+- Test: `packages/agent-app/tests/memory-context-row-1356-dom.tsx::memory use sits in the turn’s work log as one row, never as a caption above the reply`
+- Environment: linkedom DOM with the real transcript and runtime store rows; the bridge is faked.
+- Known gaps: No layout: row heights are fixed by the test.
 - Evidence: UNVERIFIED

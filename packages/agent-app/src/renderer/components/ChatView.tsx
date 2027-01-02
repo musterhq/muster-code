@@ -3,7 +3,7 @@ import {ProjectConversation,GroupReply,TeamFaces,LinkedThread} from './ProjectCo
 import {AssistantProfile} from './AssistantHome';
 import {InlineSession} from './ComputerPip';
 import {followReplyPull} from '../chatLinks';
-import { ArrowUp, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
+import { ArrowUp, BookOpen, ChevronDown, Check, FileText, Folder, X } from 'lucide-react';
 import {CompareChip} from './CompareChip';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import React, {
@@ -56,7 +56,7 @@ import {WakeEventRow} from './WakeEventRow';
 import {ReasoningRow} from './ReasoningRow';
 import {TurnFileChanges} from './TurnFileChanges';
 import {LaterEditsContext,laterEdits} from '../turnFileChanges';
-import {describeTurns,foldable,rowStart} from './turnStatusModel';
+import {describeTurns,foldable,foldedRow,rowStart} from './turnStatusModel';
 import {dividerLabel,dividerRows} from '../dayDividers';
 import {modelChangeLabel,modelChangeRows,type RanWith} from '../modelMarkers';
 import {attachmentPreview} from '../timelineBridge';
@@ -168,8 +168,22 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
     case 'notice':
       if (item.data?.kind === 'compaction') return <CompactionRow item={item}/>;
       if (item.data?.kind === 'delegated-task' || item.data?.kind === 'delegated-from') return <DelegationRow item={item}/>;
+      if (item.data?.kind === 'context-sources') return <ContextSourcesRow item={item}/>;
       return <div className="timeline-notice">{item.text}</div>;
   }
+}
+
+/** #1356: the context a run used (recalled notes, directives, project context), as one row of the turn's work log. */
+function ContextSourcesRow({item}:{item:TimelineItem}):React.ReactElement {
+  const sources=Array.isArray(item.data?.sources)?item.data.sources.filter((source):source is string=>typeof source==='string'):[];
+  const subject=sources.length?sources.join(', '):item.text.replace(/^Context from\s*/,'');
+  const texts=Array.isArray(item.data?.texts)?item.data.texts.filter((text):text is string=>typeof text==='string'):[];
+  return <div className="tool-row-card kind-context context-sources-row" data-testid="context-sources-row" title={texts.length?texts.join('\n'):undefined}>
+    <div className="tool-row-head">
+      <span className="tool-glyph" aria-hidden="true"><BookOpen size={15} strokeWidth={1.6}/></span>
+      <span className="tool-row-text"><span className="tool-row-state">Context from</span> <span className="tool-row-subject">{subject}</span></span>
+    </div>
+  </div>;
 }
 
 /** Row callbacks are rebuilt every render but only close over ids that are part of the row; compare what they expose. */
@@ -306,7 +320,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
   // #1354: a finished turn folds quietly into "Worked for 7s ›", the latest one too, unless the reader opened it.
   const isTurnOpen=(id:string)=>turnOpen[id]??turnDisclosures.get(id)??false;
   const setTurn=useCallback((id:string,open:boolean)=>{rememberTurn(id,open);setTurnOpen(prev=>prev[id]===open?prev:{...prev,[id]:open});},[]);
-  const folded=(index:number)=>{const row=rows[index];if(!foldable(row))return false;const turn=turnModel.turns.get(turnModel.rowTurn[index]??'');return !!turn&&turn.complete&&turn.work>0&&!isTurnOpen(turn.id);};
+  const folded=(index:number)=>{const row=rows[index];if(!foldable(row))return false;const turn=turnModel.turns.get(turnModel.rowTurn[index]??'');return foldedRow(row,turn,!!turn&&isTurnOpen(turn.id));};
   const foldedRef=useRef(folded);foldedRef.current=folded;
   const rowsRef=useRef(rows);rowsRef.current=rows;
   const turnsRef=useRef(turns);turnsRef.current=turns;
@@ -653,12 +667,12 @@ export function ChatView(): React.ReactElement {
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
         {chat.assistant?<AssistantProfile key={chat.id} chat={chat}/>:<ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>}
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
+        {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
         <TeamFaces/>
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}
       </header>
       {chat.originChatId&&(()=>{const origin=state.snapshot?.chats.find(c=>c.id===chat.originChatId);return <ForkOrigin title={origin?.title} onOpen={origin?()=>void selectChat(origin.id):undefined}/>;})()}
-      {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
       <RecoveryNotice key={`${chat.id}:${chat.providerThreadId ?? ""}:${chat.providerTurnId ?? ""}:${chat.recovery?.kind ?? ""}`} chat={chat} onRetry={retryId?()=>retryTurn(chat.id,retryId):undefined}/>
       {timeline.phase === 'loading' || timeline.phase === 'idle' ? (
         <div className="chat-loading" role="status">

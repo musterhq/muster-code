@@ -288,7 +288,7 @@ function ResourceLaunchers({draft}: {draft?: {folderId?: string; projectId?: str
   const reasons: string[] = [];
   // NAV-13: a folderless chat names where work runs instead of inventing a repository; attaching one is explicit.
   const missing = !!state.snapshot?.folders.some(f => f.id === folderId && f.missing);
-  if (missing) reasons.push(draft ? 'That folder is missing. Pick another to browse its files and changes.' : 'This chat’s folder is missing. Relink it from the sidebar to browse its files and changes.');
+  if (missing) reasons.push(draft ? 'That folder is missing. Pick another to browse its files and changes.' : 'This chat’s folder was moved or deleted, so its files and changes can’t be shown.');
   else if (!folder) reasons.push(draft ? 'Attach a folder to browse its files and changes.' : 'Files and Changes appear when the chat has a folder.');
   if (chat && !chat.folderId) reasons.push('Terminal opens in this chat’s private scratch folder, not in your files.');
   if (!chat && draft) reasons.push('Terminal opens once the chat starts.');

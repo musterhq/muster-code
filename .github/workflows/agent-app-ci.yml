@@ -189,13 +189,16 @@ jobs:
           MUSTER_TEST_SANDBOX: "1"
         run: npm test
 
-  # Three runners split the unit test files (node --test-shard); the checks that only need to run once run on shard 1.
+  # Two runners split the unit test files (node --test-shard); the checks that only need to run once run on shard 1.
   # verify reads the combined result of every shard, so the required check is unchanged (#1219).
+  # macOS runners are scarce on the free plan, so pull requests skip them: they run on main and release pushes, and on a
+  # manual run (workflow_dispatch) of any branch that wants them before merging.
   macos-tests:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -260,7 +263,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      # The full suite exercises desktop Chrome, system folders and PTY process groups. Each shard runs every third file.
+      # The full suite exercises desktop Chrome, system folders and PTY process groups. Each shard runs every other file.
       - name: Unit tests
         env:
           MUSTER_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -286,5 +289,8 @@ jobs:
           FRAPPE_RESULT: ${{ needs.frappe-offline-tests.result }}
           SERVER_RESULT: ${{ needs.server-tests.result }}
           MAC_RESULT: ${{ needs.macos-tests.result }}
+          EVENT: ${{ github.event_name }}
         run: |
+          # A pull request skips macOS on purpose; everywhere else it has to pass.
+          if [ "$EVENT" = pull_request ] && [ "$MAC_RESULT" = skipped ]; then MAC_RESULT=success; fi
           test "$LINUX_RESULT" = success && test "$ENTERPRISE_RESULT" = success && test "$FRAPPE_RESULT" = success && test "$SERVER_RESULT" = success && test "$MAC_RESULT" = success
