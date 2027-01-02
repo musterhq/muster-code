@@ -160,8 +160,8 @@ export function IssuesScreen(): React.ReactElement {
       hostMenu={(data?.trackers.length ?? 0) > 0 || preferences.host ? <IssueTrackerMenu host={preferences.host} trackers={data?.trackers ?? []} onHost={host => setPreferences({...preferences, host})}/> : null}
       listBody={body}/>
     {selection?.kind === 'issue' && <aside className="pulls-detail issues-detail" aria-label={`Issue #${selection.row.number}`}>
-      <header className="pulls-detail-head">
-        <span className="pulls-detail-tab"><CircleDot size={12} aria-hidden="true"/>#{selection.row.number}</span>
+      <header className="issues-detail-head">
+        <span className="issues-detail-tab"><CircleDot size={12} aria-hidden="true"/>#{selection.row.number}</span>
         <button type="button" className="icon-button" aria-label="Close issue" title="Close issue" onClick={closeDetail}><X size={15}/></button>
       </header>
       <div className="pulls-detail-body">

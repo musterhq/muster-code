@@ -27,7 +27,10 @@
 .issues-row-assignees .pulls-avatar.is-stacked + .pulls-avatar.is-stacked { margin-left: -4px; }
 .issues-row-comments { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .issues-screen .pulls-row-meta-status { flex: none; }
-.issues-screen .pulls-detail-tab { gap: 4px; }
+/* The issue panel's own top strip (the pull request view beside the list has its own chrome). */
+.issues-detail-head { position: relative; height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; -webkit-app-region: drag; }
+.issues-detail-head > * { -webkit-app-region: no-drag; }
+.issues-detail-tab { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius-6); background: var(--bg-hover); font-family: var(--mono); font-size: var(--fs-12); }
 
 /* The issue panel */
 .issue-panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
