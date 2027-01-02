@@ -66,7 +66,7 @@ import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserPro
 import {reconcileProviderTurn, type ReconciliationInput, type ReconciliationResult} from './provider-reconciliation.ts';
 import { ProjectTaskStore, type TaskStatus } from './project-tasks.ts';
 import { ChatQueue, QueueChangedError, queueActionAfter } from './chat-queue.ts';
-import { AutoResumeStore, LIMIT_MAX_ATTEMPTS, limitClass, NATIVE_CONTINUATION, RESTART_CONTINUATION, RESTART_CONTINUATION_CAP, RESTART_NATIVE_CONTINUATION, autoResumeTiming, autoResumeView, hasNativeSession, isChatFallback, isUsageLimit, MAX_CHAT_FALLBACKS, limitResumeAt, resetClock, type AutoResumeRow } from './auto-resume.ts';
+import { AutoResumeStore, LIMIT_MAX_ATTEMPTS, limitClass, NATIVE_CONTINUATION, STOPPED_CONTINUATION, resumableAfterStop, RESTART_CONTINUATION, RESTART_CONTINUATION_CAP, RESTART_NATIVE_CONTINUATION, autoResumeTiming, autoResumeView, hasNativeSession, isChatFallback, isUsageLimit, MAX_CHAT_FALLBACKS, limitResumeAt, resetClock, type AutoResumeRow } from './auto-resume.ts';
 import { liveProviderUsage } from './provider-usage.ts';
 import type { ProviderUsage } from '../shared/domains/providers-protocol.ts';
 import { PluginReloads, installedPlugin, lastTurn, pluginReloadNotice, turnAbout, turnMentions, type InstalledPlugin } from './plugin-reload.ts';
@@ -1032,7 +1032,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (defaults.providerId && defaults.model?.trim()) return { providerId: defaults.providerId, model: defaults.model.trim(), ...(defaults.effort ? { effort: defaults.effort } : {}) };
     return firstReadyModel(provider.info());
   }
-  async function send(chatId: string, prompt: string, requestId: string, skill?: string | string[], attachmentIds: string[] = [], invoked: {pluginIds?: string[]; effort?: ReasoningEffort; reuseUserItemId?: string; queued?: QueuedMessage; preserveDraft?: boolean; userData?: Record<string, unknown>} = {}) {
+  async function send(chatId: string, prompt: string, requestId: string, skill?: string | string[], attachmentIds: string[] = [], invoked: {pluginIds?: string[]; effort?: ReasoningEffort; reuseUserItemId?: string; queued?: QueuedMessage; preserveDraft?: boolean; userData?: Record<string, unknown>; /** Resume after an interrupt: the turn's own message is kept (no new bubble) and `prompt` is a hidden continuation. */ resume?: boolean} = {}) {
     // /compact is Muster's command in every chat type and provider: never a message for the model.
     if (isCompactCommand(prompt) && attachmentIds.length === 0 && skill === undefined) { await compactChat(chatId); return {runId: ''}; }
     // A compaction in flight settles first: the next turn goes to the compacted (or fresh) thread.
@@ -1122,7 +1122,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const digest = store.needsDigest(chatId) ? transcriptDigest(store.timeline(chatId), cwd, handoverBudget(handoverWindow)) : '';
     // #910: a thread the provider compacted keeps only its own summary of the chat: say every earlier request once, word for word.
     // A digest already carries them. A message sent again (a rerun of an earlier one) is not its own history.
-    const askHistory = () => { const items = store.timeline(chatId), at = invoked.reuseUserItemId ? items.findIndex(entry => entry.id === invoked.reuseUserItemId) : -1; return at < 0 ? items : items.slice(0, at); };
+    const askHistory = () => { const items = store.timeline(chatId), at = invoked.reuseUserItemId && !invoked.resume ? items.findIndex(entry => entry.id === invoked.reuseUserItemId) : -1; return at < 0 ? items : items.slice(0, at); };
     const asks = !digest && store.needsAsks(chatId) ? askLedger(askHistory(), askLedgerBudget(handoverWindow), item => keepLongAsk(chatId, item)) : '';
     // #1316: cards that lapsed across a restart are told to the agent once, with the next message that reaches it.
     const lapsed = store.untoldApprovals(chatId), lapsedNote = lapsed.length ? lapsedApprovalsNote(lapsed.map(approvalSubject)) : '';
@@ -1156,7 +1156,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     const fileLines = [attachedFileLines(files), blind ? `The user attached ${attachedImages.length === 1 ? 'an image' : `${attachedImages.length} images`} (${attachedImages.map(file => file.name).join(', ')}) that this model cannot view. Do not guess or describe ${attachedImages.length === 1 ? 'its' : 'their'} contents; tell the user you cannot see ${attachedImages.length === 1 ? 'it' : 'them'} if it matters.` : ''].filter(Boolean).join('\n');
     // #401: the message this turn answers. A retried message gets this run's record, and its old suggestion goes.
     const turnItem = invoked.reuseUserItemId ? store.item(invoked.reuseUserItemId) : store.lastUserItem(chatId);
-    if (invoked.reuseUserItemId && turnItem) { const {followUp: _old, ...kept} = turnItem.data ?? {}; store.updateItem(turnItem.id, turnItem.text, turnItem.status, {...kept, ranWith}); }
+    if (invoked.reuseUserItemId && turnItem) { const {followUp: _old, ...kept} = turnItem.data ?? {}; store.updateItem(turnItem.id, turnItem.text, turnItem.status, {...kept, ranWith, ...(invoked.resume ? {resumes: (typeof kept.resumes === 'number' ? kept.resumes : 0) + 1} : {})}); }
     // #147 phase 2: connect, find the route's CLI on the host and open the tools' connection. A route that cannot run there
     // (or a CLI that is missing) refuses the send with a sentence; it never runs on this computer instead.
     const remote = onHost ? await domainHooks.remoteAgent({chat, folder: folder!, provider: selectedProvider}) : undefined;
@@ -2989,6 +2989,24 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         autoResume.update(chatId, {state:'armed', resumeAt:new Date().toISOString()});
         await fireResume(chatId, true);
         return decorateChat(chatFor(chatId), goalsByChat().get(chatId), autoResume.get(chatId));
+      }
+      // Resume after the person stopped a turn (or a quit or update cut it short): the same provider session continues the
+      // same turn. No message is added to the transcript: the turn's own message is kept and the provider gets a hidden
+      // continuation (Claude Code resumes its session, Codex its thread, the others their saved conversation).
+      case 'chat.resume': {
+        const chatId = id(p.id), chat = chatFor(chatId), turn = store.lastUserItem(chatId);
+        if (runs.has(chatId) || busy(chat) || dispatching.has(chatId) || compactions.has(chatId)) throw new Error('This chat is already working.');
+        if (!resumableAfterStop(chat) || !turn) throw new Error('This chat has no interrupted turn to resume.');
+        const restart = autoResume.get(chatId);
+        const afterRestart = restart?.kind === 'restart';
+        if (restart) clearAutoResume(chatId);
+        // Messages queued behind the stopped turn run after the continuation, in order.
+        if (queue.paused(chatId)) queue.resume(chatId);
+        const native = hasNativeSession(chat);
+        const prompt = afterRestart ? (native ? RESTART_NATIVE_CONTINUATION : RESTART_CONTINUATION) : native ? NATIVE_CONTINUATION : STOPPED_CONTINUATION;
+        const result = await send(chatId, prompt, typeof p.requestId === 'string' ? id(p.requestId) : `resume-${randomUUID()}`, undefined, [], {reuseUserItemId: turn.id, resume: true, preserveDraft: true});
+        state();
+        return result;
       }
       case 'chat.fallbacks': {
         const chatId = id(p.id); chatFor(chatId);

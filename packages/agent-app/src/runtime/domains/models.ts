@@ -6,7 +6,9 @@ import {
   type ModelPolicy, type ModelPricing, type UsageReport, type UsageRow, type UsageTotals,
 } from '../../shared/model-catalog.ts';
 import type { BoundedList, ProjectTask } from '../../shared/protocol.ts';
-import { usageStep, type UsageCursor } from '../model-usage.ts';
+import { MODEL_REROUTED_EVENT, servedModelOf, usageStep, type UsageCursor } from '../model-usage.ts';
+import { readUsageGroups } from '../usage-groups.ts';
+import { chatUsageBreakdown, localDay, summarizeUsageGroups, ZERO_FIGURES, addFigures, type ChatModelUsage } from '../../shared/usage-summary.ts';
 import type { DomainContext, DomainModule } from './types.ts';
 
 export const MODEL_USAGE_SCHEMA = `
@@ -84,13 +86,33 @@ export function createModelsDomain(ctx: DomainContext): DomainModule {
     return d.requests > 0;
   };
 
+  /** The running turn of each chat, per served model: the chat popover shows it before the turn's ledger entry lands. */
+  const live = new Map<string, { rerouted?: string; rows: Map<string, ChatModelUsage>; cursor?: UsageCursor }>();
   const offEvent = ctx.hooks?.onProviderEvent?.(({ chat, method, params }) => {
+    const turn = live.get(chat.id);
+    if (method === MODEL_REROUTED_EVENT) { const to = servedModelOf(method, params); if (turn && to) turn.rerouted = to; return; }
     if (method !== 'thread/tokenUsage/updated') return;
-    if (record({ chatId: chat.id, providerId: chat.providerId ?? '', model: chat.model, ...(chat.projectId ? { projectId: chat.projectId } : {}), threadId: chat.providerThreadId ?? null, method, params }))
+    // A router's alias is recorded against the model that served the request, when the provider names it.
+    const served = servedModelOf(method, params) ?? turn?.rerouted;
+    if (turn) {
+      const step = usageStep(turn.cursor, method, params);
+      if (step) {
+        turn.cursor = step.cursor;
+        const d = step.delta, model = served ?? chat.model, k = `${chat.providerId ?? ''}\u0000${model}`, row = turn.rows.get(k) ?? { providerId: chat.providerId ?? 'unknown', model, figures: ZERO_FIGURES, served: Boolean(served) };
+        if (d.inputTokens || d.outputTokens) {
+          const pricing = effectivePricing(read(), chat.providerId ?? '', model, catalogPrice(chat.providerId ?? '', model)) ?? effectivePricing(read(), chat.providerId ?? '', chat.model, catalogPrice(chat.providerId ?? '', chat.model));
+          const cost = estimateCostUsd(d, pricing);
+          row.figures = addFigures(row.figures, { input: d.inputTokens, cached: d.cachedInputTokens, cacheWrite: d.cacheWriteTokens, output: d.outputTokens, reasoning: d.reasoningOutputTokens, tokens: d.inputTokens + d.outputTokens, costUsd: cost, unpricedTokens: cost === null ? d.inputTokens + d.outputTokens : 0, turns: row.figures.turns ? 0 : 1, requests: d.requests });
+          turn.rows.set(k, row);
+        }
+      }
+    }
+    if (record({ chatId: chat.id, providerId: chat.providerId ?? '', model: served ?? chat.model, ...(chat.projectId ? { projectId: chat.projectId } : {}), threadId: chat.providerThreadId ?? null, method, params }))
       ctx.emit({ type: 'modelUsageChanged', chatId: chat.id, ...(chat.projectId ? { projectId: chat.projectId } : {}) });
   });
   const offStart = ctx.hooks?.onRunStarted?.(async ({ chat }) => {
     runTasks.delete(chat.id);
+    live.set(chat.id, { rows: new Map() });
     if (!chat.projectId) return;
     try {
       const tasks = taskItems(await ctx.invoke('project.tasks.list', { projectId: chat.projectId }));
@@ -98,7 +120,7 @@ export function createModelsDomain(ctx: DomainContext): DomainModule {
       if (task) runTasks.set(chat.id, { taskId: task.id, projectId: chat.projectId });
     } catch { /* usage is still recorded against the chat and its Project */ }
   });
-  const offSettle = ctx.hooks?.onRunSettled?.(({ chat }) => { runTasks.delete(chat.id); });
+  const offSettle = ctx.hooks?.onRunSettled?.(({ chat }) => { runTasks.delete(chat.id); live.delete(chat.id); });
 
   const priced = (rows: UsageRowDb[]): UsageRow[] => {
     const policy = read();
@@ -174,7 +196,22 @@ export function createModelsDomain(ctx: DomainContext): DomainModule {
         return chatReport(chatId);
       },
       'models.usage.project': input => projectReport(id(input.projectId, 'project')),
+      'models.usage.summary': input => {
+        const days = typeof input.days === 'number' && Number.isInteger(input.days) && input.days >= 1 && input.days <= 366 ? input.days : 30;
+        const offset = typeof input.utcOffsetMinutes === 'number' && Number.isFinite(input.utcOffsetMinutes) && Math.abs(input.utcOffsetMinutes) <= 14 * 60 ? Math.round(input.utcOffsetMinutes) : 0;
+        const untilDay = localDay(Date.now(), offset), handle = db();
+        const { groups, truncated } = handle ? readUsageGroups(handle, { days, utcOffsetMinutes: offset, untilDay }) : { groups: [], truncated: false };
+        const titles = new Map<string, string>();
+        for (const chat of ctx.store?.snapshot?.().chats ?? []) titles.set(chat.id, chat.title);
+        return summarizeUsageGroups(groups, { days, untilDay, titles, truncated });
+      },
+      'models.usage.chatModels': input => {
+        const chatId = id(input.chatId, 'chat');
+        if (typeof ctx.store?.chat === 'function' && !ctx.store.chat(chatId)) throw new Error('Chat not found.');
+        const handle = db(), { groups } = handle ? readUsageGroups(handle, { chatId }) : { groups: [] };
+        return chatUsageBreakdown(chatId, groups, [...(live.get(chatId)?.rows.values() ?? [])]);
+      },
     },
-    dispose() { ctx.hooks.setContextWindowResolver?.(undefined); offEvent?.(); offStart?.(); offSettle?.(); runTasks.clear(); },
+    dispose() { ctx.hooks.setContextWindowResolver?.(undefined); offEvent?.(); offStart?.(); offSettle?.(); runTasks.clear(); live.clear(); },
   };
 }

@@ -980,7 +980,7 @@ export class AgentStore {
       options.within?.();
       const sets: Record<string, unknown> = { status: 'running', ...(options.preserveDraft ? {} : {draft:''}), error: null, providerTurnId: null, recovery: null };
       // Provisional name while the first turn runs; settleTitle() makes it final. Renamed chats keep their name, even 'New chat'.
-      if (chat.titleSource === 'default') { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
+      if (chat.titleSource === 'default') { const title = generateChatTitle(redactKnownSecrets(reused?.text ?? text)); if (title) sets.title = title; }
       this.updateChatRaw(chatId, sets);
       this.bumpVersion();
       return { runId, replay: false };

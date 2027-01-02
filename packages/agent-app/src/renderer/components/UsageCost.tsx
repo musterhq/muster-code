@@ -26,15 +26,6 @@ export function UsageTable({report, empty = 'No token usage reported yet.'}: {re
   </>;
 }
 
-/** Cumulative usage and cost for one chat (shown under the context meter, which reports occupancy, not billing). */
-export function ChatUsageSection({chatId}: {chatId: string}): React.ReactElement {
-  const {report, error} = useUsageReport('chat', chatId);
-  return <section className="usage-section" aria-label="Token usage and cost">
-    <h3>Usage &amp; cost</h3>
-    {error && !report ? <p className="usage-empty">Usage unavailable: {error}</p> : !report ? <p className="usage-empty">Loading…</p> : <UsageTable report={report} />}
-  </section>;
-}
-
 /** Project-wide model cost with per-task lines (PRJ-14). */
 export function ProjectCostSummary({projectId}: {projectId: string}): React.ReactElement {
   const {report, error} = useUsageReport('project', projectId);

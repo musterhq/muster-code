@@ -1,7 +1,7 @@
 import {usePastedKeys} from './PastedKeys';
 import {AgentPortrait} from './AgentPortrait';
 import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
-import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Clock, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, AtSign, Play, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Clock, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
 import { rememberModelPick } from '../lastModelPick';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -439,6 +439,15 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const outgoing = (value: string) => serializeContext(contextChips, value);
   /** Access and model may change mid-run (access from the turn's next tool call where the route allows, #1318; model next turn); plan mode waits for the run. */
   const settingsBlocked = sending || settingsChanging || modelChanging || recoveryNeeded;
+  // Resume after an interrupt (the reference app's composer Resume): the last turn was stopped and the composer is empty,
+  // so the send button continues that turn in the same provider session, without a new message.
+  const [resuming, setResuming] = useState(false);
+  const canResume = !running && !answer && !hasPayload && chat.status === 'interrupted' && !chat.archived && !recoveryNeeded && !sending;
+  const resumeTurn = async () => {
+    if (resuming || !canResume) return;
+    setResuming(true);
+    try { await invoke('chat.resume', { id: chat.id }); } catch (cause) { notifyError(cause); } finally { setResuming(false); }
+  };
   const choicesDisabled = running || settingsBlocked;
   const currentProvider = chat.providerId ?? '';
 
@@ -682,6 +691,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       return;
     }
     if (noProvider) { setConnectAsk(true); return; }
+    if (canResume && !composing.current) { void resumeTurn(); return; }
     if (!hasPayload || composing.current || sending || modelPending.current || settingsPending.current || chat.archived || recoveryNeeded) return;
     if (staging) { flash('Waiting for attachments to finish uploading'); return; }
     // /compact is Muster's own command: it runs here (or waits), and is never sent to the model.
@@ -1499,6 +1509,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
             ? <button data-testid="composer-primary" type="button" className="composer-stop is-stopping" aria-label={forceStop ? 'Force stop' : 'Stopping run'} disabled={!forceStop} title={forceStop ? 'The run has not stopped yet. Stop it again.' : 'Stopping…'} onClick={() => void stopChat(chat.id)}>
               <LoaderCircle size={26} className="composer-stop-ring composer-spin" aria-hidden="true" /><Square size={10} fill="currentColor" />{forceStop && <span>Force stop</span>}</button>
             : <Tip label="Stop"><button data-testid="composer-primary" type="button" className="composer-stop" aria-label="Stop" onClick={() => void stopChat(chat.id)}><Square size={11} fill="currentColor" /></button></Tip>
+            : canResume || resuming ? <Tip label={resuming ? 'Resuming…' : 'Resume where it stopped (Enter)'}><button data-testid="composer-primary" type="button" className="composer-send is-resume" aria-label={resuming ? 'Resuming' : 'Resume where it stopped'} data-action="resume" disabled={resuming || modelChanging || settingsChanging} onClick={() => void resumeTurn()}>{resuming ? <LoaderCircle size={15} className="composer-spin" /> : <Play size={13} fill="currentColor" strokeWidth={2.25} />}</button></Tip>
             : continuingGoal ? <Tip label="Continuing goal…"><button data-testid="composer-primary" type="button" className="composer-send is-continuing" aria-label="Continuing goal…" disabled><LoaderCircle size={15} className="composer-spin" /></button></Tip>
             : <Tip label={recoveryNeeded ? 'Check the existing provider attempt before sending again' : chat.archived ? 'Restore this chat before sending' : sending ? 'Sending message…' : staging ? 'Waiting for attachments to upload' : sendError ? 'Retry message' : modEnter ? `Send (${MOD_ENTER}) · New line (Enter) · New chat in background (${ALT_ENTER})` : `Send (Enter) · New line (Shift+Enter) · New chat in background (${ALT_ENTER})`}><button data-testid="composer-primary" type="button" className="composer-send" aria-label={sending ? 'Sending' : modEnter ? `Send (${MOD_ENTER})` : 'Send (Enter)'}
              

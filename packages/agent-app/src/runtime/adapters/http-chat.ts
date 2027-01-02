@@ -94,10 +94,10 @@ async function turnBody(input: AdapterRunInput, memory: ConversationMemory, labe
   const visionNote = {told: false};
   // #842: one environment object for the whole turn, so a secret the person gives reaches the commands that follow.
   const runEnv = input.requestSecret ? {...(input.env ?? {})} : input.env;
-  const usages: Array<{inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalTokens?: number}> = [];
+  const usages: Array<{inputTokens?: number; cachedInputTokens?: number; outputTokens?: number; totalTokens?: number; model?: string}> = [];
   /** #1293: each round is its own billed request that re-sends the conversation, so each is reported as it was: the ledger,
    *  budgets and goals add every round's input (and cached input and output), and the context meter keeps the latest. */
-  const reportUsage = () => { for (const usage of usages.splice(0)) input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: usage}}); };
+  const reportUsage = () => { for (const {model, ...usage} of usages.splice(0)) input.onEvent('thread/tokenUsage/updated', {threadId, turnId, tokenUsage: {last: usage, ...(model ? {model} : {})}}); };
   const deadline = Date.now() + TURN_DEADLINE_MS;
   const used: string[] = [];
   const toolTrace: string[] = [];
@@ -274,7 +274,7 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
       await delay(wait, undefined, {signal: input.signal});
     }
   }, async (response, emit) => {
-    let usage: Record<string, unknown> | undefined;
+    let usage: Record<string, unknown> | undefined, answeredBy: string | undefined;
     const pending = new Map<number, ToolCall>();
     let argumentBytes = 0, complete = false;
     for await (const {data} of sseEvents(response.body!)) {
@@ -284,6 +284,7 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
       if (chunk.error) throw new Error(`${options.label} error: ${typeof chunk.error.message === 'string' ? chunk.error.message.slice(0, 300) : 'stream failed'}`);
       // #1226: OpenRouter names the model that answered on every chunk. Another model than the chosen one is said once a turn.
       if (!switched && 'provider' in routed) { const answered = substitutedModel(input.model, chunk.model); if (answered) { switched = true; input.onEvent(MODEL_SUBSTITUTED_EVENT, {requested: input.model, answered, label: options.label}); } }
+      if (typeof chunk.model === 'string' && chunk.model.trim()) answeredBy = chunk.model.trim().slice(0, 200);
       const reason = chunk.choices?.[0]?.finish_reason;
       if (reason === 'stop' || reason === 'tool_calls' || reason === 'function_call') complete = true;
       const delta = chunk.choices?.[0]?.delta;
@@ -302,6 +303,8 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
       }
       if (reason === 'length' || reason === 'content_filter') throw new Error('The provider cut the reply short before completion. Review the partial output before retrying.');
       if (chunk.usage) { const cached = chunk.usage.prompt_tokens_details?.cached_tokens; usage = {inputTokens: chunk.usage.prompt_tokens, ...(typeof cached === 'number' && cached > 0 ? {cachedInputTokens: cached} : {}), outputTokens: chunk.usage.completion_tokens, totalTokens: chunk.usage.total_tokens}; }
+      // The served model rides with the usage it billed (a router's alias names its real model on each chunk).
+      if (usage && answeredBy) usage.model = answeredBy;
     }
     // A clean socket close can still truncate a reply, even after syntactically valid tool arguments.
     if (!complete) throw new Error('The stream ended before completion. The provider may have received the request. Review the partial output before retrying.');
@@ -334,20 +337,20 @@ export function anthropicAdapter(options: Omit<HttpOptions, 'endpoint' | 'label'
       headers: {'content-type': 'application/json', accept: 'text/event-stream', 'x-api-key': options.apiKey() ?? '', 'anthropic-version': '2023-06-01'},
       body: body()});
   }, async (response, emit) => {
-    let input_tokens: unknown, output_tokens: unknown, complete = false;
+    let input_tokens: unknown, output_tokens: unknown, complete = false, answeredBy: string | undefined;
     for await (const {event, data} of sseEvents(response.body!)) {
-      let payload: {type?: string; delta?: {type?: string; text?: unknown; thinking?: unknown}; message?: {usage?: {input_tokens?: unknown; output_tokens?: unknown}}; usage?: {output_tokens?: unknown}; error?: {message?: unknown}};
+      let payload: {type?: string; delta?: {type?: string; text?: unknown; thinking?: unknown}; message?: {model?: unknown; usage?: {input_tokens?: unknown; output_tokens?: unknown}}; usage?: {output_tokens?: unknown}; error?: {message?: unknown}};
       try { payload = JSON.parse(data); } catch { continue; }
       const type = payload.type ?? event;
       if (type === 'error') throw new Error(`${label} error: ${typeof payload.error?.message === 'string' ? payload.error.message.slice(0, 300) : 'stream failed'}`);
-      if (type === 'message_start') { input_tokens = payload.message?.usage?.input_tokens; output_tokens = payload.message?.usage?.output_tokens; }
+      if (type === 'message_start') { input_tokens = payload.message?.usage?.input_tokens; output_tokens = payload.message?.usage?.output_tokens; if (typeof payload.message?.model === 'string' && payload.message.model.trim()) answeredBy = payload.message.model.trim().slice(0, 200); }
       if (type === 'content_block_delta' && payload.delta?.type === 'text_delta' && typeof payload.delta.text === 'string') emit(payload.delta.text);
       if (type === 'content_block_delta' && payload.delta?.type === 'thinking_delta' && typeof payload.delta.thinking === 'string') input.onReasoning(payload.delta.thinking);
       if (type === 'message_delta' && payload.usage?.output_tokens !== undefined) output_tokens = payload.usage.output_tokens;
       if (type === 'message_stop') { complete = true; break; }
     }
     if (!complete) throw new Error('The stream ended before completion. The provider may have received the request. Review the partial output before retrying.');
-    return typeof input_tokens === 'number' ? {usage: {inputTokens: input_tokens, outputTokens: typeof output_tokens === 'number' ? output_tokens : 0}} : undefined;
+    return typeof input_tokens === 'number' ? {usage: {inputTokens: input_tokens, outputTokens: typeof output_tokens === 'number' ? output_tokens : 0, ...(answeredBy ? {model: answeredBy} : {})}} : undefined;
   }), ask(input.model)); }};
 }
 

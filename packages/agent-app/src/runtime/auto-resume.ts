@@ -57,6 +57,12 @@ export const RESTART_CAUTION = 'Before redoing anything, check whether your last
 export const RESTART_CONTINUATION = `Muster restarted while you were working; continue from where you stopped, check the current state of the files first. ${RESTART_CAUTION}`;
 /** After a limit (same session, or a fallback model given the earlier conversation). */
 export const NATIVE_CONTINUATION = 'Continue from where you stopped.';
+/** After the person stopped a turn, on a route without a native session: the model sees the conversation so far. */
+export const STOPPED_CONTINUATION = 'The user stopped your last turn partway and now asks you to continue it. Continue from where you stopped; do not start over or repeat work that is already done.';
+/** The person's Resume applies to a chat whose last turn was interrupted (a Stop, a quit or an update) and nothing since. */
+export function resumableAfterStop(chat: Pick<Chat, 'status' | 'archived' | 'recovery'>): boolean {
+  return chat.status === 'interrupted' && !chat.archived && chat.recovery?.kind !== 'recovery-needed';
+}
 /** A native session after a restart. */
 export const RESTART_NATIVE_CONTINUATION = `${NATIVE_CONTINUATION} ${RESTART_CAUTION}`;
 /** Restart-loop guard: at most this many automatic restart continuations per chat within the window. */

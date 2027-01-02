@@ -180,6 +180,8 @@ export interface WorkspaceComment { /** Only set on the actual local run reply. 
  *  imported Paperclip activity. They are never part of the chain (no seq, no hash), so `verify()` covers live receipts only. */
 export type LedgerSource = WorkspaceSource | 'history';
 export interface LedgerFile { path: string; status: 'added' | 'modified' | 'deleted'; before: string | null; after: string | null; added: number | null; removed: number | null }
+/** One served model's share of a turn (see LedgerEntry.servedModels). */
+export interface LedgerServedModel { model: string; tokens: { input: number; cached: number; output: number; reasoning: number; cacheWrite?: number }; requests: number; costUsd: number | null }
 export interface LedgerEntry {
   id: string; seq: number | null; source: LedgerSource; chatId: string | null; runId: string; taskId: string | null; projectId: string | null;
   trigger: string; agent: string; provider: string | null; model: string | null;
@@ -187,6 +189,9 @@ export interface LedgerEntry {
   tokens: { input: number; cached: number; output: number; reasoning: number; cacheWrite?: number } | null; costUsd: number | null;
   /** The cost is an estimate: a message's final token count never arrived, or cache writes were billed at the input rate because no cache-write price is known. */
   estimated?: true;
+  /** The models that actually served this turn, when the provider named them (a router alias resolves to its real models,
+   *  one line each with its own tokens, requests and cost). Absent: the provider did not say, so `model` served it all. */
+  servedModels?: LedgerServedModel[];
   tools: { name: string; count: number }[]; approvals: number;
   /** A linked server's run: `unfetched` means the list this receipt came from carries no tool data, so an empty `tools` is "not read yet", never "none recorded". Open the run to read it. Absent: the tools are known (a Muster turn, or a run whose tools were read). */
   toolsState?: 'unfetched';

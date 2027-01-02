@@ -327,6 +327,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.autoResume': {input: {id: string; resume: boolean}; output: Chat};
  /** #1239: continue, once, a chat interrupted when Muster quit or updated (Chat.resumable). */
  'chat.resumeInterrupted': {input: {id: string}; output: Chat};
+ /** Resume the interrupted last turn without a new message: the provider session continues the same turn (the send button's Resume). */
+ 'chat.resume': {input: {id: string; requestId?: string}; output: {runId: string}};
  /** #448: this chat's fallback models, in order; an empty list turns fallback off. A limited chat continues on the first one at once. */
  'chat.fallbacks': {input: {id: string; fallbacks: ChatFallback[]}; output: Chat};
  /** Codex `thread/compact/start` on the chat's live provider session; a timeline row tracks intent, completion and failure. */

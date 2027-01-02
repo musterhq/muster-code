@@ -124,7 +124,7 @@ export type FileBody = {native?: boolean; text: string; truncated: boolean; revi
 export interface AppState {
   /** Settings › Chat "Follow-up behavior": what Enter does while a turn runs (this Mac). */
   followUpMode: FollowUpMode;
-  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare' | 'pulls' | 'issues';
+  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare' | 'pulls' | 'issues' | 'usage';
   /** screen 'issues' (#1331): one folder to open the list on; taken once by the screen. */
   issuesFolderId?: string;
   /** Bumps on each openIssuesScreen, so a second visit with a folder re-applies it. */
@@ -1600,6 +1600,8 @@ export function openIssuesScreen(options: {folderId?: string} = {}): void {
   set({screen: 'issues', revealed: {}, issuesFolderId: options.folderId, issuesRequest: (state.issuesRequest ?? 0) + 1});
 }
 export function openAutomationsScreen(): void { openAssistantRoutine(); }
+/** Usage (route `usage`): tokens and cost by day, provider, served model and chat, and the rate-limit windows. */
+export function openUsageScreen(): void { set({ screen: 'usage', revealed: {} }); }
 export function openAssistantRoutine(assistantId?:string): void { set({ screen: 'automations', routineAssistantId:assistantId, revealed: {} }); void loadAutomations(true); }
 /** Inbox, Roster, Ledger, Outputs and task threads (#115). Which one is on screen lives in hubStore. */
 export function openHubScreen(): void { set({ screen: 'hub', revealed: {} }); }

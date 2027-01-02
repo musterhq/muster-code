@@ -46,6 +46,7 @@ import {
   Search,
   CircleUserRound,
   SlidersHorizontal,
+  ChartNoAxesColumn,
   SquarePen,
   Trash2,
   X,
@@ -73,6 +74,7 @@ import {
   openProjectsScreen,
   openMemoryScreen,
   openAutomationsScreen,
+  openUsageScreen,
   openPullsScreen,
   openIssuesScreen,
   selectChat,
@@ -707,6 +709,9 @@ export function Sidebar(): React.ReactElement {
         <UpdateFooterAction/>
         <button type="button" className="nav-footer-action" onClick={()=>openAppSettings('general')}>
           <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
+        </button>
+        <button type="button" className={`nav-footer-action${state.screen==='usage'?' is-active':''}`} aria-current={state.screen==='usage'?'page':undefined} title="Tokens, cost and limits by provider, model and chat" data-testid="nav-usage" onClick={openUsageScreen}>
+          <ChartNoAxesColumn size={15} aria-hidden="true"/><span>Usage</span>
         </button>
         {!isWebHost()&&<button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
           <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>

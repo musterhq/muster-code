@@ -12,9 +12,9 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import type { DatabaseSync } from 'node:sqlite';
-import type { LedgerEntry, LedgerFile } from '../shared/domains/paperclip-protocol.ts';
+import type { LedgerEntry, LedgerFile, LedgerServedModel } from '../shared/domains/paperclip-protocol.ts';
 import { addUsage, assumesCacheWriteRate, effectivePricing, estimateCostUsd, ZERO_USAGE, type ModelPricing, type UsageTotals } from '../shared/model-catalog.ts';
-import { usageStep, type UsageCursor } from './model-usage.ts';
+import { MODEL_REROUTED_EVENT, servedModelOf, usageStep, type UsageCursor } from './model-usage.ts';
 import { ReviewBaselineStore, snapshotTree } from './review-baseline.ts';
 import type { DomainContext } from './domains/types.ts';
 
@@ -168,7 +168,10 @@ export async function filesChanged(cwd: string, beforeTree: string | null, head?
 export const APPROVAL_SHOWN_EVENT = 'muster/approval/shown';
 export const TOOL_TYPES = new Set(['commandExecution', 'mcpToolCall', 'dynamicToolCall', 'fileChange', 'webSearch', 'imageView']);
 const MAX_OPEN_RUNS = 1000;
-interface Open { chatId: string; startedAt: number; cwd: string; /** HEAD when the turn started, read without blocking the start (#387). */ head: Promise<string | null>; usage: UsageTotals; /** A message's usage arrived before its final count (#663). */ partial?: true; cursor?: UsageCursor; tools: Map<string, number>; approvals: number; tests: number }
+interface Open { chatId: string; startedAt: number; cwd: string; /** HEAD when the turn started, read without blocking the start (#387). */ head: Promise<string | null>; usage: UsageTotals; /** A message's usage arrived before its final count (#663). */ partial?: true; cursor?: UsageCursor; tools: Map<string, number>; approvals: number; tests: number;
+  /** Usage per served model (the chat's own model when the provider did not name one). */ byModel: Map<string, UsageTotals>;
+  /** The provider named a served model at least once this turn. */ named?: true;
+  /** The model a Codex `model/rerouted` moved this turn to. */ rerouted?: string }
 /** How a tool shows in a Receipt: `server/tool` for MCP, `shell` for commands, else the item type. */
 export const toolName = (type: string, server: unknown, tool: unknown) => type === 'mcpToolCall' ? `${server ?? 'mcp'}/${tool ?? 'tool'}` : type === 'commandExecution' ? 'shell' : type;
 export const TEST_COMMAND = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|\bpytest\b|\bgo\s+test\b|\bcargo\s+test\b|\bnode\s+--test\b|\bvitest\b|\bjest\b|\bmake\s+test\b/;
@@ -193,14 +196,22 @@ export function attachTurnLedger(context: DomainContext, ledger: () => TurnLedge
     if (previous) release(previous);
     // Bound abandoned runs without timers or work on provider events. Evicted runs produce no partial receipts.
     if (open.size >= MAX_OPEN_RUNS) release(open.keys().next().value!);
-    open.set(run.runId, { chatId: run.chat.id, startedAt: Date.now(), cwd: run.cwd, head: run.cwd ? headCommit(run.cwd) : Promise.resolve(null), usage: { ...ZERO_USAGE }, tools: new Map(), approvals: 0, tests: 0 });
+    open.set(run.runId, { chatId: run.chat.id, startedAt: Date.now(), cwd: run.cwd, head: run.cwd ? headCommit(run.cwd) : Promise.resolve(null), usage: { ...ZERO_USAGE }, tools: new Map(), approvals: 0, tests: 0, byModel: new Map() });
     byChat.set(run.chat.id, run.runId);
   });
   const offEvent = hooks.onProviderEvent(event => {
     const runId = byChat.get(event.chat.id), turn = runId ? open.get(runId) : undefined;
     if (!turn) return;
+    if (event.method === MODEL_REROUTED_EVENT) { const to = servedModelOf(event.method, event.params); if (to) { turn.rerouted = to; turn.named = true; } return; }
     const step = usageStep(turn.cursor, event.method, event.params);
-    if (step) { turn.cursor = step.cursor; turn.usage = addUsage(turn.usage, step.delta); if (step.partial) turn.partial = true; return; }
+    if (step) {
+      turn.cursor = step.cursor; turn.usage = addUsage(turn.usage, step.delta); if (step.partial) turn.partial = true;
+      // A router's alias is billed to the model that served each request, when the provider names it.
+      const served = servedModelOf(event.method, event.params) ?? turn.rerouted;
+      if (served) turn.named = true;
+      if (step.delta.requests || step.delta.inputTokens || step.delta.outputTokens) { const key = served ?? event.chat.model ?? ''; turn.byModel.set(key, addUsage(turn.byModel.get(key) ?? { ...ZERO_USAGE }, step.delta)); }
+      return;
+    }
     if (event.method === APPROVAL_SHOWN_EVENT) { turn.approvals++; return; }
     if (event.method === 'item/started') {
       const item = (event.params.item ?? {}) as Record<string, unknown>, type = typeof item.type === 'string' ? item.type : '';
@@ -224,14 +235,22 @@ export function attachTurnLedger(context: DomainContext, ledger: () => TurnLedge
         const baseline = context.db().prepare('SELECT tree_sha FROM review_baselines WHERE run_id = ?').get(run.runId) as { tree_sha: string | null } | undefined;
         files = await filesChanged(turn.cwd, baseline?.tree_sha ?? null, { before: await turn.head, startedAt: turn.startedAt });
       } catch { files = null; }
-      const catalog = (() => { try { const provider = context.modelCatalog?.().providers.find(p => p.id === run.chat.providerId) as unknown as { models?: { id: string; pricing?: ModelPricing }[] } | undefined; return provider?.models?.find(m => m.id === run.chat.model)?.pricing; } catch { return undefined; } })();
+      const catalogPrice = (model: string | undefined) => { try { const provider = context.modelCatalog?.().providers.find(p => p.id === run.chat.providerId) as unknown as { models?: { id: string; pricing?: ModelPricing }[] } | undefined; return provider?.models?.find(m => m.id === model)?.pricing; } catch { return undefined; } };
+      const catalog = catalogPrice(run.chat.model);
       // The user's Settings price wins over the catalog's, as in Settings usage and the Dashboard (effectivePricing). Read
       // once at settlement, never on provider events; the cost is stamped into the chained entry, so a later price change
       // never rewrites a recorded turn. No price anywhere stays unknown (null), never $0.
-      let pricing: ModelPricing | null = catalog ?? null;
+      let pricing: ModelPricing | null = catalog ?? null, policy: Parameters<typeof effectivePricing>[0] | undefined;
       if (run.chat.providerId && run.chat.model) {
-        try { pricing = effectivePricing(await context.invoke('models.policy.get', {}), run.chat.providerId, run.chat.model, catalog); } catch { /* policy unreadable: the catalog price, if any */ }
+        try { policy = await context.invoke('models.policy.get', {}); pricing = effectivePricing(policy!, run.chat.providerId, run.chat.model, catalog); } catch { /* policy unreadable: the catalog price, if any */ }
       }
+      // Each served model is priced at its own price when one is known, else at the chat model's (a router alias often has none).
+      const servedModels: LedgerServedModel[] | undefined = turn.named && turn.byModel.size ? [...turn.byModel].map(([model, usage]) => {
+        let own: ModelPricing | null = catalogPrice(model) ?? null;
+        if (policy && run.chat.providerId) { try { own = effectivePricing(policy, run.chat.providerId, model, own ?? undefined); } catch { /* keep the catalog price */ } }
+        return { model, tokens: { input: usage.inputTokens, cached: usage.cachedInputTokens, output: usage.outputTokens, reasoning: usage.reasoningOutputTokens, ...(usage.cacheWriteTokens ? { cacheWrite: usage.cacheWriteTokens } : {}) }, requests: usage.requests, costUsd: estimateCostUsd(usage, own ?? pricing) };
+      }) : undefined;
+      const servedCost = servedModels && servedModels.every(entry => entry.costUsd !== null) ? servedModels.reduce((sum, entry) => sum + entry.costUsd!, 0) : null;
       const endedAt = new Date().toISOString();
       // A task run is the task's: its Roster owner, the task, trigger "task" (Costs, Timeline and task links key on these).
       const owner = run.chat.projectId && attribute ? await attribute({ chatId: run.chat.id, projectId: run.chat.projectId }).catch(() => null) : null;
@@ -239,7 +258,7 @@ export function attachTurnLedger(context: DomainContext, ledger: () => TurnLedge
         id: `${run.chat.id}:${run.runId}`, chatId: run.chat.id, runId: run.runId, taskId: owner?.taskId ?? null, projectId: run.chat.projectId ?? null,
         trigger: owner ? 'task' : run.chat.projectId ? 'project chat' : 'chat', agent: owner?.agent || run.chat.title || 'Agent', provider: run.chat.providerId ?? null, model: run.chat.model ?? null,
         tokens: { input: turn.usage.inputTokens, cached: turn.usage.cachedInputTokens, output: turn.usage.outputTokens, reasoning: turn.usage.reasoningOutputTokens, ...(turn.usage.cacheWriteTokens ? { cacheWrite: turn.usage.cacheWriteTokens } : {}) },
-        costUsd: estimateCostUsd(turn.usage, pricing), ...(turn.partial || assumesCacheWriteRate(turn.usage, pricing) ? { estimated: true as const } : {}), tools: [...turn.tools].map(([name, count]) => ({ name, count })), approvals: turn.approvals, tests: turn.tests,
+        costUsd: servedCost ?? estimateCostUsd(turn.usage, pricing), ...(servedModels ? { servedModels } : {}), ...(turn.partial || assumesCacheWriteRate(turn.usage, pricing) ? { estimated: true as const } : {}), tools: [...turn.tools].map(([name, count]) => ({ name, count })), approvals: turn.approvals, tests: turn.tests,
         files, startedAt: new Date(turn.startedAt).toISOString(), endedAt, durationMs: Date.now() - turn.startedAt, outcome: run.status,
       });
       onAppend?.(entry);

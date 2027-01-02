@@ -44,3 +44,21 @@ export function usageStep(stored: UsageCursor | undefined, method: string, param
   if (delta.inputTokens + delta.outputTokens <= 0) return { delta: { ...ZERO_USAGE }, cursor: nextCursor };
   return { delta: { ...delta, requests: 1 }, cursor: nextCursor, ...(usage.partial === true ? { partial: true as const } : {}) };
 }
+
+/** Codex app-server's notice that a turn moved to another model ({fromModel, toModel, reason}). */
+export const MODEL_REROUTED_EVENT = 'model/rerouted';
+const modelName = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : undefined;
+/**
+ * The model that actually served a usage report, when the provider named it. Adapters put it on `tokenUsage.model`
+ * (the Messages lane and HTTP routes read it from the response, Claude Code from each API message); a router's alias
+ * ("planner", "auto") then resolves to the real model per request. Undefined when the provider did not say
+ * (Codex app-server never does on `thread/tokenUsage/updated`).
+ */
+export function servedModelOf(method: string, params: unknown): string | undefined {
+  const p = record(params);
+  if (!p) return undefined;
+  if (method === MODEL_REROUTED_EVENT) return modelName(p.toModel);
+  if (method !== 'thread/tokenUsage/updated') return undefined;
+  const usage = record(p.tokenUsage);
+  return modelName(usage?.model) ?? modelName(record(usage?.last)?.model) ?? modelName(p.model);
+}

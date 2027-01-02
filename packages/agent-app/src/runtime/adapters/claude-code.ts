@@ -217,24 +217,29 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         return tokens.input === undefined && tokens.output === undefined ? null : tokens;
       };
       const fields = ['input', 'cached', 'cacheWrite', 'output'] as const;
-      let openMessage: {id: string; tokens: Tokens; final: boolean} | undefined, streamId: string | undefined;
+      let openMessage: {id: string; tokens: Tokens; final: boolean; model?: string} | undefined, streamId: string | undefined;
+      /** The model the API said served the latest parent message (a router's alias names its real model here). */
+      let servedModel: string | undefined;
       /** Messages already reported this turn: a late event for one adds nothing (the result reconciles). */
       const reportedIds = new Set<string>();
       let turnTokens = {input: 0, cached: 0, cacheWrite: 0, output: 0};
-      const emitUsage = (tokens: Tokens, flags: {partial?: true; reconciliation?: true}) => {
+      const emitUsage = (tokens: Tokens, flags: {partial?: true; reconciliation?: true}, model = servedModel) => {
         if (!fields.some(key => (tokens[key] ?? 0) > 0)) return;
         for (const key of fields) turnTokens[key] += tokens[key] ?? 0;
         const last = {...(tokens.input !== undefined ? {inputTokens: tokens.input, cachedInputTokens: tokens.cached ?? 0, ...(tokens.cacheWrite ? {cacheWriteTokens: tokens.cacheWrite} : {})} : {}), ...(tokens.output !== undefined ? {outputTokens: tokens.output} : {})};
         // A reconciliation is spend, not one request's context, so the context meter ignores it.
-        input.onEvent('thread/tokenUsage/updated', {threadId: sessionId, turnId, tokenUsage: {last, ...flags}});
+        input.onEvent('thread/tokenUsage/updated', {threadId: sessionId, turnId, tokenUsage: {last, ...flags, ...(model ? {model} : {})}});
       };
-      const flushUsage = () => { if (!openMessage) return; const done = openMessage; openMessage = undefined; if (done.id) reportedIds.add(done.id); emitUsage(done.tokens, done.final ? {} : {partial: true}); };
-      const observeUsage = (id: string | undefined, raw: unknown, final = false) => {
+      const flushUsage = () => { if (!openMessage) return; const done = openMessage; openMessage = undefined; if (done.id) reportedIds.add(done.id); emitUsage(done.tokens, done.final ? {} : {partial: true}, done.model ?? servedModel); };
+      const observeUsage = (id: string | undefined, raw: unknown, final = false, model?: unknown) => {
         if (id && reportedIds.has(id)) return;
+        const named = typeof model === 'string' && model.trim() && model !== '<synthetic>' ? model.trim().slice(0, 200) : undefined;
+        if (named) servedModel = named;
         const tokens = tokensOf(raw);
         if (openMessage && id !== undefined && openMessage.id !== id) flushUsage();
         if (!tokens) { if (final) flushUsage(); return; }
-        if (!openMessage) openMessage = {id: id ?? '', tokens: {}, final: false};
+        if (!openMessage) openMessage = {id: id ?? '', tokens: {}, final: false, ...(named ? {model: named} : {})};
+        else if (named) openMessage.model = named;
         // Counts only grow within a message; later events carry the same input and a larger output.
         for (const key of fields) if (tokens[key] !== undefined) openMessage.tokens[key] = Math.max(openMessage.tokens[key] ?? 0, tokens[key]);
         if (final) { openMessage.final = true; flushUsage(); }
@@ -377,15 +382,15 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         // so the service notes it and re-sends static context on the next turn.
         if (type === 'system' && (event.subtype === 'compact_boundary' || event.subtype === 'compaction')) { input.onEvent('thread/compacted', {threadId: sessionId, turnId}); return; }
         if (type === 'stream_event') {
-          const inner = event.event as {type?: string; delta?: {type?: string; text?: unknown; thinking?: unknown}; message?: {id?: unknown; usage?: unknown}; usage?: unknown} | undefined;
-          if (!event.parent_tool_use_id && inner?.type === 'message_start') { streamId = typeof inner.message?.id === 'string' ? inner.message.id : undefined; observeUsage(streamId, inner.message?.usage); return; }
+          const inner = event.event as {type?: string; delta?: {type?: string; text?: unknown; thinking?: unknown}; message?: {id?: unknown; usage?: unknown; model?: unknown}; usage?: unknown} | undefined;
+          if (!event.parent_tool_use_id && inner?.type === 'message_start') { streamId = typeof inner.message?.id === 'string' ? inner.message.id : undefined; observeUsage(streamId, inner.message?.usage, false, inner.message?.model); return; }
           if (!event.parent_tool_use_id && inner?.type === 'message_delta') { observeUsage(streamId ?? openMessage?.id, inner.usage, true); return; }
           if (event.parent_tool_use_id || inner?.type !== 'content_block_delta') return;
           if (inner.delta?.type === 'text_delta' && typeof inner.delta.text === 'string') { streamedText = parentText = true; input.onDelta(inner.delta.text); }
           if (inner.delta?.type === 'thinking_delta' && typeof inner.delta.thinking === 'string') input.onReasoning(inner.delta.thinking);
           return;
         }
-        const message = event.message as {id?: string; content?: unknown; usage?: Record<string, unknown>} | undefined;
+        const message = event.message as {id?: string; content?: unknown; usage?: Record<string, unknown>; model?: unknown} | undefined;
         const blocks = Array.isArray(message?.content) ? message.content as Record<string, unknown>[] : [];
         if (type === 'assistant') {
           for (const [index, block] of blocks.entries()) {
@@ -413,7 +418,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           }
           // Each assistant message restarts text streaming; the next one streams fresh deltas.
           streamedText = false;
-          if (!event.parent_tool_use_id) observeUsage(typeof message?.id === 'string' ? message.id : undefined, message?.usage);
+          if (!event.parent_tool_use_id) observeUsage(typeof message?.id === 'string' ? message.id : undefined, message?.usage, false, message?.model);
           return;
         }
         if (type === 'user') {

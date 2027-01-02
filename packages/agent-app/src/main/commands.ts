@@ -85,6 +85,7 @@ const COMMANDS = {
   'chat.reconcile': true,
   'chat.continueAnyway': true,
   'chat.resumeInterrupted': true,
+  'chat.resume': true,
   'chat.autoResume': true,
   'chat.fallbacks': true,
   'approval.reask': true,

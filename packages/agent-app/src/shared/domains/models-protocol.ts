@@ -1,5 +1,6 @@
 /** Models domain contract. Add commands here; the allowlist and service dispatch pick them up. */
 import type { ModelPolicy, PricingInput, UsageReport } from '../model-catalog.ts';
+import type { ChatUsageBreakdown, UsageSummary } from '../usage-summary.ts';
 
 export interface ModelsCommands {
   /** The user's visibility policy and price overrides (PRO-04). */
@@ -16,11 +17,15 @@ export interface ModelsCommands {
   'models.usage.chat': { input: { chatId: string }; output: UsageReport };
   /** The same for every chat in a Project, with per-task cost for Project task runs (PRJ-14). */
   'models.usage.project': { input: { projectId: string }; output: UsageReport };
+  /** The Usage screen: the last `days` local days of turns from the turn ledger, by provider, served model, day and chat. */
+  'models.usage.summary': { input: { days?: number; utcOffsetMinutes?: number }; output: UsageSummary };
+  /** One chat's usage per served model (a router chat shows one line per real model), its running turn included. */
+  'models.usage.chatModels': { input: { chatId: string }; output: ChatUsageBreakdown };
 }
 export type ModelsEvent =
   | { type: 'modelPolicyChanged'; policy: ModelPolicy }
   | { type: 'modelUsageChanged'; chatId: string; projectId?: string };
 export const MODELS_COMMANDS = {
   'models.policy.get': true, 'models.policy.setHidden': true, 'models.policy.setPricing': true, 'models.policy.setContextWindow': true, 'models.policy.reset': true,
-  'models.usage.chat': true, 'models.usage.project': true,
+  'models.usage.chat': true, 'models.usage.project': true, 'models.usage.summary': true, 'models.usage.chatModels': true,
 } as const satisfies Record<keyof ModelsCommands, true>;

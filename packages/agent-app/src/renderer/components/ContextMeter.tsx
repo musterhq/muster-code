@@ -9,7 +9,7 @@ import {modelKey} from '../../shared/model-catalog';
 import {withUserWindow} from '../../shared/context-window';
 export {contextView};
 import {useStoreSelector} from '../useStore';
-import {ChatUsageSection} from './UsageCost';
+import {ChatUsage} from './ChatUsage';
 import './context-meter.css';
 
 export function formatTokens(n: number): string {
@@ -92,7 +92,7 @@ export function ContextMeter({ telemetry }: { telemetry: ContextTelemetry }): Re
           </div>
           {compactError && <p className="context-error" role="alert">{compactError}</p>}
           <p className="context-note">Latest reported context usage, not cumulative billing usage; that is below.</p>
-          {chatId && <ChatUsageSection chatId={chatId} />}
+          {chatId && <ChatUsage chatId={chatId} />}
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

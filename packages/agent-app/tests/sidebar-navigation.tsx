@@ -73,7 +73,7 @@ const errors:unknown[]=[];const root=createRoot(document.getElementById('root')!
 await store.boot();root.render(<Shell/>);await delay(60);
 assert.equal(errors.length,0,String(errors[0]??''));assert.ok(document.querySelector('[aria-label="1 active chats"]'),'running group count remains visible when collapsed');
 const footerLabels=Array.from(document.querySelectorAll<HTMLElement>('.nav-footer-action')).map(button=>button.textContent);
-assert.deepEqual(footerLabels,['Settings','Skills & plugins','Accounts & providers'],'sidebar utilities remain legible at the minimum navigation width');
+assert.deepEqual(footerLabels,['Settings','Usage','Skills & plugins','Accounts & providers'],'sidebar utilities (Usage among them) remain legible at the minimum navigation width');
 const sections=()=>Array.from(document.querySelector('.nav-scroll')!.children).map(el=>el.getAttribute('aria-label')??el.querySelector('.nav-section-title')?.textContent);
 assert.deepEqual(sections(),['Folders','Projects','Chats','Archived (1)'],'folders, projects, folderless chats, then archived');
 assert.ok(!document.querySelector('[data-chat-id="old"]'),'archived starts collapsed');

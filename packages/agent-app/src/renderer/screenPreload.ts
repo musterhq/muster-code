@@ -12,6 +12,7 @@ export const screenLoaders = {
   compare: () => import('./components/CompareScreen'),
   pulls: () => import('./components/pulls/PullRequestsPage'),
   issues: () => import('./components/issues/IssuesPage'),
+  usage: () => import('./components/UsageScreen'),
   settings: () => import('./components/PreferencesScreen'),
   pullRequest: () => import('./components/PullRequestTab'),
   history: () => import('./components/GitHistoryTab'),
