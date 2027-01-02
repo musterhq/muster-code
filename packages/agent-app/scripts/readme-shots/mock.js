@@ -142,6 +142,9 @@ const computerStatus = (scope) => ({id: 'sbx-hero', scope: scope ?? {kind: 'chat
 const handlers = {
   'app.snapshot': snapshot,
   'chat.timeline': ({id}) => ({items: timelines[id] ?? [], revision: 1}),
+  // #1239: the runtime's reconnect replay (runtime/store.ts timelineSince) always answers an object; nothing changed here.
+  'chat.timelineRevision': () => ({revision: 1}),
+  'chat.timelineSince': ({after}) => ({items: [], revision: 1, after}),
   'chat.select': ({id}) => timelines[id] ?? [],
   'chat.contextTelemetry': ({id}) => ({usedTokens: id === 'c-hero' ? 48210 : 12000, windowTokens: 400000, source: 'live', compacted: false, updatedAt: ago(1), breakdown: [{label: 'System and tools', tokens: 9800}, {label: 'Conversation', tokens: 21400}, {label: 'Files read', tokens: 17010}]}),
   'chat.editOwners': () => edited.map(path => ({path, chatId: 'c-hero', title: 'Add due-date reminders to tasks', status: 'completed'})),
