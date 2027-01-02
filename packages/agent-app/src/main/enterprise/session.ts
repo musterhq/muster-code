@@ -131,6 +131,7 @@ export type Operation =
   | 'project_run'
   | 'project_room'
   | 'project_direct'
+  | 'project_work'
   | 'implementationTasks'
   | 'skills'
   | 'flow_catalog'
@@ -219,7 +220,7 @@ function residentFields(w: Record<string, unknown>, ids: Map<string, Set<string>
   return { resident_limit, resident_remaining: Math.min(resident_limit, count(w.resident_remaining)), residents };
 }
 const runStates = ['queued', 'running', 'review', 'blocked', 'failed'];
-const roomKinds = ['member', 'task', 'event', 'capability'];
+const roomKinds = ['member', 'task', 'event', 'capability', 'work'];
 const roomFields = ['kind', 'id', 'name', 'role', 'manager', 'avatar', 'state', 'task', 'actor', 'recipient', 'phase', 'body', 'at', 'conversation'] as const;
 const roomLimits: Record<(typeof roomFields)[number], number> = {
   kind: 10, id: 140, name: 140, role: 140, manager: 140, avatar: 32, state: 64, task: 140,
@@ -624,6 +625,7 @@ export class ManagedSession {
         'project_run',
         'project_room',
         'project_direct',
+        'project_work',
         'skills',
         'flow_catalog',
         'implementationTasks',
@@ -848,7 +850,7 @@ export class ManagedSession {
       if(!['workspace','private'].includes(args.audience)||!/^[a-f0-9-]{36}$/.test(args.request_id))throw invalid();
       fields.title=string(args.title,140);fields.audience=args.audience;fields.tasks=string(args.tasks,16000);fields.request_id=args.request_id;
     }
-    if(['project','project_run','project_room','project_direct','listDrafts','saveDraft'].includes(method)&&args.project)fields.project=string(args.project,140);
+    if(['project','project_run','project_room','project_direct','project_work','listDrafts','saveDraft'].includes(method)&&args.project)fields.project=string(args.project,140);
     if (method === 'project') {
       if (args.start) fields.start = /^\d{1,6}$/.test(args.start) ? args.start : '0';
       if (args.task) fields.task = string(args.task, 140);
@@ -869,6 +871,13 @@ export class ManagedSession {
       const recipient = args.recipient ?? '';
       if (typeof recipient !== 'string' || (recipient && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(recipient))) throw invalid();
       if (recipient) fields.recipient = recipient;
+    }
+    if (method === 'project_work') {
+      // One stuck or held item: the owner's Retry, Cancel or Approve from the Orchestrator tab.
+      if (typeof args.work !== 'string' || !/^[0-9a-f]{64}$/.test(args.work)) throw invalid();
+      if (!['retry', 'cancel', 'approve'].includes(args.action)) throw invalid();
+      fields.work = args.work;
+      fields.action = args.action;
     }
     if (method === 'project_priority') {
       if (!a.mcp) throw invalid();
@@ -1092,7 +1101,7 @@ export class ManagedSession {
       }) };
     }
     if (method === 'project_run') return { site_id: a.id, rows: projectRunRows(v.rows, fields.task) };
-    if (method === 'project_room' || method === 'project_direct') return { site_id: a.id, rows: projectRoomRows(v.rows) };
+    if (method === 'project_room' || method === 'project_direct' || method === 'project_work') return { site_id: a.id, rows: projectRoomRows(v.rows) };
     if (method === 'flow_pending' || method === 'flow_decide') return { site_id: a.id, rows: flowRows(v.rows) };
     if (method === 'inbox_task') {
       const text = (value: unknown, max: number) => {

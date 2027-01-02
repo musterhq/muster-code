@@ -163,6 +163,15 @@ def _room(workspace, project=""):
             if item.get("phase") != "Delegated" or key != previous:
                 events.append(_row(kind="event", **item))
             previous = key
+    if runs and visible:
+        # Stuck and held work, each with a plain reason, so the owner can retry, cancel or approve it.
+        from muster_enterprise import oversight
+        titles = {r["task"]: r["name"] for r in rows if r["kind"] == "task"}
+        try:
+            rows += [_row(**item) for item in oversight.room_rows(
+                workspace, getattr(frappe.session, "user", None), visible, team, titles, *routed)]
+        except (frappe.PermissionError, frappe.ValidationError):
+            frappe.clear_last_message()
     if runs and visible and project_delegation.enabled() and frappe.session.user != "Guest":
         from muster_enterprise.project_requests import available
         if available(workspace, team, visible, *routed):

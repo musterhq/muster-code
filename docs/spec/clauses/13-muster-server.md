@@ -16,6 +16,21 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1338A](13-muster-server.md#mus-spec-13-1338a) | A person can retry, resume, cancel, approve or send back stuck delegated work, and only the right people can | [`only the owner, a project lead or a System Manager can retry, resume, cancel, approve or send back delegated work`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338B](13-muster-server.md#mus-spec-13-1338b) | Temporary provider errors retry three times with growing waits, then need a person | [`temporary provider errors are retried three times with growing waits, then the work needs attention`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338C](13-muster-server.md#mus-spec-13-1338c) | A parent waits in its own state and a cancelled part no longer holds it | [`a parent waits in its own state and a cancelled part no longer holds it`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338D](13-muster-server.md#mus-spec-13-1338d) | A held review is marked as waiting for a person with a fixed reason | [`every stuck or held item carries a plain reason`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338E](13-muster-server.md#mus-spec-13-1338e) | Every stuck item carries a plain reason | [`every stuck or held item carries a plain reason`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338F](13-muster-server.md#mus-spec-13-1338f) | System Managers and project leads read the delegation ledger as metadata only | [`admins and project leads read the delegation ledger as metadata only`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338G](13-muster-server.md#mus-spec-13-1338g) | The Orchestrator feed shows the newest delegation events | [`the Orchestrator feed shows the newest delegation events`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338H](13-muster-server.md#mus-spec-13-1338h) | The Orchestrator room lists only the owner's stuck and held work | [`the Orchestrator room lists only the owner's stuck and held work with its reason`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338I](13-muster-server.md#mus-spec-13-1338i) | The TypeScript evidence checker passes the shared cases | [`the TypeScript evidence checker gives the expected answer for every shared case`](../../../packages/agent-app/tests/evidence-vectors-1338.test.ts) |
+| [MUS-SPEC-13-1338J](13-muster-server.md#mus-spec-13-1338j) | The Orchestrator count says working, needs you and stuck in plain words | [`the Orchestrator count says how many are working, need you and are stuck in plain words`](../../../packages/agent-app/tests/workspace-room-attention-1338-dom.tsx) |
+| [MUS-SPEC-13-1338K](13-muster-server.md#mus-spec-13-1338k) | Each stuck or held card shows its reason and its buttons | [`each stuck or held card shows its reason with Retry, Approve and Cancel`](../../../packages/agent-app/tests/workspace-room-attention-1338-dom.tsx) |
+| [MUS-SPEC-13-1338L](13-muster-server.md#mus-spec-13-1338l) | The desktop sends only a well-formed work action | [`project_work sends only a well-formed work id and Retry, Cancel or Approve, and returns room rows with stuck work`](../../../packages/agent-app/tests/enterprise-workspace-room.test.ts) |
+| [MUS-SPEC-13-1338M](13-muster-server.md#mus-spec-13-1338m) | The Python evidence checker passes the shared cases | [`the Python evidence checker gives the expected answer for every shared case`](../../../packages/agent-app/tests/delegation-oversight-1338.test.ts) |
+| [MUS-SPEC-13-1338N](13-muster-server.md#mus-spec-13-1338n) | Retry and Approve call the site once and redraw from its answer | [`Retry and Approve call the site once each and redraw from its answer; a failure keeps the card`](../../../packages/agent-app/tests/workspace-room-attention-1338-dom.tsx) |
+| [MUS-SPEC-13-1338O](13-muster-server.md#mus-spec-13-1338o) | Cancel asks first | [`Cancel asks first and Keep it sends nothing`](../../../packages/agent-app/tests/workspace-room-attention-1338-dom.tsx) |
 | [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
 | [MUS-SPEC-13-1234P](13-muster-server.md#mus-spec-13-1234p) | Every Frappe method the desktop calls exists in the pinned Frappe app | [`every Frappe method the desktop calls has a whitelisted def in the pinned api.py`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
 | [MUS-SPEC-13-1234Q](13-muster-server.md#mus-spec-13-1234q) | The vendored Frappe app is an exact copy of the recorded muster_enterprise commit | [`the vendored Frappe app matches the recorded muster_enterprise tree`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
@@ -6588,4 +6603,169 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-backend-pin.test.ts::the vendored Frappe app matches the recorded muster_enterprise tree`
 - Environment: Node 24 and git; no network. The tree id of a muster_enterprise commit is `git rev-parse <commit>^{tree}` in that repository.
 - Known gaps: Does not fetch muster_enterprise to confirm the commit still exists upstream; the refresh command is in the pin file.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338a"></a>
+#### MUS-SPEC-13-1338A: A person can retry, resume, cancel, approve or send back stuck delegated work, and only the right people can
+
+- Precondition: Delegated project work is paused after an error, or held in review, on a site with delegation enabled. People: the work's owner, a member of the workspace's reviewer group (project lead), a System Manager and an unrelated user.
+- Action: Each person calls the retry, resume, cancel, approve and send-back actions, from the desktop path (owner sign-in) and the Desk path.
+- Expected result: The owner may act only from the desktop with their Muster sign-in and only in the work's workspace; a project lead and a System Manager may act from Desk. Anyone else, a disabled account, a guest, a bad id or an unknown action is refused. Retry reopens paused work, or a stopped claim with a new lease number. Cancel cascades to open parts and reopens a waiting parent once all its parts are settled. Approve hands the work back (an approved root frees the Task for new team work). Send back needs a note and returns the work to its author. Each action writes one ledger event naming the person and queues the next turn.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::only the owner, a project lead or a System Manager can retry, resume, cancel, approve or send back delegated work`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: The stub does not take real row locks or run the Frappe request commit that fires the queued job.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338b"></a>
+#### MUS-SPEC-13-1338B: Temporary provider errors retry three times with growing waits, then need a person
+
+- Precondition: A specialist's turn is running under a lease.
+- Action: The model call fails with 429, a 5xx or a timeout, again and again; separately it fails with 401.
+- Expected result: A temporary error reopens the work with a new lease number after 60, 300 and then 900 seconds, and the worker skips it until the wait has passed. After the third retry it pauses with "The model provider was unavailable. Tried 4 times". A refusal such as 401 pauses at once with "Stopped after an error". A scheduled retry ends the job quietly; a pause still fails the job.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::temporary provider errors are retried three times with growing waits, then the work needs attention`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: The five-minute reconcile tick decides when a retry actually runs; it is not exercised here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338c"></a>
+#### MUS-SPEC-13-1338C: A parent waits in its own state and a cancelled part no longer holds it
+
+- Precondition: A lead's turn has handed out two parts.
+- Action: One part is handed back and the other is cancelled.
+- Expected result: The parent is in the new `waiting` state, which is not claimable, so the reconcile tick skips it. It stays waiting while any part is open, and reopens ("resumed") when every part is handed back or cancelled. `waiting()` no longer counts cancelled parts.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::a parent waits in its own state and a cancelled part no longer holds it`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: Existing open parents are moved to `waiting` by a migration patch that is not run here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338d"></a>
+#### MUS-SPEC-13-1338D: A held review is marked as waiting for a person with a fixed reason
+
+- Precondition: A child report reaches the automatic reviewer.
+- Action: The reviewer holds it, returns invalid output, or no reviewer is available.
+- Expected result: The work stays in review and is marked "Waiting for your review" with a fixed system reason, never the model's note.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::every stuck or held item carries a plain reason`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338e"></a>
+#### MUS-SPEC-13-1338E: Every stuck item carries a plain reason
+
+- Precondition: Delegated work is paused after an error, held in review, or left claimed after its lease ran out.
+- Action: The reason is read.
+- Expected result: The reasons are "Stopped after an error: <fixed system message>", "Waiting for your review: <fixed detail>" and "Stopped while working. Retry to run it again". Holding twice adds one event.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::every stuck or held item carries a plain reason`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338f"></a>
+#### MUS-SPEC-13-1338F: System Managers and project leads read the delegation ledger as metadata only
+
+- Precondition: Delegated work and events exist in two workspaces.
+- Action: A System Manager, a project lead and another user run the Needs attention and Agent activity reports and open the ledger in Desk.
+- Expected result: A System Manager sees every row; a project lead sees only the workspaces whose reviewer group holds them; anyone else sees nothing. Report rows hold status, reason, age, owner, agent, task, project and ids, never a body, result or note. The doctypes are read-only in Desk and bodies and results sit at a permission level no role holds. Message doctypes stay private.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::admins and project leads read the delegation ledger as metadata only`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: Desk rendering, the report buttons and Frappe's field-level hiding are not exercised without a bench.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338g"></a>
+#### MUS-SPEC-13-1338G: The Orchestrator feed shows the newest delegation events
+
+- Precondition: A project has more delegation events than the feed limit.
+- Action: The Orchestrator room reads the feed.
+- Expected result: The feed returns the newest events up to the limit, oldest first.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::the Orchestrator feed shows the newest delegation events`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338h"></a>
+#### MUS-SPEC-13-1338H: The Orchestrator room lists only the owner's stuck and held work
+
+- Precondition: The owner has a retrying part and a part in review on a visible Task.
+- Action: The room rows are built for the owner, another user and a Task that is not visible.
+- Expected result: The owner sees a `work` row per item with a plain state, label and reason. A fresh child review is left to the automatic reviewer for ten minutes. Others and hidden Tasks get nothing.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::the Orchestrator room lists only the owner's stuck and held work with its reason`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338i"></a>
+#### MUS-SPEC-13-1338I: The TypeScript evidence checker passes the shared cases
+
+- Precondition: The shared cases in `integrations/frappe/muster_enterprise/tests/fixtures/evidence_vectors.json`.
+- Action: Each case is checked with `unverifiedEvidence` and `assertConsistentEvidence`.
+- Expected result: Every answer matches the expected one, including empty text, the `not tested` and `not run` placeholders and empty or placeholder `Evidence:` lines.
+- Test: `packages/agent-app/tests/evidence-vectors-1338.test.ts::the TypeScript evidence checker gives the expected answer for every shared case`
+- Environment: Node 24; no network.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338j"></a>
+#### MUS-SPEC-13-1338J: The Orchestrator count says working, needs you and stuck in plain words
+
+- Precondition: The room has working, stuck, held and retrying work.
+- Action: The Orchestrator tab is drawn.
+- Expected result: The header reads "2 working · 1 needs you · 1 stuck"; a task with stuck or held work is not counted as working; with nothing it reads "Nothing running". The engine name is never shown.
+- Test: `packages/agent-app/tests/workspace-room-attention-1338-dom.tsx::the Orchestrator count says how many are working, need you and are stuck in plain words`
+- Environment: linkedom DOM suite in Node 24; no network.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338k"></a>
+#### MUS-SPEC-13-1338K: Each stuck or held card shows its reason and its buttons
+
+- Precondition: The room has stuck, held and retrying work.
+- Action: The Orchestrator tab is drawn.
+- Expected result: Each item is an existing ticket card with the task, state, agent and reason. Stuck work shows Retry and Cancel, held work Approve and Cancel, retrying work Retry now and Cancel.
+- Test: `packages/agent-app/tests/workspace-room-attention-1338-dom.tsx::each stuck or held card shows its reason with Retry, Approve and Cancel`
+- Environment: linkedom DOM suite in Node 24; no network.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338l"></a>
+#### MUS-SPEC-13-1338L: The desktop sends only a well-formed work action
+
+- Precondition: A signed-in desktop session.
+- Action: `project_work` is called with good and bad work ids and actions.
+- Expected result: Only a 64-character lower-case hex id and Retry, Cancel or Approve are sent, with the workspace and project; other fields are dropped. The reply is parsed as room rows, including `work` rows. The op is on the entry allowlist.
+- Test: `packages/agent-app/tests/enterprise-workspace-room.test.ts::project_work sends only a well-formed work id and Retry, Cancel or Approve, and returns room rows with stuck work`
+- Environment: Node 24 with a fake site; no network.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338m"></a>
+#### MUS-SPEC-13-1338M: The Python evidence checker passes the shared cases
+
+- Precondition: The same shared cases file.
+- Action: Each case is checked with `project_worker.unverified` and `missing_evidence`.
+- Expected result: Every answer matches the expected one.
+- Test: `packages/agent-app/tests/delegation-oversight-1338.test.ts::the Python evidence checker gives the expected answer for every shared case`
+- Environment: Frappe app suites under `integrations/frappe/muster_enterprise/tests/` with the in-file Frappe stub, run from Node 24 with Python 3; no site, database, network or sign-in.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338n"></a>
+#### MUS-SPEC-13-1338N: Retry and Approve call the site once and redraw from its answer
+
+- Precondition: The room shows a stuck and a held card.
+- Action: Press Retry, then Approve while offline.
+- Expected result: Each press sends one `project_work` call; other cards wait while it runs; the site's answer redraws the list and the count. A failure keeps the card with a plain error and sends nothing more.
+- Test: `packages/agent-app/tests/workspace-room-attention-1338-dom.tsx::Retry and Approve call the site once each and redraw from its answer; a failure keeps the card`
+- Environment: linkedom DOM suite in Node 24; no network.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1338o"></a>
+#### MUS-SPEC-13-1338O: Cancel asks first
+
+- Precondition: The room shows a card.
+- Action: Press Cancel, then Keep it; then Cancel and Cancel work.
+- Expected result: Cancel asks for confirmation; Keep it sends nothing; Cancel work sends one cancel call and the section disappears when nothing is left.
+- Test: `packages/agent-app/tests/workspace-room-attention-1338-dom.tsx::Cancel asks first and Keep it sends nothing`
+- Environment: linkedom DOM suite in Node 24; no network.
+- Known gaps: None known.
 - Evidence: UNVERIFIED

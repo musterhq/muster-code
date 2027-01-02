@@ -292,6 +292,7 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         op === 'project_run' ||
         op === 'project_room' ||
         op === 'project_direct' ||
+        op === 'project_work' ||
         op === 'skills' ||
         op === 'flow_catalog' ||
         op === 'implementationTasks' ||

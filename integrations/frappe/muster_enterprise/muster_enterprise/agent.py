@@ -8,6 +8,14 @@ from urllib.parse import urlsplit
 import frappe
 
 
+class ProviderUnavailable(ValueError):
+    """A non-200 provider reply. ``status`` lets background work tell a temporary outage from a refusal."""
+
+    def __init__(self, status=None):
+        super().__init__("Provider unavailable")
+        self.status = status
+
+
 def profile(row):
     if not row.agent_profile:
         return {}
@@ -42,7 +50,7 @@ def complete(config, instructions, prompt, limit, *, tools=None, chat_usage=None
         response = session.post(config["url"], headers=headers, timeout=(3, 24), allow_redirects=False,
             json=payload)
         if response.status_code != 200:
-            raise ValueError("Provider unavailable")
+            raise ProviderUnavailable(response.status_code)
         data = response.json()
         message = data["choices"][0]["message"]
         if chat_usage is not None and len(data["choices"]) == 1 and not data.get("error"):

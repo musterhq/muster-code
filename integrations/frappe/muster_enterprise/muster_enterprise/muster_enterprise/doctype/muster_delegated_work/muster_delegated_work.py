@@ -1,7 +1,7 @@
 import frappe
 from frappe.model.document import Document
 
-STATES = ("open", "claimed", "paused", "review", "changes_requested", "done", "cancelled", "handed_back")
+STATES = ("open", "claimed", "paused", "review", "changes_requested", "done", "cancelled", "handed_back", "waiting")
 
 
 class MusterDelegatedWork(Document):

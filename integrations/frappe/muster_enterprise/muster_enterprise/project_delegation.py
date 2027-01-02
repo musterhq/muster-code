@@ -31,16 +31,19 @@ from muster_enterprise import agent, api, projects, records
 WORK = "Muster Delegated Work"
 EVENT = "Muster Delegated Event"
 CONFIG = "muster_project_delegation"
-STATES = ("open", "claimed", "paused", "review", "changes_requested", "done", "cancelled", "handed_back")
-ACTIVE = ("open", "claimed", "paused", "review", "changes_requested", "done")
+STATES = ("open", "claimed", "paused", "review", "changes_requested", "done", "cancelled", "handed_back", "waiting")
+# ``waiting``: a parent that handed out parts. It is not claimable, so it never crowds the reconcile tick.
+ACTIVE = ("open", "claimed", "paused", "review", "changes_requested", "done", "waiting")
 CLAIMABLE = ("open", "changes_requested")
 SETTLED = ("handed_back", "cancelled")
 PHASES = dict(opened="Assigned", delegated="Delegated", claimed="Claimed", paused="Paused",
               resumed="Resumed", cancelled="Cancelled", tool="Used tool", completed="Ready for review",
-              approved="Approved", changes_requested="Changes requested", handed_back="Handed back")
+              approved="Approved", changes_requested="Changes requested", handed_back="Handed back",
+              waiting="Waiting on parts", retry="Retrying", retried="Retried", held="Needs your review")
 FIELDS = ["name", "employee", "workspace", "project", "task", "root", "parent_work", "depth", "manager",
           "recipient", "assignee", "role", "tools", "depends_on", "body", "state", "active_key", "lease_no",
-          "lease_holder", "lease_expires", "author", "verifier", "result", "completion_key", "events"]
+          "lease_holder", "lease_expires", "author", "verifier", "result", "completion_key", "events",
+          "attention", "attention_kind", "attention_since", "retries", "retry_at"]
 PUBLIC = ("name", "root", "parent_work", "task", "depth", "manager", "recipient", "assignee", "role", "state",
           "lease_no", "author", "verifier")
 TAG = re.compile(r"@([a-z0-9][a-z0-9_-]{0,63})(?:\s+|$)")
@@ -48,6 +51,12 @@ TOOL = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 BODY_LIMIT, RESULT_LIMIT, FEED_LIMIT, DEPENDENCY_LIMIT = 2000, 4000, 500, 20
 DEFAULT_DEPTH, DEFAULT_FANOUT, DEFAULT_LEASE, DEPTH_CEILING = 3, 6, 900, 8
 MIN_UNITS = 1
+# Temporary provider errors are retried automatically this many times, after these waits, before a person is asked.
+MAX_RETRIES, BACKOFF = 3, (60, 300, 900)
+# Plain reasons shown to a manager. They never hold model or message text.
+REASONS = dict(provider="The model provider was unavailable", review="Waiting for your review",
+               stopped="Stopped while working", error="Stopped after an error")
+DETAIL_LIMIT = 160
 
 
 def _refuse(message="Not permitted"):
@@ -593,8 +602,9 @@ def cancel(work, member):
     for name in [doc["name"]] + _descendants(user, doc["name"]):
         item = doc if name == doc["name"] else _load(user, name)
         _update(item, state="cancelled", active_key=None, lease_no=int(item.get("lease_no") or 0) + 1,
-                lease_holder="", lease_expires=None)
+                lease_holder="", lease_expires=None, **calm())
         _event(item, "cancelled", member, item["assignee"])
+    release_parent(user, doc, member)
     return _public(doc)
 
 
@@ -614,7 +624,7 @@ def complete(work, member, lease_no, result):
     if open_children:
         _refuse("Delegated parts must be handed back or cancelled first.")
     _update(doc, state="review", author=member, verifier="", result=text, completion_key=key,
-            lease_holder="", lease_expires=None)
+            lease_holder="", lease_expires=None, **calm())
     _event(doc, "completed", member, doc["manager"], text)
     return _public(doc)
 
@@ -655,8 +665,106 @@ def hand_back(work, member):
     if doc["state"] != "done":
         _refuse("This work has not been approved.")
     recipient = doc["manager"] if doc["manager"] != member else ""
-    _update(doc, state="handed_back", active_key=None)
+    _update(doc, state="handed_back", active_key=None, **calm())
     _event(doc, "handed_back", member, recipient, doc.get("result") or "")
+    release_parent(user, doc, member)
+    return _public(doc)
+
+
+def calm():
+    """Field values for work that no longer needs a person or an automatic retry."""
+    return dict(attention="", attention_kind="", attention_since=None, retries=0, retry_at=None)
+
+
+def flag(doc, kind, detail=""):
+    """Record why work needs a person. ``detail`` is plain system text, never model or message text."""
+    detail = " ".join(str(detail or "").split())[:DETAIL_LIMIT]
+    _update(doc, attention=detail, attention_kind=kind,
+            attention_since=doc.get("attention_since") if doc.get("attention_kind") == kind else _now())
+
+
+def reason(doc):
+    """One plain sentence for a manager: why this work is not moving, or "" when it is moving."""
+    state, kind, detail = doc.get("state"), doc.get("attention_kind") or "", doc.get("attention") or ""
+    if state == "review":
+        return REASONS["review"] + (": " + detail if detail else "")
+    if state == "open" and int(doc.get("retries") or 0):
+        return "%s. Trying again automatically (try %d of %d)" % (
+            REASONS["provider"], int(doc["retries"]) + 1, MAX_RETRIES + 1)
+    if state == "claimed" and doc.get("lease_expires") and frappe.utils.get_datetime(doc["lease_expires"]) <= _now():
+        return REASONS["stopped"] + ". Retry to run it again"
+    if state != "paused":
+        return ""
+    if kind == "provider":
+        return REASONS["provider"] + (". " + detail if detail else "")
+    if kind == "error":
+        return REASONS["error"] + ": " + (detail or "an unexpected problem")
+    if kind == "stopped":
+        return REASONS["stopped"] + ". Retry to run it again"
+    return "Paused" + (": " + detail if detail else "")
+
+
+def wait(user, name):
+    """A parent that handed out parts waits outside the claimable states until every part settles."""
+    doc = _load(user, name)
+    _update(doc, state="waiting", lease_holder="", lease_expires=None, **calm())
+    _event(doc, "waiting", doc["assignee"])
+    release_parent(user, None, doc["assignee"], doc)
+    return _public(doc)
+
+
+def settled(children):
+    """Handed-back and cancelled parts no longer hold their parent."""
+    return all(row["state"] in SETTLED for row in children)
+
+
+def release_parent(user, doc, actor, parent=None):
+    """Reopen a waiting parent once every part is handed back or cancelled. Returns the parent name or None."""
+    if parent is None:
+        name = (doc or {}).get("parent_work")
+        if not name:
+            return None
+        parent = frappe.db.get_value(WORK, {"name": name, "employee": user}, FIELDS, as_dict=True, for_update=True)
+    if not parent or parent["state"] != "waiting":
+        return None
+    children = frappe.get_all(WORK, filters={"parent_work": parent["name"], "employee": user}, fields=["state"])
+    if not settled(children):
+        return None
+    _update(parent, state="open")
+    _event(parent, "resumed", actor, parent["assignee"])
+    return parent["name"]
+
+
+def stop(user, name, member, lease_no, temporary, detail=""):
+    """After a failed turn: retry a temporary provider error with backoff, else pause for a person."""
+    doc = _load(user, name)
+    if doc["state"] != "claimed" or doc.get("lease_holder") != member or int(doc.get("lease_no") or 0) != lease_no:
+        return None
+    tries = int(doc.get("retries") or 0)
+    revoked = dict(lease_holder="", lease_expires=None, lease_no=lease_no + 1)
+    if temporary and tries < MAX_RETRIES:
+        _update(doc, state="open", retries=tries + 1,
+                retry_at=_now() + datetime.timedelta(seconds=BACKOFF[tries]), **revoked)
+        _event(doc, "retry", member)
+        return "retry"
+    _update(doc, state="paused", **revoked)
+    if temporary:
+        flag(doc, "provider", "Tried %d times" % (tries + 1))
+    else:
+        flag(doc, "error", detail)
+    _event(doc, "paused", member, body=reason(doc))
+    return "paused"
+
+
+def hold(user, name, detail=""):
+    """Mark a held review so it shows as waiting for a person."""
+    doc = _load(user, name)
+    if doc["state"] != "review" or doc.get("verifier"):
+        return None
+    already = doc.get("attention_kind") == "review"
+    flag(doc, "review", detail)
+    if not already:
+        _event(doc, "held", "", "", reason(doc))
     return _public(doc)
 
 
@@ -670,9 +778,10 @@ def feed(workspace, user, tasks, team, project=""):
     filters = {"employee": user, "workspace": workspace, "task": ["in", list(tasks)]}
     if project:
         filters["project"] = "Muster/" + project
+    # The newest events, shown oldest first. A busy project keeps showing current handoffs.
     rows = frappe.get_all(EVENT, filters=filters,
                           fields=["event_key", "root", "task", "kind", "actor", "recipient", "body", "at"],
-                          order_by="creation asc", limit_page_length=FEED_LIMIT)
+                          order_by="creation desc", limit_page_length=FEED_LIMIT)[::-1]
     return [dict(id="D:" + row["event_key"][:24], root=row.get("root"), task=row["task"], phase=PHASES.get(row["kind"], ""),
                  actor=row["actor"] if row["actor"] in members else "",
                  recipient=row["recipient"] if row["recipient"] in members else "",

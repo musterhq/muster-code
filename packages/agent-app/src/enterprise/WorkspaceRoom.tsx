@@ -40,6 +40,19 @@ export function roomTime(at: string, now = new Date()) {
     ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
   return `${day}, ${time}`;
 }
+/** Stuck, retrying and held delegated work, each with a plain reason from the site. */
+export const roomAttention = (rows: RoomRow[]) =>
+  rows.filter((row) => row.kind === 'work' && /^[0-9a-f]{64}$/.test(row.id) && ['stuck', 'needs_you', 'retrying'].includes(row.state));
+/** "2 working · 1 needs you · 1 stuck" in plain words. A task with stuck or held work is not counted as working. */
+export function roomSummary(tasks: RoomRow[], attention: RoomRow[]) {
+  const held = new Set(attention.filter((item) => item.state !== 'retrying').map((item) => item.task));
+  const working = new Set(tasks.filter((task) => roomOngoing(task) && !held.has(task.id)).map((task) => task.id));
+  for (const item of attention) if (item.state === 'retrying' && !held.has(item.task)) working.add(item.task || item.id);
+  const needs = attention.filter((item) => item.state === 'needs_you').length;
+  const stuck = attention.filter((item) => item.state === 'stuck').length;
+  const parts = [working.size && `${working.size} working`, needs && `${needs} ${needs === 1 ? 'needs' : 'need'} you`, stuck && `${stuck} stuck`];
+  return parts.filter(Boolean).join(' · ') || 'Nothing running';
+}
 export const roomHandoff = (event: RoomRow) => !!event.recipient && event.recipient !== event.actor && !event.body?.trim();
 
 export function mergedRoomEvents(events: RoomRow[]) {
@@ -112,6 +125,9 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
   const [ticket, setTicket] = useState<RoomRow | undefined>();
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState('');
+  const [acting, setActing] = useState('');
+  const [confirming, setConfirming] = useState('');
+  const [actionError, setActionError] = useState('');
   const epoch = useRef(0);
   const sequence = useRef(0);
   const retry = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -130,6 +146,9 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
     setTicket(undefined);
     setSending(false);
     setFailure('');
+    setActing('');
+    setConfirming('');
+    setActionError('');
     const refresh = async () => {
       const mine = ++sequence.current;
       try {
@@ -171,6 +190,7 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
   const members = rows.filter((row) => row.kind === 'member');
   const tasks = rows.filter((row) => row.kind === 'task');
   const events = mergedRoomEvents(rows.filter((row) => row.kind === 'event'));
+  const attention = roomAttention(rows);
   const byId = new Map(members.map((member) => [member.id, member]));
   const canAssign = status === 'ready' && roomCanAssign(rows);
   const liveTicket = ticket ? tasks.find((row) => row.id === ticket.id) ?? ticket : undefined;
@@ -226,6 +246,24 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
         askField.current?.focus();
       }}>{nameOf(event.recipient)}</button>;
   };
+  const actOn = async (item: RoomRow, action: 'retry' | 'cancel' | 'approve') => {
+    if (acting) return;
+    const mine = epoch.current;
+    sequence.current++; // A poll that started before this action must not overwrite its result.
+    setActing(item.id);
+    setActionError('');
+    try {
+      const result = (await window.entry.run('project_work', { workspace, work: item.id, action, ...(project ? { project } : {}) })) as { revoked?: boolean; rows?: RoomRow[] };
+      if (mine !== epoch.current) return;
+      if (result?.revoked || !Array.isArray(result?.rows)) throw new Error('Unavailable');
+      setRows(result.rows.filter((row) => row && typeof row.kind === 'string' && typeof row.id === 'string'));
+      setConfirming('');
+    } catch {
+      if (mine === epoch.current) setActionError(item.id);
+    } finally {
+      if (mine === epoch.current) setActing('');
+    }
+  };
   const ask = body.trim();
   const chosen = valid ? pick : '';
   const send = async () => {
@@ -267,6 +305,30 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
     ? events.filter((event) => event.task === liveTicket.id).sort((a, b) => a.at.localeCompare(b.at)).slice(-3)
     : [];
   const stamp = (at: string) => at ? <time dateTime={at} title={at}>{roomTime(at)}</time> : null;
+  const attentionCards = attention.length > 0 && <section className="room-attention" aria-label="Needs attention">
+    {attention.map((item) => <div key={item.id} className="room-ticket" data-work={item.id} data-state={item.state}>
+      <div className="room-meta">
+        <button type="button" className="room-link" onClick={() => task(item.task)}>{item.name || item.task}</button>
+        {item.phase && <span className="room-chip">{item.phase}</span>}
+        {item.actor && person(item.actor)}
+        {stamp(item.at)}
+      </div>
+      <p>{item.body}</p>
+      <div className="room-meta">
+        {confirming === item.id ? <>
+          <span>Cancel this work and any parts handed out for it?</span>
+          <button type="button" disabled={!!acting} onClick={() => void actOn(item, 'cancel')}>{acting === item.id ? 'Cancelling…' : 'Cancel work'}</button>
+          <button type="button" className="room-link" disabled={!!acting} onClick={() => setConfirming('')}>Keep it</button>
+        </> : <>
+          {item.state === 'needs_you'
+            ? <button type="button" disabled={!!acting} onClick={() => void actOn(item, 'approve')}>{acting === item.id ? 'Approving…' : 'Approve'}</button>
+            : <button type="button" disabled={!!acting} onClick={() => void actOn(item, 'retry')}>{acting === item.id ? 'Retrying…' : item.state === 'retrying' ? 'Retry now' : 'Retry'}</button>}
+          <button type="button" className="room-link" disabled={!!acting} onClick={() => { setConfirming(item.id); setActionError(''); }}>Cancel</button>
+        </>}
+      </div>
+      {actionError === item.id && <p className="room-error" role="alert">That did not go through. Check your connection and try again.</p>}
+    </div>)}
+  </section>;
   const composer = canAssign && <form className="room-composer" aria-label="Ask the team" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     <label>
       <span>Ticket</span>
@@ -347,9 +409,9 @@ export function WorkspaceRoom({ workspace, threadPanel, initialView, project, al
     </div>}
     {view === 'Board' && (typeof board==='function' ? board(canAssign ? id=>{setPick(id);setFocus(id);openTask(id);setView('Conversation');} : undefined) : board)}
     {orchestrating&&<div className="room-panel">
-      <div className="catalog-line"><strong>Agensh · {tasks.filter(t=>roomOngoing(t)).length} active</strong>
+      <div className="catalog-line"><strong>{roomSummary(tasks, attention)}</strong>
       {threadPanel&&allowDiscussion&&<button type="button" aria-pressed={paired} onClick={()=>pair(!paired)}>{paired?'Hide discussion':'Show discussion'}</button>}</div>
-      {notice??<>{members.length>0&&<ul className="room-tree">{roots.map(member=>tree(member,new Set()))}</ul>}
+      {notice??<>{attentionCards}{members.length>0&&<ul className="room-tree">{roots.map(member=>tree(member,new Set()))}</ul>}
       {(!talking||threadPanel)&&composer}
       {threadPanel&&!canAssign&&<small>Task assignment is unavailable for this account.</small>}
       {threadPanel&&messages.map(event=><div className="room-bubble" key={event.id}><strong>{nameOf(event.actor)}</strong><p><ReportText body={event.body}/></p>{stamp(event.at)}</div>)}

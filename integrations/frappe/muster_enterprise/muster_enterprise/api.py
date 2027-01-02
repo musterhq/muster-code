@@ -1079,6 +1079,44 @@ def project_room(workspace: str, project: str = ""):
 
 
 @frappe.whitelist(methods=["POST"])
+def project_work(workspace: str, work: str, action: str, reason: str = "", project: str = ""):
+    """The owner's Retry, Cancel or Approve on one stuck or held item, from the Orchestrator tab."""
+    _granted(workspace, "project_orchestration")
+    if action not in ("retry", "cancel", "approve"):
+        deny()
+    from muster_enterprise import oversight
+    oversight.act(work, action, reason, desk=False, workspace=workspace)
+    return project_room(workspace, project)
+
+
+# Desk controls for the "Needs attention" report: a project lead or a System Manager only.
+@frappe.whitelist(methods=["POST"])
+def delegation_retry(work: str, reason: str = ""):
+    from muster_enterprise import oversight
+    return oversight.act(work, "retry", reason)
+
+
+@frappe.whitelist(methods=["POST"])
+def delegation_resume(work: str, reason: str = ""):
+    from muster_enterprise import oversight
+    return oversight.act(work, "resume", reason)
+
+
+@frappe.whitelist(methods=["POST"])
+def delegation_cancel(work: str, reason: str = ""):
+    from muster_enterprise import oversight
+    return oversight.act(work, "cancel", reason)
+
+
+@frappe.whitelist(methods=["POST"])
+def delegation_review(work: str, verdict: str, note: str = ""):
+    if verdict not in ("approve", "return"):
+        frappe.throw("Choose approve or return.")
+    from muster_enterprise import oversight
+    return oversight.act(work, verdict, note)
+
+
+@frappe.whitelist(methods=["POST"])
 def project_direct(workspace: str, task: str, body: str, request_id: str, recipient: str = "", project: str = ""):
     _granted(workspace, "project_orchestration")
     _granted(workspace, "project_discussion")
