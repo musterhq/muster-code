@@ -31,7 +31,7 @@ const bgItems=[
   {id:'u1',chatId:'bg',kind:'user',text:'Run "sleep 45 && echo done" in the background and tell me when it finishes.',createdAt:at},
   {id:'a1',chatId:'bg',kind:'assistant',text:'I started `sleep 45 && echo done` in the background.',status:'completed',createdAt:at},
 ];
-const report='Muster: background work you were waiting on ended. This is its report, not a message from the user.\n\nBackground process "sleep 45" exited (exit code 0) after your last turn ended.\n\nLast 40 lines of its output:\n```\ndone\n```\n\nNothing else is running for you.';
+const report='Muster: background work you were waiting on ended. This is its report, not a message from the user.\n\nBackground process "sleep 45" exited (exit code 0) after your last turn ended.\n\nLast 40 lines of its output:\n```\ndone\n```\n\nContinue the task from here: check the result, carry on with the next step, and report what happened.\n\nNothing else is running for you.';
 const wokeItems=[...bgItems,{id:'w1',chatId:'bg',kind:'user',text:report,createdAt:at,data:{origin:'muster-report'}},{id:'a2',chatId:'bg',kind:'assistant',text:'The background command finished and printed `done`.',status:'completed',createdAt:at}];
 const listeners=new Set<(event:any)=>void>();
 window.muster={subscribe(fn:any){listeners.add(fn);return()=>{listeners.delete(fn);};},async invoke(command:string,input:any){
@@ -94,6 +94,9 @@ await check('#1371 the wake report reads as Muster\'s note on the left with its 
   assert.ok(!(note!.textContent??'').includes('```'),'no literal fences');
   assert.ok(!(note!.textContent??'').includes('not a message from the user'),'the line meant for the agent is not shown');
   assert.ok((note!.textContent??'').includes('Background process "sleep 45" exited (exit code 0)'),'the report itself is shown');
+  // The instructions for the agent are not shown; what ended, its exit code and its output are.
+  for(const line of ['Continue the task from here','Nothing else is running for you'])assert.ok(!(note!.textContent??'').includes(line),`"${line}" is not shown`);
+  assert.deepEqual([...note!.querySelectorAll('.muster-report-body p')].map(node=>node.textContent),['Background process "sleep 45" exited (exit code 0) after your last turn ended.','Last 40 lines of its output:'],'only the exit line and the output label stay as text');
   const bubbles=[...document.querySelectorAll('.msg-user')].map(node=>node.textContent??'');
   assert.equal(bubbles.length,1,'only the user\'s own message is a bubble');
   assert.match(bubbles[0]!,/^Run "sleep 45/);

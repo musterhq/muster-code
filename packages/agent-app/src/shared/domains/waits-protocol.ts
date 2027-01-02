@@ -27,13 +27,45 @@ export const chatWorking = (chat: { status: ChatStatus; waits?: ChatWaits }): bo
 export const MUSTER_REPORT_ORIGIN = 'muster-report';
 /** A transcript user row Muster wrote for the agent, not the user: a wait report or a delegated chat's report (#44). */
 export const isMusterReport = (data: Record<string, unknown> | null | undefined): boolean => data?.origin === MUSTER_REPORT_ORIGIN || data?.kind === 'delegation-report';
-/** The note's one-line heading, and the report without the line that tells the agent it is not the user's message. */
+/** Sentences in a report that instruct the agent, not inform the user. The runtime composes its reports with these exact
+ *  strings; the rendered note drops them (the transcript and the agent keep the full text). Never reword one without keeping
+ *  the old wording here too: older transcript rows carry it. */
+export const WAIT_AGENT_LINES = {
+  continue: 'Continue the task from here: check the result, carry on with the next step, and report what happened.',
+  nothingElse: 'Nothing else is running for you.',
+  failingChecks: 'Read the failing checks before you fix them.',
+  approvalOnlyUser: 'Only the user can approve it, from their Inbox or this chat; you cannot approve it for them.',
+  approvalCarryOn: 'Carry on with other work, or tell the user what it needs.',
+  questionAnswer: 'If you know the answer, tell the user; once it continues you can reach it with message_task.',
+  startAgain: 'Start it again if it is still needed.',
+} as const;
+/** Whole lines that instruct the agent: the exact lines above, and the templated ones (what it still waits on, and a
+ *  delegated chat's follow-up hints), matched on their fixed wording. */
+const AGENT_LINE_FORMS: readonly RegExp[] = [
+  /^Still waiting on: .+\. Muster wakes you again when they end\.$/,
+  /^Use read_task or message_task with (?:id \S+|an id above) to follow up\.$/,
+  /^Its report is long: use read_task with id \S+ to read it\.$/,
+];
+const AGENT_LINES: ReadonlySet<string> = new Set(Object.values(WAIT_AGENT_LINES));
+/** Drops the agent-only lines and sentences outside fenced blocks (a command's output is shown as it printed). */
+function withoutAgentLines(body: string): string {
+  return body.split(/(^```[^\n]*\n[\s\S]*?^```[ \t]*$)/m).map((part, i) => i % 2 ? part : part.split('\n').flatMap(line => {
+    const bare = line.trim();
+    if (AGENT_LINES.has(bare) || AGENT_LINE_FORMS.some(form => form.test(bare))) return [];
+    let kept = line;
+    for (const sentence of AGENT_LINES) kept = kept.split(` ${sentence}`).join('');
+    return [kept];
+  }).join('\n')).join('').replace(/\n{3,}/g, '\n\n');
+}
+/** The note's one-line heading, and the report without the lines meant for the agent: the one that says it is not the
+ *  user's message, and the instructions (carry on, nothing else runs, how to follow up). What ended, its exit code and its
+ *  output stay. */
 export function musterReport(text: string): { title: string; body: string } {
   const lead=/^Muster: ([^\n]*)(?:\n\n|\n|$)/.exec(text);
   const head=lead?.[1]??'',body=lead?text.slice(lead[0].length):text;
   const many=/^(\d+) things you were waiting on/.exec(head);
   const title=/needs an answer/.test(head)?'Background work needs an answer':many?`${many[1]} background results`:'Background work ended';
-  return {title,body:body.trim()};
+  return {title,body:withoutAgentLines(body).trim()};
 }
 
 /** The attention source of a waited entry that failed (it reaches the Inbox like a card until the chat is opened). */
