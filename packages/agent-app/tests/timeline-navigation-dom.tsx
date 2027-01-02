@@ -77,7 +77,7 @@ const findRows=[
 ];
 await render(findRows,'find');
 const header=document.querySelector('.turn-worked');
-assert.equal(header?.textContent,'Worked for 30s · Ran 2 commands','folded, the header says what the work was (Codex)');assert.equal(header?.getAttribute('aria-expanded'),'false','older completed turns fold their activity');
+assert.equal(header?.textContent,'Worked for 30s','folded, the header is the quiet "Worked for" line (#1354)');assert.match(header?.getAttribute('title')??'',/Ran 2 commands/,'what the work was stays in its tooltip');assert.equal(header?.getAttribute('aria-expanded'),'false','older completed turns fold their activity');
 assert.ok(!document.querySelector('.activity-group'),'folded activity is not rendered');
 assert.ok(!document.querySelector('.working-tail'),'no live tail when idle');
 window.dispatchEvent(new window.Event('muster:find-in-chat'));await delay(20);
@@ -97,15 +97,16 @@ assert.ok((highlights.get('chat-find')?.size??0)>2,'revealed tool text is marked
 assert.equal(highlights.get('chat-find-active')?.size,1);
 key(input,'Escape');await delay(30);
 assert.ok(!highlights.has('chat-find'),'closing find clears every mark');
-// Live runs show the shimmering tail with a Working-for timer.
+// Live runs: the running row names the step (#1354: the tail does not repeat it) under a Working-for timer.
 await render([...findRows,{id:'fu2',chatId:'find',kind:'user' as const,text:'Go',createdAt:new Date(Date.now()-72000).toISOString()},{id:'ft3',chatId:'find',kind:'tool' as const,status:'running',text:'npm test',createdAt:new Date().toISOString(),data:{type:'commandExecution',command:'npm test'}}],'find');
-assert.equal(document.querySelector('.working-tail')?.textContent,'Running npm test','the tail says what the agent is doing now');
+assert.equal(document.querySelector('.working-tail')?.textContent,'','the tail does not repeat the running row');
+assert.equal(document.querySelector('.tool-row-live .tool-row-state')?.textContent,'Running ·','the running row says what the agent is doing now');
 assert.match(document.querySelector('.turn-worked.is-live')?.textContent??'',/^Working for 1m 1[23]s$/,'the live turn is headed "Working for …" (Codex)');
 // Reasoning: "Thinking" expands to the live stream; an empty reasoning item is a plain label, never an expander.
 const click=(node:Element|null)=>{assert.ok(node,'clickable element');(node as HTMLElement).click();};
 const thinking=(text:string,status='running')=>[{id:'ru',chatId:'think',kind:'user' as const,text:'Think',createdAt:at(0)},{id:'rr',chatId:'think',kind:'reasoning' as const,status,text,createdAt:at(1)}];
 await render(thinking(''),'think');
-assert.equal(document.querySelector('.reasoning-row.is-empty')?.textContent,'Thinking');
+assert.equal(document.querySelector('.reasoning-row.is-empty .work-line-label')?.textContent,'Thinking');
 assert.equal(!!document.querySelector('.reasoning-trigger'),false,'nothing to open, so no expander');
 await render(thinking('**Plan** first step'),'think');
 const trigger=document.querySelector('.reasoning-trigger');
@@ -118,6 +119,8 @@ assert.match(document.querySelector('.reasoning-body')?.textContent??'',/then th
 assert.equal(document.querySelector('.reasoning-trigger')?.getAttribute('aria-expanded'),'true','and it stays open across updates');
 assert.equal(document.querySelector('.working-tail')?.textContent,'','the tail does not repeat "Thinking" under a streaming reasoning row');
 await render(thinking('**Plan** done','completed'),'think');
+// #1354: a finished turn folds quietly into "Worked for"; opening it shows the reasoning row again.
+assert.equal(document.querySelector('.turn-worked')?.getAttribute('aria-expanded'),'false','the finished turn folds');click(document.querySelector('.turn-worked'));await delay(60);
 assert.match(document.querySelector('.reasoning-trigger')?.textContent??'',/^Thought/);
 click(document.querySelector('.reasoning-trigger'));await delay(260);
 assert.equal(document.querySelector('.reasoning-trigger')?.getAttribute('aria-expanded'),'false','and collapses back');

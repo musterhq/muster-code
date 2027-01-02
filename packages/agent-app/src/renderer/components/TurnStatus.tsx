@@ -1,13 +1,16 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {startActiveInterval} from '../windowActivity';
-import {CircleAlert,ChevronRight} from 'lucide-react';
+import {CircleAlert,ChevronDown,ChevronRight} from 'lucide-react';
+import {LiveActivity,WorkEntryIcon} from './WorkGlyph';
+import {formatElapsed} from './workLogModel';
+import {ProviderLogo} from './ProviderLogo';
 import type {TimelineItem} from '../../shared/protocol';
-import {announcements,createThrottledAnnouncer,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
+import {announcements,createThrottledAnnouncer,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
 import './turn-status.css';
 
-/** Codex text shimmer for live labels; static under reduced motion (CSS). */
+/** #1354: the reference design's live text: a bright copy of the label under a sweeping window; still under reduced motion. */
 export function Shimmer({children,active=true}:{children:React.ReactNode;active?:boolean}) {
-  return <span className={active?'shimmer-text':undefined}>{children}</span>;
+  return <LiveActivity active={active} className="is-inline">{()=>children}</LiveActivity>;
 }
 
 /** A 1s clock that ticks only while the element is on screen and the window is visible (#1240: no timer otherwise). */
@@ -26,26 +29,32 @@ export function useVisibleNow(ref:React.RefObject<HTMLElement|null>,active=true)
   return now;
 }
 
-/** Transcript tail while a run is live: what the agent is doing now ("Thinking", "Running npm test"). The elapsed time sits in the turn's "Working for" header. */
-export function WorkingTail({items}:{items:readonly TimelineItem[]}) {
+/** The provider a starting turn waits on, for "Starting <provider>". */
+export interface StartingProvider {id:string;name:string}
+/** Transcript tail while a run is live (#1354, the reference design's live row): what the agent is doing when no row says it.
+ *  Before the provider's first event it is starting ("Starting <provider>", its mark); then thinking (brain). A running
+ *  tool, a streaming reasoning row and a streaming reply each show themselves, so the tail is quiet for them. */
+export function WorkingTail({items,provider}:{items:readonly TimelineItem[];provider?:StartingProvider}) {
   const status=tailStatus(items);
-  // A streaming reasoning row already says "Thinking" (and expands); the tail does not repeat it.
-  const last=items.at(-1),quiet=last?.kind==='reasoning'&&last.status==='running'&&!!last.text.trim();
-  return <div className={`working-tail is-${status.kind}`}>
-    {!quiet&&<WorkingLabel status={status}/>}
+  const last=items.at(-1),quiet=status.kind==='tool'||status.kind==='responding'||last?.kind==='reasoning'&&last.status==='running';
+  let start=items.length-1;while(start>=0&&!(items[start].kind==='user'&&items[start].data?.steered!==true))start--;
+  const starting=status.kind==='thinking'&&start===items.length-1&&!!provider;
+  return <div className={`working-tail is-${starting?'starting':status.kind}`} data-testid="working-tail">
+    {!quiet&&<WorkingLabel status={status} starting={starting?provider:undefined}/>}
   </div>;
 }
-function WorkingLabel({status}:{status:ReturnType<typeof tailStatus>}) {
+function WorkingLabel({status,starting}:{status:ReturnType<typeof tailStatus>;starting?:StartingProvider}) {
   const ref=useRef<HTMLSpanElement>(null),now=useVisibleNow(ref,status.kind==='retry');
-  const label=status.kind==='retry'?retryLabel(status.retryAt,now):status.label;
-  return <span ref={ref}><Shimmer active={status.kind!=='approval'}>{label}</Shimmer></span>;
+  const label=starting?`Starting ${starting.name}`:status.kind==='retry'?retryLabel(status.retryAt,now):status.label;
+  const glyph=starting?<span className="work-glyph is-plain is-provider"><ProviderLogo id={starting.id} name={starting.name} size={16}/></span>:status.kind==='thinking'?<span className="work-glyph"><WorkEntryIcon name="brain"/></span>:null;
+  return <span ref={ref} className="working-tail-line"><LiveActivity active={status.kind!=='approval'}>{()=><span className="work-line">{glyph}<span className="work-line-label">{label}</span></span>}</LiveActivity></span>;
 }
 
-/** Live turn header (Codex "Working for 11m 31s" with a rule): ticks while on screen. */
+/** Live turn header ("Working for 11m 31s" over a rule): ticks while on screen. `since` is the turn's first message, so a steer keeps the clock. */
 export function LiveTurnHeader({since}:{since:string}) {
   const ref=useRef<HTMLDivElement>(null),now=useVisibleNow(ref),start=time(since);
   return <div ref={ref} className="turn-worked is-live" role="status">
-    <span>Working for {formatDuration(Number.isFinite(start)?Math.max(0,now-start):0)}</span>
+    <span>Working for {formatElapsed(Number.isFinite(start)?Math.max(0,now-start):0)}</span>
   </div>;
 }
 
@@ -53,13 +62,12 @@ export function FailedTools({count}:{count:number}) {
   return count>0?<span className="failed-tools"><CircleAlert size={14} aria-hidden="true"/>{count} failed</span>:null;
 }
 
-/** "Worked for 26s ›": folds a completed turn's activity and reasoning. Folded, it says what the work was. */
+/** "Worked for 26s ›": folds a completed turn's activity and reasoning. The summary stays in the tooltip (#1354: the reference design's quiet fold). */
 export function TurnHeader({durationMs,open,onToggle,summary,failed=0}:{durationMs:number|null;open:boolean;onToggle:()=>void;summary?:string;failed?:number}) {
-  return <button type="button" className="turn-worked" aria-expanded={open} title={open?'Hide this turn’s activity':'Show this turn’s activity'} onClick={onToggle}>
-    <span>{durationMs!=null?`Worked for ${formatDuration(durationMs)}`:'Worked'}</span>
-    {!open&&summary&&<span className="turn-worked-summary"> · {summary}</span>}
+  const Chevron=open?ChevronDown:ChevronRight;
+  return <button type="button" className="turn-worked" aria-expanded={open} title={[open?'Hide this turn’s activity':'Show this turn’s activity',summary].filter(Boolean).join('\n')} onClick={onToggle}>
+    <span className="turn-worked-label">{durationMs!=null?`Worked for ${formatElapsed(durationMs)}`:'Worked'}<Chevron className="turn-worked-chevron" size={14} aria-hidden="true"/></span>
     <FailedTools count={failed}/>
-    <ChevronRight className="turn-worked-chevron" size={12} aria-hidden="true"/>
   </button>;
 }
 
