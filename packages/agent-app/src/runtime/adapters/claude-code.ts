@@ -10,7 +10,7 @@ import {killTree} from './cli-common.ts';
 import {launcherSpec} from '../launcher-script.ts';
 import {inlineMcpConfig} from '../remote/remote-agent.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
-import {CLAUDE_CODE_ALIASES, CLAUDE_CODE_DEFAULT} from './claude-models.ts';
+import {CLAUDE_CODE_ALIASES, CLAUDE_CODE_DEFAULT, claudeCodeFamilyAlias, claudeCodeModelPins} from './claude-models.ts';
 import {shellAccountEnvironment} from '../git-shell-accounts.ts';
 
 export type Spawn = (command: string, args: string[], options: {cwd: string; env: NodeJS.ProcessEnv; stdio: ['pipe', 'pipe', 'pipe']; windowsHide?: boolean; detached?: boolean}) => ChildProcess;
@@ -254,7 +254,10 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       // The subscription row must run on the Claude sign-in; an API key in the host env
       // would silently switch billing. That key has its own Anthropic API row.
       const base = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})};
-      const env: NodeJS.ProcessEnv = {...base, ...claudeMcpStartupEnv(base)}; delete env.ANTHROPIC_API_KEY;
+      // #1362: a chosen model id also runs every sub-agent and side query; a pin already set (the router lane's, the user's) stays.
+      const chosen = input.model.replace(/^claude-code\//, '');
+      const pins = claudeCodeFamilyAlias(chosen) ? {} : Object.fromEntries(Object.entries(claudeCodeModelPins(chosen)).filter(([name]) => base[name] === undefined));
+      const env: NodeJS.ProcessEnv = {...base, ...pins, ...claudeMcpStartupEnv(base)}; delete env.ANTHROPIC_API_KEY;
       // #1362: a later turn of the chat streams into the process its last turn left running, when nothing it was started
       // with has changed. Otherwise (or when it has exited) the process goes and a new one resumes the session.
       const key = options.keepWarm && !input.remote ? warmKey(options.binary, input, base) : undefined;

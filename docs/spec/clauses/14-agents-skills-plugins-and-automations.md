@@ -228,6 +228,8 @@ Boundaries:
 | [MUS-SPEC-14-1338B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338b) | 429, 5xx, timeouts and lost connections retry with a doubling backoff up to 8 attempts and log ids only; 401, 422, permission refusals and requested changes block; a spent allowance waits a day. | [`#1338 temporary provider and code host errors retry with backoff; only refusals block`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 | [MUS-SPEC-14-1338C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338c) | No merge call without the owner's approval of the same head; the model review stays the first gate; only the admin opt-out merges without a person. | [`#1338 nothing merges to the default branch without a person unless an admin opts the rule out`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 | [MUS-SPEC-14-1338D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338d) | The owner's Inbox card shows the merge with the pull request link, checks and review; approve records owner and head and queues the job; others see nothing; decline stops without merging. | [`#1338 the merge request reaches the rule owner on the existing Inbox approval card`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-14-1362E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1362e) | A sub-agent that names `fable` on a router chat does not fail, and every request the router gets is for the chat's model. | [`#1362 a sub-agent that names another model runs on the chat's router model`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
+| [MUS-SPEC-14-1362F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1362f) | On the sign-in row with a model id chosen, the sub-agent runs on that id and every request uses it; on a family alias no other name is pinned. | [`#1362 on the Claude Code sign-in row, a chosen model id also runs sub-agents, and a family alias is left to Claude Code`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -2602,4 +2604,28 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 the merge request reaches the rule owner on the existing Inbox approval card`
 - Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network. The card half renders FlowApprovals in linkedom.
 - Known gaps: The mobile Inbox does not show Flow approval cards yet.
+- Evidence: UNVERIFIED
+
+### Sub-agents run on the chat's model (#1362)
+
+<a id="mus-spec-14-1362e"></a>
+#### MUS-SPEC-14-1362E: A sub-agent on a router chat uses the chat's model
+
+- Precondition: A chat on a router model through Claude Code. The router refuses any other model with a 400.
+- Action: The model starts a sub-agent with the Agent tool and names the `fable` model for it.
+- Expected result: The sub-agent does not fail, and every request the router gets is for the chat's model. Before, the sub-agent asked for a Claude id the router does not have and failed with a 400.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 a sub-agent that names another model runs on the chat's router model`
+- Environment: Node test runner; real Claude Code adapter with the router lane's environment; a stand-in `claude` that resolves a sub-agent's model the way Claude Code 2.1.358 does; a fake router on 127.0.0.1. `MUSTER_TEST_CLAUDE_BIN` runs it against the real Claude Code CLI.
+- Known gaps: Claude Code still logs `unrecognized_model` for the session title request; that request goes to the chat's model and succeeds. Web search's own model is not pinned. The test drives the adapter, not the whole agent service.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1362f"></a>
+#### MUS-SPEC-14-1362F: On the Claude Code sign-in row, a chosen model id also runs sub-agents
+
+- Precondition: The Claude Code sign-in row, with the user's environment pointing Claude Code at a gateway that has only the chosen model id.
+- Action: Start a sub-agent that names `fable`. Then send a turn on the `opus` family alias.
+- Expected result: With the model id chosen, the sub-agent does not fail and every request is for that id. On the alias, Claude Code gets `--model opus` and no other model name is pinned, so it resolves the alias itself.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 on the Claude Code sign-in row, a chosen model id also runs sub-agents, and a family alias is left to Claude Code`
+- Environment: Node test runner; as for MUS-SPEC-14-1362E, without the router lane's environment.
+- Known gaps: A pin the user set in their own environment is kept. On a family alias, a sub-agent can still ask for a model the account does not have.
 - Evidence: UNVERIFIED

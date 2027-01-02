@@ -135,7 +135,7 @@ async function fakeRouter(known: string[]): Promise<Router> {
 interface Launch {pid: number; argv: string[]; env: Record<string, string | null>; turns: Array<{prompt: string; initAt: number; mcp: Record<string, string>}>}
 interface Turn {result: AdapterRunResult; firstTextMs: number; text: string; events: Array<{method: string; params: Record<string, any>}>}
 
-async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: boolean; model?: string} = {}) {
+async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: boolean; model?: string; signIn?: boolean} = {}) {
   forgetClaudeMcpTimeouts();
   const dir = await mkdtemp(join(tmpdir(), 'muster-mcp-1362-'));
   const configDir = join(dir, 'claude-config'), log = join(dir, 'launches.json'), binary = REAL ?? join(dir, 'claude.cjs');
@@ -147,12 +147,15 @@ async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: 
   const model = options.model ?? 'advisor';
   const router = await fakeRouter([model, `${model}-2`]);
   const lane = createClaudeLane({endpoint: `${router.url}/v1`, headers: async () => ({authorization: 'Bearer test-token'}), label: 'Router'});
-  const laneEnv = await lane.claudeCodeEnv(model);
-  const base: NodeJS.ProcessEnv = {...process.env, CLAUDE_CONFIG_DIR: configDir, DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'};
+  // The router lane's environment, or (the Claude Code sign-in row) none: there the user's own env points Claude Code at a gateway.
+  const laneEnv = options.signIn ? undefined : await lane.claudeCodeEnv(model);
+  const base: NodeJS.ProcessEnv = {...process.env, CLAUDE_CONFIG_DIR: configDir, DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    ...(options.signIn ? {ANTHROPIC_BASE_URL: router.url, ANTHROPIC_AUTH_TOKEN: 'gateway-token'} : {})};
+  for (const name of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE']) delete base[name];
   for (const name of ['CLAUDE_CODE_MCP_STARTUP_WAIT_MS', 'MCP_TIMEOUT', 'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS']) delete base[name];
   // Every start of Claude Code, counted (the adapter's own spawn, wrapped).
-  const spawned: Array<{args: string[]; child: ChildProcess}> = [];
-  const spawn = ((command, args, spawnOptions) => { const child = nodeSpawn(command, args, spawnOptions); spawned.push({args, child}); return child; }) as Spawn;
+  const spawned: Array<{args: string[]; env: NodeJS.ProcessEnv; child: ChildProcess}> = [];
+  const spawn = ((command, args, spawnOptions) => { const child = nodeSpawn(command, args, spawnOptions); spawned.push({args, env: spawnOptions.env, child}); return child; }) as Spawn;
   const adapter = claudeCodeAdapter({binary, env: base, killGraceMs: 500, spawn, ...(options.keepWarm ? {keepWarm: true} : {})});
   const running = new Set<AbortController>();
   t.after(async () => {
@@ -168,8 +171,8 @@ async function setup(t: TestContext, options: {deadServer?: boolean; keepWarm?: 
     running.add(controller);
     const started = Date.now(); let firstTextMs = -1, text = '';
     const events: Turn['events'] = [];
-    const result = await adapter.run({chat: {id: 'chat-1362', mode: 'agent'} as AdapterRunInput['chat'], cwd: dir, prompt, model, permissionMode: 'full', signal: controller.signal,
-      mcpServers: {muster_ok: {command: process.execPath, args: [join(dir, 'ok.cjs')]}}, env: laneEnv,
+    const result = await adapter.run({chat: {id: 'chat-1362', mode: 'agent'} as AdapterRunInput['chat'], cwd: dir, prompt, model: options.signIn ? `claude-code/${model}` : model, permissionMode: 'full', signal: controller.signal,
+      mcpServers: {muster_ok: {command: process.execPath, args: [join(dir, 'ok.cjs')]}}, ...(laneEnv ? {env: laneEnv} : {}),
       onThreadReady() {}, onTurnAccepted() {}, onReasoning() {},
       onDelta(chunk) { if (firstTextMs < 0) firstTextMs = Date.now() - started; text += chunk; },
       onEvent: (method, params) => events.push({method, params}), ...extra});
@@ -266,4 +269,31 @@ test('#1362 a changed setting, a stopped turn or an exited process starts Claude
   assert.equal(afterExit.result.status, 'completed', afterExit.result.errorMessage ?? '');
   assert.equal(h.spawned.length, 6, 'a process that exited is not reused');
   assert.equal(resumed(5), session, 'the new one resumes the session');
+});
+
+// Spec: MUS-SPEC-14-1362E (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1362e)
+test('#1362 a sub-agent that names another model runs on the chat\'s router model', {timeout: 90_000}, async t => {
+  const h = await setup(t, {deadServer: false});
+  const run = await h.turn('please SPAWN_AGENT now');
+  assert.equal(run.result.status, 'completed', run.result.errorMessage ?? '');
+  const agent = run.events.filter(event => event.params.item?.type === 'collabAgentToolCall').at(-1);
+  assert.ok(agent, 'the sub-agent started');
+  assert.notEqual(agent.params.item.status, 'failed', `the sub-agent did not fail: ${JSON.stringify(agent.params.item.agentsStates)}`);
+  assert.deepEqual([...new Set(h.router.models)], ['advisor'], `every request went to the chosen model (got ${[...new Set(h.router.models)].join(', ')})`);
+});
+
+// Spec: MUS-SPEC-14-1362F (docs/spec/clauses/14-agents-skills-plugins-and-automations.md#mus-spec-14-1362f)
+test('#1362 on the Claude Code sign-in row, a chosen model id also runs sub-agents, and a family alias is left to Claude Code', {timeout: 90_000}, async t => {
+  const h = await setup(t, {deadServer: false, signIn: true, model: 'claude-opus-5-6'});
+  const run = await h.turn('please SPAWN_AGENT now');
+  assert.equal(run.result.status, 'completed', run.result.errorMessage ?? '');
+  const agent = run.events.filter(event => event.params.item?.type === 'collabAgentToolCall').at(-1);
+  assert.ok(agent, 'the sub-agent started');
+  assert.notEqual(agent.params.item.status, 'failed', `the sub-agent did not fail: ${JSON.stringify(agent.params.item.agentsStates)}`);
+  assert.deepEqual([...new Set(h.router.models)], ['claude-opus-5-6'], `every request went to the chosen model (got ${[...new Set(h.router.models)].join(', ')})`);
+  // A family alias resolves inside Claude Code; pinning the other names to the bare alias would send "opus" to the API.
+  await h.turn('hello', {model: 'claude-code/opus'});
+  const alias = h.spawned.at(-1)!.env;
+  assert.equal(flag(h.spawned.at(-1)!.args, '--model'), 'opus');
+  for (const key of ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) assert.equal(alias[key], undefined, `${key} is not pinned for an alias`);
 });
