@@ -20,7 +20,7 @@ import {Button} from '../components/Button';
 import {useTheme} from '../theme';
 import {ProjectBoard} from './ProjectBoard';
 import {Choice, Compact, LargeText, useStyles} from './ui';
-import {tabs, type EnterpriseSession, type Home, type Row, type Space, type Tab} from './session';
+import {tabs, type Budget, type EnterpriseSession, type Home, type Row, type Space, type Tab} from './session';
 
 type Target = {
   id: string;
@@ -79,6 +79,7 @@ export function Workspace({initial, session, signOut}: Props) {
     [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
   const [sendFailure, setSendFailure] = useState(false);
+  const [allowance, setAllowance] = useState<{space: string; value: Budget}>();
   const [refreshing, setRefreshing] = useState(false);
   const [seed, setSeed] = useState<string>();
   const [suggested, suggest] = useState<{scope: string; text: string}>();
@@ -141,6 +142,17 @@ export function Workspace({initial, session, signOut}: Props) {
         setRows([]);
         return true;
       }
+      let snapshot: Budget | undefined;
+      const readChat = async (method: 'messages' | 'post', args: Row) => {
+        const reply = await session.chat(method, selected.id, args);
+        snapshot = reply.budget;
+        return reply.rows;
+      };
+      const changes: Row = {
+        ...write?.args,
+        ...agent,
+        ...(agent && !next?.title && next?.avatar ? {avatar: next.avatar} : {}),
+      };
       const result =
         active === 'Agent' && next?.resident
           ? await session.rows(
@@ -151,11 +163,9 @@ export function Workspace({initial, session, signOut}: Props) {
                 : {agent: next.resident},
             )
           : write
-            ? await session.rows(write.method, selected.id, {
-                ...write.args,
-                ...agent,
-                ...(agent && !next?.title && next?.avatar ? {avatar: next.avatar} : {}),
-              })
+            ? write.method === 'post'
+              ? await readChat('post', changes)
+              : await session.rows(write.method, selected.id, changes)
             : active === 'Inbox'
               ? await session.rows('inbox', selected.id)
               : active === 'Drafts'
@@ -170,9 +180,10 @@ export function Workspace({initial, session, signOut}: Props) {
                         ? await session.rows('project', selected.id)
                       : active === 'Memory'
                         ? await session.rows('lessons', selected.id)
-                        : await session.rows('messages', selected.id, {visibility: active, ...agent});
+                        : await readChat('messages', {visibility: active, ...agent});
       if (current !== version.current) return false;
       setRows(result);
+      if (active === 'Agent') setAllowance(snapshot ? {space: selected.id, value: snapshot} : undefined);
       if (active === 'Agent' && write?.method === 'post') {
         setPreview(reference(selected, result.at(-1)));
         if (next && !next.title) setTarget({...next, title: write.args.body.slice(0, 90)});
@@ -201,6 +212,7 @@ export function Workspace({initial, session, signOut}: Props) {
       if (current === version.current) {
         setPreview(undefined);
         show(undefined);
+        setAllowance(undefined);
         setHome({...initial, workspaces: []});
         setTarget(undefined);
         setRows([]);
@@ -261,6 +273,10 @@ export function Workspace({initial, session, signOut}: Props) {
   const scope = JSON.stringify([home.version, space?.id, target?.conversation]);
   const prompt = chat === 'Agent' && !target?.resident && suggested?.scope === scope ? suggested.text : undefined;
   const person = space?.residents.find((r) => r.id === target?.resident);
+  // The same notice as the desktop: a display snapshot only. The site still checks the ledger on send.
+  const budget =
+    tab === 'Agent' && !target?.resident && space && allowance?.space === space.id ? allowance.value : undefined;
+  const usage = budget ? Math.floor((100 * budget.used) / budget.limit) : 0;
   const profile =
     space && person
       ? {...space, agent_name: person.name, agent_avatar: person.avatar, agent_description: person.task}
@@ -457,6 +473,12 @@ export function Workspace({initial, session, signOut}: Props) {
                     busy={busy}
                     open={setPreview}
                     mark={(item, read) => void load(target, {method: 'mark', args: {item, read}})}
+                    go={
+                      space.agent
+                        ? (conversation, title) =>
+                            void load({id: space.id, tab: 'Agent', conversation, title: title.slice(0, 90)})
+                        : undefined
+                    }
                   />
                 ) : null}
                 {tab === 'Drafts' ? (
@@ -496,6 +518,14 @@ export function Workspace({initial, session, signOut}: Props) {
               </>
             )}
           </ScrollView>
+          {budget && usage >= 80 && space ? (
+            <Text accessibilityRole="text" accessibilityLiveRegion="polite" style={[s.sub, {paddingHorizontal: 16}]}>
+              {Math.min(100, usage)}% of your daily model budget used in {space.name}.{' '}
+              {budget.used >= budget.limit
+                ? 'Wait for the daily reset or ask your administrator for more.'
+                : (budget.limit - budget.used).toLocaleString() + ' units left. Larger requests may need more.'}
+            </Text>
+          ) : null}
           {sendFailure && (
             <Text accessibilityRole="alert" style={[s.error, {paddingHorizontal: 16}]}>
               The message wasn’t confirmed. Check the attachment and available budget before retrying.

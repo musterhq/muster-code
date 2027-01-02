@@ -71,6 +71,8 @@ const workspace = {
     task: string;
     paused: boolean;
     updated: string;
+    interval?: string;
+    next_check?: string;
   }>,
   agent_avatar: 'spark',
   agent_description: '',
@@ -1630,4 +1632,106 @@ test('a second Gmail search selects only that mailbox and disconnects its exact 
   await press('Disconnect Gmail · other@example.org');
   expect(JSON.parse(calls().find(([op])=>op==='disconnect')![1]).account).toBe('two');
   expect(await screen.findByLabelText('Disconnect Gmail · work@example.org')).toBeTruthy();
+});
+
+// Spec: MUS-SPEC-23-1338A (docs/spec/clauses/23-mobile.md#mus-spec-23-1338a)
+test('a managed inbox reply opens its private agent chat, and only a valid agent reply links', async () => {
+  const thread = '4c1b7a1e-9d2f-4a8b-8c3d-2e5f6a7b8c9d';
+  spaces = [{...workspace, inbox: true}, {...workspace, id: 'p2', name: 'East yard', inbox: true, agent: false}];
+  const inbox = [
+    {id: 'a1', title: 'Ravi', detail: 'Three deliveries are late.', source: 'Agent', origin: 'Agent reply', sender: 'Ravi', creation: '2027-01-02 09:00:00', read: '0', conversation: thread},
+    {id: 'a2', title: 'Task assignment summary', source: 'Agent', origin: 'Task assignment summary', sender: 'Ravi', creation: '2027-01-02 08:00:00', read: '0'},
+    {id: 'a3', title: 'Pump check', source: 'Agent', origin: 'Agent reply', creation: '2027-01-02 07:00:00', read: '0', record_type: 'Task', record_id: 'T1', conversation: thread},
+    {id: 'a4', title: 'Forged link', source: 'Agent', origin: 'Agent reply', creation: '2027-01-02 06:00:00', read: '0', conversation: '../chats'},
+    {id: 'a5', title: 'Assigned task', source: 'ToDo', creation: '2027-01-02 05:00:00', read: '0', conversation: thread},
+  ];
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('.inbox')) return response({site_id: 'org', rows: inbox});
+    if (url.endsWith('.messages') && JSON.parse(String(init.body)).conversation === thread)
+      return response({site_id: 'org', rows: [{owner: 'me', author: 'Ravi', body: 'Three deliveries are late. Shall I chase them?'}]});
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  await tool('Inbox');
+  expect(await screen.findByText('Three deliveries are late.')).toBeTruthy();
+  expect(screen.getByText('Task assignment summary')).toBeTruthy();
+  expect(screen.getAllByLabelText('Open chat')).toHaveLength(1);
+  await press('Open chat');
+  expect(await screen.findByText('Three deliveries are late. Shall I chase them?')).toBeTruthy();
+  expect(JSON.parse(calls().filter(([op]) => op === 'messages').at(-1)![1])).toEqual({
+    workspace: 'p1',
+    visibility: 'Agent',
+    conversation: thread,
+  });
+  expect(calls().filter(([op]) => op === 'post')).toHaveLength(0);
+  await press('Switch context');
+  await press('East yard');
+  await tool('Inbox');
+  expect(await screen.findByText('Three deliveries are late.')).toBeTruthy();
+  expect(screen.queryByLabelText('Open chat')).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1338B (docs/spec/clauses/23-mobile.md#mus-spec-23-1338b)
+test('managed agent chat shows the daily model budget the site returns, and only in agent chat', async () => {
+  const budgets: unknown[] = [
+    {used: 85, limit: 100, day: '2027-01-02'},
+    {used: 120, limit: 100, day: '2027-01-02'},
+    {used: 50, limit: 100, day: '2027-01-02'},
+    {used: 90, limit: 0, day: '2027-01-02'},
+  ];
+  let next: unknown;
+  mockFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const op = url.split('.').pop();
+    if (op === 'post' || op === 'messages') {
+      const args = JSON.parse(String(init.body));
+      if (args.visibility === 'Agent') {
+        if (op === 'post') next = budgets.shift();
+        return response({site_id: 'org', rows: [{owner: 'me', body: args.body || 'Earlier'}, {owner: 'me', author: 'Ravi', body: 'Done'}], budget: next});
+      }
+      return response({site_id: 'org', rows: [{owner: 'me', body: 'Team reply'}], budget: {used: 99, limit: 100, day: '2027-01-02'}});
+    }
+    return answer(url, init);
+  });
+  await launch();
+  await login();
+  const send = async (text: string) => {
+    await fireEvent.changeText(await screen.findByLabelText('Ask a question'), text);
+    await press('Send');
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+  };
+  await send('How many orders?');
+  expect(await screen.findByText(/^85% of your daily model budget used in Mill\. 15 units left\. Larger requests may need more\.$/)).toBeTruthy();
+  await send('And suppliers?');
+  expect(await screen.findByText(/^100% of your daily model budget used in Mill\. Wait for the daily reset or ask your administrator for more\.$/)).toBeTruthy();
+  await send('Anything else?');
+  await waitFor(() => expect(screen.queryByText(/daily model budget/)).toBeNull());
+  await send('Last one');
+  await waitFor(() => expect(screen.queryByText(/daily model budget/)).toBeNull());
+  await tool('Team chat');
+  expect(await screen.findByText('Team reply')).toBeTruthy();
+  expect(screen.queryByText(/daily model budget/)).toBeNull();
+});
+
+// Spec: MUS-SPEC-23-1338C (docs/spec/clauses/23-mobile.md#mus-spec-23-1338c)
+test('a 24/7 agent card shows its interval and next check in minutes, and falls back without them', async () => {
+  const agent = {id: 'r1', name: 'Delivery watch', avatar: 'bear', task: 'Check arrivals', paused: false, updated: 'today'};
+  spaces = [{
+    ...workspace,
+    resident_limit: 3,
+    resident_remaining: 0,
+    residents: [
+      {...agent, interval: '12', next_check: '2027-01-02 13:03:04.561121'},
+      {...agent, id: 'r2', name: 'Invoice watch', interval: '999', next_check: 'None'},
+      {...agent, id: 'r3', name: 'Stock watch', paused: true, interval: '6', next_check: '2027-01-02 14:00:00'},
+    ],
+  }];
+  await launch();
+  await login();
+  await press('Open sidebar');
+  expect(await screen.findByText('Every 12 h · next check 2027-01-02 13:03')).toBeTruthy();
+  expect(screen.queryByText(/561121|13:03:04/)).toBeNull();
+  expect(screen.getByText('Scheduled')).toBeTruthy();
+  expect(screen.queryByText(/999/)).toBeNull();
+  expect(screen.getByText('Paused')).toBeTruthy();
 });

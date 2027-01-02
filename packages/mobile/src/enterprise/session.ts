@@ -15,7 +15,13 @@ export type Resident = {
   task: string;
   paused: boolean;
   updated: string;
+  /** Hours between checks, as the site scheduled it. Empty when the site did not say. */
+  interval: string;
+  /** The next check as `YYYY-MM-DD HH:MM` in the site's time. Empty when unknown. */
+  next: string;
 };
+/** The display snapshot of today's model allowance that a managed chat read or send returns. */
+export type Budget = {used: number; limit: number; day: string};
 export type Space = {
   resident_limit: number;
   resident_remaining: number;
@@ -140,6 +146,28 @@ function label(value: unknown, max: number) {
     .slice(0, max)
     .trim();
 }
+function budget(raw: unknown): Budget | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const {used, limit, day} = raw as Record<string, unknown>;
+  if (
+    typeof used !== 'number' ||
+    !Number.isSafeInteger(used) ||
+    used < 0 ||
+    typeof limit !== 'number' ||
+    !Number.isSafeInteger(limit) ||
+    limit <= 0 ||
+    typeof day !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day)
+  )
+    return undefined;
+  return {used, limit, day};
+}
+// Frappe sends a datetime as `YYYY-MM-DD HH:MM:SS.ffffff`. Show minutes only.
+function minute(value: unknown) {
+  const match = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(value) : null;
+  return match ? match[1] + ' ' + match[2] : '';
+}
+const chatId = /^(?:legacy|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 function address(site: string) {
   const raw = field(site).trim();
   if (!/^(?:https:\/\/)?[^/?#@\\\s]+\/?$/i.test(raw)) throw invalid();
@@ -400,6 +428,11 @@ export class EnterpriseSession {
                   avatar: optional(r.avatar) || 'robot',
                   paused: r.paused === true,
                   updated: optional(r.updated),
+                  interval:
+                    typeof r.interval === 'string' && /^[1-9]\d{0,2}$/.test(r.interval) && Number(r.interval) <= 168
+                      ? r.interval
+                      : '',
+                  next: minute(r.next_check),
                 };
               })
             : [];
@@ -587,7 +620,14 @@ export class EnterpriseSession {
     };
   }
   async rows(method: Action, workspace: string, args: Row = {}): Promise<Row[]> {
+    return this.parse(method, await this.call(method, {...args, workspace}));
+  }
+  /** An agent chat read or send, with the allowance snapshot the site returns beside the rows. */
+  async chat(method: 'messages' | 'post', workspace: string, args: Row): Promise<{rows: Row[]; budget?: Budget}> {
     const data = await this.call(method, {...args, workspace});
+    return {rows: this.parse(method, data), budget: args.visibility === 'Agent' ? budget(data.budget) : undefined};
+  }
+  private parse(method: Action, data: Record<string, unknown>): Row[] {
     if (!Array.isArray(data.rows)) throw invalid();
     return data.rows.map((value): Row => {
       const row = record(value);
@@ -618,6 +658,11 @@ export class EnterpriseSession {
           record_id: optional(row.record_id),
           origin: label(row.origin, 64),
           sender: label(row.sender, 80),
+          // Only an agent reply that is not about a record links back to its private chat.
+          conversation:
+            row.source === 'Agent' && !row.record_id && typeof row.conversation === 'string' && chatId.test(row.conversation)
+              ? row.conversation
+              : '',
         };
       }
       if (method === 'attachments')
