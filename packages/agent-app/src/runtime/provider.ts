@@ -8,7 +8,7 @@ import {awaitProviderListing,configuredProviderInstances,providerDataDir,provide
 import {createAdapterCatalog,type AdapterCatalog} from './adapters/index.ts';
 import {readOwnedCommandOutputs} from './command-output-recovery.ts';
 import {narrowedAccess} from './access-narrowing.ts';
-import {authFailureStatus, authRecovery, coreBudgetOptions, classifyProviderFailure, lifecycleDiagnostic, requestWhileOwned, providerAccessPolicy, type ProviderBudgets, type ProviderRecovery} from './provider-run-lifecycle.ts';
+import {authFailureStatus, authRecovery, coreBudgetOptions, classifyProviderFailure, lifecycleDiagnostic, modelAccessDenied, modelAccessRecovery, providerErrorParts, requestWhileOwned, providerAccessPolicy, type ProviderBudgets, type ProviderRecovery} from './provider-run-lifecycle.ts';
 import {currentProviderUsage, formatResetEta} from './provider-usage.ts';
 import {asSentence} from './admission-retry.ts';
 import {connectorAppIds, connectorCatalog, connectorPolicy, leanCodexFeatureOverrides, type ConnectorApp} from './context-budget.ts';
@@ -385,6 +385,8 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
       const recovery: ProviderRecovery | undefined = cancelled ? {kind: 'cancelled', retryable: false, reason: 'Stopped. This attempt will not resume automatically.'}
         : result.status === 'completed' ? undefined
         : notDispatched && (result.statusCode === 429 || result.statusCode === 503) ? {kind: 'admission-rejected', retryable: true, reason: `${asSentence(result.errorMessage ?? 'The provider is temporarily unavailable.')} The request was not accepted. Try again later.`}
+        // #1324: the key cannot use this model. Not a sign-in problem, and never resent: picking another model fixes it.
+        : modelAccessDenied(result.statusCode, notDispatched || result.statusCode === 401 || result.statusCode === 403 ? result.errorMessage : '') ? modelAccessRecovery(route.info, model, result.errorMessage)
         : authFailureStatus(result.statusCode, notDispatched ? result.errorMessage : '') ? authRecovery(route.info, authFailureStatus(result.statusCode, notDispatched ? result.errorMessage : '')!, result.errorMessage)
         // #887: a request refused for its size fails the same way every time; it is never resent automatically.
         // #1226: neither does a 404 (the chosen model is not there), so the person sees why at once.
@@ -576,6 +578,16 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         return true;
       };
       const reconnect = networkReconnectGuard();
+      // #1324: the app-server client retries a 403 "model not allowed" as a dropped connection. The first such error ends the turn instead:
+      // no further request, no "Reconnecting…", and the model-access recovery rather than a sign-in prompt.
+      let modelRefused: string | undefined, refuseModel!: (detail: string) => void;
+      const modelStopped: Promise<ProviderResult> = new Promise<string>(resolve => { refuseModel = resolve; }).then(detail => {
+        modelRefused = detail;
+        networkGaveUp = true;
+        session.retired = true;
+        close(session);
+        return {status: 'failed' as const, finalMessage: '', dispatchState: 'not-dispatched' as const, errorMessage: detail, threadId: session.threadId, turnId: session.turnId};
+      });
       let networkError: string | undefined;
       const networkStopped: Promise<ProviderResult> = reconnect.failed.then(reason => {
         networkError = `${reason} Automatic reconnects stopped. Earlier work may have reached the provider; review it before retrying.`;
@@ -656,6 +668,10 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
               for (const listener of idleListeners) { try { listener(input.chat.id, method, params); } catch { /* observers must not break the stream */ } }
               if (method === 'turn/completed' && params.threadId === session.threadId && turn?.id === session.idleTurnId) session.idleTurnId = undefined;
             }
+            if (method === 'error' && session.active && !modelRefused && (!session.threadId || !params.threadId || params.threadId === session.threadId)) {
+              const refused = providerErrorParts(params.error);
+              if (modelAccessDenied(refused.statusCode, refused.text)) { refuseModel(refused.text); return; }
+            }
             // The core forwards every streamed delta here first as its item/* notification, so this is the one progress signal.
             if ((itemEvent ? reconnect.armed : method === 'error') && session.active
               && (!session.threadId || !params.threadId || params.threadId === session.threadId)) {
@@ -710,7 +726,7 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         type Attempt = Awaited<ReturnType<typeof dispatch>>;
         const refusedBeforeOutput = (attempt: Attempt) => attempt.status === 'failed' && !produced && !commands.size
           && !session.controller.signal.aborted && !disposed && REPLAY_STATE_EXPIRED.test(attempt.errorMessage ?? '');
-        const result=await Promise.race([networkStopped, dispatch(resumeThread, laneSeed).then(async first => {
+        const result=await Promise.race([networkStopped, modelStopped, dispatch(resumeThread, laneSeed).then(async first => {
           if (!resumeThread || !input.onThreadReset || !refusedBeforeOutput(first)) return first;
           input.onThreadReset(resumeThread, 'replay-forked');
           let copy: Attempt | undefined;
@@ -739,15 +755,16 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
         // A resets-in-N-min ETA, when the provider is near capacity, is appended to an
         // admission-rejected reason so the user knows roughly when to retry instead of guessing.
         const resetEta = formatResetEta(currentProviderUsage(route.info.id, route.sessionsRoot, route.info.codex?.modelProvider));
-        const recovery: ProviderRecovery | undefined = networkError && !session.controller.signal.aborted ? {kind: 'failed', retryable: true, reason: networkError} : classifyProviderFailure(result, { activity: session.activity, terminal, cancelled: session.controller.signal.aborted, resetEta, provider: route.info });
+        const recovery: ProviderRecovery | undefined = modelRefused !== undefined && !session.controller.signal.aborted ? modelAccessRecovery(route.info, model0, modelRefused)
+          : networkError && !session.controller.signal.aborted ? {kind: 'failed', retryable: true, reason: networkError} : classifyProviderFailure(result, { activity: session.activity, terminal, cancelled: session.controller.signal.aborted, resetEta, provider: route.info, model: model0 });
         if (result.status === 'failed') session.retired = true;
-        return { ...result, ...(networkError ? {status: 'failed' as const, errorMessage: networkError, threadId: session.threadId, turnId: session.turnId} : {}), ...(session.controller.signal.aborted ? { status: 'failed' as const, errorMessage: recovery?.reason } : {}), ...(recovery ? { recovery } : {}) };
+        return { ...result, ...(networkError ? {status: 'failed' as const, errorMessage: networkError, threadId: session.threadId, turnId: session.turnId} : {}), ...(recovery?.modelAccess ? {status: 'failed' as const, errorMessage: recovery.reason} : {}), ...(session.controller.signal.aborted ? { status: 'failed' as const, errorMessage: recovery?.reason } : {}), ...(recovery ? { recovery } : {}) };
       } catch (error) {
         session.retired = true;
         close(session);
         const result: ProviderResult = { status: 'failed', finalMessage: '', errorMessage: error instanceof Error ? error.message : String(error), dispatchState: 'unknown', ...(session.threadId ? { threadId: session.threadId } : {}), ...(session.turnId ? { turnId: session.turnId } : {}) };
         if (networkError && !session.controller.signal.aborted) return {...result, errorMessage: networkError, recovery: {kind: 'failed', retryable: true, reason: networkError}};
-        return { ...result, recovery: classifyProviderFailure(result, { activity: session.activity, terminal: false, cancelled: session.controller.signal.aborted, resetEta: formatResetEta(currentProviderUsage(route.info.id, route.sessionsRoot, route.info.codex?.modelProvider)), provider: route.info }) };
+        return { ...result, recovery: classifyProviderFailure(result, { activity: session.activity, terminal: false, cancelled: session.controller.signal.aborted, resetEta: formatResetEta(currentProviderUsage(route.info.id, route.sessionsRoot, route.info.codex?.modelProvider)), provider: route.info, model: model0 }) };
       } finally {
         reconnect.dispose();
         session.active = false;

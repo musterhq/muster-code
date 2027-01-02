@@ -1678,7 +1678,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             && !store.hasPendingDecision(chatId, ['approval']);
           const code = result.failure?.statusCode;
           const transient = result.status === 'failed' && result.dispatchState !== 'not-dispatched' && result.dispatchState !== 'unknown' && result.recovery?.kind === 'failed'
-            && !result.recovery.auth && attemptActivity && limitClass(`${result.errorMessage ?? ''} ${result.recovery.reason}`) !== 'quota' && (code !== undefined ? code === 429 || (code >= 500 && code <= 599) : /\b(?:429|5\d\d)\b/.test(`${result.errorMessage ?? ''} ${result.recovery.reason}`));
+            && !result.recovery.auth && !result.recovery.modelAccess && attemptActivity && limitClass(`${result.errorMessage ?? ''} ${result.recovery.reason}`) !== 'quota' && (code !== undefined ? code === 429 || (code >= 500 && code <= 599) : /\b(?:429|5\d\d)\b/.test(`${result.errorMessage ?? ''} ${result.recovery.reason}`));
           const silent = result.status === 'completed' && lastWasTool && !result.nativeCommand && !background && !runOptions.ownsSilentEnd;
           if (silent && !run.stopped && (!canContinue || finishUp)) {
             result = {...result, status:'failed', recovery:{kind:'failed', retryable:false, reason:'Agent stopped without replying. Send Continue to resume.'}};
@@ -1743,7 +1743,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         // #448: a provider usage or rate limit. Its own refusal ended the turn, so it is settled (never "may still be running"),
         // and the chat waits for the reset to continue.
-        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
+        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !recovery.modelAccess && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);

@@ -1,9 +1,12 @@
-import {CircleStop,Clock3,CloudOff,KeyRound,RefreshCw} from 'lucide-react';
+import {CircleStop,Clock3,CloudOff,KeyRound,Lock,RefreshCw} from 'lucide-react';
 import React, {useEffect, useRef, useState} from 'react';
 import {startActiveInterval} from '../windowActivity';
 import type {Chat} from '../../shared/protocol';
 import {invoke} from '../bridge';
 import {openProvidersTab, sendMessage} from '../store';
+import {openComposerModelPicker} from '../composerContext';
+import {useModelControlsVisible} from '../teamPolicy';
+import {MODEL_ACCESS_ACTION, MODEL_ACCESS_MESSAGE} from '../../shared/model-access';
 import {useStoreSelector} from '../useStore';
 import {DefaultModelPicker} from './settings/DefaultModelPicker';
 import type {ModelPreference} from '../../shared/domains/settings-protocol';
@@ -22,6 +25,9 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
   const rejected=chat.recovery?.kind==='admission-rejected' && chat.recovery.retryable;
   const failed=chat.recovery?.kind==='failed' && chat.recovery.retryable;
   const active=chat.status==='running' || chat.status==='stopping';
+  // #1324: the credentials work but cannot use this model. Not a sign-in problem: the fix is another model.
+  const modelAccess=!!chat.recovery?.modelAccess;
+  const modelControls=useModelControlsVisible();
   // The composer's live draft, not the last persisted snapshot: sending a stale
   // chat.draft would send old text and then clear the newer composer contents.
   const live=useStoreSelector(state=>state.composerDrafts[chat.id]?.text)??chat.draft;
@@ -69,13 +75,15 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
   // and nothing to resolve before sending again (the composer is not blocked for 'cancelled').
   const stopped=chat.recovery?.kind==='cancelled';
   const reason=chat.recovery?.reason||chat.error||'';
-  const Icon=stopped?CircleStop:chat.recovery?.auth?KeyRound:uncertain?RefreshCw:CloudOff;
+  const Icon=stopped?CircleStop:modelAccess?Lock:chat.recovery?.auth?KeyRound:uncertain?RefreshCw:CloudOff;
   const headline=stillRunning?'Still running at the provider. This updates when it finishes.'
-    :stopped?'Stopped.':chat.recovery?.auth?'Sign in to continue'
+    :stopped?'Stopped.':modelAccess?MODEL_ACCESS_MESSAGE:chat.recovery?.auth?'Sign in to continue'
     :uncertain?'Check the previous attempt':/\b(?:502|503|504)\b/.test(reason)?'Provider temporarily unavailable'
     :/\b429\b/.test(reason)?'Provider limit reached':failed?'Connection interrupted'
     :rejected?'Message could not be sent':reason;
-  const details=reason && reason!==headline && !stillRunning;
+  // The model-access reason opens with the headline; Details shows only what the provider said after it.
+  const detail=modelAccess&&reason.startsWith(headline)?reason.slice(headline.length).trim():reason;
+  const details=detail && detail!==headline && !stillRunning;
   return <div className={interrupted||stopped?'chat-error-banner is-interrupted':'chat-error-banner'} role="status" data-recovery={chat.recovery?.kind}>
     <span className="recovery-heading"><Icon size={15} aria-hidden/>{headline}</span>
     {uncertain && <><p>Your draft is retained. Check the existing attempt before sending again.</p><button type="button" className="workspace-inline-link" disabled={checking || active} onClick={()=>void check()}>{checking?'Checking provider status…':stillRunning?'Check now':'Check provider status'}</button> <button type="button" className="workspace-inline-link" data-testid="recovery-continue-anyway" disabled={active} title="Skip the check. The earlier attempt may still be working; nothing is resent." onClick={()=>void proceed()}>Continue anyway</button></>}
@@ -85,8 +93,9 @@ export function RecoveryNotice({chat,onRetry}:{chat:Chat;onRetry?:()=>Promise<vo
       if (onRetry) { if (pending.current) return; pending.current=true; setRetrying(true); void onRetry().finally(()=>{pending.current=false; setRetrying(false);}); }
       else void retry();
     }}>{retrying?'Retrying…':'Retry'}</button>}
-    {chat.recovery?.auth && <button type="button" className="workspace-inline-link" data-testid="recovery-open-providers" onClick={()=>openProvidersTab()}>Open Accounts &amp; providers</button>}
-    {details&&<details className="recovery-detail"><summary>Details</summary><div data-error-detail>{reason}</div></details>}
+    {modelAccess && modelControls && <button type="button" className="workspace-inline-link" data-testid="recovery-pick-model" disabled={active} onClick={()=>openComposerModelPicker(chat.id)}>{MODEL_ACCESS_ACTION}</button>}
+    {chat.recovery?.auth && !modelAccess && <button type="button" className="workspace-inline-link" data-testid="recovery-open-providers" onClick={()=>openProvidersTab()}>Open Accounts &amp; providers</button>}
+    {details&&<details className="recovery-detail"><summary>Details</summary><div data-error-detail>{detail}</div></details>}
     {result && <p>{result}</p>}
   </div>;
 }
