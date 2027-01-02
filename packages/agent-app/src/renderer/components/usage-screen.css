@@ -60,7 +60,7 @@
 .usage-metric dt { font-size: var(--fs-12); color: var(--text-faint); }
 .usage-metric dd { margin: 2px 0 0; font-size: var(--fs-15); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .usage-shares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; }
-.usage-share h3 { margin: 0 0 10px; font-size: var(--fs-13); font-weight: 500; color: var(--text); }
+.usage-share h3 { margin: 0 0 10px; font-size: var(--fs-13); font-weight: 500; color: var(--text); text-transform: none; letter-spacing: normal; }
 .usage-share-bar { display: flex; height: 6px; gap: 2px; }
 .usage-share-bar span { min-width: 3px; border-radius: var(--radius-2); }
 .usage-share-bar span:first-child { border-top-left-radius: var(--radius-full); border-bottom-left-radius: var(--radius-full); }
@@ -85,14 +85,16 @@
 .usage-model-cell { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .usage-model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-served { font-size: var(--fs-10); line-height: 1; padding: 2px 5px; border-radius: var(--radius-4); background: rgb(var(--fg-rgb) / 6%); color: var(--text-faint); letter-spacing: 0.02em; }
-.usage-chat-models { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; color: var(--text-dim); font-size: var(--fs-12); }
+.usage-chat-title { display: block; }
+.usage-chat-models { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 4px; color: var(--text-faint); font-size: var(--fs-12); }
+.usage-chat-models .usage-model-cell { color: var(--text-dim); }
 .usage-chat-link { border: 0; background: transparent; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .usage-chat-link:hover { text-decoration: underline; text-decoration-color: rgb(var(--fg-rgb) / 30%); }
 .usage-empty, .usage-note { color: var(--text-faint); font-size: var(--fs-13); }
 .usage-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px 36px; }
 .usage-limit-provider h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--fs-13); font-weight: 500; color: var(--text); }
 .usage-plan { font-size: var(--fs-11); color: var(--text-faint); text-transform: capitalize; }
-.usage-limit-row { display: grid; grid-template-columns: 64px minmax(60px, 1fr) 40px auto; align-items: center; gap: 10px; height: 26px; font-size: var(--fs-12); }
+.usage-limit-row { display: grid; grid-template-columns: 64px minmax(60px, 1fr) 40px 118px; align-items: center; gap: 10px; height: 26px; font-size: var(--fs-12); }
 .usage-limit-name { color: var(--text-dim); }
 .usage-limit-track { position: relative; height: 3px; border-radius: var(--radius-full); background: rgb(var(--fg-rgb) / 10%); }
 .usage-limit-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-full); background: color-mix(in srgb, var(--text) 70%, var(--bg)); }
@@ -112,8 +114,10 @@
 .chat-usage-row b { font-weight: 500; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
 .chat-usage-detail { grid-column: 1 / -1; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .chat-usage-live { font-size: var(--fs-10); color: var(--text-faint); }
-.chat-usage-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0 0; }
-.chat-usage-kinds dt { font-size: var(--fs-10); color: var(--text-faint); }
-.chat-usage-kinds dd { margin: 1px 0 0; font-size: var(--fs-12); color: var(--text); font-variant-numeric: tabular-nums; }
+.chat-usage-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; }
+.chat-usage-kinds span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.chat-usage-kinds small { font-size: var(--fs-10); color: var(--text-faint); white-space: nowrap; }
+.chat-usage-kinds b { font-size: var(--fs-12); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.chat-usage-served { margin: 4px 0 0; font-size: var(--fs-11); color: var(--text-faint); }
 .chat-usage-open { margin-top: 10px; border: 0; background: transparent; padding: 0; color: var(--text-dim); font: inherit; font-size: var(--fs-12); cursor: pointer; }
 .chat-usage-open:hover { color: var(--text); }

@@ -41,11 +41,11 @@ await check('the Usage overview shows the headline, each provider, a row per ser
   const models=$$('[data-testid="usage-model-row"]');
   assert.equal(models.length,3);
   assert.deepEqual(models.map(row=>row.querySelector('.usage-model-name')!.textContent),['GPT-6','Claude Sonnet 5','GPT-6 Mini'],'ranked by cost; unknown ids get a readable label');
-  assert.equal(models.filter(row=>row.textContent!.includes('served')).length,2,'the router rows say the provider named the model');
+  assert.equal(models.filter(row=>row.textContent!.includes('via OmniRoute')).length,2,'the router rows say which route served the named model');
   assert.equal($$('.usage-model-name').some(cell=>cell.textContent==='Planner'),false,'the router alias is never a model row');
   assert.ok(models[2]!.textContent!.includes('Unpriced'),'an unpriced model says so instead of $0');
   const chats=$$('[data-testid="usage-chat-row"]');
-  assert.deepEqual(chats.map(row=>row.querySelector('.usage-wide')!.textContent),['Fix parse_price','Plan the migration']);
+  assert.deepEqual(chats.map(row=>row.querySelector('.usage-chat-title')!.textContent),['Fix parse_price','Plan the migration']);
   assert.equal(chats[1]!.querySelectorAll('.usage-model-cell').length,2,'the router chat lists both real models');
   assert.ok(text('.usage-metrics').includes('Processed tokens'));
   assert.equal($$('.usage-metric').length,6);
@@ -60,7 +60,8 @@ await check('switching to tokens changes the headline to processed tokens',async
 });
 
 await check('the chat popover lists one line per real model of a router chat, with turns, tokens and cost',async()=>{
-  root.render(<ChatUsageView usage={chatUsageBreakdown('c-router',groups)} providers={providers}/>);await delay(60);
+  root.render(<ChatUsageView usage={chatUsageBreakdown('c-router',groups)} providers={providers} alias="Planner"/>);await delay(60);
+  assert.equal(text('[data-testid="chat-usage-served"]'),'Planner on OmniRoute answered with these models','the alias is named once, as what the router resolved');
   const rows=$$('[data-testid="chat-usage-row"]');
   assert.equal(rows.length,2);
   assert.deepEqual(rows.map(row=>row.querySelector('.usage-model-name')!.textContent),['Claude Sonnet 5','GPT-6 Mini']);

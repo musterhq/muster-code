@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import type { DatabaseSync } from 'node:sqlite';
 import type { LedgerEntry, LedgerFile, LedgerServedModel } from '../shared/domains/paperclip-protocol.ts';
-import { addUsage, assumesCacheWriteRate, effectivePricing, estimateCostUsd, ZERO_USAGE, type ModelPricing, type UsageTotals } from '../shared/model-catalog.ts';
+import { addUsage, assumesCacheWriteRate, effectivePricing, estimateCostUsd, servedCatalogModel, ZERO_USAGE, type ModelPricing, type UsageTotals } from '../shared/model-catalog.ts';
 import { MODEL_REROUTED_EVENT, servedModelOf, usageStep, type UsageCursor } from './model-usage.ts';
 import { ReviewBaselineStore, snapshotTree } from './review-baseline.ts';
 import type { DomainContext } from './domains/types.ts';
@@ -235,8 +235,8 @@ export function attachTurnLedger(context: DomainContext, ledger: () => TurnLedge
         const baseline = context.db().prepare('SELECT tree_sha FROM review_baselines WHERE run_id = ?').get(run.runId) as { tree_sha: string | null } | undefined;
         files = await filesChanged(turn.cwd, baseline?.tree_sha ?? null, { before: await turn.head, startedAt: turn.startedAt });
       } catch { files = null; }
-      const catalogPrice = (model: string | undefined) => { try { const provider = context.modelCatalog?.().providers.find(p => p.id === run.chat.providerId) as unknown as { models?: { id: string; pricing?: ModelPricing }[] } | undefined; return provider?.models?.find(m => m.id === model)?.pricing; } catch { return undefined; } };
-      const catalog = catalogPrice(run.chat.model);
+      const catalogPrice = (model: string | undefined) => { try { const provider = context.modelCatalog?.().providers.find(p => p.id === run.chat.providerId) as unknown as { models?: { id: string; pricing?: ModelPricing }[] } | undefined; return model ? servedCatalogModel(provider?.models, model)?.pricing : undefined; } catch { return undefined; } };
+      const catalog = (() => { try { return (context.modelCatalog?.().providers.find(p => p.id === run.chat.providerId) as unknown as { models?: { id: string; pricing?: ModelPricing }[] } | undefined)?.models?.find(m => m.id === run.chat.model)?.pricing; } catch { return undefined; } })();
       // The user's Settings price wins over the catalog's, as in Settings usage and the Dashboard (effectivePricing). Read
       // once at settlement, never on provider events; the cost is stamped into the chained entry, so a later price change
       // never rewrites a recorded turn. No price anywhere stays unknown (null), never $0.

@@ -15,7 +15,7 @@ import {formatUsd} from '../../shared/model-catalog';
 import {formatTokensCompact, type UsageFigures, type UsageModelRow, type UsageSummary} from '../../shared/usage-summary';
 import type {ProviderInfo} from '../../shared/protocol';
 import {UsageChart, type ChartSeries} from './UsageChart';
-import {ModelCell, ProviderMark, providerName, uncachedInput} from './usageParts';
+import {ModelCell, ProviderMark, providerColors, providerName, uncachedInput} from './usageParts';
 import {resetLabel, useProviderUsages, windowName} from './ProviderUsage';
 import './usage-screen.css';
 
@@ -80,12 +80,13 @@ function LimitsSection({providers}: {providers: readonly ProviderInfo[] | undefi
 export function UsageOverview({summary, metric, providers, onOpenChat}: {summary: UsageSummary; metric: 'cost' | 'tokens'; providers: readonly ProviderInfo[] | undefined; onOpenChat?: (chatId: string) => void}) {
   const [breakdown, setBreakdown] = useState<'model' | 'day'>('model');
   const figures = summary.figures;
-  const series: ChartSeries[] = summary.providers.map((row, index) => ({providerId: row.providerId, label: providerName(providers, row.providerId), color: seriesColor(index)}));
+  const colors = providerColors(summary.providers.map(row => row.providerId), providers);
+  const colorOf = (providerId: string) => colors.get(providerId) ?? seriesColor(0);
+  const series: ChartSeries[] = summary.providers.map(row => ({providerId: row.providerId, label: providerName(providers, row.providerId), color: colorOf(row.providerId)}));
   const value = (f: UsageFigures) => metric === 'tokens' ? f.tokens : f.costUsd ?? 0;
   const format = (n: number) => metric === 'tokens' ? formatTokensCompact(n) : formatUsd(n);
   const models = metric === 'tokens' ? summary.models : [...summary.models].sort((a, b) => (b.figures.costUsd ?? -1) - (a.figures.costUsd ?? -1) || b.figures.tokens - a.figures.tokens);
   const peak = models.reduce((max, row) => Math.max(max, value(row.figures)), 0);
-  const colorOf = (providerId: string) => seriesColor(Math.max(0, summary.providers.findIndex(row => row.providerId === providerId)));
   const unpricedShare = figures.tokens > 0 ? figures.unpricedTokens / figures.tokens : 0;
   return <div className="usage-overview">
     <section className="usage-top">
@@ -94,12 +95,12 @@ export function UsageOverview({summary, metric, providers, onOpenChat}: {summary
         <p className="usage-sub">{chatsLabel(summary.chats)} · {turnsLabel(figures.turns)}{metric === 'cost' && ' · API estimate'}
           {metric === 'cost' && unpricedShare > 0 && <span className="usage-info" title={`The estimate leaves out ${percent(unpricedShare)} of tokens, on models without a known price. Add a price in Settings › Models.`}><Info size={12} aria-label="Unpriced usage" /></span>}</p>
         <ul className="usage-providers" aria-label="Providers">
-          {summary.providers.map((row, index) => <li key={row.providerId} data-testid="usage-provider">
+          {summary.providers.map(row => <li key={row.providerId} data-testid="usage-provider">
             <div className="usage-provider-head">
-              <span className="usage-provider-name"><i style={{background: seriesColor(index)}} aria-hidden="true" /><ProviderMark providers={providers} id={row.providerId} size={16} /><span className="usage-provider-label">{providerName(providers, row.providerId)}</span><span className="usage-provider-chats">{chatsLabel(row.chats)}</span></span>
+              <span className="usage-provider-name"><i style={{background: colorOf(row.providerId)}} aria-hidden="true" /><ProviderMark providers={providers} id={row.providerId} size={16} /><span className="usage-provider-label">{providerName(providers, row.providerId)}</span><span className="usage-provider-chats">{chatsLabel(row.chats)}</span></span>
               <b>{metric === 'cost' ? money(row.figures.costUsd) : formatTokensCompact(row.figures.tokens)}</b>
             </div>
-            <p>{metric === 'cost' ? `${percent(row.costShare)} of cost · ${formatTokensCompact(row.figures.tokens)} tokens` : `${percent(row.tokenShare)} of tokens · ${money(row.figures.costUsd)}`}</p>
+            <p>{metric === 'cost' ? row.figures.costUsd === null ? `No known price · ${formatTokensCompact(row.figures.tokens)} tokens` : `${percent(row.costShare)} of cost · ${formatTokensCompact(row.figures.tokens)} tokens` : `${percent(row.tokenShare)} of tokens · ${row.figures.costUsd === null ? 'no known price' : money(row.figures.costUsd)}`}</p>
           </li>)}
         </ul>
       </div>
@@ -123,7 +124,7 @@ export function UsageOverview({summary, metric, providers, onOpenChat}: {summary
 
     {figures.tokens > 0 && <section className="usage-section usage-shares">
       <UsageShareBar label="Tokens by type" segments={tokenSegments(figures)} format={formatTokensCompact} />
-      <UsageShareBar label={metric === 'cost' ? 'Cost by provider' : 'Tokens by provider'} segments={summary.providers.map((row, index) => ({label: providerName(providers, row.providerId), value: value(row.figures), color: seriesColor(index)}))} format={format} />
+      <UsageShareBar label={metric === 'cost' ? 'Cost by provider' : 'Tokens by provider'} segments={summary.providers.map(row => ({label: providerName(providers, row.providerId), value: value(row.figures), color: colorOf(row.providerId)}))} format={format} />
     </section>}
 
     <section className="usage-section">
@@ -156,10 +157,10 @@ export function UsageOverview({summary, metric, providers, onOpenChat}: {summary
     <section className="usage-section">
       <h2>Top chats</h2>
       {summary.topChats.length === 0 ? <p className="usage-empty">No chat has reported usage in this window.</p> : <table className="usage-table" data-testid="usage-chats">
-        <thead><tr><th className="usage-wide">Chat</th><th className="usage-optional">Models</th><th>Turns</th><th>Cost</th><th>Tokens</th></tr></thead>
+        <thead><tr><th className="usage-wide">Chat</th><th>Turns</th><th>Cost</th><th>Tokens</th></tr></thead>
         <tbody>{summary.topChats.map(chat => <tr key={chat.chatId} data-testid="usage-chat-row">
-          <td className="usage-wide">{onOpenChat ? <button type="button" className="usage-chat-link" onClick={() => onOpenChat(chat.chatId)}>{chat.title}</button> : chat.title}</td>
-          <td className="usage-optional"><span className="usage-chat-models">{chat.models.map(model => <ModelCell key={model} providers={providers} row={{providerId: chat.providerId ?? 'unknown', model, served: false}} />)}</span></td>
+          <td className="usage-wide"><span className="usage-chat-title">{onOpenChat ? <button type="button" className="usage-chat-link" onClick={() => onOpenChat(chat.chatId)}>{chat.title}</button> : chat.title}</span>
+            <span className="usage-chat-models" aria-label="Models">{chat.models.map(model => <ModelCell key={model} providers={providers} row={{providerId: chat.providerId ?? 'unknown', model, served: false}} />)}</span></td>
           <td>{Math.round(chat.figures.turns).toLocaleString('en-US')}</td>
           <td>{money(chat.figures.costUsd)}</td>
           <td>{formatTokensCompact(chat.figures.tokens)}</td>

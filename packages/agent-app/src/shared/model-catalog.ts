@@ -103,6 +103,22 @@ export function withCacheWriteDefault<T extends ModelPricing | PricingInput>(pri
   return { ...pricing, cacheWritePerMTok: pricing.inputPerMTok * CLAUDE_CACHE_WRITE_MULTIPLIER };
 }
 /** The user's price wins over the catalog's; null when neither declares one. A Claude model's cache-write price defaults to 1.25x input. */
+/** A served model's catalog entry: the exact id, else the catalog id it is a snapshot of (`claude-sonnet-5-5-20261001`
+ *  of `claude-sonnet-5-5`) or the same model under a router's `vendor/` prefix; the longest match wins. */
+export function servedCatalogModel<T extends { id: string }>(models: readonly T[] | undefined, served: string): T | undefined {
+  if (!models?.length || !served) return undefined;
+  const exact = models.find(entry => entry.id === served);
+  if (exact) return exact;
+  const bare = (id: string) => id.replace(/^[^/]+\//, '');
+  const name = bare(served);
+  let best: T | undefined;
+  for (const entry of models) {
+    const id = bare(entry.id);
+    // Only a snapshot suffix counts (a date or -latest): `gpt-6-mini` is its own model, not a `gpt-6`.
+    if (id.length >= 3 && (name === id || (name.startsWith(id) && /^(?:-\d{8}|-\d{4}-\d{2}-\d{2}|-latest|@\d{8})$/.test(name.slice(id.length)))) && (!best || bare(best.id).length < id.length)) best = entry;
+  }
+  return best;
+}
 export function effectivePricing(policy: ModelPolicy, providerId: string, model: string, catalog?: ModelPricing): ModelPricing | null {
   const user = policy.pricing[modelKey(providerId, model)];
   const found: ModelPricing | undefined = user ? { ...user, source: 'user' } : catalog;

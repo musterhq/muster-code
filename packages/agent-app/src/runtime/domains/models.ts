@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  addUsage, effectivePricing, estimateCostUsd, isModelKey, normalizeModelPolicy, summarizeUsage, validatePricing, validateContextWindow, modelKey,
+  addUsage, effectivePricing, estimateCostUsd, isModelKey, servedCatalogModel, normalizeModelPolicy, summarizeUsage, validatePricing, validateContextWindow, modelKey,
   type ModelPolicy, type ModelPricing, type UsageReport, type UsageRow, type UsageTotals,
 } from '../../shared/model-catalog.ts';
 import type { BoundedList, ProjectTask } from '../../shared/protocol.ts';
@@ -59,8 +59,9 @@ export function createModelsDomain(ctx: DomainContext): DomainModule {
   /** The Project task each running chat works for, resolved once per run. */
   const runTasks = new Map<string, { taskId: string; projectId: string }>();
   const incremental = (providerId: string): boolean => ctx.modelCatalog?.().providers.some(provider => provider.id === providerId && provider.incrementalInput === true) ?? false;
+  // A served model (a dated snapshot, a router's vendor/model id) is priced as the catalog model it extends.
   const catalogPrice = (providerId: string, model: string): ModelPricing | undefined =>
-    ctx.modelCatalog?.().providers.find(provider => provider.id === providerId)?.models.find(entry => entry.id === model)?.pricing;
+    servedCatalogModel(ctx.modelCatalog?.().providers.find(provider => provider.id === providerId)?.models, model)?.pricing;
 
   /** Folds one provider event into the chat's usage. True when tokens were added. */
   const record = (input: { chatId: string; providerId: string; model: string; projectId?: string; threadId?: string | null; method: string; params: Record<string, unknown> }): boolean => {

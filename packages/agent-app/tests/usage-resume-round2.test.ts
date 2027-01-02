@@ -230,3 +230,13 @@ test('the router Messages lane names the served model per request, and the ledge
   const {groups} = readUsageGroups(db, {chatId: 'chat'});
   assert.deepEqual(groups.map(row => `${row.model}:${row.turns}:${row.turnWeight}:${row.served}`).sort(), ['claude-haiku-5:1:0.5:true', 'claude-opus-5:1:0.5:true']);
 });
+
+test('a served model is priced as the catalog model it is a snapshot of, never as a sibling', async () => {
+  const {servedCatalogModel} = await import('../src/shared/model-catalog.ts');
+  const models = [{id: 'claude-sonnet-5-5'}, {id: 'gpt-6'}, {id: 'openai/gpt-6-codex'}];
+  assert.equal(servedCatalogModel(models, 'claude-sonnet-5-5-20261001')?.id, 'claude-sonnet-5-5');
+  assert.equal(servedCatalogModel(models, 'openai/gpt-6')?.id, 'gpt-6', 'a router vendor prefix');
+  assert.equal(servedCatalogModel(models, 'gpt-6-codex')?.id, 'openai/gpt-6-codex');
+  assert.equal(servedCatalogModel(models, 'gpt-6-mini'), undefined, 'a sibling model is not priced as its family');
+  assert.equal(servedCatalogModel(models, 'gpt-6-latest')?.id, 'gpt-6');
+});
