@@ -22,14 +22,14 @@ async function run(part: string) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-// Spec: MUS-SPEC-13-PRNUMD (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnumd)
+// Spec: MUS-SPEC-13-1339D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339d)
 test('Kanban cards and 24/7 agents show server times in the app date format', async () => {
   const result = await run('times');
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /work times ok/);
 });
 
-// Spec: MUS-SPEC-13-PRNUME (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnume)
+// Spec: MUS-SPEC-13-1339E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339e)
 test('the Orchestrator counts agents working in plain words and never names the engine', async () => {
   const result = await run('orchestrator');
   assert.equal(result.status, 0, result.stdout + result.stderr);

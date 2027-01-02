@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-// Spec: MUS-SPEC-13-PRNUMA (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnuma)
+// Spec: MUS-SPEC-13-1339A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339a)
 test('Flow approvals confirm before deciding, ignore stale workspaces and the DOM check exits on its own', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'flow-approvals-'));
   const outfile = join(dir, 'dom.mjs');

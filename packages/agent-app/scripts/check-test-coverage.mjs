@@ -78,7 +78,7 @@ const support = {
   'tests/server-e2e/server-workflows.e2e.ts': 'real Muster Server workflows run by npm run test:server-e2e',
   'tests/server-e2e/real-server.ts': 'real Muster Server harness for npm run test:server-e2e',
 };
-// Enterprise tests live beside their components (#PRNUM). A .dom.tsx file is a DOM script built and run by the .test.ts
+// Enterprise tests live beside their components (#1339). A .dom.tsx file is a DOM script built and run by the .test.ts
 // file of the same name, so it is owned when that test is.
 const colocated = {
   'src/enterprise/WorkspaceRoom.direct.dom.tsx': 'src/enterprise/WorkspaceRoom.direct.test.ts',

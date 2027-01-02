@@ -15,6 +15,9 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-22-1339A](22-engineering-standards.md#mus-spec-22-1339a) | `npm test` covers both enterprise folders, and the ownership guard reports an enterprise test or DOM fixture that no runner owns. | [`enterprise tests beside their components run under npm test and the guard flags one that does not`](../../../packages/agent-app/tests/test-coverage.test.ts) |
+| [MUS-SPEC-22-1339B](22-engineering-standards.md#mus-spec-22-1339b) | Both folders run, `*_db.py` and `reconcile.py` are skipped with a reason, the counts are printed, and one failing file makes the run fail with its error shown. | [`the offline runner runs tests and tests_local, skips site and CLI files and fails on any failure`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-22-1339C](22-engineering-standards.md#mus-spec-22-1339c) | The enterprise job installs the headless Chromium, runs both enterprise folders and fails on a skipped test; the Frappe job runs the offline runner; the verify job needs and checks both. | [`CI runs the enterprise tests with a browser and the Frappe offline tests, and the merge gate waits for both`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
 | [MUS-SPEC-22-1129A](22-engineering-standards.md#mus-spec-22-1129a) | Every app test has an owner and a separately driven fixture is never run as a standalone renderer test. | [`every app test file belongs to a runner or a documented support role`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
@@ -340,4 +343,39 @@ Boundaries:
 - Test: `packages/agent-app/tests/release-gates.test.ts::required verify rejects failed, skipped and cancelled platform jobs`
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
+- Evidence: UNVERIFIED
+
+### Enterprise tests in CI (#1339)
+
+<a id="mus-spec-22-1339a"></a>
+#### MUS-SPEC-22-1339A: Enterprise tests beside their components run under npm test
+
+- Precondition: The desktop’s enterprise tests live beside their components in `src/enterprise` and `src/main/enterprise`. `npm test` only ran `tests/*.test.ts`, so none of them ran in CI.
+- Action: Read the `npm test` patterns, then run the ownership guard on a folder with enterprise tests and a DOM fixture, first without and then with those patterns.
+- Expected result: `npm test` includes `src/enterprise/*.test.ts` and `src/main/enterprise/*.test.ts`. Without them the guard names each unowned test and the DOM fixture; with them it passes.
+- Test: `packages/agent-app/tests/test-coverage.test.ts::enterprise tests beside their components run under npm test and the guard flags one that does not`
+- Environment: Node 24; temporary folders.
+- Known gaps: Other test files under `src/` outside the enterprise folders are not checked by this guard.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1339b"></a>
+#### MUS-SPEC-22-1339B: The Frappe offline runner runs both test folders and fails on a failure
+
+- Precondition: `integrations/frappe/run_offline_tests.py` runs the vendored app’s tests that need no bench.
+- Action: Run it on a folder with a passing test in `tests/` and in `muster_enterprise/tests_local/`, a `*_db.py` file and `reconcile.py`, then add a failing file.
+- Expected result: It runs both passing files, skips the site test and the CLI with their reasons and exits 0 with "2 passed, 0 failed, 2 skipped". With the failing file it exits 1, names the file and shows its error.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::the offline runner runs tests and tests_local, skips site and CLI files and fails on any failure`
+- Environment: Python 3, run from Node; temporary folders.
+- Known gaps: The real suites need the app’s Python dependencies and run in the Frappe offline CI job.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-22-1339c"></a>
+#### MUS-SPEC-22-1339C: CI runs the enterprise tests with a browser and the Frappe offline tests
+
+- Precondition: The Muster Agent CI workflow.
+- Action: Read the workflow’s jobs.
+- Expected result: An enterprise job installs Playwright’s headless Chromium, points `MUSTER_SIM_CHROME` at it, runs both enterprise folders and fails when a test was skipped. A Frappe job runs `run_offline_tests.py`. The required verify job needs both and requires success from both.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::CI runs the enterprise tests with a browser and the Frappe offline tests, and the merge gate waits for both`
+- Environment: Static read in Node 24.
+- Known gaps: Reading the file does not run CI; the jobs’ real results are in the PR checks.
 - Evidence: UNVERIFIED

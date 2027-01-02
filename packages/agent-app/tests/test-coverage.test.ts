@@ -52,7 +52,7 @@ test('renderer discovery picks up new tsx and run scripts without editing a list
   assert.match(result.stdout, /NEW SCRIPT DRIVER RAN/);
 });
 
-// Spec: MUS-SPEC-22-PRNUMA (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-prnuma)
+// Spec: MUS-SPEC-22-1339A (docs/spec/clauses/22-engineering-standards.md#mus-spec-22-1339a)
 test('enterprise tests beside their components run under npm test and the guard flags one that does not', t => {
   const {scripts} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {scripts: Record<string, string>};
   for (const pattern of ['src/enterprise/*.test.ts', 'src/main/enterprise/*.test.ts']) assert.ok(scripts.test.includes(`'${pattern}'`), pattern);

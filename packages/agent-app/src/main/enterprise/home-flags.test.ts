@@ -13,7 +13,7 @@ async function home(workspace: Record<string, unknown>) {
   return (await session.call('home')).workspaces[0]!;
 }
 
-// Spec: MUS-SPEC-13-PRNUMF (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnumf)
+// Spec: MUS-SPEC-13-1339F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339f)
 test('home keeps known pending connection setups and the Flow flag, and older sites stay unchanged', async () => {
   const current = await home({ gmail: false, needs_setup: ['gmail', 'drive', 'gmail', 'shell', 7, '<b>'], flow: false });
   assert.deepEqual(current.needs_setup, ['gmail', 'drive']);

@@ -181,7 +181,7 @@ test('Skills and plugins connects a second mailbox without changing the first ac
   assert.deepEqual(result,{first:true,second:true,calls:[['connect','new']]});
 });
 
-// Spec: MUS-SPEC-13-PRNUMC (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnumc)
+// Spec: MUS-SPEC-13-1339C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339c)
 test('A Gmail card granted but waiting on Google sign-in setup names that step, not enabling Gmail',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   const result=await runLibrary(`
@@ -239,7 +239,7 @@ async function runWorkspace(space:Record<string,unknown>,catalog:'tools'|'fails'
   } finally {await rm(dir,{recursive:true,force:true});}
 }
 
-// Spec: MUS-SPEC-13-PRNUMB (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnumb)
+// Spec: MUS-SPEC-13-1339B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339b)
 test('Skills and plugins shows no error for a workspace without Flow and still reports a real load failure',
   {skip:chrome?false:'Set MUSTER_SIM_CHROME to a headless Chromium shell'},async()=>{
   assert.deepEqual(await runWorkspace({flow:false},'fails'),{open:true,error:false,tools:0,asked:false},'no Flow: no tools and no error');

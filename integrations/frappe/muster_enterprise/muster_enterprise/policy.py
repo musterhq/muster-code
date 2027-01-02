@@ -87,8 +87,11 @@ def effective(user, rows, site, groups):
             setattr(row,flag,bool(getattr(site,flag,0) and getattr(row,flag,0)))
         row.allow_gmail = bool(site.allow_gmail and row.allow_gmail)
         row.allow_drive = bool(site.allow_drive and row.allow_drive)
+        # Granted by the administrator but waiting on the Google sign-in setup: the desktop names that step.
+        row.needs_setup = []
         if row.allow_gmail or row.allow_drive:
             from muster_enterprise import google
+            row.needs_setup = [key for key in ("gmail", "drive") if getattr(row, "allow_" + key) and not google.configured(key)]
             row.allow_gmail = row.allow_gmail and google.configured("Gmail")
             row.allow_drive = row.allow_drive and google.configured("Drive")
         row.allow_gchat = bool(getattr(site, "allow_gchat", 0) and getattr(row, "allow_gchat", 0))

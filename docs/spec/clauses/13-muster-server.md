@@ -16,6 +16,19 @@ Boundaries:
 
 | Case | What the assertions check | Test |
 |---|---|---|
+| [MUS-SPEC-13-1339A](13-muster-server.md#mus-spec-13-1339a) | The Flow approvals DOM check confirms before deciding, ignores stale workspaces and exits by itself instead of hanging. | [`Flow approvals confirm before deciding, ignore stale workspaces and the DOM check exits on its own`](../../../packages/agent-app/src/enterprise/FlowApprovals.test.ts) |
+| [MUS-SPEC-13-1339B](13-muster-server.md#mus-spec-13-1339b) | No Flow: no Flow tools, no error and no Flow request. Flow on: its tools load. Flow on but unreachable: the load error stays. | [`Skills and plugins shows no error for a workspace without Flow and still reports a real load failure`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-13-1339C](13-muster-server.md#mus-spec-13-1339c) | The Gmail card names the missing Google setup, not enabling Gmail, stays locked and offers no Connect; a connection that is not granted keeps the enable text. | [`A Gmail card granted but waiting on Google sign-in setup names that step, not enabling Gmail`](../../../packages/agent-app/src/enterprise/WorkLibrary.test.ts) |
+| [MUS-SPEC-13-1339D](13-muster-server.md#mus-spec-13-1339d) | The card and the agent line show the room date format, with no microseconds or raw server stamp; the exact value stays in the markup. | [`Kanban cards and 24/7 agents show server times in the app date format`](../../../packages/agent-app/src/enterprise/WorkLabels.test.ts) |
+| [MUS-SPEC-13-1339E](13-muster-server.md#mus-spec-13-1339e) | The Orchestrator headline reads "0 agents working", "1 agent working" and "3 agents working", and no engine name is on screen or in the project components’ visible text. | [`the Orchestrator counts agents working in plain words and never names the engine`](../../../packages/agent-app/src/enterprise/WorkLabels.test.ts) |
+| [MUS-SPEC-13-1339F](13-muster-server.md#mus-spec-13-1339f) | Known setup names are kept once each and anything else is dropped; `flow` is kept only when the site sends a boolean. | [`home keeps known pending connection setups and the Flow flag, and older sites stay unchanged`](../../../packages/agent-app/src/main/enterprise/home-flags.test.ts) |
+| [MUS-SPEC-13-1339G](13-muster-server.md#mus-spec-13-1339g) | The vendored `tests_local/inbox_origins.py` queue test passes, including the step without `table_exists`. | [`the inbox job steps stay readable when the stubbed frappe.db has no table_exists`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-13-1339H](13-muster-server.md#mus-spec-13-1339h) | Sites come from the arguments or `MUSTER_TEST_SITES`; a site without `allow_tests` is refused before connecting; no test file names one machine’s port, socket or sites. | [`the site database tests take their sites from the caller and refuse a site not marked for tests`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-13-1339I](13-muster-server.md#mus-spec-13-1339i) | `flow` is false until the workspace has Flow enabled with agent and record access, and false again without record access. | [`home tells the desktop whether Flow tools can load in a workspace`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-13-1339J](13-muster-server.md#mus-spec-13-1339j) | `needs_setup` lists granted Gmail and Drive while Google is not configured, drops each once it is, and stays empty when nothing is granted. | [`home names Google connections that are granted but wait on the Google sign-in setup`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-13-1339K](13-muster-server.md#mus-spec-13-1339k) | PDF, DXF and DWG attachments are listed; a DXF or DWG reads back its bytes with no geometry; geometry, another page, a wrong header, a binary DXF or another file type is refused. | [`record attachments list DXF and DWG drawings and read them without saved geometry`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-13-1339L](13-muster-server.md#mus-spec-13-1339l) | The drawing list shows the PDF, DXF and DWG; a PDF offers Trace in 3D; a DXF or DWG offers Open drawing, which asks for that attachment; without a CAD pane only the PDF shows. | [`A record lists its DXF and DWG drawings beside PDF plans and opens them in the CAD pane`](../../../packages/agent-app/src/enterprise/RecordDrawings.test.ts) |
+| [MUS-SPEC-13-1339M](13-muster-server.md#mus-spec-13-1339m) | DXF text passes through; other names and oversize files are refused; DWG needs an absolute converter path and a DWG header, then returns the converter’s DXF. | [`A record drawing becomes CAD pane text: DXF as is, DWG only through the configured converter`](../../../packages/agent-app/src/enterprise/RecordDrawings.test.ts) |
 | [MUS-SPEC-13-1207E](13-muster-server.md#mus-spec-13-1207e) | Distinguish group messages by participant | [`Group discussion separates my messages from named agents with stable visual identities`](../../../packages/agent-app/tests/group-bubbles.test.ts) |
 | [MUS-SPEC-13-1234P](13-muster-server.md#mus-spec-13-1234p) | Every Frappe method the desktop calls exists in the pinned Frappe app | [`every Frappe method the desktop calls has a whitelisted def in the pinned api.py`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
 | [MUS-SPEC-13-1234Q](13-muster-server.md#mus-spec-13-1234q) | The vendored Frappe app is an exact copy of the recorded muster_enterprise commit | [`the vendored Frappe app matches the recorded muster_enterprise tree`](../../../packages/agent-app/tests/enterprise-backend-pin.test.ts) |
@@ -6588,4 +6601,149 @@ These cases replace a gate that cannot be run for real from this machine with a 
 - Test: `packages/agent-app/tests/enterprise-backend-pin.test.ts::the vendored Frappe app matches the recorded muster_enterprise tree`
 - Environment: Node 24 and git; no network. The tree id of a muster_enterprise commit is `git rev-parse <commit>^{tree}` in that repository.
 - Known gaps: Does not fetch muster_enterprise to confirm the commit still exists upstream; the refresh command is in the pin file.
+- Evidence: UNVERIFIED
+
+### Enterprise audit fixes (#1339)
+
+<a id="mus-spec-13-1339a"></a>
+#### MUS-SPEC-13-1339A: Flow approvals run in CI and their DOM check exits on its own
+
+- Precondition: The Flow approvals DOM fixture `src/enterprise/FlowApprovals.dom.tsx` renders `FlowApprovals` with a fake Frappe bridge. Before this change no runner built it, and run by hand it printed its last line and then never exited.
+- Action: Build the fixture and run it in its own Node process with a 20 second limit, under `npm test`.
+- Expected result: The pane is hidden with nothing pending or without access, ignores a reply for a previous workspace, asks for confirmation before Approve or Decline, refreshes after a stale decision without showing the request id, and shows settled rows without actions. The process exits with status 0 on its own, not by the time limit.
+- Test: `packages/agent-app/src/enterprise/FlowApprovals.test.ts::Flow approvals confirm before deciding, ignore stale workspaces and the DOM check exits on its own`
+- Environment: Node 24 with linkedom; no Frappe site or network.
+- Known gaps: A linkedom DOM, not Chromium. A live Flow approval on a configured site is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339b"></a>
+#### MUS-SPEC-13-1339B: Skills and plugins shows no error for a workspace without Flow
+
+- Precondition: An employee is signed in to a workspace. The site says in `home` whether Flow tools can load there (`flow`).
+- Action: Open Skills & plugins from the sidebar, once with `flow: false` and a Flow catalogue that would fail, once with `flow: true` and a working catalogue, and once with `flow: true` and a failing catalogue.
+- Expected result: With `flow: false` the desktop does not ask for the Flow catalogue, shows no Flow tools and no "Workspace tools couldn’t load" message. With `flow: true` the Flow tools are listed. With `flow: true` and a failing catalogue the load message is still shown.
+- Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::Skills and plugins shows no error for a workspace without Flow and still reports a real load failure`
+- Environment: Headless Chromium (`MUSTER_SIM_CHROME`) renders the real enterprise entry with a fake Frappe bridge.
+- Known gaps: A site that does not send `flow` (older than this pin) is asked for the catalogue as before, so it still shows the message there.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339c"></a>
+#### MUS-SPEC-13-1339C: A Gmail card waiting on the Google sign-in setup names that step
+
+- Precondition: The administrator granted Gmail for the workspace but the Google sign-in (OAuth client) is not set up in Frappe, so `home` sends `gmail: false` and `needs_setup: ["gmail"]`.
+- Action: Open the Apps list in Skills & plugins.
+- Expected result: The Gmail card says "Gmail is turned on for this workspace, but Google sign-in isn’t set up yet. Ask your administrator to finish the Google setup in Frappe." It does not ask to enable Gmail, keeps "Needs admin setup" and has no Connect button. Google Drive, which is not granted, still says "Ask your administrator to enable Google Drive for this workspace."
+- Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::A Gmail card granted but waiting on Google sign-in setup names that step, not enabling Gmail`
+- Environment: Headless Chromium (`MUSTER_SIM_CHROME`) renders `WorkLibrary` with a fake Frappe bridge.
+- Known gaps: Only Gmail and Google Drive report a pending setup; other providers keep the enable text.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339d"></a>
+#### MUS-SPEC-13-1339D: Kanban cards and 24/7 agents show server times in the app date format
+
+- Precondition: Frappe sends times such as `2027-01-02 12:34:18.471152`: server time with microseconds and no zone.
+- Action: Render a project task card with that update time, and a 24/7 agent whose next run is `2027-01-03 13:03:04.561121`.
+- Expected result: The card reads "Updated" and the time in the app’s room format (the time alone today, otherwise the short date and time). The agent reads "Every 6 hours · next" and the same format. Neither shows the raw value or microseconds; the card keeps the exact value in its `time` element.
+- Test: `packages/agent-app/src/enterprise/WorkLabels.test.ts::Kanban cards and 24/7 agents show server times in the app date format`
+- Environment: Node 24 with linkedom and React server rendering; no Frappe site.
+- Known gaps: The format follows the machine’s locale; the test compares with the same formatter rather than a fixed string.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339e"></a>
+#### MUS-SPEC-13-1339E: The Orchestrator counts agents working in plain words
+
+- Precondition: A project’s Orchestrator tab lists the project’s tasks.
+- Action: Show the tab with no open tasks, one working task and three open tasks.
+- Expected result: The headline is "0 agents working", "1 agent working" and "3 agents working". The engine name does not appear.
+- Test: `packages/agent-app/src/enterprise/WorkLabels.test.ts::the Orchestrator counts agents working in plain words and never names the engine`
+- Environment: Node 24 with linkedom; no Frappe site.
+- Known gaps: Counts open tasks (Queued, Claimed, Working, Ready for review), as before; it does not count agents separately.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339f"></a>
+#### MUS-SPEC-13-1339F: Home keeps pending connection setups and the Flow flag
+
+- Precondition: The desktop session reads `home` from the site.
+- Action: Read a home whose workspace sends `needs_setup` with known, repeated and unknown values and `flow`, then one from an older site with other shapes.
+- Expected result: `needs_setup` holds each known connection name once and drops unknown values. `flow` is kept when it is a boolean. An older site gets an empty `needs_setup` and no `flow`, so the desktop asks for Flow tools as before.
+- Test: `packages/agent-app/src/main/enterprise/home-flags.test.ts::home keeps known pending connection setups and the Flow flag, and older sites stay unchanged`
+- Environment: Node 24; the real `ManagedSession` with a fake transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339g"></a>
+#### MUS-SPEC-13-1339G: The inbox job steps stay readable when the Frappe stub has no table_exists
+
+- Precondition: The vendored Frappe app at the pinned commit. `tests_local/inbox_origins.py › test_missing_queue_fails_safely` deletes `frappe.db.table_exists` from its stub to test the queue guard. Order history, which the same inbox read reaches, asks `table_exists` directly and raised `AttributeError: table_exists`.
+- Action: Run the Python test with the in-file Frappe stub.
+- Expected result: The test passes: a missing queue table and a missing `table_exists` both give the 8 job steps without querying the queue, and an old bench error is tolerated. Order history is stubbed only for the step without `table_exists`.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::the inbox job steps stay readable when the stubbed frappe.db has no table_exists`
+- Environment: Python 3 with the app’s in-file Frappe stub, run from Node; no bench.
+- Known gaps: Every supported Frappe has `table_exists`; this keeps the stub consistent and does not change the app.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339h"></a>
+#### MUS-SPEC-13-1339H: The site database tests run on any bench and refuse a site not marked for tests
+
+- Precondition: The four `tests/*_db.py` files asserted `db_host=127.0.0.1` and `db_port=55468`, or a socket ending in `/pg-bench/run/maria.sock`, and hard-coded `muster.localhost` and `operations.localhost`.
+- Action: Run `tests/db_sites.py` with a stubbed frappe and read the four test files.
+- Expected result: The sites come from the command line (the test’s own flags such as `sync` are skipped) or from `MUSTER_TEST_SITES`; with neither the test stops with usage. A site whose `site_config.json` lacks `allow_tests` is refused and frappe never connects. None of the four files holds the old port, socket or site names.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::the site database tests take their sites from the caller and refuse a site not marked for tests`
+- Environment: Python 3 with a stubbed frappe, run from Node; no bench.
+- Known gaps: The database checks themselves need a bench with a disposable site; they are run by hand, not in CI.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339i"></a>
+#### MUS-SPEC-13-1339I: Home says whether Flow tools can load
+
+- Precondition: The vendored Frappe app at the pinned commit.
+- Action: Call `home` as a member while the workspace’s Flow, agent and record settings change.
+- Expected result: `flow` is false without agent and record access, false while Flow is off for the workspace, true once it is on, and false again when record access is removed.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::home tells the desktop whether Flow tools can load in a workspace`
+- Environment: Python 3 with the app’s in-file Frappe stub, run from Node; no bench.
+- Known gaps: Does not check a Flow agent binding; a workspace with Flow on but no binding still reports a load error on the desktop.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339j"></a>
+#### MUS-SPEC-13-1339J: Home names Google connections that wait on the Google sign-in setup
+
+- Precondition: The vendored Frappe app at the pinned commit. Gmail and Drive are granted at site and workspace level.
+- Action: Call `home` with the Google sign-in not configured, configured for Gmail only, and configured.
+- Expected result: Not configured: `gmail` and `drive` are false and `needs_setup` is `["gmail", "drive"]`. Gmail only: `needs_setup` is `["drive"]`. Configured: `needs_setup` is empty. Nothing granted: empty.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::home names Google connections that are granted but wait on the Google sign-in setup`
+- Environment: Python 3 with the app’s in-file Frappe stub, run from Node; no bench.
+- Known gaps: Covers Google (Gmail, Drive) only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339k"></a>
+#### MUS-SPEC-13-1339K: Records list DXF and DWG drawings and read them without geometry
+
+- Precondition: A record has `plan.pdf`, `site.dxf`, `floor.DWG`, `notes.txt`, a `fake.dwg` holding a PDF and a binary DXF attached.
+- Action: List the record’s drawings, then read each.
+- Expected result: The list holds the PDF, DXF and DWG files, queried by extension. Reading `site.dxf` returns its bytes and empty geometry, and `floor.DWG` returns its bytes. Saving geometry or asking for page 2 of a DXF is refused, and so are `fake.dwg`, the binary DXF and `notes.txt`.
+- Test: `packages/agent-app/tests/enterprise-frappe-1339.test.ts::record attachments list DXF and DWG drawings and read them without saved geometry`
+- Environment: Python 3 with the app’s in-file Frappe stub, run from Node; no bench.
+- Known gaps: The file name filter uses the database’s LIKE, which is case sensitive on PostgreSQL, as it was for PDFs.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339l"></a>
+#### MUS-SPEC-13-1339L: A record lists its CAD drawings and opens them in the CAD pane
+
+- Precondition: An ERP record in a workspace with drawings has a PDF, a DXF and a DWG attached.
+- Action: Open the record, choose each drawing and press its action; then open the record where no CAD pane is available.
+- Expected result: The drawing list shows all three. The PDF offers "Trace in 3D". The DXF and DWG offer "Open drawing", which asks the desktop to open that attachment of that record. Where no CAD pane is available only the PDF is listed.
+- Test: `packages/agent-app/src/enterprise/RecordDrawings.test.ts::A record lists its DXF and DWG drawings beside PDF plans and opens them in the CAD pane`
+- Environment: Node 24 with linkedom; a fake Frappe bridge.
+- Known gaps: The step from "Open drawing" to the CAD pane on screen (`entry.tsx`) is not driven by this test; the PR screenshots show it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-13-1339m"></a>
+#### MUS-SPEC-13-1339M: A record drawing becomes CAD pane text
+
+- Precondition: The desktop receives a record’s drawing bytes from the site.
+- Action: Turn a DXF, a text file, an oversize DXF, and a DWG without and with a converter into CAD pane text.
+- Expected result: The DXF comes back as its text. Other file types and files over 12 MB are refused. A DWG is refused without an absolute converter path and converted with one; a DWG name holding other content is refused.
+- Test: `packages/agent-app/src/enterprise/RecordDrawings.test.ts::A record drawing becomes CAD pane text: DXF as is, DWG only through the configured converter`
+- Environment: Node 24; a stand-in converter script with the real `-o preview.dxf source.dwg` convention.
+- Known gaps: Uses a stand-in, not the real `dwg2dxf`. Windows is not covered by the stand-in script.
 - Evidence: UNVERIFIED

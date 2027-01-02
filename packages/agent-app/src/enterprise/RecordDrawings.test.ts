@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { drawingSource } from '../main/enterprise/cad.ts';
 
-// Spec: MUS-SPEC-13-PRNUML (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnuml)
+// Spec: MUS-SPEC-13-1339L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339l)
 test('A record lists its DXF and DWG drawings beside PDF plans and opens them in the CAD pane', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'record-drawings-'));
   const outfile = join(dir, 'dom.mjs');
@@ -25,7 +25,7 @@ test('A record lists its DXF and DWG drawings beside PDF plans and opens them in
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// Spec: MUS-SPEC-13-PRNUMM (docs/spec/clauses/13-muster-server.md#mus-spec-13-prnumm)
+// Spec: MUS-SPEC-13-1339M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1339m)
 test('A record drawing becomes CAD pane text: DXF as is, DWG only through the configured converter', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'record-dwg-'));
   const previous = process.env.MUSTER_DWG2DXF;
