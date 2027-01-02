@@ -155,6 +155,45 @@ export function claudeStdin(input: Pick<AdapterRunInput, 'prompt' | 'images'>): 
   return JSON.stringify({type: 'user', message: {role: 'user', content}}) + '\n';
 }
 
+/** #1362: Claude Code waits for every MCP server before a turn's first request, up to 30 s for one that never answers.
+ *  Muster caps that wait: long enough for Muster's own servers (they answer in well under a second), short enough that a
+ *  dead server cannot hold a first turn past a few seconds. Measured with Claude Code 2.1.358 and a stdio server that never
+ *  answers `initialize`: the first turn's `system/init` came at 30.2 s without a cap and at 0.3-5.4 s with one; a server
+ *  still starting at the cap is reported `pending` and keeps connecting in the background. */
+export const CLAUDE_MCP_STARTUP_WAIT_MS = 5000;
+/** #1362: the cap once a server has already timed out in this app session: later starts do not wait for it again. */
+export const CLAUDE_MCP_KNOWN_SLOW_WAIT_MS = 1000;
+/** #1362: how long one server may take to connect at all, the same 10 s Codex gets (`startup_timeout_sec`, domains/mcp.ts). */
+export const CLAUDE_MCP_CONNECT_TIMEOUT_MS = 10_000;
+/** #1362: MCP servers that were still pending (or had failed) when Claude Code started a turn, per Claude config folder, for
+ *  the life of the app. A server that later reports `connected` is forgotten. */
+const slowMcpServers = new Map<string, Set<string>>();
+const mcpConfigKey = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR ?? '';
+/** Forgets every remembered slow server (used by tests). */
+export function forgetClaudeMcpTimeouts(): void { slowMcpServers.clear(); }
+/** The MCP waits for the next start of Claude Code with this environment. A wait the user set (in their env) stays theirs. */
+export function claudeMcpStartupEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const slow = (slowMcpServers.get(mcpConfigKey(env))?.size ?? 0) > 0;
+  const waits: Record<string, string> = {CLAUDE_CODE_MCP_STARTUP_WAIT_MS: String(slow ? CLAUDE_MCP_KNOWN_SLOW_WAIT_MS : CLAUDE_MCP_STARTUP_WAIT_MS), MCP_TIMEOUT: String(CLAUDE_MCP_CONNECT_TIMEOUT_MS)};
+  return Object.fromEntries(Object.entries(waits).filter(([name]) => env[name] === undefined));
+}
+/** Records what a `system/init` says about each MCP server: pending or failed ones are remembered (and logged once), connected ones forgotten. */
+export function observeClaudeMcpStatus(env: NodeJS.ProcessEnv, servers: unknown): void {
+  if (!Array.isArray(servers)) return;
+  const key = mcpConfigKey(env);
+  const slow = slowMcpServers.get(key) ?? new Set<string>();
+  for (const server of servers.slice(0, 256)) {
+    if (!server || typeof server !== 'object') continue;
+    const {name, status} = server as {name?: unknown; status?: unknown};
+    if (typeof name !== 'string' || !name) continue;
+    if ((status === 'pending' || status === 'failed') && !slow.has(name) && slow.size < 256) {
+      slow.add(name);
+      console.warn(`[claude-code] MCP server ${JSON.stringify(name.slice(0, 64))} was ${status} at start-up; later Claude Code starts in this session wait at most ${CLAUDE_MCP_KNOWN_SLOW_WAIT_MS} ms for MCP servers.`);
+    } else if (status === 'connected') slow.delete(name);
+  }
+  if (slow.size) slowMcpServers.set(key, slow); else slowMcpServers.delete(key);
+}
+
 /** Headless Claude Code (`claude -p --output-format stream-json`) in the chat folder. */
 const STEER_GRACE_MS = 2500;
 /** #401: how long a settled turn's process may stay to deliver its suggestion before it is ended. */
@@ -173,7 +212,8 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       if (earlier) { lingering.delete(sessionId); killTree(earlier, 'SIGTERM'); }
       // The subscription row must run on the Claude sign-in; an API key in the host env
       // would silently switch billing. That key has its own Anthropic API row.
-      const env = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})}; delete env.ANTHROPIC_API_KEY;
+      const base = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})};
+      const env: NodeJS.ProcessEnv = {...base, ...claudeMcpStartupEnv(base)}; delete env.ANTHROPIC_API_KEY;
       let child: ChildProcess;
       let configDir: string | undefined;
       const cleanConfig = () => { if (configDir) { try { rmSync(configDir, {recursive: true, force: true}); } catch { /* best effort after process exit */ } } };
@@ -339,7 +379,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           }
           if (!pending) pending = 1;
         }
-        if (type === 'system' && event.subtype === 'init') { accept(); return; }
+        if (type === 'system' && event.subtype === 'init') { if (!event.parent_tool_use_id) observeClaudeMcpStatus(env, event.mcp_servers); accept(); return; }
         accept();
         if (type === 'control_request') { void askPermission(event); return; }
         // #729: Claude Code echoes the message it expanded as a command; nothing else in a replay is new.
