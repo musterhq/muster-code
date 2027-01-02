@@ -69,15 +69,17 @@ await check('memory use sits in the turn’s work log as one row, never as a cap
   assert.ok(host.textContent?.includes('Call it Harbor.'), 'the replies stay visible');
   assert.deepEqual(captions(), [], 'no "Context from Memory" caption anywhere');
   assert.equal(host.querySelectorAll('.turn-worked').length, 1, 'the prose-only turn gets no work log for its memory');
-  // The latest turn's work log starts open: memory is one row in it, beside the command.
+  // #1354: a finished turn starts folded, the latest too, so its memory row is hidden with the rest of its work.
+  assert.equal(rows().length, 0, 'the folded work log shows no memory row');
+  (host.querySelector('.turn-worked') as HTMLElement).click();
+  await until(() => rows().length === 1, 'opening the turn shows its memory row');
+  // Memory is one row in the open work log, beside the command.
   assert.deepEqual(rowTexts(), ['Context from Memory (5)'], 'only the open work log lists memory, once');
   assert.equal(rows()[0].getAttribute('title'), 'Prefers short answers\nUses pnpm', 'the row names what was recalled');
   assert.ok(Boolean(rows()[0].closest('.timeline-row')) && !rows()[0].closest('.is-folded'), 'the row is a visible transcript row');
   (host.querySelector('.turn-worked') as HTMLElement).click();
   await until(() => rows().length === 0, 'folding the turn hides its memory row with the rest of its work');
   assert.deepEqual(captions(), []);
-  (host.querySelector('.turn-worked') as HTMLElement).click();
-  await until(() => rows().length === 1, 'opening it again shows the one row');
   assert.deepEqual(errors.map(error => String((error as Error)?.stack ?? error)), []);
   root.render(<div/>); await delay(20);
 });
