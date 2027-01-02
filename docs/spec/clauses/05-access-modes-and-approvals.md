@@ -39,14 +39,18 @@ Boundaries:
 | [MUS-SPEC-05-44G](05-access-modes-and-approvals.md#mus-spec-05-44g) | The child's approval card is copied onto the parent with the same text and data.delegated naming the child card; approving the parent's copy gives the child "accept" and both cards read approved; declining the next one in the child gives "decline" and the parent's copy reads declined. | [`a child's approval shows on its parent too and can be answered from either chat`](../../../packages/agent-app/tests/delegation-44.test.ts) |
 | [MUS-SPEC-05-147A](05-access-modes-and-approvals.md#mus-spec-05-147a) | Auto settles the safe command by itself (no card) and the CLI is allowed. | [`approvals on the host go through Muster: Auto settles a safe command, Workspace shows a card`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-05-1275A](05-access-modes-and-approvals.md#mus-spec-05-1275a) | After Full access is narrowed to Read only mid-turn, the next write_file and run_command are refused with a tool error saying access was narrowed and nothing is written or run; reads still work; narrowed to Workspace, an edit is admitted and a command is refused. | [`HTTP tools: a turn dispatched with Full access loses writes and commands at its next call once access is narrowed`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
-| [MUS-SPEC-05-1275B](05-access-modes-and-approvals.md#mus-spec-05-1275b) | A turn dispatched Read only or Workspace keeps refusing writes and commands with its usual message after access is widened to Full. | [`HTTP tools: widening mid-turn does not widen the running turn`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275C](05-access-modes-and-approvals.md#mus-spec-05-1275c) | A Full access turn accepts a command; after narrowing to Read only its next command and file change are declined; after narrowing to Workspace the next command shows an approval card instead of being accepted. | [`approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
-| [MUS-SPEC-05-1275D](05-access-modes-and-approvals.md#mus-spec-05-1275d) | A Workspace turn widened to Full still shows a card for its next command; the next turn runs with Full access and accepts it. | [`approval gate: widening mid-turn waits for the next turn`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275E](05-access-modes-and-approvals.md#mus-spec-05-1275e) | Changing access three times during a run with background work never stops the run or releases the provider session, and the run completes. | [`changing access mid-turn never ends the turn or its background work`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1316A](05-access-modes-and-approvals.md#mus-spec-05-1316a) | The card keeps its request, the run that asked and its deadline. After the restart it is pending on the same deadline and counts as one live request, and nothing ran meanwhile. Approving it continues the chat once with a message naming the approved command; no second card is raised, the same answer again is applied once and a different one is refused, and a second restart continues nothing. | [`a chat approval pending at a quit is the same live card after the start, and approving it continues the chat once`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 | [MUS-SPEC-05-1316B](05-access-modes-and-approvals.md#mus-spec-05-1316b) | After a crash (nothing disposed) the card is pending and live. Denying it sends the agent one message saying the named command was declined; because the unconfirmed attempt was the one waiting on this card, the chat continues and says so. The crashed provider request is never answered as approved. | [`after a crash mid-approval the card is restored, and denying it tells the agent it was declined`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 | [MUS-SPEC-05-1316C](05-access-modes-and-approvals.md#mus-spec-05-1316c) | A restored card past its deadline expires: a late approve is refused, no turn starts and it is no longer a live request. The next message the person sends carries one note naming the expired command as not approved and not done; the message after it does not repeat it. A card that lapsed while Muster was closed comes back expired at the start and is told the same way. | [`a restored card lapses as expired, nothing is approved or re-asked, and the agent is told with the next message`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 | [MUS-SPEC-05-1316D](05-access-modes-and-approvals.md#mus-spec-05-1316d) | After the restart the sub-agent's card is pending and live, and the parent keeps its single copy, still pending; the request counts once. Approving from the parent copy continues the sub-agent's own chat with the approval, and both the card and the parent copy read approved. | [`a sub-agent card mirrored into its parent survives a restart and is answered from the parent copy`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
+| [MUS-SPEC-05-1318A](05-access-modes-and-approvals.md#mus-spec-05-1318a) | After widening, the running turn's next write and command go ahead where they were refused before. | [`HTTP tools: widening mid-turn admits the running turn's next write and command`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
+| [MUS-SPEC-05-1318B](05-access-modes-and-approvals.md#mus-spec-05-1318b) | The tool list sent with each request follows the chat's access now. | [`HTTP route: the model is offered run_command on the request after access is widened`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
+| [MUS-SPEC-05-1318C](05-access-modes-and-approvals.md#mus-spec-05-1318c) | After widening, the running turn's next command and file change are accepted without a card. | [`approval gate: widening Workspace to Full mid-turn accepts the next command without a card`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
+| [MUS-SPEC-05-1318D](05-access-modes-and-approvals.md#mus-spec-05-1318d) | Widening answers the waiting cards the new access would have accepted; a card that access would still show stays. | [`widening settles the pending cards the new access would not have asked about, and only those`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
+| [MUS-SPEC-05-1318E](05-access-modes-and-approvals.md#mus-spec-05-1318e) | Grok's permission answer follows the chat's access now in both directions. | [`Grok: a permission request follows the chat's access now, not the access it started with`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
+| [MUS-SPEC-05-1318F](05-access-modes-and-approvals.md#mus-spec-05-1318f) | Which routes apply a mid-turn access change now, to approvals only, or next turn, and the note for each. | [`the composer says a mid-turn access change waits for the next turn only for a provider that cannot change it live`](../../../packages/agent-app/tests/access-widening-1318.test.ts) |
 
 ### Confined writes and policy-only requests
 
@@ -299,7 +303,7 @@ A chat another chat started has its parent's access, never more, and its approva
 
 ### Narrowing access mid-turn (H-5)
 
-A running turn keeps the access it was dispatched with, with one exception: when the user narrows access mid-turn (for example Full access to Read only), the narrower access applies from the turn's next tool call, with no restart. Widening waits for the next turn. Changing access never stops the run or its background work.
+When the user changes access mid-turn, the new access applies from the turn's next tool call, with no restart: narrowing (for example Full access to Read only) since #1307, widening since #1318 (MUS-SPEC-05-1318A to 1318F). A route that fixed its access when it started keeps it until the next turn. Changing access never stops the run or its background work. MUS-SPEC-05-1275B and 1275D, which said widening waits for the next turn, are retired.
 
 <a id="mus-spec-05-1275a"></a>
 #### MUS-SPEC-05-1275A: On an HTTP route, narrowing access refuses the next write or command
@@ -312,17 +316,6 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Known gaps: Calls the executor with a live-access callback rather than a full HTTP turn; the service wiring of that callback is covered by MUS-SPEC-05-1275C. The Workspace edit's write needs the native workspace-write helper, so only its admission is asserted.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
-<a id="mus-spec-05-1275b"></a>
-#### MUS-SPEC-05-1275B: On an HTTP route, widening access waits for the next turn
-
-- Precondition: HTTP-route turns dispatched with Read only and with Workspace access.
-- Action: Widen the chat to Full access, then ask for a write (Read only turn) and a command (Workspace turn).
-- Expected result: Both are refused with the same message as before the change ("This chat has read-only access.", "Running commands needs Full access in this chat."), and the file is unchanged.
-- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::HTTP tools: widening mid-turn does not widen the running turn`
-- Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
-- Known gaps: None known.
-- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
-
 <a id="mus-spec-05-1275c"></a>
 #### MUS-SPEC-05-1275C: Narrowing access declines or asks about the running turn's next approval request
 
@@ -332,17 +325,6 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`
 - Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
 - Known gaps: A route that does not ask Muster before each tool call keeps its dispatch access until the turn ends: Claude Code in Full access runs with its own bypass mode, Codex in Full access does not ask before file changes, and Codex in Workspace access makes file changes inside the folder without asking, so narrowing it to Read only does not stop those. The provider is not told the reason for a decline.
-- Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
-
-<a id="mus-spec-05-1275d"></a>
-#### MUS-SPEC-05-1275D: Widening access mid-turn still asks, and the next turn gets the wider access
-
-- Precondition: A running Agent chat dispatched with Workspace access.
-- Action: Widen the chat to Full access; the provider asks to run a command; queue a message and finish the turn; the next turn asks to run a command.
-- Expected result: The running turn's live access stays Workspace and the command shows an approval card. The next turn's live access is Full access and its command is accepted without a card.
-- Test: `packages/agent-app/tests/access-narrowing-h5.test.ts::approval gate: widening mid-turn waits for the next turn`
-- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest; temp data folder; no network.
-- Known gaps: None known.
 - Evidence: local; node --experimental-transform-types --test --test-concurrency=1 tests/access-narrowing-h5.test.ts (in packages/agent-app); exit 0; 5 passed, 0 failed, 0 skipped; commit 3781ff300c2c409e35f67d2264a06714e52eed36
 
 <a id="mus-spec-05-1275e"></a>
@@ -401,3 +383,73 @@ A running turn keeps the access it was dispatched with, with one exception: when
 - Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
 - Known gaps: The records are seeded directly in the store rather than raised by a live delegated run. A provider background sub-agent that asks after its turn ended is restored the same way (it is marked `background`), but that path was not exercised here.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b
+
+### Widening access mid-turn (#1318)
+
+A wider access the user picks while a turn runs applies from its next tool call, and it answers the approval cards already waiting that the wider access would not have asked about. Narrowing never answers a card.
+
+<a id="mus-spec-05-1318a"></a>
+#### MUS-SPEC-05-1318A: On an HTTP route, widening access admits the next write or command
+
+- Precondition: HTTP-route turns (Muster runs the tools itself) dispatched with Read only and with Workspace access, in a temp folder.
+- Action: Ask for a write in the Read only turn; widen the chat to Full access; ask for the write again, and for a command in the Workspace turn.
+- Expected result: Before widening the write is refused with "This chat has read-only access." and nothing is written. After widening the write goes ahead and the command runs.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::HTTP tools: widening mid-turn admits the running turn's next write and command`
+- Environment: Node test runner; the HTTP-route tool executor with a temp folder; no provider or network.
+- Known gaps: Calls the executor with a live-access callback; the service wiring of that callback is covered by MUS-SPEC-05-1318C.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1318b"></a>
+#### MUS-SPEC-05-1318B: On an HTTP route, the model is offered the wider tools on its next request
+
+- Precondition: A Workspace turn on an OpenAI-compatible HTTP route with a scripted endpoint.
+- Action: The model calls a tool; the chat is widened to Full access while it runs; the model is asked again.
+- Expected result: The first request offers no run_command; the next request in the same turn offers run_command.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::HTTP route: the model is offered run_command on the request after access is widened`
+- Environment: Node test runner; the HTTP chat adapter with a scripted fetch and a temp folder; no network.
+- Known gaps: The Messages lane builds its tool list the same way per round but is not run by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1318c"></a>
+#### MUS-SPEC-05-1318C: Widening access mid-turn answers the next approval request without a card
+
+- Precondition: A running Agent chat dispatched with Workspace access on a route whose approvals Muster answers.
+- Action: Widen the chat to Full access; the provider asks to run a command and to change a file.
+- Expected result: The running turn's live access reads Full access, both requests are accepted, and no approval card is shown.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::approval gate: widening Workspace to Full mid-turn accepts the next command without a card`
+- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest (a route whose approvals Muster answers); temp data folder; no network.
+- Known gaps: A route that does not ask Muster keeps its launch access until the next turn: Claude Code started in Read only (plan mode), Cursor, Gemini and OpenCode; Codex keeps its OS sandbox and network setting. The composer says so for those (MUS-SPEC-05-1318F).
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1318d"></a>
+#### MUS-SPEC-05-1318D: Widening answers only the waiting cards the new access would not have asked about
+
+- Precondition: A running Workspace chat with three approval cards waiting: `ls`, a command that would stop a process the user started, and a download piped into `sh`.
+- Action: Narrow to Read only; widen to Auto; widen to Full access; decline the card that is left.
+- Expected result: Narrowing answers no card. Auto answers `ls` yes (approved). Full access answers the download yes. The card for stopping the user's process stays until the user declines it, and the provider gets that decline.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::widening settles the pending cards the new access would not have asked about, and only those`
+- Environment: Node test runner; the real agent service with a fake provider that holds the turn open and asks through onRequest (a route whose approvals Muster answers); temp data folder; no network. A stand-in list of the user's processes.
+- Known gaps: An outside-text risk and an "ask" tool rule keep their cards the same way as the user-process guard, by the same check; only the guard is run here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1318e"></a>
+#### MUS-SPEC-05-1318E: Grok answers a permission request with the chat's access now
+
+- Precondition: A Grok turn started with Workspace access (so Grok asks before each tool).
+- Action: Grok asks to run a command; the chat is widened to Full access; Grok asks again; the chat is narrowed to Read only; Grok asks to edit.
+- Expected result: The first command is refused, the second allowed, and the edit refused.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::Grok: a permission request follows the chat's access now, not the access it started with`
+- Environment: Node test runner; the Grok adapter's permission answer with a live-access callback; no Grok CLI.
+- Known gaps: A Grok turn started with Full access runs with --always-approve and asks nothing, so narrowing it waits for the next turn.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1318f"></a>
+#### MUS-SPEC-05-1318F: The composer says a mid-turn change waits for the next turn only where it does
+
+- Precondition: A running chat.
+- Action: Work out when an access change reaches the running turn for each route and starting access.
+- Expected result: HTTP routes, Claude Code started in Workspace or Auto, ACP agents and Grok (not started in Full access) apply it now, and the composer shows no note. Claude Code started in Read only or Full access, Cursor, Gemini and OpenCode wait for the next turn, and the note names the provider ("Applies to the next turn · Gemini CLI can’t change access mid-turn"). Codex, and Claude Code narrowed from Workspace to Read only, apply it to approvals now and the rest next turn, and the note says that.
+- Test: `packages/agent-app/tests/access-widening-1318.test.ts::the composer says a mid-turn access change waits for the next turn only for a provider that cannot change it live`
+- Environment: Node test runner; the pure rule the composer uses; no DOM.
+- Known gaps: The composer's use of the rule is read, not rendered, by this test.
+- Evidence: UNVERIFIED

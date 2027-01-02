@@ -5,6 +5,9 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Organisation mode: Skills & plugins no longer shows an error in a workspace without Flow. A Gmail or Google Drive card that is turned on but still waiting on the Google sign-in setup says so instead of asking to enable it. Project cards and 24/7 agents show readable times, the Orchestrator reads "0 agents working", and DXF and DWG drawings attached to records open in the CAD pane. The enterprise tests now run in CI (#1339).
+- Pull requests: the Code tab shows all changes or one commit, lets you tick files Viewed (a file changed by a newer commit says so), and gathers line comments and line ranges into one review you send with Comment, Approve or Request changes. Ticks and pending comments are kept by Muster, so they survive a reload; a push blocks the review until you load the new commits (#1331).
+- Phone (work sites): an Inbox agent reply has Open chat to go to the chat it came from, agent chat shows the daily model budget like the desktop, and a 24/7 agent shows how often it runs and its next check instead of only "Scheduled" (part of #1338).
 - Typing and streaming stay fast in long chats: a key no longer restyles the whole conversation, and a streamed reply no longer re-measures or redraws the rows above it.
 - Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
 - CI checks performance budgets: rows read when a long chat opens, bytes sent per streamed token and markdown parsed per update. Budgets not met yet run as known failures.
@@ -37,6 +40,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 - Tests: the HTML sandbox security test on Linux CI no longer fails when headless Chrome is slow to start, and a failed or stuck run ends within a minute and says which step failed instead of holding the job for 25 minutes. Each test Chrome picks its own free debugging port. (#1291)
 - OpenAI-compatible routes now count every step of a turn that uses tools, so the ledger, spend limits and goals see the full input and cached tokens instead of only the last step's. A run whose provider keeps failing stops after 8 failed provider calls in total instead of up to 24, and its error says so. (#1293)
 - Memory recalls a new topic later in a chat ("tests" now matches "test", and the message you just sent counts most), sends only the newest of two notes that repeat or contradict each other, no longer saves the same note twice, and counts a note found both locally and by the memory engine once. A Project's goal now reaches the agent masked, shortened and marked as context, and not at all for an archived Project. (#1301)
+- Pull requests: the Timeline lists comments, reviews, review threads, commits, force-pushes and label, reviewer and state changes. A new box at the bottom right posts a comment or a review (Comment, Approve or Request changes), and a review applies to the commit on screen: when new commits were pushed it says so and is refused rather than sent against commits you have not seen. Reviewers and labels can be changed from the Summary (#1331).
 
 ## 0.3.26
 

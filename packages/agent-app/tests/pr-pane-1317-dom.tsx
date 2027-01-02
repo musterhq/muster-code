@@ -1,6 +1,6 @@
 /** Run with npm run test:renderer (suite pr-pane-1317-dom): the PR pane against a fake GitHub (#1317). A push by someone
  *  else shows "New commits were pushed" and keeps the reviewed head (Merge sends it, or waits); the CI banner and the segment
- *  dot follow the newest check results after a repair; on your own PR the review box offers only Comment.
+ *  dot follow the newest check results after a repair; on your own PR the review box (the composer, #1331 part 5) offers only Comment.
  *  #1331 moved the pane into one detail view: Refresh is in the ⋯ menu, a blocked Merge is aria-disabled with its reason,
  *  Merge confirms in place, and a refusal is a toast on the panel. */
 import {check} from './dom-check.ts';
@@ -139,30 +139,36 @@ await check('#1317 on your own PR the review box offers only Comment and a GitHu
   root.render(<PullRequestTab tab={prTab}/>);
   await until(()=>button(/^Review/),'the Review button');
   button(/^Review/)!.click();
-  await until(()=>host.querySelector('.pr-review-events'),'the review box');
-  await until(()=>host.querySelectorAll('.pr-review-events label').length===1,'own-PR outcomes');
-  const outcomes=Array.from(host.querySelectorAll('.pr-review-events label')).map(label=>label.textContent);
-  assert.deepEqual(outcomes,['Comment'],'Approve and Request changes are not offered on your own PR');
-  assert.equal((host.querySelector('.pr-review-events input') as HTMLInputElement).checked,true,'Comment is selected');
-  assert.match(host.querySelector('.pr-inline-form.is-review')!.textContent??'',/You opened this pull request, so GitHub only takes a comment from you/);
+  // #1331 part 5: the review box is the composer; on your own PR it has no verdict choice.
+  const popup=()=>document.querySelector('.prc-popup');
+  await until(()=>popup()?.querySelector('[data-form="review"]:not([hidden])'),'the review box');
+  assert.equal(popup()!.querySelector('button[aria-label="Review verdict"]'),null,'Approve and Request changes are not offered on your own PR');
+  assert.equal(popup()!.querySelector('button[data-verdict]')!.getAttribute('data-verdict'),'COMMENT','Comment is selected');
+  assert.match(popup()!.textContent??'',/You opened this pull request, so GitHub only takes a comment from you/);
   reviewFails='GitHub didn’t accept this review. Refresh the pull request and try again.';
-  const text=host.querySelector('textarea[aria-label="Review summary"]') as HTMLTextAreaElement;
+  const text=popup()!.querySelector('textarea[aria-label="Review summary"]') as HTMLTextAreaElement;
   text.value='Looks right';
   (text as any)[Object.keys(text).find(key=>key.startsWith('__reactProps'))!].onChange({target:text,currentTarget:text});
   await delay(30);
-  assert.equal(button('Submit review')!.disabled,false,'a comment with text can be sent');
-  host.querySelector('.pr-inline-form.is-review')!.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
-  await until(()=>host.querySelector('.pr-actions .pr-error'),'the review error');
+  const submit=popup()!.querySelector('button[data-verdict]') as HTMLButtonElement;
+  assert.equal(submit.disabled,false,'a comment with text can be sent');
+  submit.click();
+  await until(()=>host.querySelector('[data-testid="pr-toast"]'),'the review error');
   assert.equal(calls.filter(call=>call.command==='github.pr.review').at(-1)!.input.event,'COMMENT');
-  assert.equal(host.querySelector('.pr-actions .pr-error')!.textContent,'GitHub didn’t accept this review. Refresh the pull request and try again.','no GitHubError: prefix');
+  assert.equal(host.querySelector('[data-testid="pr-toast"] .prd-toast-title')!.textContent,'The review could not be submitted');
+  assert.equal(host.querySelector('[data-testid="pr-toast"] .prd-toast-detail')!.textContent,'GitHub didn’t accept this review. Refresh the pull request and try again.','no GitHubError: prefix');
   root.unmount();
+  reviewFails='';
   // Someone else's PR keeps all three outcomes.
   author='octo'; viewer='rev';
   const other=createRoot(host);
   other.render(<PullRequestTab tab={{...prTab,id:'git:f2'}}/>);
   await until(()=>button(/^Review/),'the Review button');
   button(/^Review/)!.click();
-  await until(()=>host.querySelectorAll('.pr-review-events label').length===3,'all outcomes');
+  await until(()=>popup()?.querySelector('[data-form="review"]:not([hidden]) button[aria-label="Review verdict"]'),'the verdict choice');
+  (popup()!.querySelector('button[aria-label="Review verdict"]') as HTMLButtonElement).click();
+  await until(()=>document.querySelectorAll('.prc-verdict-menu [role^="menuitem"]').length===3,'all outcomes');
+  assert.deepEqual(Array.from(document.querySelectorAll('.prc-verdict-menu [role^="menuitem"]')).map(item=>item.textContent),['Comment','Approve','Request changes']);
   other.unmount();
 });
 process.exit(0);

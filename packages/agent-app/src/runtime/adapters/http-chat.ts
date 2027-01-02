@@ -6,6 +6,7 @@ import {ConversationMemory, headAndTail, loadImages, responseError, retryAfterMs
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
 import {HISTORY_WINDOW_EVENT, TOOLS_UNAVAILABLE_EVENT} from '../context-budget.ts';
 import {browserOffered, executeTool, toolInstructions, toolSpecs, type ToolCall} from './http-tools.ts';
+import {liveTurnAccess} from '../access-narrowing.ts';
 import {connectedInstructions, connectedToolSpecs, runHostedTool} from '../connected-services.ts';
 import {fitHttpContext, HISTORY_SUMMARY, httpToolNotes, type HttpMessage} from './http-context.ts';
 import {fitRequestImages, imagesOmittedReporter} from './request-size.ts';
@@ -226,15 +227,17 @@ export function openAICompatibleAdapter(options: HttpOptions & {tools?: boolean}
   };
   return {kind: 'http', run: input => { const omitted = imagesOmittedReporter(input.onEvent); let switched = false; return withSuggestion(input, turn(input, memory, options.label, async (history, rawExtra, tools) => {
     const extra = rawExtra as HttpMessage[];
+    // H-5 / #1318: each request offers (and describes) the tools of the chat's access now, so a widened turn can use them.
+    const access = liveTurnAccess(input);
     const key = options.apiKey();
     const images = loadImages(input.images);
     const prompt = httpToolNotes(input.prompt) || '(no message)';
     const user = images.length ? [{type: 'text', text: prompt}, ...images.map(image => ({type: 'image_url', image_url: {url: `data:${image.mediaType};base64,${image.data}`}}))] : prompt;
     const browser = browserOffered(input.browserTools);
     const connectedOnly = !!input.chatOnly;
-    const system = [httpToolNotes(input.instructions), tools ? (connectedOnly ? connectedInstructions() : toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)) : undefined].filter(Boolean).join('\n\n');
+    const system = [httpToolNotes(input.instructions), tools ? (connectedOnly ? connectedInstructions() : toolInstructions(access, input.cwd, browser, !!input.askUser, !!input.requestSecret)) : undefined].filter(Boolean).join('\n\n');
     const notes = (message: HttpMessage) => (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' ? {...message, content: httpToolNotes(message.content) || '(no message)'} : message;
-    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, ...routed, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: connectedOnly ? connectedToolSpecs() : toolSpecs(input.permissionMode, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
+    const body = () => JSON.stringify({model: input.model, stream: true, stream_options: {include_usage: true}, ...routed, messages: [...(system ? [{role: 'system', content: system}] : []), ...history.map(notes), {role: 'user', content: user}, ...extra.map(notes)], ...(tools ? {tools: connectedOnly ? connectedToolSpecs() : toolSpecs(access, browser, !!input.askUser, !!input.requestSecret), tool_choice: 'auto'} : {})});
     const window = typeof input.contextWindow === 'number' && Number.isFinite(input.contextWindow) && input.contextWindow > 0 ? input.contextWindow : DEFAULT_CONTEXT_WINDOW;
     let budget = Math.floor(window * 4 * .85), compacted = false;
     fitHttpContext(history, extra, () => body().length, budget);

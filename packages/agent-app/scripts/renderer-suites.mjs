@@ -74,6 +74,8 @@ export const split = new Set([
   'mcp-apps-844-dom',
   'pr-pane-1317-dom',
   'pr-detail-dom',
+  'pr-timeline-1341-dom',
+  'pr-code-tab-dom',
 ]);
 
 /** tests/*.tsx files that are deliberately not suites, with the reason. */

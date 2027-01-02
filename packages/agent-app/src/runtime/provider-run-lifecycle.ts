@@ -1,5 +1,7 @@
 import type {Chat, ChatPermissionMode} from '../shared/protocol.ts';
 import {asSentence} from './admission-retry.ts';
+import {MODEL_ACCESS_MESSAGE} from '../shared/model-access.ts';
+import {redactSecrets} from './secret-redaction.ts';
 
 /** A task may span many provider turns. Its durable lifetime belongs to the
  * service; core budget support must be feature-detected before dispatch. */
@@ -50,6 +52,59 @@ export interface ProviderRecovery {
   reason: string;
   /** Set when the provider rejected the credentials (HTTP 401/403): the fix is in Accounts & providers, not a retry. */
   auth?: {providerId: string; status: 401 | 403};
+  /** #1324: the credentials work but cannot use the chosen model (403 "model not allowed"): the fix is another model. */
+  modelAccess?: {providerId: string; model?: string};
+}
+
+/** #1324: provider wording for "this key or account may not use this model", as OpenAI-compatible routers, LiteLLM-style
+ *  proxies, OpenAI, Anthropic and the app-server coding client report it. Each phrase names the model, so a plain 403 stays a sign-in problem. */
+const MODEL_ACCESS = new RegExp([
+  String.raw`\bmodel[_ -]not[_ -](?:allowed|permitted|authori[sz]ed|entitled)\b`,
+  String.raw`\bmodel[_ -](?:access[_ -]denied|forbidden)\b`,
+  String.raw`\bnot (?:allowed|permitted|authori[sz]ed|entitled) to (?:use|access|call|request|sample from)\b[^.]{0,60}\bmodels?\b`,
+  String.raw`\b(?:no|(?:do|does|did)(?: not|n[’']t) have|lacks?|without) access to (?:the |this |that )?(?:requested |selected |specified )?models?\b`,
+  String.raw`\b(?:permission|access) (?:to|for) (?:use |access |call )?(?:the |this |that )?(?:requested |selected |specified )?models?\b`,
+  String.raw`\bmodels?\b[^.]{0,60}\b(?:is |are )?not (?:allowed|permitted|enabled|available) (?:for|on|with) (?:this|your) (?:api key|key|account|plan|subscription|organi[sz]ation|org|project|team|user|tier)\b`,
+].join('|'), 'i');
+/** Anthropic's 403 `permission_error` names "the specified resource": on a Messages request that resource is the model. */
+const PERMISSION_RESOURCE = /\bpermission to use the specified (?:resource|model)\b/i;
+/** Words of a real sign-in failure: these stay on the sign-in path even when the text also names a model. */
+const CREDENTIAL_FAILURE = /\bexpired\b|\brevoked\b|\b(?:invalid|incorrect|missing|bad) (?:api[ _-]?key|key|token|bearer token|credentials?)\b|\binvalid_api_key\b|\bunauthenticated\b/i;
+
+/** #1324: the provider refused the chosen model for these credentials. Only a 401/403 (or a failure without a status) can be
+ *  one; a 404 "model not found", a 429 or a 5xx never is. Such a refusal answers the same way every time: it is never retried. */
+export function modelAccessDenied(statusCode: number | undefined, message = ''): boolean {
+  if (statusCode !== undefined && statusCode !== 401 && statusCode !== 403) return false;
+  if (!message || CREDENTIAL_FAILURE.test(message)) return false;
+  if (MODEL_ACCESS.test(message)) return true;
+  return PERMISSION_RESOURCE.test(message) && (statusCode === 403 || /\b403\b|\bpermission_error\b|\bforbidden\b/i.test(message));
+}
+/** The HTTP status and text of a provider error in any lane's shape: an app-server `error` notification's `{message, codexErrorInfo:
+ *  {…: {httpStatusCode}}, additionalDetails}`, an HTTP body `{error: {message, type}}`, or a thrown error with a nested cause. */
+export function providerErrorParts(error: unknown): {statusCode?: number; text: string} {
+  const parts: string[] = [], seen = new Set<unknown>();
+  let statusCode: number | undefined;
+  const visit = (value: unknown, depth: number) => {
+    if (value === null || value === undefined || depth > 4 || seen.has(value)) return;
+    if (typeof value === 'string') { parts.push(value); return; }
+    if (typeof value !== 'object') return;
+    seen.add(value);
+    const entry = value as Record<string, unknown>;
+    for (const key of ['statusCode', 'httpStatusCode', 'status']) {
+      const code = entry[key];
+      if (statusCode === undefined && typeof code === 'number' && code >= 100 && code <= 599) statusCode = code;
+    }
+    for (const key of ['message', 'additionalDetails', 'details', 'type', 'code']) if (typeof entry[key] === 'string') parts.push(entry[key] as string);
+    for (const [key, child] of Object.entries(entry).slice(0, 20)) if (child && typeof child === 'object' && key !== 'headers') visit(child, depth + 1);
+  };
+  visit(error, 0);
+  return {...(statusCode !== undefined ? {statusCode} : {}), text: parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 2000)};
+}
+/** The never-retried recovery for a model the credentials cannot use. The provider's own words follow, when it gave any. */
+export function modelAccessRecovery(provider: {id: string}, model: string | undefined, detail = ''): ProviderRecovery {
+  const said = redactSecrets(detail.replace(/\s+/g, ' ').trim().slice(0, 300));
+  return {kind: 'failed', retryable: false, modelAccess: {providerId: provider.id, ...(model ? {model} : {})},
+    reason: `${MODEL_ACCESS_MESSAGE}${said ? ` Provider response: ${said}` : ''}`};
 }
 
 /** 401/403 from the status code, or from provider error text ("HTTP 401", "401 Unauthorized", "invalid api key"). */
@@ -72,7 +127,7 @@ export interface DispatchResult {
   turnId?: string;
   failure?: {statusCode?: number};
 }
-export function classifyProviderFailure(result: DispatchResult, evidence: { activity: boolean; terminal: boolean; cancelled: boolean; resetEta?: string; provider?: {id: string; name: string} }): ProviderRecovery | undefined {
+export function classifyProviderFailure(result: DispatchResult, evidence: { activity: boolean; terminal: boolean; cancelled: boolean; resetEta?: string; provider?: {id: string; name: string}; model?: string }): ProviderRecovery | undefined {
   const definitelyNotDispatched = result.dispatchState === 'not-dispatched' && !result.turnId && !evidence.activity;
   // A user Stop is a normal ending, never a failure. The native app-server is
   // local and owned by this chat: once it is interrupted (or closed after the
@@ -83,6 +138,8 @@ export function classifyProviderFailure(result: DispatchResult, evidence: { acti
     reason: definitelyNotDispatched || evidence.terminal ? 'Stopped. This attempt will not resume automatically.' : 'Stopped. The provider process for this turn was shut down.',
   };
   if (result.status !== 'failed') return undefined;
+  // #1324: a model these credentials may not use is refused the same way every time: never retried, and never a sign-in problem.
+  if (evidence.provider && modelAccessDenied(result.failure?.statusCode, result.errorMessage)) return modelAccessRecovery(evidence.provider, evidence.model, result.errorMessage);
   // Rejected credentials never succeed on a resend: no automatic retry, and say where to fix them.
   const auth = (definitelyNotDispatched || evidence.terminal) && evidence.provider ? authFailureStatus(result.failure?.statusCode, result.errorMessage) : undefined;
   if (auth) return authRecovery(evidence.provider!, auth, result.errorMessage);

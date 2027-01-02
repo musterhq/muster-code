@@ -27,6 +27,15 @@ export function Avatars({value, choose}: {value: string; choose: (value: string)
   );
 }
 
+export function schedule(item: Resident) {
+  return (
+    [item.interval ? 'Every ' + item.interval + ' h' : '', item.next ? 'next check ' + item.next : '']
+      .filter(Boolean)
+      .join(' · ')
+      .replace(/^n/, 'N') || 'Scheduled'
+  );
+}
+
 export type ResidentActions = {
   selectResident: (item: Resident) => void;
   updateResident: (method: 'createResident' | 'changeResident', args: Row) => Promise<boolean>;
@@ -77,7 +86,7 @@ export function Residents({space, selectResident, updateResident}: ResidentActio
             <Portrait avatar={item.avatar} />
             <View style={{flex: 1}}>
               <Text style={s.heading}>{item.name}</Text>
-              <Text style={s.sub}>{item.paused ? 'Paused' : 'Scheduled'}</Text>
+              <Text style={s.sub}>{item.paused ? 'Paused' : schedule(item)}</Text>
             </View>
           </Pressable>
           <Text numberOfLines={2} style={s.sub}>

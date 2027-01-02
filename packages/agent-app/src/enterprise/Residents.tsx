@@ -6,6 +6,7 @@ import { ModalSheet } from '../renderer/components/ModalSheet';
 import { AGENT_AVATARS } from '../shared/agent-avatars';
 import type { Home, Resident, Space } from '../main/enterprise/session';
 import { AgentAvatar } from './AgentAvatar';
+import { roomTime } from './WorkspaceRoom';
 import './Residents.css';
 
 type Allowance = Pick<Space, 'resident_limit' | 'resident_remaining' | 'residents'>;
@@ -127,7 +128,7 @@ export function Residents({ space, site, disabled, onHome }: { space: Space; sit
           <AgentAvatar avatar={agent.avatar}/>
           <span className="work-resident-text">
             <span className="work-resident-name" dir="auto">{agent.name}</span>
-            <span className="work-resident-meta">{agent.paused ? 'Paused' : every(agent.interval) + (agent.next_check ? ' · next ' + agent.next_check : '')}</span>
+            <span className="work-resident-meta">{agent.paused ? 'Paused' : every(agent.interval) + (agent.next_check ? ' · next ' + roomTime(agent.next_check) : '')}</span>
           </span>
         </button>
         <Menu.Root modal={false} disabled={locked}>

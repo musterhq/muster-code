@@ -153,7 +153,16 @@ Boundaries:
 | [MUS-SPEC-03-975A](03-providers-models-and-accounts.md#mus-spec-03-975a) | A deferred update requests exactly the displayed CLI version. | [`a deferred CLI update authorizes only the displayed release`](../../../packages/agent-app/tests/settings-shell.tsx) |
 | [MUS-SPEC-03-1226A](03-providers-models-and-accounts.md#mus-spec-03-1226a) | Requests to OpenRouter carry `provider.allow_fallbacks: false`; other OpenAI-compatible endpoints get no `provider` field. | [`an OpenRouter request asks the gateway not to switch hosts, and other endpoints get no provider field`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
 | [MUS-SPEC-03-1226B](03-providers-models-and-accounts.md#mus-spec-03-1226b) | When the gateway can't serve the chosen model, the turn is not retried and the error names that model and says Muster did not switch to another. | [`when the chosen model is unavailable the error names it and says nothing else answered`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1324A](03-providers-models-and-accounts.md#mus-spec-03-1324a) | A 403 "model not allowed" in each lane's shape is model access, not retried and not sign-in; 401, expired or revoked tokens and a plain 403 stay sign-in; 429, 5xx and 404 keep their paths. | [`a 403 model-not-allowed is model access in every lane’s shape; 401, expired tokens, 429 and 5xx keep their paths`](../../../packages/agent-app/tests/model-access-1324.test.ts) |
+| [MUS-SPEC-03-1324B](03-providers-models-and-accounts.md#mus-spec-03-1324b) | An HTTP route (OpenAI-compatible and Anthropic Messages) answering 403 model-not-allowed gets exactly one request and the model-access recovery. | [`an HTTP route that answers 403 model-not-allowed gets exactly one request and the model-access recovery`](../../../packages/agent-app/tests/model-access-1324.test.ts) |
+| [MUS-SPEC-03-1324C](03-providers-models-and-accounts.md#mus-spec-03-1324c) | An app-server route stops at the first 403 model-not-allowed error: one request, no Reconnecting notice, the model-access recovery. | [`an app-server route whose provider answers 403 model-not-allowed stops at the first error: no reconnect, one request, model access`](../../../packages/agent-app/tests/model-access-1324.test.ts) |
+| [MUS-SPEC-03-1324D](03-providers-models-and-accounts.md#mus-spec-03-1324d) | The error card shows the plain model-access message and one action that asks the composer to open the model picker; no Sign in, no Retry. | [`a model-access failure offers the model picker, never Sign in or Retry`](../../../packages/agent-app/tests/recovery-notice.tsx) |
+| [MUS-SPEC-03-1324E](03-providers-models-and-accounts.md#mus-spec-03-1324e) | Asking a chat's composer to open its model picker opens it for that chat only. | [`asking the composer to open its model picker opens it for that chat only`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-1226C](03-providers-models-and-accounts.md#mus-spec-03-1226c) | A reply that comes from a different model leaves one chat notice naming both models. | [`a reply from a different model leaves a notice naming both models`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1318A](03-providers-models-and-accounts.md#mus-spec-03-1318a) | Claude Code stays ready (and marked as checking) while its sign-in is re-checked after each `.claude.json` write; a failing re-check makes it unavailable with the reason. | [`Claude Code stays ready while a run rewrites its own .claude.json, and a sign-out found by the re-check still shows`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318B](03-providers-models-and-accounts.md#mus-spec-03-1318b) | A listing taken while a provider is re-checked emits nothing; when the checks settle the watch lists again and emits the sign-out. | [`a re-check that keeps a ready answer still reaches the window once it ends, without another file change`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318C](03-providers-models-and-accounts.md#mus-spec-03-1318c) | After a listing shows a provider being checked, the watch lists again once checks settle and emits it ready. | [`a check that ends after a write still refreshes the window when the provider turns ready again`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318D](03-providers-models-and-accounts.md#mus-spec-03-1318d) | The `claude auth status` fallback receives the path of the `claude` the provider list found. | [`the Claude Code sign-in status check runs the claude Muster found, not whatever claude is first on Muster's own PATH`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
 
 ### Configured routers
 
@@ -1707,4 +1716,109 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/http-chat-no-fallback.test.ts::a reply from a different model leaves a notice naming both models`
 - Environment: Local runtime with a scripted fetch and the agent service with a scripted provider.
 - Known gaps: Only OpenRouter replies are compared. A router model chosen on purpose (`openrouter/auto`, presets) is not reported.
+- Evidence: UNVERIFIED
+
+### A model the key cannot use (#1324)
+
+<a id="mus-spec-03-1324a"></a>
+#### MUS-SPEC-03-1324A: a 403 model-not-allowed is model access; sign-in failures keep their path
+
+- Precondition: Provider errors in the shapes each lane reports them: an HTTP route's "returned HTTP 403: …", a LiteLLM-style "key not allowed to access model", OpenAI's "does not have access to model", Anthropic's 403 permission error, the coding client's "unexpected status 403 Forbidden" text and notification, and a CLI's printed API error.
+- Action: Classify each failure, and a 401, an expired or revoked token, a plain 403, a 429, a 5xx and a 404 "model does not exist".
+- Expected result: Each 403 model refusal is a non-retryable failure of its own kind (model access) whose reason starts with the model-access message, with no sign-in marker. 401s, expired or revoked tokens and a plain 403 stay on the sign-in path. A 429, a 5xx and a 404 are never model access, and a 429 or 503 stays retryable.
+- Test: `packages/agent-app/tests/model-access-1324.test.ts::a 403 model-not-allowed is model access in every lane’s shape; 401, expired tokens, 429 and 5xx keep their paths`
+- Environment: Node test runner; pure classifier, no provider contacted.
+- Known gaps: Recognises the wording of the providers above. A provider that refuses a model with other words and a bare 403 still shows the sign-in card.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1324b"></a>
+#### MUS-SPEC-03-1324B: an HTTP route's 403 model refusal is sent once
+
+- Precondition: An OpenAI-compatible route and an Anthropic Messages route whose scripted fetch answers every request with 403 and a model-not-allowed body.
+- Action: Run one turn on each route through the provider adapter and the admission retry.
+- Expected result: Exactly one request per route, no retry wait, a failed result with the model-access recovery, no sign-in marker and no key in the result.
+- Test: `packages/agent-app/tests/model-access-1324.test.ts::an HTTP route that answers 403 model-not-allowed gets exactly one request and the model-access recovery`
+- Environment: Node test runner; scripted fetch.
+- Known gaps: The service's continuation retry is covered by its 429/5xx-only condition, not by a run through the service.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1324c"></a>
+#### MUS-SPEC-03-1324C: an app-server route stops at the first 403 model refusal
+
+- Precondition: An app-server route on a fake core whose turn reports an `error` notification with `willRetry`, HTTP status 403 and "model not allowed".
+- Action: Start a turn and deliver that one error.
+- Expected result: The turn ends at once with the model-access recovery: the core was asked to run once, its process is closed so it cannot retry, no "Reconnecting…" event reaches the chat, and later events from the abandoned process are dropped.
+- Test: `packages/agent-app/tests/model-access-1324.test.ts::an app-server route whose provider answers 403 model-not-allowed stops at the first error: no reconnect, one request, model access`
+- Environment: Node test runner; fake core client, no coding-client binary.
+- Known gaps: The real coding client's notification shape is taken from its app-server protocol; not run against a live provider.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1324d"></a>
+#### MUS-SPEC-03-1324D: the error card offers the model picker, not Sign in
+
+- Precondition: A chat whose last turn failed with the model-access recovery.
+- Action: Render the chat's error card and press its action.
+- Expected result: The heading is the model-access message, nothing says sign in, the only action is "Pick another model", pressing it asks this chat's composer to open the model picker, and the provider's words stay under Details.
+- Test: `packages/agent-app/tests/recovery-notice.tsx::a model-access failure offers the model picker, never Sign in or Retry`
+- Environment: Renderer DOM suite (linkedom).
+- Known gaps: On a hosted team without model controls the action is hidden and the card shows the message only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1324e"></a>
+#### MUS-SPEC-03-1324E: the composer opens its model picker when asked
+
+- Precondition: A chat's composer is open with two models listed.
+- Action: Ask another chat's composer to open its model picker, then this chat's.
+- Expected result: The request for another chat is not taken and nothing opens; the request for this chat is taken and the model picker opens with the models to pick from.
+- Test: `packages/agent-app/tests/composer-fast-920-dom.tsx::asking the composer to open its model picker opens it for that chat only`
+- Environment: Renderer DOM suite (linkedom) with a fake runtime.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### A working Claude Code run never reads as "no provider" (#1318)
+
+Claude Code rewrites `~/.claude.json`, which its sign-in check is stamped from, many times during a run. Each write used to reset the check to "checking", which listed Claude Code as unavailable; the window kept that answer until the next file change, so a chat that was working said "Enable a provider" and Settings showed the default model as Unavailable.
+
+<a id="mus-spec-03-1318a"></a>
+#### MUS-SPEC-03-1318A: Claude Code stays ready while a run rewrites its own files
+
+- Precondition: Claude Code is installed (a fake `claude` that answers `--version`) and signed in, and its row is ready.
+- Action: Rewrite `~/.claude.json` three times while the sign-in re-check is still running, as a running Claude Code does; let the re-check pass; then rewrite it again with a sign-in check that fails.
+- Expected result: During the re-check the row stays available and ready, marked as being checked. After it passes the mark is gone. After the failing check the row is unavailable with the "not signed in" reason.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::Claude Code stays ready while a run rewrites its own .claude.json, and a sign-out found by the re-check still shows`
+- Environment: Node test runner; the adapter catalog with a temp home, a fake spawn for `claude --version` and an injected sign-in check; no real Claude Code, no network.
+- Known gaps: The sign-in check itself is injected; the file-based and Keychain checks are covered by setup-detection.test.ts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318b"></a>
+#### MUS-SPEC-03-1318B: A re-check that ends in a sign-out reaches the window without another file change
+
+- Precondition: Provider detection has listed Claude Code as ready.
+- Action: Its file changes; the listing keeps it ready while its sign-in is re-checked; the re-check then finds it signed out.
+- Expected result: Nothing is announced while it is re-checked. As soon as the checks end, detection lists again and the window gets Claude Code as unavailable, with no second file change or window focus.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::a re-check that keeps a ready answer still reaches the window once it ends, without another file change`
+- Environment: Node test runner; the provider watch with a scripted listing and a scripted "checks settled" signal; a temp file; no provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318c"></a>
+#### MUS-SPEC-03-1318C: A provider that turns ready again after a check is shown ready without another file change
+
+- Precondition: Provider detection has listed a provider as ready.
+- Action: A file change starts a fresh check, and the listing shows the provider as being checked (unavailable); the check then ends ready.
+- Expected result: The window first gets the provider as unavailable, then, as soon as the check ends and with no second file change, as ready again.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::a check that ends after a write still refreshes the window when the provider turns ready again`
+- Environment: Node test runner; the provider watch with a scripted listing and a scripted "checks settled" signal; a temp file; no provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318d"></a>
+#### MUS-SPEC-03-1318D: The Claude Code sign-in status check runs the claude Muster found
+
+- Precondition: No API key, token, account file or Keychain item says Claude Code is signed in, so the check falls back to `claude auth status`.
+- Action: Check the sign-in with the `claude` path the provider list found.
+- Expected result: The status check runs that path, not a bare `claude` looked up on Muster's own PATH (which often lacks it when the app is opened from the desktop).
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::the Claude Code sign-in status check runs the claude Muster found, not whatever claude is first on Muster's own PATH`
+- Environment: Node test runner; the sign-in check with an injected status runner and a temp home; no real `claude`.
+- Known gaps: The catalog passes its found path to this check; that wiring is read, not run, by this test.
 - Evidence: UNVERIFIED

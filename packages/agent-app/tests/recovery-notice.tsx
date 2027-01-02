@@ -104,5 +104,24 @@ await check('a failed network turn offers Retry, which re-runs the turn and neve
   finishRetry();await delay(20);
   setComposerDraft('chat-1','');
 });
+// #1324: a model the key cannot use says so plainly and opens the model picker instead of asking to sign in.
+// Spec: MUS-SPEC-03-1324D (docs/spec/clauses/03-providers-models-and-accounts.md#mus-spec-03-1324d)
+await check('a model-access failure offers the model picker, never Sign in or Retry',async()=>{
+  const {MODEL_ACCESS_ACTION,MODEL_ACCESS_MESSAGE}=await import('../src/shared/model-access');
+  const {OPEN_MODEL_PICKER_EVENT}=await import('../src/renderer/composerContext');
+  const reason=`${MODEL_ACCESS_MESSAGE} Provider response: Router returned HTTP 403: model not allowed`;
+  const opened:unknown[]=[];
+  const listener=(event:Event)=>{opened.push((event as CustomEvent).detail);event.preventDefault();};
+  window.addEventListener(OPEN_MODEL_PICKER_EVENT,listener);
+  root.render(<RecoveryNotice chat={{...base,error:reason,recovery:{kind:'failed',retryable:false,reason,modelAccess:{providerId:'router',model:'gpt-5.6-terra'}}}}/>);await delay(20);
+  assert.equal(document.querySelector('.recovery-heading')?.textContent,MODEL_ACCESS_MESSAGE);
+  assert.ok(!/sign in/i.test(text()),'never asks to sign in');
+  assert.equal(document.querySelectorAll('.chat-error-banner button').length,1,'no Retry and no Accounts & providers');
+  assert.equal(button()?.textContent,MODEL_ACCESS_ACTION);assert.equal(button()?.dataset.testid,'recovery-pick-model');
+  button()!.click();await delay(10);
+  assert.deepEqual(opened,[{chatId:'chat-1'}],'the chat’s composer is asked to open its model picker');
+  assert.equal(document.querySelector('[data-error-detail]')?.textContent,'Provider response: Router returned HTTP 403: model not allowed','only the provider’s words are under Details');
+  window.removeEventListener(OPEN_MODEL_PICKER_EVENT,listener);
+});
 root.unmount();assert.deepEqual(errors,[]);
 console.log('PASS: admission-rejected Retry now sends the retained draft with busy/disabled states; recovery-needed keeps the reconcile button');

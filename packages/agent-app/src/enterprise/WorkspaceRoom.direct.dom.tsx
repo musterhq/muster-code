@@ -9,14 +9,28 @@ const replies: Reply[] = [];
 (window as any).entry = { run: (op: string, args: any) => new Promise((resolve, reject) => replies.push({ resolve, reject, op, args })) };
 const { act } = await import('react');
 const { createRoot } = await import('react-dom/client');
+// The room polls through startActiveInterval (#1256): one setTimeout of pollEvery (4000 ms), re-armed after each run and
+// none at all while the window is hidden. Count those armed poll timers; every other timer runs for real.
+const POLL_MS = 4000;
 const intervals = new Set<number>();
 let nextTimer = 1;
 const tickers = new Map<number, () => void>();
+const realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout;
 Object.assign(globalThis, {
-  setInterval: (fn: () => void) => { const id = nextTimer++; intervals.add(id); tickers.set(id, fn); return id; },
-  clearInterval: (id: number) => { intervals.delete(id); tickers.delete(id); },
+  setTimeout: (fn: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== POLL_MS) return realSetTimeout(fn, ms, ...rest);
+    const id = -nextTimer++;
+    intervals.add(id);
+    tickers.set(id, () => { intervals.delete(id); tickers.delete(id); fn(); });
+    return id;
+  },
+  clearTimeout: (id: any) => {
+    if (typeof id === 'number' && intervals.has(id)) { intervals.delete(id); tickers.delete(id); return; }
+    realClearTimeout(id);
+  },
 });
-const { mergedRoomEvents, WorkspaceRoom, roomCanAssign, roomMention, roomOngoing, roomShouldPoll, roomTime, roomAvailable, roomHandoffs, roomPickable } = await import('./WorkspaceRoom.tsx');
+const { mergedRoomEvents, pollEvery, WorkspaceRoom, roomCanAssign, roomMention, roomOngoing, roomShouldPoll, roomTime, roomAvailable, roomHandoffs, roomPickable } = await import('./WorkspaceRoom.tsx');
+assert.equal(pollEvery, POLL_MS, 'the fixture counts the room poll timer');
 // Workspace room. Dual delivery must not duplicate the same handback.
 const handback={kind:'event',id:'D:2',task:'T',actor:'lead',phase:'Ready for review',body:'Hold',conversation:''};
 const copied={...handback,id:'T:step',conversation:'ref'};

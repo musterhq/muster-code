@@ -69,6 +69,7 @@ Boundaries:
 | [MUS-SPEC-01-1265A](01-chat-and-composer.md#mus-spec-01-1265a) | Mid-sentence /long offers no /goal and Enter sends the text; a name prefix and a leading / still find /goal. | [`a /word typed mid-sentence that is not a command name stays text and Enter sends it`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
 | [MUS-SPEC-01-1265B](01-chat-and-composer.md#mus-spec-01-1265b) | The goal field, note and buttons compute the same styles as the chat goal editor. | [`the new-chat goal box uses the goal editor field, note and buttons of a chat`](../../../packages/agent-app/tests/existing-ui-1265.browser.tsx) |
 | [MUS-SPEC-01-1265C](01-chat-and-composer.md#mus-spec-01-1265c) | The running send button reads Queue Ctrl+Enter on Linux. | [`on Linux the send button names Ctrl+Enter, never the Mac key`](../../../packages/agent-app/tests/existing-ui-1265-dom.tsx) |
+| [MUS-SPEC-01-1318A](01-chat-and-composer.md#mus-spec-01-1318a) | The no-provider prompt is hidden while the chat works and for five minutes after its provider answered, and shown otherwise when nothing is ready. | [`the composer never asks to enable a provider while the chat runs or right after its provider answered`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
 
 ### Imported chats keep their own model
 
@@ -690,4 +691,15 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/existing-ui-1265-dom.tsx::on Linux the send button names Ctrl+Enter, never the Mac key`
 - Environment: Node script with a fake DOM (linkedom), the platform pinned to Linux and the clock to India (UTC+5:30); the real components and store; no Electron.
 - Known gaps: The other composer labels (Alt+Enter for a background chat) use the same formatter but are not read by this test.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1318a"></a>
+#### MUS-SPEC-01-1318A: The composer never asks to enable a provider while the chat works or right after its provider answered
+
+- Precondition: The provider list has no ready provider.
+- Action: Read whether the composer shows "Enable a provider to send a message" and the "Connect a model" card for a chat that is running, stopping, waiting, queued, reconnecting or waiting on background work; one whose provider answered two minutes ago; one idle for half an hour; one whose last turn failed; and a new chat with no provider.
+- Expected result: Not shown while the chat works or within five minutes of its provider answering. Shown for the idle, failed and new chats. Never shown when a provider is ready.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::the composer never asks to enable a provider while the chat runs or right after its provider answered`
+- Environment: Node test runner; the pure rule the composer uses; no DOM.
+- Known gaps: The composer's use of the rule is read, not rendered, by this test.
 - Evidence: UNVERIFIED

@@ -60,7 +60,9 @@ export function duration(ms?: number): string {
 
 /** The PR's comments and reviews, oldest first, with a comment box. `data` is the panel's one conversation read;
  *  `showBody` opens with the description (the Timeline tab); the Summary tab shows the description on its own. */
-export function ConversationSection({folderId, pr, data, showBody = true}: {folderId: string; pr: GitHubPullRequest; data: Query<GitHubConversation>; showBody?: boolean}): React.ReactElement {
+export function ConversationSection({folderId, pr, data, showBody = true, showReply = true}: {folderId: string; pr: GitHubPullRequest; data: Query<GitHubConversation>; showBody?: boolean;
+  /** The detail view has its own composer (#1331 part 5), so its Summary list shows no comment box. */
+  showReply?: boolean}): React.ReactElement {
   const [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const items = useMemo(() => {
     const value = data.value; if (!value) return [];
@@ -83,12 +85,12 @@ export function ConversationSection({folderId, pr, data, showBody = true}: {fold
     {data.error && <ResourceState kind="error" message={data.error} onRetry={() => void data.reload()} compact/>}
     {!data.value && !data.error && <ResourceState kind="loading" label="Loading comments" rows={2} compact/>}
     {items.map(item => <article key={item.key} className="pr-comment" data-review={item.review ? reviewTone(item.review) : undefined}><header><strong>{item.author}</strong> {item.review && <ReviewStatePill state={item.review}/>} <span className="pr-muted">{item.label} {when(item.at)}</span></header>{item.body.trim() && <Markdown text={item.body}/>}</article>)}
-    <form className="pr-reply" onSubmit={event => void send(event)}>
+    {showReply && <form className="pr-reply" onSubmit={event => void send(event)}>
       <textarea value={draft} rows={3} placeholder="Add a comment" aria-label="Add a comment" disabled={busy} onChange={event => setDraft(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send(event); }}/>
       {error && <p className="pr-error" role="alert">{error}</p>}
       <div className="pr-form-actions"><button type="submit" className="pr-button is-primary" disabled={busy || !draft.trim()}>{busy ? 'Commenting…' : 'Comment'}</button></div>
-    </form>
+    </form>}
   </div>;
 }
 
@@ -184,7 +186,7 @@ function PullFile({folderId, pr, file, byLine, outdated, onThreadsChanged, bulk,
   </section>;
 }
 
-function ReviewThread({folderId, number, thread, onChanged}: {folderId: string; number: number; thread: GitHubReviewThread; onChanged: () => void}): React.ReactElement {
+export function ReviewThread({folderId, number, thread, onChanged}: {folderId: string; number: number; thread: GitHubReviewThread; onChanged: () => void}): React.ReactElement {
   const [expanded, setExpanded] = useState(!thread.isResolved);
   const [reply, setReply] = useState(''), [replying, setReplying] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');

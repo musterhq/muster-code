@@ -15,7 +15,7 @@ import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
 import { isCompactCommand } from '../../shared/compact-command';
 import { chatHistory, createChat, flushComposerDraft, getState, openCompareScreen, loadPlugins, loadProviders, loadSkills, refreshProvidersQuietly, notifyError, notifySuccess, openAppSettings, openBrowserTab, openFile, openPluginsScreen, openProjectsScreen, openTab, selectChat, sendMessage, setComposerDraft, setFollowUpMode, snapshotRevision, stopChat, updateChat } from '../store';
-import { ADD_CONTEXT_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
+import { ADD_CONTEXT_EVENT, OPEN_MODEL_PICKER_EVENT, loadComposerMemory, normalizeContextChip, saveComposerMemory, serializeContext, type ContextChip } from '../composerContext';
 import { setTerminalDock, setTerminalPaneView, terminalDock } from '../processSummary';
 import { ChipMirror, ContextStrip, TokenCard } from './ComposerTokens';
 import { useStoreSelector, useStoreSlice, useTimelineDigest } from '../useStore';
@@ -40,7 +40,8 @@ import { RecordSkill, type SkillDraft } from './RecordSkill';
 import { SKETCH_FILE_NAME, SketchPad, type SketchStroke } from './SketchPad';
 import { ConfirmSheet } from './ConfirmSheet';
 import { accessOptions, FullAccessConfirm } from './FullAccessConfirm';
-import { autoApprovalSupported } from '../../shared/provider-lanes';
+import { autoApprovalSupported, effectiveDriver } from '../../shared/provider-lanes';
+import { midTurnAccessNote, midTurnAccessTiming, type AccessMode } from '../../shared/mid-turn-access';
 import { COMPOSER_COMMANDS, EFFORT_LABELS, SKILL_RECORDER_PROMPT, followUpAction, skillDraft, terminalText, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, attachmentKey, attachmentName, imageBlindModel, imageBlindWarning, toolBlindModel, toolCapableAlternative, TOOLS_BLIND_NOTICE, chipPayload, chipToken, skillToken, classifyPaste, configuredAccess, effectiveAccess, findChipRanges, findTokenRanges, formatBytes, insertToken, nextEffort, previewLimit, rankSections, readMentionQuery, readSlashQuery, saveFolderAccess, scoreItem, scoreQueryMatch, slashScore, slashStartsInput, INIT_PROMPT, reviewPrompt, pendingQuestionItem, questionDigit, pluginPromptHint, terminalsPillLabel, skipsFullAccessConfirm, setFullAccessSkip, type ChipRange, type ComposerAccess, type ComposerChip, type ComposerCommandId, type TokenVocabulary } from './composerMenus';
 import { QueuedMessages } from './QueuedMessages';
 import { CheckoutQueueBanner, isCheckoutQueued, sendWithCheckoutGuard } from './ParallelRunGuard';
@@ -52,6 +53,7 @@ import { plural } from '../../shared/wording.ts';
 import {Tip} from './Tooltip';
 import { Menu, MenuPopup } from './AppMenu';
 import {ConnectModelPrompt,useNoProvider} from './SetupGuide';
+import {noProviderPromptShown} from '../setupFlow';
 import { device } from '../../shared/device-noun.ts';
 import { sandboxRouteSupported } from '../../shared/sandbox-routes.ts';
 import { sandboxRouteWarning, useChatEnvironment } from './EnvironmentFooter';
@@ -247,7 +249,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const sending = Boolean(state.sending[chat.id]);
   const sendError = state.sendErrors[chat.id];
   // R9: no runnable provider at all → the connect actions, not a raw send error.
-  const noProvider = useNoProvider();
+  // #1318: never while this chat works or right after its provider answered in it.
+  const noProvider = noProviderPromptShown(useNoProvider(), chat);
   const modelControls = useModelControlsVisible();
   const [connectAsk, setConnectAsk] = useState(false);
   const project = state.snapshot?.projects.find(project => project.id === chat.projectId);
@@ -340,6 +343,16 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const routeDriver = (state.providers.value ?? []).find(row => row.id === chat.providerId)?.driver;
   const accessRows = useMemo(() => accessOptions(routeDriver === undefined || autoApprovalSupported(routeDriver)), [routeDriver]);
   const accessOption = accessRows.find(option => option.id === shownAccess)!;
+  // H-5 / #1318: a change made while a turn runs reaches it from its next tool call on routes that ask Muster or let it run the
+  // tools; a route that fixed its access at launch keeps it for this turn, and only then does the composer say so.
+  const runAccess = useRef<{ chatId: string; mode: AccessMode } | null>(null);
+  if (!running) runAccess.current = null;
+  else if (runAccess.current?.chatId !== chat.id) runAccess.current = { chatId: chat.id, mode: actualAccess };
+  const routeName = (state.providers.value ?? []).find(row => row.id === chat.providerId)?.name;
+  const midTurnNote = (next: AccessMode) => !running ? null : inSandbox ? midTurnAccessNote('next-turn', undefined)
+    : midTurnAccessNote(midTurnAccessTiming(effectiveDriver(routeDriver, chat), runAccess.current?.mode ?? actualAccess, next), routeName);
+  // The menu's note before a choice: the one for the widest change away from this turn's access (the common ask, #1318).
+  const accessMenuNote = running ? midTurnNote(runAccess.current?.mode === 'full' ? 'read-only' : 'full') : null;
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const attachmentsRef = useRef(attachments); attachmentsRef.current = attachments;
   const [dragging, setDragging] = useState(false);
@@ -420,7 +433,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const hasPayload = !audioBlocked && (Boolean(text.trim()) || readyIds.length > 0 || contextChips.some(chip => chip.type !== 'image'));
   /** What leaves the composer: typed context as labelled fenced blocks, then the draft. */
   const outgoing = (value: string) => serializeContext(contextChips, value);
-  /** Access and model may change mid-run (they apply to the next turn); plan mode waits for the run. */
+  /** Access and model may change mid-run (access from the turn's next tool call where the route allows, #1318; model next turn); plan mode waits for the run. */
   const settingsBlocked = sending || settingsChanging || modelChanging || recoveryNeeded;
   const choicesDisabled = running || settingsBlocked;
   const currentProvider = chat.providerId ?? '';
@@ -656,7 +669,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       },notifyError).finally(()=>{groupSending.current=false;});
       return;
     }
-    if (noProvider && !running) { setConnectAsk(true); return; }
+    if (noProvider) { setConnectAsk(true); return; }
     if (!hasPayload || composing.current || sending || modelPending.current || settingsPending.current || chat.archived || recoveryNeeded) return;
     if (staging) { flash('Waiting for attachments to finish uploading'); return; }
     // /compact is Muster's own command: it runs here (or waits), and is never sent to the model.
@@ -804,6 +817,15 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     window.addEventListener(ADD_CONTEXT_EVENT, listener);
     return () => window.removeEventListener(ADD_CONTEXT_EVENT, listener);
   }, []);
+  /** #1324: the error card's "Pick another model" opens this chat's model picker. */
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (event.defaultPrevented || !modelControls || (event as CustomEvent<{ chatId?: unknown }>).detail?.chatId !== chat.id) return;
+      event.preventDefault(); setMenu(null); setModelOpen(true);
+    };
+    window.addEventListener(OPEN_MODEL_PICKER_EVENT, listener);
+    return () => window.removeEventListener(OPEN_MODEL_PICKER_EVENT, listener);
+  }, [chat.id, modelControls]);
   /** "Show source": the quoted message, the terminal or command it came from, or the file. */
   const openContextSource = (chip: ContextChip) => {
     const { source } = chip;
@@ -997,7 +1019,8 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       // Remembered so a second chat in the same folder starts with the access level this one settled on (CHAT-24).
       if (chat.folderId) saveFolderAccess(chat.folderId, permissionMode);
       if (rememberFolder && permissionMode === 'full') setFullAccessSkip(chat.folderId, true);
-      setFullConfirm(false); setMenu(null); if (running) flash('Access applies to the next turn'); requestAnimationFrame(() => accessTrigger.current?.focus());
+      const note = leaving && running ? midTurnAccessNote('next-turn', undefined) : midTurnNote(permissionMode);
+      setFullConfirm(false); setMenu(null); if (note) flash(note); requestAnimationFrame(() => accessTrigger.current?.focus());
     } catch (cause) { if (request === settingsRequest.current && currentDraft.current.chatId === chat.id) setSettingsError(cause instanceof Error ? cause.message : String(cause)); }
     finally { if (request === settingsRequest.current) { settingsPending.current = false; setSettingsChanging(false); } }
   };
@@ -1307,7 +1330,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const suggestion = lastFollowUp && !text && !running && !sending && !answering && !chat.archived && chat.status === 'completed' && !attachments.length ? lastFollowUp : '';
   const takeFollowUp = (send: boolean) => { if (!suggestion) return; if (send) sendFollowUp.current = suggestion; replaceRange(0, text.length, suggestion); };
   const loadingProvider = (state.providers.value ?? []).find(row => row.id === chat.providerId && row.listing === 'loading');
-  const placeholder = loadingProvider ? `Loading models from ${loadingProvider.name}…` : listening ? (dictation.state.interim || 'Listening…') : transcribing ? 'Transcribing…' : chat.archived ? 'Restore this chat to continue' : !providers.length && state.providers.phase === 'ready' ? 'Enable a provider to send a message' : running ? 'Working…' : planMode ? 'Describe your task to generate a plan…' : 'Do anything';
+  const placeholder = loadingProvider ? `Loading models from ${loadingProvider.name}…` : listening ? (dictation.state.interim || 'Listening…') : transcribing ? 'Transcribing…' : chat.archived ? 'Restore this chat to continue' : running ? 'Working…' : noProviderPromptShown(!providers.length && state.providers.phase === 'ready', chat) ? 'Enable a provider to send a message' : planMode ? 'Describe your task to generate a plan…' : 'Do anything';
   const caretPopoverId = slash ? 'composer-slash-options' : 'composer-mention-options';
   const hovered = chipHover ? tokenRanges[chipHover.index] : undefined;
 
@@ -1320,7 +1343,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   /** Codex shows "Continuing goal…" on the submit button while an active goal is about to take its next turn. */
   const continuingGoal = chat.goal?.status === 'active' && !running && !sending && !hasPayload && !queue.length;
   const followUpVerb = followUpAction(state.followUpMode, false) === 'steer' ? 'Steer' : 'Queue', invertVerb = followUpVerb === 'Steer' ? 'Queue' : 'Steer';
-  return <>{questionSlot ?? infoSlot ?? goalSlot}{noProvider && !running && <ConnectModelPrompt emphasis={connectAsk} />}<div ref={composerRoot} data-testid="composer" className={`composer${dragging ? ' is-dragging' : ''}${chat.archived ? ' is-archived' : ''}`} aria-busy={sending}
+  return <>{questionSlot ?? infoSlot ?? goalSlot}{noProvider && <ConnectModelPrompt emphasis={connectAsk} />}<div ref={composerRoot} data-testid="composer" className={`composer${dragging ? ' is-dragging' : ''}${chat.archived ? ' is-archived' : ''}`} aria-busy={sending}
     onDragEnter={event => { if (hasFiles(event)) { event.preventDefault(); setDragging(true); } }}
     onDragOver={event => { if (hasFiles(event)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; if (!dragging) setDragging(true); } }}
     onDragLeave={event => { if (!composerRoot.current?.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -1423,11 +1446,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         <Tip label="Add files and more"><button ref={plusTrigger} data-testid="composer-plus" type="button" className="composer-plus" aria-label="Add files and more" aria-haspopup="menu" aria-expanded={menu === 'plus'} onClick={openPlus}><Plus size={16} /></button></Tip>
         <Menu.Root open={menu === 'access'} onOpenChange={open => { if (open) { if (menu !== 'access') openAccess(); } else if (menu === 'access') setMenu(null); }}>
         <Menu.Trigger ref={accessTrigger} data-testid="composer-access" className={`composer-access is-${shownAccess}${planMode ? ' is-muted' : ''}`} aria-label={`Access: ${accessOption.label}`} aria-haspopup="menu" aria-expanded={menu === 'access'} disabled={settingsBlocked}
-            title={planMode ? 'Plan mode runs read-only' : running ? 'Change permissions · applies to the next turn' : 'Change permissions'}><accessOption.Icon size={14} aria-hidden="true" /><span className="composer-access-label">{accessOption.label}</span></Menu.Trigger>
+            title={planMode ? 'Plan mode runs read-only' : accessMenuNote ? `Change permissions · ${accessMenuNote}` : 'Change permissions'}><accessOption.Icon size={14} aria-hidden="true" /><span className="composer-access-label">{accessOption.label}</span></Menu.Trigger>
         <MenuPopup ref={accessMenu} data-testid="composer-popover" side="top" align="start" sideOffset={6} className="composer-access-menu" aria-label="Permissions" finalFocus={accessTrigger}>
         <Menu.RadioGroup value={selectedAccess}>{accessRows.map(option => <Menu.RadioItem key={option.id} value={option.id} render={<button type="button" />} nativeButton className={`is-${option.id}`} disabled={settingsBlocked} onClick={() => void chooseAccess(option.id)}>
           <option.Icon size={15} aria-hidden="true" /><span><strong>{option.label}</strong><small>{option.description}</small></span>{selectedAccess === option.id && <Check size={13} aria-hidden="true" />}</Menu.RadioItem>)}</Menu.RadioGroup>
-        {running && <p className="composer-access-note">Applies to the next turn</p>}
+        {accessMenuNote && <p className="composer-access-note">{accessMenuNote}</p>}
         </MenuPopup>
         </Menu.Root>
         {project && <button type="button" data-testid="composer-project" className="composer-project" aria-label={`Project: ${project.name}`} aria-haspopup="dialog" aria-expanded={menu === 'project'} title={project.goal ? `${project.name} · ${project.goal}` : project.name}

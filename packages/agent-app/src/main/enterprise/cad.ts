@@ -7,7 +7,13 @@ import { promisify } from 'node:util';
 export async function openLocalDrawing(file: string) {
   const name = path.basename(file);
   if (!/\.(dwg|dxf)$/i.test(name) || (await stat(file)).size > 12_000_000) throw Error('Drawing unavailable');
-  const bytes = await readFile(file);
+  return drawingSource(name, await readFile(file));
+}
+
+/** DXF text for the CAD pane, from a chosen file or a record attachment. DXF is read as is; DWG goes through the
+ * operator's converter (MUSTER_DWG2DXF), and without one it is refused. */
+export async function drawingSource(name: string, bytes: Buffer) {
+  if (!/\.(dwg|dxf)$/i.test(name)) throw Error('Drawing unavailable');
   if (bytes.length > 12_000_000) throw Error('Drawing too large');
   if (/\.dxf$/i.test(name)) return { name, source: bytes.toString('utf8') };
   const converter = process.env.MUSTER_DWG2DXF || '/opt/homebrew/bin/dwg2dxf';

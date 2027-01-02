@@ -31,12 +31,22 @@ test('Work replies render formatted text, tables and highlighted code without gr
       window.entry={run:async op=>op==='alongside'?true:op==='signin'?{origin:'https://studio.example',opened:true}:
         op==='complete'||op==='home'?home:{site_id,rows:op==='messages'?rows:[]}};
       const tick=(ms=100)=>new Promise(resolve=>setTimeout(resolve,ms));
+      // Wait for what the page renders, not a fixed sleep: on a busy machine the chat had not loaded after 100 ms and
+      // setting the missing composer's value threw "Illegal invocation".
+      const wait=fn=>new Promise(resolve=>{
+        if(fn())return resolve(true);
+        const done=value=>{observer.disconnect();clearTimeout(deadline);resolve(value);};
+        const observer=new MutationObserver(()=>{if(fn())done(true);});
+        observer.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
+        const deadline=setTimeout(()=>done(!!fn()),10000);
+      });
       (async()=>{
-        await tick();
+        await wait(()=>document.querySelector('#site'));
         const site=document.querySelector('#site');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(site,site_id);
         site.dispatchEvent(new Event('input',{bubbles:true}));await tick();
-        document.querySelector('form').requestSubmit();await tick();
+        document.querySelector('form').requestSubmit();
+        await wait(()=>document.querySelector('.theirs .md-body li')&&document.querySelector('textarea'));
         const body=document.querySelector('.theirs .md-body');
         const prose=body?.querySelector('h2')?.textContent==='Review'&&body.querySelector('strong')?.textContent==='Ready'&&body.querySelectorAll('li').length===2;
         body?.querySelector('[aria-label="Wrap long lines"]')?.click();
@@ -67,7 +77,7 @@ test('Work replies render formatted text, tables and highlighted code without gr
     try {
       const result=await new Promise<string>((resolve,reject)=>{
         let log='';
-        const timer=setTimeout(()=>reject(Error('Work reply timed out: '+log.slice(-800))),15000);
+        const timer=setTimeout(()=>reject(Error('Work reply timed out: '+log.slice(-800))),40000);
         browser.stderr.on('data',chunk=>{
           log+=chunk;
           const match=log.match(/reply-result=(\{[^}]+\})/);

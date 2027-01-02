@@ -10,6 +10,7 @@ import {cliSpawn, findBinary, jsonLines, loadImages, text} from './shared.ts';
 import {acpMcpServers} from './grok-cli.ts';
 import {readLimited, resolvePath, writeConfined} from './http-tools.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
+import {liveTurnAccess} from '../access-narrowing.ts';
 import {BROWSER_MCP, BROWSER_TOOLS, NO_BROWSER_NOTE, browserNote} from '../../shared/computer-use.ts';
 import {SANDBOX_TOOLS} from '../../shared/sandbox-routes.ts';
 
@@ -276,10 +277,12 @@ export function acpAdapter(options: {agent: AcpAgentSpec; env?: NodeJS.ProcessEn
         if (plan.length) input.onEvent('turn/plan/updated', {threadId: threadId(), turnId, plan});
       }
     };
+    // H-5 / #1318: the chat's access now decides each request, so a change made mid-turn applies from the next tool call.
+    const mode = () => liveTurnAccess(input);
     const fsPath = async (raw: unknown, write: boolean) => {
-      if (write && (input.permissionMode === 'read-only' || input.sandboxed)) throw new AcpRpcError('This chat is read-only in Muster, so the file was not written.', -32603);
+      if (write && (mode() === 'read-only' || input.sandboxed)) throw new AcpRpcError('This chat is read-only in Muster, so the file was not written.', -32603);
       // Outside Full access, files are read and written only inside the chat folder, never through a link.
-      return resolvePath(raw, {cwd: input.cwd, access: input.permissionMode === 'full' && !input.sandboxed ? 'full' : 'workspace'}).catch((error: unknown) => { throw new AcpRpcError(error instanceof Error ? error.message : String(error), -32603); });
+      return resolvePath(raw, {cwd: input.cwd, access: mode() === 'full' && !input.sandboxed ? 'full' : 'workspace'}).catch((error: unknown) => { throw new AcpRpcError(error instanceof Error ? error.message : String(error), -32603); });
     };
     connection.onRequest = async (method, params) => {
       if (method === 'session/request_permission') {
@@ -291,11 +294,11 @@ export function acpAdapter(options: {agent: AcpAgentSpec; env?: NodeJS.ProcessEn
         let allowed: boolean;
         if (input.sandboxed) allowed = READ_KINDS.has(kind) || (!['execute', 'edit', 'delete', 'move'].includes(kind) && SANDBOX_TOOL_TITLE.test(text(call.title)));
         else if (READ_KINDS.has(kind)) allowed = true;
-        else if (input.permissionMode === 'read-only') allowed = false;
+        else if (mode() === 'read-only') allowed = false;
         else {
           const [ask, askParams] = acpApprovalAsk(call, input.cwd, label);
           waitingApprovals++;
-          try { allowed = permissionResult(input.authorize ? await Promise.resolve().then(() => input.authorize!(ask, askParams)).catch(() => undefined) : input.permissionMode === 'full' ? 'allow' : 'deny') === 'allow'; }
+          try { allowed = permissionResult(input.authorize ? await Promise.resolve().then(() => input.authorize!(ask, askParams)).catch(() => undefined) : mode() === 'full' ? 'allow' : 'deny') === 'allow'; }
           finally { waitingApprovals--; }
         }
         if (input.signal.aborted) return {outcome: {outcome: 'cancelled'}};
@@ -315,7 +318,7 @@ export function acpAdapter(options: {agent: AcpAgentSpec; env?: NodeJS.ProcessEn
         if (typeof params.content !== 'string') throw new AcpRpcError('content must be text.', -32602);
         const resolved = await fsPath(params.path, true);
         // Project tool rules and the guard still apply to a write the agent makes through Muster.
-        const verdict = input.authorize ? permissionResult(await input.authorize('item/fileChange/requestApproval', {changes: [{path: resolved.path, kind: existsSync(resolved.path) ? 'update' : 'add'}]}, {policyOnly: true}).catch(() => undefined)) : input.permissionMode === 'read-only' ? 'deny' : 'allow';
+        const verdict = input.authorize ? permissionResult(await input.authorize('item/fileChange/requestApproval', {changes: [{path: resolved.path, kind: existsSync(resolved.path) ? 'update' : 'add'}]}, {policyOnly: true}).catch(() => undefined)) : mode() === 'read-only' ? 'deny' : 'allow';
         if (verdict !== 'allow') throw new AcpRpcError('Muster declined this write (a Project tool rule or your answer).', -32603);
         await writeConfined(resolved, params.content).catch((error: unknown) => { throw new AcpRpcError(error instanceof Error ? error.message : String(error), -32603); });
         return null;

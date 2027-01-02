@@ -12,12 +12,15 @@ function Notices({
   busy,
   open,
   mark,
+  go,
 }: {
   space: Space;
   rows: Row[];
   busy: boolean;
   open: (item: Reference) => void;
   mark: (item: string, read: string) => void;
+  /** Opens the private agent chat a reply came from. Absent when the workspace has no agent chat. */
+  go?: (conversation: string, title: string) => void;
 }) {
   const s = useStyles();
   const unread = rows.filter((row) => row.read === '0').length;
@@ -45,6 +48,15 @@ function Notices({
                 label="Open record"
                 kind="tint"
                 onPress={() => open({doctype: row.record_type, id: row.record_id, title: row.title})}
+              />
+            ) : null}
+            {row.conversation && go && space.agent ? (
+              <Button
+                small
+                label="Open chat"
+                kind="tint"
+                disabled={busy}
+                onPress={() => go(row.conversation, row.title)}
               />
             ) : null}
             <Button

@@ -46,8 +46,16 @@ export function addComposerContext(chip: Omit<ContextChip, 'id'> & { id?: string
   if (typeof window === 'undefined' || typeof CustomEvent !== 'function') return false;
   return !window.dispatchEvent(new CustomEvent(ADD_CONTEXT_EVENT, { detail: chip, cancelable: true }));
 }
+/** #1324: `muster:composer-open-model-picker` (detail: {chatId}) opens that chat's model picker in its composer. */
+export const OPEN_MODEL_PICKER_EVENT = 'muster:composer-open-model-picker';
+/** Asks the chat's composer to open its model picker; true when a composer took it (it calls preventDefault). */
+export function openComposerModelPicker(chatId: string): boolean {
+  const Event = typeof window === 'undefined' ? undefined : (window as {CustomEvent?: typeof CustomEvent}).CustomEvent ?? (typeof CustomEvent === 'function' ? CustomEvent : undefined);
+  if (!Event) return false;
+  return !window.dispatchEvent(new Event(OPEN_MODEL_PICKER_EVENT, { detail: { chatId }, cancelable: true }));
+}
 
-const TYPE_LABELS: Record<ContextChipType, string> = { file: 'File', folder: 'Folder', chat: 'Chat', terminal: 'Terminal output', quote: 'Quote', selection: 'Selection', plugin: 'Plugin', skill: 'Skill', memory: 'Memory', review: 'Review comment', image: 'Image' };
+const TYPE_LABELS:Record<ContextChipType, string> = { file: 'File', folder: 'Folder', chat: 'Chat', terminal: 'Terminal output', quote: 'Quote', selection: 'Selection', plugin: 'Plugin', skill: 'Skill', memory: 'Memory', review: 'Review comment', image: 'Image' };
 export const contextTypeLabel = (type: ContextChipType) => TYPE_LABELS[type];
 export function clockTime(at: string | undefined): string {
   const date = at ? new Date(at) : null;

@@ -13,7 +13,9 @@
  */
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ChevronDown, ChevronRight, Maximize2, MessageSquare, Minimize2, Pencil, Tag, TriangleAlert, Users, X} from 'lucide-react';
-import type {GitHubChecks, GitHubConversation, GitHubMergeMethod, GitHubMergeRules, GitHubPullRequest, GitHubRepo, GitHubUpdateMethod} from '../../../shared/domains/github-protocol';
+import type {
+  GitHubChecks, GitHubConversation, GitHubMergeMethod, GitHubMergeRules, GitHubPullRequest, GitHubRepo, GitHubReviewThread, GitHubUpdateMethod, PullRequestActivity,
+} from '../../../shared/domains/github-protocol';
 import {forgeFeatures, forgeTerms} from '../../../shared/forge';
 import {invoke} from '../../bridge';
 import {updateLinkedPulls} from '../../chatLinks';
@@ -30,12 +32,15 @@ import {PrStateIcon, ReviewStatePill} from '../GitStatus';
 import {ResourceState} from '../ResourceState';
 import {cleanIpcError} from '../resourceErrors';
 import {Tip} from '../Tooltip';
-import {ChecksSection, ConversationSection, FilesSection, Markdown, useQuery} from './PullRequestSections';
+import {ChecksSection, ConversationSection, Markdown, useQuery} from './PullRequestSections';
+import {PullRequestComposer} from './PullRequestComposer';
+import {PullRequestLabelPicker, PullRequestReviewerPicker} from './PullRequestPickers';
+import {PullRequestTimeline, TimelineOrderToggle, readTimelineOrder, saveTimelineOrder, type TimelineOrder} from './PullRequestTimeline';
+import {PullRequestCodeTab} from './PullRequestCodeTab';
 import {PullRequestActionsMenu} from './PullRequestActionsMenu';
 import {PullRequestChecksPopover} from './PullRequestChecksPopover';
 import {
-  PullRequestApproveAction, PullRequestCheckoutMenu, PullRequestPrimaryAction, PullRequestResolveConflictsButton, PullRequestReviewPanel,
-  type PerformPullRequestAction,
+  PullRequestApproveAction, PullRequestCheckoutMenu, PullRequestPrimaryAction, PullRequestResolveConflictsButton, type PerformPullRequestAction,
 } from './PullRequestDetailActions';
 import {
   PullRequestBaseBranch, PullRequestCondensedLine, PullRequestDetailCrumbs, PullRequestDetailHeaderBody, PullRequestTitleEditor,
@@ -100,6 +105,12 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
     refresh => invoke('github.pr.checks', {folderId, number, refresh, ...(pinnedHead ? {headSha: pinnedHead} : {})}));
   const rules = useQuery<GitHubMergeRules>(`rules:${folderId}:${number}`, refresh => invoke('github.pr.mergeRules', {folderId, number, refresh}).catch(() => NO_RULES));
   const conversation = useQuery<GitHubConversation>(`conv:${folderId}:${number}`, refresh => invoke('github.pr.conversation', {folderId, number, refresh}));
+  // #1331 part 5: the Timeline's review threads and activity (GitHub only; other hosts show comments and reviews).
+  const threads = useQuery<{items: GitHubReviewThread[]}>(`prd-threads:${folderId}:${number}:${features.reviewThreads}`,
+    refresh => features.reviewThreads ? invoke('github.pr.threads', {folderId, number, refresh}) : Promise.resolve({items: []}));
+  const activity = useQuery<PullRequestActivity>(`activity:${folderId}:${number}:${github}`,
+    refresh => github ? invoke('github.pr.activity', {folderId, number, refresh}) : Promise.resolve({events: [], truncated: false}));
+  const [timelineOrder, setTimelineOrder] = useState<TimelineOrder>(readTimelineOrder);
   const toasts = usePullRequestToasts();
   const [tab, setTab] = useState<PullRequestDetailTab>(jump?.section === 'files' ? 'code' : 'summary');
   const [checksOpen, setChecksOpen] = useState(jump?.section === 'checks');
@@ -110,7 +121,7 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
     setTab('summary');
     if (jump.section === 'checks') { setChecksOpen(true); requestAnimationFrame(() => checksRef.current?.scrollIntoView?.({block: 'start'})); }
   }, [jump?.n]);
-  const [reviewPanel, setReviewPanel] = useState<'review' | 'reviewers' | null>(null);
+  const [openReviewRequest, setOpenReviewRequest] = useState(0);
   const [pendingAction, setPendingAction] = useState<PullRequestAction | null>(null);
   const [handoff, setHandoff] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -125,10 +136,13 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
   // A checks read refreshes the head on the server: when it reports a newer head than the one shown, re-read the PR.
   const checksHead = checks.value?.headSha, prHead = pr.value?.headSha, reloadPrHead = pr.reload;
   useEffect(() => { if (!pinnedHead && checksHead && prHead && checksHead !== prHead) void reloadPrHead(); }, [pinnedHead, checksHead, prHead, reloadPrHead]);
+  // A refresh can read the checks before a push is pinned, so they describe the newer head: read the reviewed head's again.
+  const reloadPinnedChecks = checks.reload;
+  useEffect(() => { if (pinnedHead && checksHead && checksHead !== pinnedHead) void reloadPinnedChecks(); }, [pinnedHead, checksHead, reloadPinnedChecks]);
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
-    try { await Promise.all([pr.reload(), checks.reload(), rules.reload(), conversation.reload()]); } finally { setRefreshing(false); }
-  }, [pr.reload, checks.reload, rules.reload, conversation.reload]);
+    try { await Promise.all([pr.reload(), checks.reload(), rules.reload(), conversation.reload(), threads.reload(), activity.reload()]); } finally { setRefreshing(false); }
+  }, [pr.reload, checks.reload, rules.reload, conversation.reload, threads.reload, activity.reload]);
   // GIT-08: a running repair streams check progress; the panel follows it (new head commit, settled checks).
   const repair = useCiRepair(folderId, number);
   const reloadChecks = checks.reload, reloadPr = pr.reload, shownHead = pr.value?.headSha;
@@ -282,7 +296,7 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
   const base = (inCondensed: boolean) => <PullRequestBaseBranch key={inCondensed ? 'c' : 'b'} baseBranch={shown.baseRef} behindBy={shown.state === 'open' ? shown.behindBy : null}
     methods={updateMethods} pending={pendingAction !== null} onUpdate={method => void perform('update-branch', {method})}/>;
   const open = shown.state === 'open';
-  const showsReview = open && (features.reviews || features.reviewers);
+  const showsReview = open && features.reviews;
   const approve = open && features.reviews && !own && viewerLogin !== undefined
     ? <PullRequestApproveAction folderId={folderId} number={number} pullRequestKey={pullRequestKey} headSha={shown.headSha} approved={approvedByViewer}
       emphasized={primaryAction !== 'merge' && primaryAction !== 'enable-auto-merge'} onApproved={() => void conversation.reload()} onFailure={toasts.fail}/>
@@ -305,7 +319,7 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
         <PullRequestDetailCrumbs pr={shown} repository={repository} repositoryUrl={repo.value?.url} condensed={condensed} terms={terms}/>
         <div className="prd-controls">
           {linkTarget && <><LinkedChatsChip target={linkTarget}/><LinkToChatButton target={linkTarget} className="prd-icon-button"/></>}
-          {showsReview && <Tip label={own ? 'Leave a comment' : 'Review'}><button type="button" className="prd-button is-ghost" aria-expanded={reviewPanel !== null} onClick={() => setReviewPanel(value => value ? null : features.reviews ? 'review' : 'reviewers')}>
+          {showsReview && <Tip label={own ? 'Leave a comment' : 'Review'}><button type="button" className="prd-button is-ghost" onClick={() => setOpenReviewRequest(value => value + 1)}>
             <MessageSquare size={14} aria-hidden="true"/><span className="prd-button-text">Review</span>
           </button></Tip>}
           {approve}
@@ -345,13 +359,12 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
         <span>New commits were pushed. A merge or review still applies to <code>{shown.headSha.slice(0, 7)}</code>.</span>
         <button type="button" className="prd-button is-outline is-small" onClick={() => setReviewed(pr.value)}>Load new commits</button>
       </div>}
-      {reviewPanel && <PullRequestReviewPanel key={reviewPanel} folderId={folderId} pr={shown} repo={repo.value} terms={terms} initialPanel={reviewPanel}
-        onChanged={() => void refreshAll()} onClose={() => setReviewPanel(null)}/>}
       <nav className="prd-tabbar" aria-label={`${terms.Noun} tabs`}>
         <div className="prd-segmented" role="tablist" aria-label={`${terms.Noun} sections`}>
           {TABS.map(item => <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} className="pr-section-tab" data-tab={item.value} onClick={() => setTab(item.value)}>{item.label}</button>)}
         </div>
         <span className="prd-tabbar-end">
+          {tab === 'timeline' && <TimelineOrderToggle order={timelineOrder} onChange={order => { setTimelineOrder(order); saveTimelineOrder(order); }}/>}
           {checks.error && !polledFresh ? <span className="prd-dim">Checks unavailable</span>
             : <PullRequestChecksPopover checksState={checksState} checks={polledFresh?.items} stale={latest?.fromRepair === true}
               {...(checksSummary ? {summary: checksSummary} : {})}
@@ -366,10 +379,14 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
           {origin && <div className="prd-row"><dt><MessageSquare size={14} aria-hidden="true"/>Chat</dt><dd><button type="button" className="prd-link" onClick={() => void selectChat(origin.id)}>{origin.title}</button></dd></div>}
           <div className="prd-row"><dt><Users size={14} aria-hidden="true"/>Reviewers</dt><dd>
             {reviewers.length ? reviewers.map(entry => <span key={entry.login} className="prd-reviewer">{entry.login}{entry.state ? <ReviewStatePill state={entry.state}/> : <span className="prd-dim">requested</span>}</span>) : <span className="prd-dim">None</span>}
-            {open && features.reviewers && <Tip label="Request a review"><button type="button" className="prd-icon-button is-small" aria-label="Request a review" onClick={() => setReviewPanel('reviewers')}><Users size={13} aria-hidden="true"/></button></Tip>}
+            {open && features.reviewers && github && <PullRequestReviewerPicker folderId={folderId} number={number} author={shown.author}
+              requested={[...shown.requestedReviewers, ...(shown.requestedTeams ?? [])]} allowed={permissions.triage}
+              onChanged={() => void Promise.all([pr.reload(), activity.reload()])} onFailure={toasts.fail}/>}
           </dd></div>
           <div className="prd-row"><dt><Tag size={14} aria-hidden="true"/>Labels</dt><dd>
             {shown.labels?.length ? shown.labels.map(label => <span key={label} className="prd-label">{label}</span>) : <span className="prd-dim">{shown.labels ? 'None' : 'Labels aren’t reported here'}</span>}
+            {github && shown.labels && <PullRequestLabelPicker folderId={folderId} number={number} labels={shown.labels} allowed={permissions.triage}
+              onChanged={() => void Promise.all([pr.reload(), activity.reload()])} onFailure={toasts.fail}/>}
           </dd></div>
         </dl>
         <PullRequestDescription folderId={folderId} pr={shown} canEdit={github && (permissions.write || own)} onSaved={() => void pr.reload()} onFailure={toasts.fail}/>
@@ -381,12 +398,17 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
         </section>
         <section className="prd-section" data-section="comments">
           <h2 className="prd-section-head is-static">Comments{conversation.value ? ` (${conversation.value.comments.length + conversation.value.reviews.filter(review => review.body.trim() || review.state !== 'COMMENTED').length})` : ' (…)'}</h2>
-          <ConversationSection folderId={folderId} pr={shown} data={conversation} showBody={false}/>
+          <ConversationSection folderId={folderId} pr={shown} data={conversation} showBody={false} showReply={false}/>
         </section>
       </div>}
-      {tab === 'timeline' && <div className="prd-timeline"><ConversationSection folderId={folderId} pr={shown} data={conversation}/></div>}
-      {tab === 'code' && <div className="prd-code"><FilesSection key={shown.headSha} folderId={folderId} pr={shown} terms={terms} threadsSupported={features.reviewThreads}/></div>}
+      {tab === 'timeline' && <div className="prd-timeline"><PullRequestTimeline folderId={folderId} pr={shown} conversation={conversation} threads={threads} activity={activity}
+        order={timelineOrder} terms={terms} onThreadsChanged={() => void Promise.all([threads.reload(), rules.reload()])}/></div>}
+      {tab === 'code' && <div className="prd-code"><PullRequestCodeTab key={shown.headSha} folderId={folderId} pr={shown} terms={terms} github={github} threadsSupported={features.reviewThreads}
+        own={own} {...(newHead ? {newHead} : {})} onLoadNewCommits={() => setReviewed(pr.value)} onReviewed={() => void refreshAll()} onFailure={toasts.fail}/></div>}
     </div>
+    <PullRequestComposer key={pullRequestKey} folderId={folderId} number={number} headSha={shown.headSha} newHead={newHead} own={own} reviews={open && features.reviews}
+      terms={terms} openReviewRequest={openReviewRequest} onCommented={() => void Promise.all([conversation.reload(), activity.reload()])}
+      onReviewSubmitted={() => void refreshAll()} onFailure={toasts.fail}/>
     <PullRequestToasts toasts={toasts.toasts} onDismiss={toasts.dismiss}/>
     <ConfirmSheet open={confirmDelete} busy={pendingAction === 'delete-branch'} title={`Delete branch ${shown.headRef}?`}
       description={`This deletes ${shown.headRef} from ${shown.headRepo ?? repository}. Local branches and worktrees are not changed.`}
@@ -400,7 +422,7 @@ function reviewerEntries(pr: GitHubPullRequest, conversation: GitHubConversation
   const latest = new Map<string, string>();
   for (const review of conversation?.reviews ?? []) if (review.state !== 'COMMENTED' || !latest.has(review.author)) latest.set(review.author, review.state);
   const entries: {login: string; state?: string}[] = [...latest].filter(([login]) => login.toLowerCase() !== pr.author.toLowerCase()).map(([login, state]) => ({login, state}));
-  for (const login of pr.requestedReviewers) if (!latest.has(login)) entries.push({login});
+  for (const login of [...pr.requestedReviewers, ...(pr.requestedTeams ?? [])]) if (!latest.has(login)) entries.push({login});
   return entries;
 }
 

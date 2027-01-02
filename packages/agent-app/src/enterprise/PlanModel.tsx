@@ -126,23 +126,30 @@ function restored(raw: string, width: number, height: number, page: number): Geo
   return { width, height, page, scale: g.scale, metres: g.metres, parts: g.parts };
 }
 
-export function PlanModel(scope: Scope) {
-  return <DrawingStrip key={JSON.stringify([scope.workspace, scope.doctype, scope.record])} scope={scope} />;
+/** Opens a record's DXF or DWG attachment in the CAD pane; resolves false when it couldn't be shown. */
+export type OpenDrawing = (scope: Scope & { attachment: string }) => Promise<boolean>;
+const cadFile = (title: string) => /\.(dxf|dwg)$/i.test(title);
+
+export function PlanModel({ openDrawing, ...scope }: Scope & { openDrawing?: OpenDrawing }) {
+  return <DrawingStrip key={JSON.stringify([scope.workspace, scope.doctype, scope.record])} scope={scope} openDrawing={openDrawing} />;
 }
 
-function DrawingStrip({ scope }: { scope: Scope }) {
+function DrawingStrip({ scope, openDrawing }: { scope: Scope; openDrawing?: OpenDrawing }) {
   const [files, setFiles] = useState<Result>();
   const [id, setId] = useState('');
   const [opened, setOpened] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     void window.entry
       .run('attachments', { ...scope })
       .then((value) => {
         const result = value as Result;
-        if (live && result?.site_id && result.rows?.[0]?.id) {
-          setFiles(result);
-          setId(result.rows[0].id);
+        // DXF and DWG files are listed only where the CAD pane can open them.
+        const rows = result?.rows?.filter((row) => !cadFile(row.title) || !!openDrawing);
+        if (live && result?.site_id && rows?.[0]?.id) {
+          setFiles({ ...result, rows });
+          setId(rows[0].id);
         }
       })
       .catch(() => {});
@@ -158,7 +165,7 @@ function DrawingStrip({ scope }: { scope: Scope }) {
       {files.rows.length === 1 ? (
         <span title={file.title}>{file.title}</span>
       ) : (
-        <select aria-label="Drawing PDF" value={id} onChange={(e) => setId(e.target.value)}>
+        <select aria-label="Drawing" value={id} onChange={(e) => setId(e.target.value)}>
           {files.rows.map((f) => (
             <option key={f.id} value={f.id}>
               {f.title}
@@ -166,9 +173,18 @@ function DrawingStrip({ scope }: { scope: Scope }) {
           ))}
         </select>
       )}
-      <button aria-label="Open 3D workspace" onClick={() => setOpened(true)}>
-        Trace in 3D
-      </button>
+      {cadFile(file.title) ? (
+        <button disabled={busy} onClick={() => {
+          setBusy(true);
+          void openDrawing?.({ ...scope, attachment: id }).finally(() => setBusy(false));
+        }}>
+          Open drawing
+        </button>
+      ) : (
+        <button aria-label="Open 3D workspace" onClick={() => setOpened(true)}>
+          Trace in 3D
+        </button>
+      )}
       {opened &&
         createPortal(
           <Workspace

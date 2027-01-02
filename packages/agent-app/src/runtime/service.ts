@@ -59,7 +59,7 @@ import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type Remot
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
 import {providerAccessPolicy} from './provider-run-lifecycle.ts';
-import {narrowedAccess} from './access-narrowing.ts';
+import {turnAccess, isNarrower} from './access-narrowing.ts';
 import {forProvider, isScheduledRequest, type ConnectedSession, type OpenConnectedServices} from './connected-services.ts';
 import {appCallDecision} from '../shared/mcp-apps.ts';
 import {parseKillIntent, userProcessThreat, type UserProcessTarget, type UserProcessThreat} from './user-process-guard.ts';
@@ -149,7 +149,9 @@ function detail(value: unknown): string {
 interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
 /** `restored` (#1294): an unattended run's card raised again after a restart. No provider waits on it: a yes re-runs the automation's event once. */
-interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number; restored?: true }
+interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number; restored?: true;
+  /** #1318: true when the given (wider) access would not have asked for this; the card is then answered yes. Records how on the rows. */
+  settleFor?(mode: NonNullable<Chat['permissionMode']>): boolean }
 type ApprovalRecord = {kind: string; status?: string | null; data?: Record<string, unknown> | null};
 /** #1316: every pending provider approval is a durable record, its timeline row (the chat, the request, when it was raised, when it
  *  lapses and its state), so it survives a quit or a crash and is raised again at the next start. A delegated copy follows its
@@ -1109,9 +1111,9 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     // #841: Auto settles routine requests only on routes whose approvals Muster answers; any other route runs it as Workspace.
     // The route's own driver decides (the Messages lanes run only in Full access, so a saved lane never applies here).
     const autoOn = (mode: NonNullable<Chat['permissionMode']>) => mode === 'auto' && autoApprovalSupported(selectedProvider.driver);
-    // H-5: the turn keeps the access it was dispatched with, except that a narrower access the user picks mid-turn applies from
-    // the next tool call (checked at each approval request and each tool an adapter runs itself). Widening waits for the next turn.
-    const liveAccess = () => { try { const current = store.chat(chatId); return narrowedAccess(access.permissionMode, current ? providerAccessPolicy(current).permissionMode : 'read-only'); } catch { return 'read-only' as const; } };
+    // H-5 / #1318: access the user changes mid-turn, narrower or wider, applies from the turn's next tool call (checked at each
+    // approval request and each tool an adapter runs itself). A route that fixed its access at launch keeps it (mid-turn-access.ts).
+    const liveAccess = () => { try { const current = store.chat(chatId); return turnAccess(current ? providerAccessPolicy(current).permissionMode : undefined); } catch { return 'read-only' as const; } };
     // Only Codex runs commands inside Muster's workspace sandbox; Claude Code runs them on the host.
     const autoSandboxed = selectedProvider.driver === 'codex-app-server';
     // A fork (or a replaced turn) starts a fresh provider conversation: carry the visible history once, bounded.
@@ -1551,7 +1553,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
               timeline(chatId);
               const decision = await new Promise<ApprovalDecision>(resolve => {
                 let pending!: PendingApproval;
-                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {}) };
+                pending = { chatId, createdAt: item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {}), settleFor: next => elicitationPolicy(next, server) === 'accept' };
                 armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
                 approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
               });
@@ -1606,6 +1608,19 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             if (grant && unattendedRun?.resumedFrom && grant.until > Date.now() && grant.method === method && grant.text === cardText) { resumeGrants.delete(unattendedRun.resumedFrom); return afterBaseline({decision: 'accept'}); }
             const data: ApprovalData = {...base, ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
             const toolItemId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined;
+            // #1318: the user widens access while this card waits. The same rules as above decide whether the wider access would
+            // have asked: a threat, an outside-text risk or an "ask" tool rule always asks; Full access accepts; Auto settles the routine.
+            const settleFor = (next: NonNullable<Chat['permissionMode']>): boolean => {
+              if (threat || taint || toolPolicy?.effect === 'ask') return false;
+              if (next === 'full') return true;
+              if (!autoOn(next)) return false;
+              const settled = autoApprove(method, params, change ?? params.changes, {cwd: run.remote?.run.root ?? run.cwd, allowlist: autoAllowlist(), sandboxed: autoSandboxed});
+              if (!settled) return false;
+              const row = toolItemId ? store.item(toolItemId) : undefined;
+              if (row) store.updateItem(row.id, row.text, row.status, {...row.data, autoApproved: settled});
+              else if (typeof params.itemId === 'string' && params.itemId) autoSettled.set(params.itemId, settled);
+              return true;
+            };
             const {expiresAt, unattendedMinutes} = attentionWindow(chatId, await mutedUntilMs());
             domainHooks.providerEvent({chat, method: APPROVAL_SHOWN_EVENT, params: {}});
             // An unattended card names the run it came from, so it can be raised again after a restart (#1294).
@@ -1619,7 +1634,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             timeline(chatId);
             const decision = await new Promise<ApprovalDecision>(resolve => {
               let pending!: PendingApproval;
-              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {})};
+              pending = {chatId, createdAt:item.createdAt, expiresAt, resolve, timer: undefined as never, ...(unattendedMinutes ? {unattendedMinutes} : {}), settleFor};
               armExpiry(approvalId, pending, () => approvals.get(approvalId) === pending, () => finishApproval(approvalId, pending, 'decline', 'expired'));
               approvals.set(approvalId, pending); wakeForAttention(chatId); state(); domainHooks.attention({chatId, itemId: approvalId, state: 'pending'});
             });
@@ -1678,7 +1693,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             && !store.hasPendingDecision(chatId, ['approval']);
           const code = result.failure?.statusCode;
           const transient = result.status === 'failed' && result.dispatchState !== 'not-dispatched' && result.dispatchState !== 'unknown' && result.recovery?.kind === 'failed'
-            && !result.recovery.auth && attemptActivity && limitClass(`${result.errorMessage ?? ''} ${result.recovery.reason}`) !== 'quota' && (code !== undefined ? code === 429 || (code >= 500 && code <= 599) : /\b(?:429|5\d\d)\b/.test(`${result.errorMessage ?? ''} ${result.recovery.reason}`));
+            && !result.recovery.auth && !result.recovery.modelAccess && attemptActivity && limitClass(`${result.errorMessage ?? ''} ${result.recovery.reason}`) !== 'quota' && (code !== undefined ? code === 429 || (code >= 500 && code <= 599) : /\b(?:429|5\d\d)\b/.test(`${result.errorMessage ?? ''} ${result.recovery.reason}`));
           const silent = result.status === 'completed' && lastWasTool && !result.nativeCommand && !background && !runOptions.ownsSilentEnd;
           if (silent && !run.stopped && (!canContinue || finishUp)) {
             result = {...result, status:'failed', recovery:{kind:'failed', retryable:false, reason:'Agent stopped without replying. Send Continue to resume.'}};
@@ -1743,7 +1758,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         }
         // #448: a provider usage or rate limit. Its own refusal ended the turn, so it is settled (never "may still be running"),
         // and the chat waits for the reset to continue.
-        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
+        if (!turnRecoveryHandled && result.dispatchState !== 'unknown' && recovery && recovery.kind !== 'recovery-needed' && recovery.kind !== 'cancelled' && !recovery.modelAccess && !run.stopped && isUsageLimit(`${said} ${recovery.reason}`, result.failure?.statusCode)) {
           run.limit = {text:`${said} ${recovery.reason}`, ...(result.failure?.retryAfterMs ? {retryAfterMs:result.failure.retryAfterMs} : {}), notDispatched: result.dispatchState === 'not-dispatched', prompt, attachmentIds};
         }
         if (result.threadId) persistIdentity(result.threadId,result.turnId,result.driver);
@@ -2604,10 +2619,22 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         const chatId = id(p.id), chat = chatFor(chatId);
         if (typeof p.permissionMode !== 'string' || !['read-only','workspace','auto','full'].includes(p.permissionMode)) throw new Error('Invalid access policy.');
         if (p.acknowledgeFullAccess !== undefined && typeof p.acknowledgeFullAccess !== 'boolean') throw new Error('Invalid full-access acknowledgement.');
-        // Allowed mid-run: the live turn keeps the access policy it was dispatched with (captured in send); the next turn uses this one.
+        // Allowed mid-run: the running turn's next tool call uses it (H-5, #1318), on routes that ask Muster or let it run the tools.
         if (providerSelections.has(chatId)) throw new Error('Wait for the provider selection to finish.');
         if (p.permissionMode === 'full' && p.acknowledgeFullAccess !== true) throw new Error('Confirm unrestricted filesystem, command execution and network access before selecting Full access.');
-        const result = store.updateChat(chatId, {permissionMode:p.permissionMode as NonNullable<Chat['permissionMode']>}); state(); return result;
+        const before = providerAccessPolicy(chat).permissionMode;
+        const result = store.updateChat(chatId, {permissionMode:p.permissionMode as NonNullable<Chat['permissionMode']>});
+        // #1318: widening also answers the cards already waiting that the new access would not have asked about. Narrowing answers none.
+        const after = providerAccessPolicy(result).permissionMode;
+        if (after !== before && !isNarrower(after, before)) {
+          for (const [approvalId, pending] of [...approvals]) {
+            if (pending.chatId !== chatId || !pending.settleFor || Date.now() >= pending.expiresAt || !pending.settleFor(after)) continue;
+            const card = store.item(approvalId);
+            if (card) store.updateItem(approvalId, card.text, card.status, {...card.data, settledByAccess: after});
+            finishApproval(approvalId, pending, 'accept', 'approved');
+          }
+        }
+        state(); return result;
       }
       case 'chat.reorderPins': {
         store.reorderPins(order(p.chatIds)); state(); return;

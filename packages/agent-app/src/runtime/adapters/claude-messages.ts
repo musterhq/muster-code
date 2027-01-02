@@ -15,6 +15,7 @@ import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.t
 import {HISTORY_WINDOW_EVENT} from '../context-budget.ts';
 import {connectedInstructions, connectedToolSpecs, runHostedTool} from '../connected-services.ts';
 import {browserOffered, executeTool, toolInstructions, toolSpecs} from './http-tools.ts';
+import {liveTurnAccess} from '../access-narrowing.ts';
 import {fitRequestImages, imagesOmittedReporter} from './request-size.ts';
 
 type Block = Record<string, unknown> & {type: string};
@@ -161,8 +162,9 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
     const browser = browserOffered(input.browserTools);
     // A hosted (chat only) run has no host tools: none at all, or only the connected services the server opened for this person.
     const hosted = !!input.chatOnly;
-    const system = [input.instructions, hosted ? (input.connectedServices ? connectedInstructions() : undefined) : toolInstructions(input.permissionMode, input.cwd, browser, !!input.askUser, !!input.requestSecret)].filter(Boolean).join('\n\n');
-    const tools = hosted ? (input.connectedServices ? connectedToolSpecs().map(tool => ({name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters})) : []) : messagesTools(input.permissionMode, browser, !!input.askUser, !!input.requestSecret);
+    // H-5 / #1318: each round offers (and describes) the tools of the chat's access now, so a widened turn can use them.
+    const system = () => [input.instructions, hosted ? (input.connectedServices ? connectedInstructions() : undefined) : toolInstructions(liveTurnAccess(input), input.cwd, browser, !!input.askUser, !!input.requestSecret)].filter(Boolean).join('\n\n');
+    const tools = () => hosted ? (input.connectedServices ? connectedToolSpecs().map(tool => ({name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters})) : []) : messagesTools(liveTurnAccess(input), browser, !!input.askUser, !!input.requestSecret);
     const budget = BUDGETS[input.reasoningEffort ?? 'medium'];
     const images = loadImages(input.images);
     const prompt: ClaudeMessage = {role: 'user', content: images.length ? [...images.map(image => ({type: 'image', source: {type: 'base64', media_type: image.mediaType, data: image.data}})), {type: 'text', text}] : text};
@@ -174,7 +176,7 @@ export function claudeMessagesAdapter(options: Options): RunnableAdapter {
     const payload = () => {
       // Measured on a live router (#688): with tools offered, Opus 5.5 often skips thinking unless the request names an
       // effort; `high` or above brings it back every time. Low and medium chats still ask for high so a tool turn thinks.
-      const body = {model: input.model, max_tokens: budget + 8_000, stream: true, thinking: {type: 'enabled', budget_tokens: budget}, output_config: {effort: OUTPUT_EFFORT[input.reasoningEffort ?? 'medium']}, system, tools, messages: live};
+      const body = {model: input.model, max_tokens: budget + 8_000, stream: true, thinking: {type: 'enabled', budget_tokens: budget}, output_config: {effort: OUTPUT_EFFORT[input.reasoningEffort ?? 'medium']}, system: system(), tools: tools(), messages: live};
       const json = JSON.stringify(body);
       const left = fitRequestImages(live, Buffer.byteLength(json), message => message === prompt);
       if (!left.older && !left.latest) return json;
