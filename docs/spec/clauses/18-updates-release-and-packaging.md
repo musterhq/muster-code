@@ -272,7 +272,7 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the macOS unit tests run in two shards and every test file runs exactly once`
 - Environment: Node test runner; small generated test files in a temporary folder.
 - Known gaps: How long each shard takes depends on which files land on it; the split is by file order, not by measured time.
-- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (Linux 7.3.0); exit 0; 5 passed, 0 failed, 0 skipped; commit 08b3b070b501ecda7376bff8b4bcd843d13b8f73
 
 <a id="mus-spec-18-1219e"></a>
 #### MUS-SPEC-18-1219E: every job that installs the app caches its downloads
