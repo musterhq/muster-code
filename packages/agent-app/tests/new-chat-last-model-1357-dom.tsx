@@ -73,7 +73,7 @@ await check('a new chat opens on the model and effort last picked, until the Set
   // Pick Fable · High in the draft and start a chat with it.
   (document.querySelector('[data-testid="new-chat"] .composer-model-button') as HTMLButtonElement).click();await delay(40);
   (document.querySelector('[role="option"][data-model="fable"]') as HTMLButtonElement).click();await delay(40);
-  (Array.from(document.querySelectorAll<HTMLButtonElement>('.model-picker-segments [role="radio"]')).find(button=>button.textContent==='High')!).click();await delay(40);
+  (Array.from(document.querySelectorAll<HTMLButtonElement>('.model-picker-levels [role="radio"]')).find(button=>button.querySelector('.model-picker-level-text > span')?.textContent==='High')!).click();await delay(40);
   let sent=await send('first chat');
   assert.equal(modelOf(sent.id),'fable');assert.equal(sent.effort,'high');
   // The next New chat opens on that pick with nothing chosen, and its first message runs on it.

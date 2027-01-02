@@ -735,7 +735,7 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 #### MUS-SPEC-01-1356A: Memory a turn used sits in its work log, not above the reply
 
 - Precondition: A chat has a prose-only turn and a turn that ran a command, and recalled notes joined both runs ("Context from Memory (5)").
-- Action: Open the chat, then fold and reopen the latest turn's work log.
+- Action: Open the chat, then open, fold and reopen the latest turn's work log (a finished turn starts folded).
 - Expected result: No "Context from Memory" caption shows above either reply. The prose-only turn shows no work log for it. The open work log lists one "Context from Memory (5)" row, naming the recalled notes on hover, and folding hides it.
 - Test: `packages/agent-app/tests/memory-context-row-1356-dom.tsx::memory use sits in the turn’s work log as one row, never as a caption above the reply`
 - Environment: linkedom DOM with the real transcript and runtime store rows; the bridge is faked.
