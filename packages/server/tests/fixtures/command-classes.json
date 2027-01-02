@@ -167,6 +167,7 @@
  "ci.repair.list": "read",
  "ci.repair.start": "write",
  "ci.repair.stop": "write",
+ "claudeAgents.list": "read",
  "clipboard.write": "desktop",
  "clipboard.writeImage": "write",
  "compare.fileDiff": "read",
