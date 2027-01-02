@@ -10,6 +10,7 @@ What the user can do:
 - browse the pull requests of every folder on one screen: search the host, filter, sort, save views, watch some, and open one beside the list.
 - browse the issues of every folder on one screen, grouped by tracker, and open one beside the list to comment, close or reopen it, edit it and change its labels and assignees.
 - read a pull request’s timeline, comment on it or review it (Comment, Approve, Request changes) against the commit on screen, and change its reviewers and labels.
+- read a pull request's code by commit or as a whole, tick files Viewed, and gather line comments into one review sent on the commit they saw.
 
 Boundaries:
 - Nothing is discarded, reset or force-pushed without a confirm.
@@ -98,6 +99,18 @@ Boundaries:
 | [MUS-SPEC-08-1341K](08-git-changes-and-review.md#mus-spec-08-1341k) | The rows, the tick, the order and bodies of the two writes, and the updated row. | [`#1331 the reviewer picker lists people and teams (not the author), and on close takes back an unpicked request before asking the new ones`](../../../packages/agent-app/tests/pr-timeline-1341-dom.tsx) |
 | [MUS-SPEC-08-1341L](08-git-changes-and-review.md#mus-spec-08-1341l) | The rows and ticks, the search, the single write and its body, the new row and the error row. | [`#1331 the label picker writes its picks once when it closes, and a failed read says so inside the menu`](../../../packages/agent-app/tests/pr-timeline-1341-dom.tsx) |
 | [MUS-SPEC-08-1341M](08-git-changes-and-review.md#mus-spec-08-1341m) | The chip label, the popover, its close, the button class and the palette label. | [`#1331 the detail header’s Linked chats chip opens its popover and the Link to chat button opens the link palette`](../../../packages/agent-app/tests/pr-timeline-1341-dom.tsx) |
+| [MUS-SPEC-08-1342A](08-git-changes-and-review.md#mus-spec-08-1342a) | The commits stop at the head shown with subjects and authors; one commit’s files carry blobs and diffs; a second read asks nothing, refresh reads again, every call is a GET. | [`#1331 the scope picker reads the commits up to the head shown and one commit’s files, GET-only and cached`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342B](08-git-changes-and-review.md#mus-spec-08-1342b) | Both marks read back after a restart; after a push that changes one blob that file reads changed and the other viewed; marking again records the new blob; no call writes to GitHub. | [`#1331 Viewed marks are kept in the runtime across a restart and read as changed once a newer commit changes the file`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342C](08-git-changes-and-review.md#mus-spec-08-1342c) | A line and a range are kept in order on aaa1111 across a restart; another head, a backward range and an empty body are refused; remove, repin and discard; nothing reaches GitHub. | [`#1331 pending line comments and ranges are kept in the runtime across a restart, on one head, until removed or discarded`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342D](08-git-changes-and-review.md#mus-spec-08-1342d) | A refused own approval reads plainly and keeps all four comments; the review is one POST with commit_id, merged same-line bodies, start_line and the LEFT side; the comments and cached reads are cleared. | [`#1331 submitting sends every pending comment in one review on the head shown, then clears them and the cached reads`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342E](08-git-changes-and-review.md#mus-spec-08-1342e) | A moved head and comments on an older head are each refused in words with no POST and the comment kept; after repin the review goes in on bbb2222. | [`#1331 a review is refused with nothing sent when the head moved past the one shown or the comments are on an older head`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342F](08-git-changes-and-review.md#mus-spec-08-1342f) | The count with a press and a changed file, the Shift range either way, line ranges and labels, the submit guard and placeholder, and both blocks. | [`#1331 the Code tab rules: the Viewed count and Shift ranges, line ranges, when a review may be sent and what blocks it`](../../../packages/agent-app/tests/pr-code-tab.test.ts) |
+| [MUS-SPEC-08-1342G](08-git-changes-and-review.md#mus-spec-08-1342g) | Two files in the diff viewer, the menu’s commits newest first, one commit’s file after the pick with no Viewed boxes or +, and all changes again. | [`#1331 the scope picker switches between all changes and one commit’s files in the same diff viewer`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
+| [MUS-SPEC-08-1342H](08-git-changes-and-review.md#mus-spec-08-1342h) | The setViewed input, the counter 0→1→0→1→2, the fold, the Shift range’s two files, and after a remount 1 / 2 with Changed and the still-viewed file folded. | [`#1331 Viewed ticks count, fold the file, mark a Shift range, persist through the runtime and show Changed after a push`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
+| [MUS-SPEC-08-1342I](08-git-changes-and-review.md#mus-spec-08-1342i) | The add inputs for a line and a range, the pending card and count, no Comment now for a range, the count after a tab switch and a remount, one discard and Discard all. | [`#1331 line comments and Shift ranges go into one pending review with a count, and survive switching tabs`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
+| [MUS-SPEC-08-1342J](08-git-changes-and-review.md#mus-spec-08-1342j) | Three outcomes, the refusal toast keeping comments and summary, the submit input with REQUEST_CHANGES and the head, and Comment only with the note on your own PR. | [`#1331 the submit menu sends the pending review with Comment, Approve or Request changes; your own PR gets Comment only`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
+| [MUS-SPEC-08-1342K](08-git-changes-and-review.md#mus-spec-08-1342k) | The checks back on aaa1111, the stale notice naming aaa1111, Submit aria-disabled with its reason and never opening, the moved state, the repin input and Submit enabled again. | [`#1331 a push blocks the pending review until the new commits are loaded and the comments are moved to them`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
+| [MUS-SPEC-08-1342L](08-git-changes-and-review.md#mus-spec-08-1342l) | The error copy with the host’s reason, Open on GitHub, and the files after Retry. | [`#1331 a failed read of the changes says so with Retry and Open on GitHub, and Retry recovers`](../../../packages/agent-app/tests/pr-code-tab-dom.tsx) |
 | [MUS-SPEC-08-1227A](08-git-changes-and-review.md#mus-spec-08-1227a) | Two prepared worktrees have `.env` and `.env.local` but no `node_modules`; their commands see `PORT` 3010 and 3020 with matching offsets; the main checkout's sees none; the list reports port and copied files. | [`with the setup on, a new worktree gets the ignored .env files and its own PORT; the main checkout keeps none`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227B](08-git-changes-and-review.md#mus-spec-08-1227b) | With the setup off the worktree has no `.env`, no setup in the result or list, and no `PORT`. | [`without the setup a new worktree is exactly what git made and gets no PORT`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
 | [MUS-SPEC-08-1227C](08-git-changes-and-review.md#mus-spec-08-1227c) | `../secret`, `/etc/passwd` and port 80 are refused and not saved; a removed worktree's block 3010 is given to the next one. | [`the copy list cannot reach outside the repository and a removed worktree frees its port block`](../../../packages/agent-app/tests/worktree-setup-1227.test.ts) |
@@ -2011,4 +2024,138 @@ Boundaries:
 - Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`
 - Environment: Renderer suite (linkedom) with the production IssueDetailPanel and the chat-link components.
 - Known gaps: Linking from the palette and the chip’s popover are covered by the chat links suite.
+- Evidence: UNVERIFIED
+
+### Pull request Code tab: commit scope, Viewed files and a pending review (#1331 part 6)
+
+<a id="mus-spec-08-1342a"></a>
+#### MUS-SPEC-08-1342A: The scope picker reads the commits up to the head shown and one commit’s files
+
+- Precondition: A real runtime with a folder whose origin reads as github.com/acme/widgets, and a mocked GitHub with PR #7 at head `aaa1111`, a later commit `bbb2222` in its list and commit `aaa0000` adding `src/widget.ts`.
+- Action: Read the commits for head `aaa1111`; read the files of `aaa0000`; read the whole change; read both again; refresh the commit’s files; ask for a bad SHA.
+- Expected result: The commits are `aaa0000` "Start the widget" and `aaa1111` "Finish the widget" by octo, without the later push; the commit’s file is `src/widget.ts`, added, with its blob and diff; the whole change carries each file’s blob. The second reads send nothing, refresh sends one GET, every call is a GET, and a bad SHA is refused with "Choose a commit".
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 the scope picker reads the commits up to the head shown and one commit’s files, GET-only and cached`
+- Environment: Node test runner; production runtime service and runtime/github-pr-code.ts with a mocked transport; no network.
+- Known gaps: A commit with more than 300 files is reported as cut short, not paged.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342b"></a>
+#### MUS-SPEC-08-1342B: Viewed marks survive a restart and read as changed after a newer commit changes the file
+
+- Precondition: A real runtime with a fresh data directory and PR #7 at `aaa1111` with `src/widget.ts` (blob `blob-a1`) and `README.md`.
+- Action: Mark both files viewed; mark a file that is not in the change; restart the runtime; push `bbb2222`, which changes only `src/widget.ts`; read the marks at `bbb2222`; mark `src/widget.ts` again and clear `README.md`.
+- Expected result: Both files read viewed before and after the restart; the unknown file is refused with "nope.ts is not part of this change". At `bbb2222`, `README.md` reads viewed and `src/widget.ts` reads changed. Marking it again makes it viewed; clearing drops the mark. No call writes to GitHub.
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 Viewed marks are kept in the runtime across a restart and read as changed once a newer commit changes the file`
+- Environment: Node test runner; production runtime service with SQLite and a mocked GitHub transport.
+- Known gaps: The marks are kept in Muster, not on GitHub, so GitHub’s own Viewed boxes are not read or set. On a shared Muster Server every member sees the same marks.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342c"></a>
+#### MUS-SPEC-08-1342C: Pending line comments and ranges are kept in the runtime on one head
+
+- Precondition: A real runtime with a fresh data directory and PR #7.
+- Action: Add a comment on line 3 and a range on lines 2–4 on head `aaa1111`; add one on head `bbb2222`, a backward range and an empty comment; restart; remove the first; move the rest to `bbb2222`; discard.
+- Expected result: The pending review is on `aaa1111` with both comments in order, trimmed, the range with `startLine` 2. The other head is refused with "Your pending comments are on aaa1111", the backward range with "A range starts before it ends" and the empty one with "Enter a comment". Both comments are there after the restart; remove leaves line 4; repin moves the head to `bbb2222`; discard empties it. Nothing is sent to GitHub.
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 pending line comments and ranges are kept in the runtime across a restart, on one head, until removed or discarded`
+- Environment: Node test runner; production runtime service with SQLite and a mocked GitHub transport.
+- Known gaps: On a shared Muster Server the pending review is shared by the people on that server.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342d"></a>
+#### MUS-SPEC-08-1342D: Submitting sends every pending comment in one review on the head shown
+
+- Precondition: PR #7 at `aaa1111` with four pending comments: two on line 3, a range on lines 2–4 and one on removed line 2.
+- Action: Approve while GitHub refuses your own approval; then request changes with a summary; then build a one-line range; then submit a comment with nothing pending.
+- Expected result: The refusal reads "You can’t approve your own pull request. Leave a comment instead." and keeps all four comments. The review is one `POST /pulls/7/reviews` with `commit_id` `aaa1111`, `REQUEST_CHANGES`, the summary and three comments: the two line-3 bodies joined, the range with `start_line` 2 and `start_side` RIGHT, and the LEFT comment. The pending review is empty and the next files read asks GitHub again. A one-line range is sent as one line; an empty comment review is refused with "Add a line comment or a summary first".
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 submitting sends every pending comment in one review on the head shown, then clears them and the cached reads`
+- Environment: Node test runner; production runtime service with a mocked GitHub transport.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342e"></a>
+#### MUS-SPEC-08-1342E: A review is refused when the head moved or the comments are on an older head
+
+- Precondition: PR #7 with one comment pending on `aaa1111`; GitHub’s head then moves to `bbb2222`.
+- Action: Submit on `aaa1111`; submit on `bbb2222`; move the comments to `bbb2222` and submit again.
+- Expected result: The first is refused, through the same head pin as the review box, with "New commits were pushed to this pull request since you loaded it. The head is now bbb2222, not aaa1111. Load the new commits and review them first." and the second with "These comments were written on aaa1111. Move them to the commits on screen or discard them, then submit." No POST is sent and the comment stays pending. After moving them, the review goes in with `commit_id` `bbb2222`.
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 a review is refused with nothing sent when the head moved past the one shown or the comments are on an older head`
+- Environment: Node test runner; production runtime service with a mocked GitHub transport.
+- Known gaps: A push between the runtime’s head check and GitHub taking the review is not caught; the review then still names the commit the person saw.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342f"></a>
+#### MUS-SPEC-08-1342F: The Code tab’s rules for Viewed counts, line ranges and the review guard
+
+- Precondition: Four files, one viewed, one changed since viewed and one pressed but not yet confirmed; line drafts on one file.
+- Action: Count, take Shift ranges, extend drafts, label them, check the submit guard and placeholder, and resolve the review block for each head state.
+- Expected result: Two files count as viewed; a changed file is not viewed until pressed again. A Shift range runs from the last press to this one either way, or is just this file without an anchor. A range always ends on its last line; another side or a plain click starts over; labels read "lines 4–8" and "removed line 3". Comment and Request changes need a summary or a comment, Approve needs neither. Newer commits block with "Load the new commits first"; comments on another head block with "Move your comments to these commits first"; otherwise nothing blocks.
+- Test: `packages/agent-app/tests/pr-code-tab.test.ts::#1331 the Code tab rules: the Viewed count and Shift ranges, line ranges, when a review may be sent and what blocks it`
+- Environment: Node test runner; the pure renderer rules in pulls/pullRequestCodeTab.logic.ts.
+- Known gaps: A unit test of pure rules; the screen is covered by MUS-SPEC-08-1342G to MUS-SPEC-08-1342L.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342g"></a>
+#### MUS-SPEC-08-1342G: The scope picker switches between all changes and one commit
+
+- Precondition: The detail view on PR #7 with two commits, against a fake GitHub bridge; the Code tab open.
+- Action: Open the scope picker; pick "Start the widget"; pick All changes again.
+- Expected result: All changes shows `src/widget.ts` and `README.md` in Muster’s diff viewer and "2 files". The menu lists All changes (2 commits), then the commits newest first with author and short SHA. The commit shows its one file, the trigger reads "Diff scope: Start the widget", there are no Viewed boxes and no "+", and "Line comments are written from the whole change" is shown. All changes brings back both files and the "+".
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 the scope picker switches between all changes and one commit’s files in the same diff viewer`
+- Environment: Renderer suite (linkedom) with the production PullRequestDetail, PullRequestCodeTab and DiffEditorView, Base UI menus and a fake window.muster bridge; synthetic data only.
+- Known gaps: The menu shows every commit at once; GitHub’s 250-commit limit is only named.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342h"></a>
+#### MUS-SPEC-08-1342H: Viewed ticks count, fold, take a Shift range, persist and show Changed
+
+- Precondition: The Code tab on PR #7 with two files and a fake bridge that keeps marks like the runtime.
+- Action: Tick `src/widget.ts`; untick it; tick it and Shift-tick `README.md`; remount after a push changed `src/widget.ts`.
+- Expected result: The tick sends `github.pr.setViewed` for head `aaa1111`; the counter reads 1 / 2 viewed and the file folds; unticking reads 0 / 2 and opens it; the Shift tick sends both files and reads 2 / 2. After the remount the counter reads 1 / 2, `src/widget.ts` shows "Changed" and is unticked, `README.md` starts folded, and the note says the ticks are kept in Muster, not on GitHub.
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 Viewed ticks count, fold the file, mark a Shift range, persist through the runtime and show Changed after a push`
+- Environment: Renderer suite (linkedom) with the production components and a fake bridge.
+- Known gaps: The hover tip of Changed is not opened.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342i"></a>
+#### MUS-SPEC-08-1342I: Line comments and ranges go into one pending review that survives switching tabs
+
+- Precondition: The Code tab on PR #7 with no pending comments.
+- Action: Press "+" on line 3, type and Add to review; press "+" on line 2 and Shift-"+" on line 4, type and Add to review; switch to Summary and back; remount; discard one; Discard all.
+- Expected result: The first add sends path, line 3, RIGHT and head `aaa1111`; a dashed card says "Pending. Sent when you submit the review" and the bar reads "1 pending comment"; nothing is posted to GitHub. The range form reads "Comment on lines 2–4", offers no Comment now and sends `startLine` 2. The bar reads "2 pending comments" after the tab switch and the remount, with "Lines 2–4" on the range card; discarding one leaves 1, and Discard all removes the bar.
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 line comments and Shift ranges go into one pending review with a count, and survive switching tabs`
+- Environment: Renderer suite (linkedom) with the production components and a fake bridge that keeps the pending review like the runtime.
+- Known gaps: A reload of the real window is covered by the runtime restart in MUS-SPEC-08-1342C, not here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342j"></a>
+#### MUS-SPEC-08-1342J: The submit menu sends the review; your own PR gets Comment only
+
+- Precondition: PR #7 with one pending comment, opened by someone else, then by the signed-in login.
+- Action: Open Submit review, pick Request changes, type a summary and submit while the host refuses; submit again; then on your own PR open the menu and submit.
+- Expected result: The menu offers Comment, Approve and Request changes with "Summarize your review (optional)". The refusal shows the toast "The review could not be submitted" and keeps the comment and the summary; the retry sends `REQUEST_CHANGES`, the summary and `expectedHeadSha` `aaa1111`, and the bar goes. On your own PR only Comment is offered with "You opened this pull request, so GitHub only takes a comment from you.", and it sends COMMENT.
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 the submit menu sends the pending review with Comment, Approve or Request changes; your own PR gets Comment only`
+- Environment: Renderer suite (linkedom) with Base UI popovers and a fake bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342k"></a>
+#### MUS-SPEC-08-1342K: A push blocks the pending review until the comments are on the commits shown
+
+- Precondition: PR #7 with one comment pending on `aaa1111`; the head then moves to `bbb2222`.
+- Action: Refresh from the ⋯ menu; press Submit review; press Load new commits; press Move to bbb2222.
+- Expected result: The checks read the reviewed head `aaa1111` again rather than staying on "Loading checks…". The bar says "Your review waits: new commits were pushed after aaa1111. Load them and check your comments before you submit."; Submit review is `aria-disabled` with "Load the new commits first", never opens and sends nothing. After Load new commits the bar says the comments were written on aaa1111 and Submit says "Move your comments to these commits first". Move sends `github.pr.pendingReview.repin` with `bbb2222`, the notice goes and Submit works again.
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 a push blocks the pending review until the new commits are loaded and the comments are moved to them`
+- Environment: Renderer suite (linkedom) with the production detail view (its #1317 head pin) and a fake bridge.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1342l"></a>
+#### MUS-SPEC-08-1342L: A failed read of the changes says so and recovers
+
+- Precondition: PR #7 opened on its Code tab while the files read fails with "GitHub is having trouble right now. Try again shortly.".
+- Action: Read the error; press Retry once the read works.
+- Expected result: The tab says "Couldn’t load the changes" with the host’s reason, Retry and Open on GitHub; Retry shows the files.
+- Test: `packages/agent-app/tests/pr-code-tab-dom.tsx::#1331 a failed read of the changes says so with Retry and Open on GitHub, and Retry recovers`
+- Environment: Renderer suite (linkedom) with the production components and a fake bridge.
+- Known gaps: A rate limit reads as the host’s own words, without a reset time of its own.
 - Evidence: UNVERIFIED

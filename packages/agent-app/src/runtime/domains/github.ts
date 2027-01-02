@@ -7,6 +7,11 @@ import type {PullRequestActor, PullRequestLabel} from '../../shared/domains/gith
 import {forgeFor} from '../forge/index.ts';
 import {unsupported} from '../forge/common.ts';
 import {resetPullRequestCache} from '../git-local.ts';
+import {PullRequestReviewStore} from '../pull-request-review-store.ts';
+import {
+  addPendingComment, discardPendingReview, filesViewed, listCommitFiles, listPullCommits, pendingReview, removePendingComment, repinPendingReview,
+  setFilesViewed, submitPendingReview,
+} from '../github-pr-code.ts';
 import type {DomainContext, DomainModule} from './types.ts';
 
 /** Pull request domain. Handlers are keyed by the command names in shared/domains/github-protocol.ts; the names say
@@ -48,6 +53,14 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     return {folderId: target.id, path, issues: forge.issues ?? unsupportedIssues(forge.kind)};
   };
   const text = (value: unknown) => typeof value === 'string' ? value : undefined;
+  // #1331 part 6: the Code tab's Viewed marks and pending review, kept in the runtime database.
+  const reviews = new PullRequestReviewStore(() => context.db());
+  /** The Code tab's scope picker, Viewed marks and pending review are GitHub-only for now. */
+  const onGitHub = async (input: Record<string, unknown>) => {
+    const {path, forge} = await at(input);
+    if (forge.kind !== 'github') throw new Error('The Code tab’s commits, Viewed marks and pending reviews are GitHub-only for now.');
+    return path;
+  };
   return {handlers: {
     'github.issue.search': async input => searchIssuesAcrossForges(await many(input.folderIds), {
       folderIds: [], state: input.state === 'closed' || input.state === 'all' ? input.state : 'open',
@@ -180,5 +193,16 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       const worktree = await context.invoke('git.worktree.create', {folderId: target.id, branch: head.branch, ...(head.exists ? {} : {base: head.sha})});
       return {mode: 'worktree' as const, branch: worktree.branch, folderId: worktree.folder.id, path: worktree.path};
     },
+    // #1331 part 6: the Code tab.
+    'github.pr.commits': async input => listPullCommits(await onGitHub(input), input.number, input.headSha, refresh(input)),
+    'github.pr.commitFiles': async input => listCommitFiles(await onGitHub(input), input.number, input.sha, refresh(input)),
+    'github.pr.viewed': async input => filesViewed(reviews, await onGitHub(input), input.number, input.headSha),
+    'github.pr.setViewed': async input => setFilesViewed(reviews, await onGitHub(input), input.number, input.headSha, input.files),
+    'github.pr.pendingReview': async input => pendingReview(reviews, await onGitHub(input), input.number),
+    'github.pr.pendingReview.add': async input => addPendingComment(reviews, await onGitHub(input), input.number, input.headSha, input),
+    'github.pr.pendingReview.remove': async input => removePendingComment(reviews, await onGitHub(input), input.number, input.id),
+    'github.pr.pendingReview.discard': async input => discardPendingReview(reviews, await onGitHub(input), input.number),
+    'github.pr.pendingReview.repin': async input => repinPendingReview(reviews, await onGitHub(input), input.number, input.headSha),
+    'github.pr.pendingReview.submit': async input => submitPendingReview(reviews, await onGitHub(input), input.number, {event: input.event, body: input.body, expectedHeadSha: input.expectedHeadSha}),
   }};
 }

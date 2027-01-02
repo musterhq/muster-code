@@ -186,7 +186,7 @@ function PullFile({folderId, pr, file, byLine, outdated, onThreadsChanged, bulk,
   </section>;
 }
 
-function ReviewThread({folderId, number, thread, onChanged}: {folderId: string; number: number; thread: GitHubReviewThread; onChanged: () => void}): React.ReactElement {
+export function ReviewThread({folderId, number, thread, onChanged}: {folderId: string; number: number; thread: GitHubReviewThread; onChanged: () => void}): React.ReactElement {
   const [expanded, setExpanded] = useState(!thread.isResolved);
   const [reply, setReply] = useState(''), [replying, setReplying] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');

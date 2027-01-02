@@ -235,7 +235,8 @@ const handlers = {
   'computer.permissions': () => ({platform: 'darwin', accessibility: 'granted', screen: 'granted'}),
   'computer.control': ({chatId, owner}) => { setTimeout(() => emit({type: 'computerControl', chatId, owner}), 0); return {chatId, owner}; },
   'settings.terminalShells': () => ({shells: [{id: 'zsh', label: 'zsh', path: '/bin/zsh'}, {id: 'bash', label: 'bash', path: '/bin/bash'}], selected: {file: '/bin/zsh'}}),
-  'github.pr.checks': () => ({headSha: commits[0].sha, items: [], summary: {passed: 4, failed: 0, pending: 1, skipped: 0}}),
+  // With the `pulls` fixture on, its PR #42 answers (see below).
+  'github.pr.checks': (input) => pullsChecks ? pullsChecks(input) : ({headSha: commits[0].sha, items: [], summary: {passed: 4, failed: 0, pending: 1, skipped: 0}}),
   // #1331 part 5: the pull request Timeline's activity and the pickers' candidates always answer an object in the runtime.
   'github.pr.activity': () => ({events: [], truncated: false}),
   'github.pr.candidates': () => ({labels: [], reviewers: [], truncated: false}),
@@ -500,6 +501,63 @@ if (OPTS.devices) {
     const data = new Uint8Array(await (await draw()).arrayBuffer());
     for (let i = 0; i < count; i++) { for (const listener of [...frameListeners]) listener({deviceId: pick.id, codec: 'jpeg', key: true, data}); await new Promise(r => setTimeout(r, 1000 / fps)); }
   };
+}
+// #1331 pull request screens (local shots only): a fictional GitHub for taskboard's PR #42, answered only when a shot sets
+// `pulls`. It keeps Viewed marks and the pending review the way the runtime does, so the Code tab reads them back.
+// Options: {own, viewed: {path: 'viewed'|'changed'}, pending: [{path, line, side, startLine?, body}], moved: true (comments on
+// an older head), filesFail and submitFail: the host's refusal}.
+let pullsChecks = null;
+if (OPTS.pulls) {
+  const P = OPTS.pulls === true ? {} : OPTS.pulls;
+  const reviewed = 'c41f2a9e7b0d3c5a8e6f1b2d4c7a9e0f3b5d8c1a', newer = 'e93b7d1c5a2f8e4b6d0c9a3f7e1b5d2c8a6f4e0b';
+  // `window.__shotPush()` moves GitHub's head after the page loaded, as a push by someone else would.
+  let pushed = false; window.__shotPush = () => { pushed = true; };
+  const latest = () => pushed || P.moved ? newer : reviewed;
+  const prFiles = edited.map(path => ({path, status: files[path].before ? 'modified' : 'added', additions: (patches[path].match(/^\+(?!\+\+)/gm) ?? []).length, deletions: (patches[path].match(/^-(?!--)/gm) ?? []).length,
+    sha: blob(text(path)), patch: patches[path].replace(/^(?:---|\+\+\+)[^\n]*\n/gm, '')}));
+  const marks = new Map(Object.entries(P.viewed ?? {}).map(([path, state]) => [path, state === 'viewed' ? blob(text(path)) : 'an-older-blob']));
+  let pending = {headSha: P.pending?.length ? reviewed : null, comments: (P.pending ?? []).map((comment, i) => ({id: `pc${i}`, createdAt: ago(5 - i), ...comment}))};
+  const viewedAnswer = (headSha) => ({headSha, files: prFiles.filter(file => marks.has(file.path)).map(file => ({path: file.path, state: marks.get(file.path) === file.sha ? 'viewed' : 'changed'}))});
+  const pull = () => ({number: 42, nodeId: 'PR_42', title: 'Add due-date reminders to tasks', body: 'Tasks get an optional due date. A job reminds the assignee once, an hour before it is due.\n\n- `dueAt` on the task model\n- reminder job on a one-minute tick\n- due badge on the task card',
+    url: 'https://github.com/taskboard/taskboard/pull/42', state: 'open', draft: false, author: P.own ? 'alex' : 'sam-lee', headRef: 'feature/due-dates', headSha: latest(), baseRef: 'main',
+    mergeable: true, mergeableState: 'clean', additions: prFiles.reduce((n, f) => n + f.additions, 0), deletions: prFiles.reduce((n, f) => n + f.deletions, 0), changedFiles: prFiles.length, commits: 3,
+    labels: ['feature'], requestedReviewers: ['alex'], createdAt: ago(60 * 26), updatedAt: ago(40), headRepo: 'taskboard/taskboard', autoMerge: null, behindBy: 0,
+    viewerPermissions: {merge: true, write: true, triage: true}, capabilities: {mergeMethods: ['merge', 'squash', 'rebase'], autoMerge: false, updateBranch: true, deleteBranch: true}});
+  const commitList = [
+    {sha: 'a17c3e5b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c', subject: 'Add dueAt to the task model', author: 'sam-lee', committedAt: ago(60 * 26)},
+    {sha: 'b28d4f6a0c3e5b7d9f1a2c4e6b8d0f3a5c7e9b1d', subject: 'Remind assignees an hour before a task is due', author: 'sam-lee', committedAt: ago(60 * 25)},
+    {sha: reviewed, subject: 'Show a due badge on the task card', author: 'sam-lee', committedAt: ago(60 * 24)},
+  ];
+  const row = {folderId: 'f-taskboard', host: 'github.com', repository: 'taskboard/taskboard', number: 42, title: pull().title, url: pull().url, state: 'open', isDraft: false, mergeability: 'mergeable', reviewDecision: 'review-required', checksState: 'passing',
+    createdAt: ago(60 * 26), updatedAt: ago(40), additions: pull().additions, deletions: pull().deletions, author: {login: pull().author, avatarUrl: null}, labels: [{name: 'feature', color: '0e8a16'}], viewerReviewRequested: !P.own, viewerDidAuthor: !!P.own, headBranch: 'feature/due-dates', baseBranch: 'main'};
+  pullsChecks = ({headSha}) => ({headSha: headSha ?? latest(), items: [
+      {id: 'c1', name: 'test', kind: 'check', status: 'completed', conclusion: 'success', durationMs: 94000},
+      {id: 'c2', name: 'lint', kind: 'check', status: 'completed', conclusion: 'success', durationMs: 31000},
+      {id: 'c3', name: 'typecheck', kind: 'check', status: 'completed', conclusion: 'success', durationMs: 48000}], summary: {passed: 3, failed: 0, pending: 0, skipped: 0}});
+  Object.assign(handlers, {
+    'github.pr.search': () => ({rows: [row], cursors: {}, errors: [], openOnly: [], viewers: {'github.com': 'alex'}}),
+    'github.repo.labels': () => ({labels: [{name: 'feature', color: '0e8a16'}]}),
+    'github.repo.authors': () => ({authors: []}),
+    'github.repo': ({viewer}) => ({nameWithOwner: 'taskboard/taskboard', url: 'https://github.com/taskboard/taskboard', defaultBranch: 'main', mergeMethods: ['merge', 'squash', 'rebase'], viewerCanPush: true, forge: 'github', viewerPermissions: {merge: true, write: true, triage: true}, ...(viewer ? {viewerLogin: 'alex'} : {})}),
+    'github.pr.get': () => pull(),
+    'github.pr.mergeRules': () => ({requiresConversationResolution: false, unresolvedThreads: 0, unresolvedThreadsBlockMerge: false}),
+    'github.pr.conversation': () => ({comments: [], reviews: []}),
+    'github.pr.threads': () => ({items: []}),
+    'github.pr.files': ({headSha}) => { if (P.filesFail) throw new Error(`github.pr.files: GitHubError: ${P.filesFail}`); return {headSha: headSha ?? latest(), items: prFiles, truncated: false}; },
+    'github.pr.commits': ({headSha}) => ({headSha, items: commitList, truncated: false}),
+    'github.pr.commitFiles': ({sha}) => ({headSha: sha, items: prFiles.slice(0, 1), truncated: false}),
+    'github.pr.viewed': ({headSha}) => viewedAnswer(headSha),
+    'github.pr.setViewed': ({headSha, files: presses}) => { for (const press of presses) { if (press.viewed) marks.set(press.path, prFiles.find(file => file.path === press.path).sha); else marks.delete(press.path); } return viewedAnswer(headSha); },
+    'github.pr.pendingReview': () => pending,
+    'github.pr.pendingReview.add': ({folderId: _f, number: _n, headSha, ...comment}) => { pending = {headSha, comments: [...pending.comments, {id: `pc${pending.comments.length + 9}`, createdAt: ago(0), ...comment}]}; return pending; },
+    'github.pr.pendingReview.remove': ({id}) => { const comments = pending.comments.filter(comment => comment.id !== id); pending = {headSha: comments.length ? pending.headSha : null, comments}; return pending; },
+    'github.pr.pendingReview.discard': () => (pending = {headSha: null, comments: []}),
+    'github.pr.pendingReview.repin': ({headSha}) => (pending = {...pending, headSha}),
+    'github.pr.pendingReview.submit': () => { if (P.submitFail) throw new Error(`github.pr.pendingReview.submit: GitHubError: ${P.submitFail}`); pending = {headSha: null, comments: []}; return {ok: true}; },
+    'github.pr.reviewComment': () => ({ok: true}),
+    'chat.links.byTarget': () => [],
+    'chat.links.list': () => [],
+  });
 }
 window.__mockHandlers = handlers;
 

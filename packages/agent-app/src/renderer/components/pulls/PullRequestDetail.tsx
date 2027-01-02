@@ -32,10 +32,11 @@ import {PrStateIcon, ReviewStatePill} from '../GitStatus';
 import {ResourceState} from '../ResourceState';
 import {cleanIpcError} from '../resourceErrors';
 import {Tip} from '../Tooltip';
-import {ChecksSection, ConversationSection, FilesSection, Markdown, useQuery} from './PullRequestSections';
+import {ChecksSection, ConversationSection, Markdown, useQuery} from './PullRequestSections';
 import {PullRequestComposer} from './PullRequestComposer';
 import {PullRequestLabelPicker, PullRequestReviewerPicker} from './PullRequestPickers';
 import {PullRequestTimeline, TimelineOrderToggle, readTimelineOrder, saveTimelineOrder, type TimelineOrder} from './PullRequestTimeline';
+import {PullRequestCodeTab} from './PullRequestCodeTab';
 import {PullRequestActionsMenu} from './PullRequestActionsMenu';
 import {PullRequestChecksPopover} from './PullRequestChecksPopover';
 import {
@@ -135,6 +136,9 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
   // A checks read refreshes the head on the server: when it reports a newer head than the one shown, re-read the PR.
   const checksHead = checks.value?.headSha, prHead = pr.value?.headSha, reloadPrHead = pr.reload;
   useEffect(() => { if (!pinnedHead && checksHead && prHead && checksHead !== prHead) void reloadPrHead(); }, [pinnedHead, checksHead, prHead, reloadPrHead]);
+  // A refresh can read the checks before a push is pinned, so they describe the newer head: read the reviewed head's again.
+  const reloadPinnedChecks = checks.reload;
+  useEffect(() => { if (pinnedHead && checksHead && checksHead !== pinnedHead) void reloadPinnedChecks(); }, [pinnedHead, checksHead, reloadPinnedChecks]);
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     try { await Promise.all([pr.reload(), checks.reload(), rules.reload(), conversation.reload(), threads.reload(), activity.reload()]); } finally { setRefreshing(false); }
@@ -399,7 +403,8 @@ export function PullRequestDetail(props: PullRequestDetailProps): React.ReactEle
       </div>}
       {tab === 'timeline' && <div className="prd-timeline"><PullRequestTimeline folderId={folderId} pr={shown} conversation={conversation} threads={threads} activity={activity}
         order={timelineOrder} terms={terms} onThreadsChanged={() => void Promise.all([threads.reload(), rules.reload()])}/></div>}
-      {tab === 'code' && <div className="prd-code"><FilesSection key={shown.headSha} folderId={folderId} pr={shown} terms={terms} threadsSupported={features.reviewThreads}/></div>}
+      {tab === 'code' && <div className="prd-code"><PullRequestCodeTab key={shown.headSha} folderId={folderId} pr={shown} terms={terms} github={github} threadsSupported={features.reviewThreads}
+        own={own} {...(newHead ? {newHead} : {})} onLoadNewCommits={() => setReviewed(pr.value)} onReviewed={() => void refreshAll()} onFailure={toasts.fail}/></div>}
     </div>
     <PullRequestComposer key={pullRequestKey} folderId={folderId} number={number} headSha={shown.headSha} newHead={newHead} own={own} reviews={open && features.reviews}
       terms={terms} openReviewRequest={openReviewRequest} onCommented={() => void Promise.all([conversation.reload(), activity.reload()])}

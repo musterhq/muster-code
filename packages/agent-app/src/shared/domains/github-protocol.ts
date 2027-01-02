@@ -71,6 +71,8 @@ export interface GitHubPullFile {
   additions:number; deletions:number;
   /** Unified hunks for this file; absent for binary or very large diffs. */
   patch?:string;
+  /** #1331: the file's blob at this head, as GitHub reports it; a Viewed mark resets when it changes. */
+  sha?:string;
 }
 export interface GitHubPullFiles {headSha:string; items:GitHubPullFile[]; truncated:boolean}
 
@@ -259,6 +261,19 @@ export interface IssueDetail {
   states:IssueState[];
 }
 export interface IssueCandidates {labels:PullRequestLabel[]; assignees:PullRequestActor[]; truncated:boolean}
+// #1331 part 6: the Code tab. Its scope picker (all changes or one commit), Viewed marks kept in the runtime, and line
+// comments batched into one pending review, also kept in the runtime so they survive a reload.
+export interface GitHubPullCommit {sha:string; subject:string; author:string; committedAt:string}
+/** The commits of the pull request up to the head shown, oldest first. `truncated`: GitHub lists at most 250. */
+export interface GitHubPullCommits {headSha:string; items:GitHubPullCommit[]; truncated:boolean}
+/** `changed`: the file was marked viewed, then a newer commit changed it. */
+export type GitHubFileViewedState = 'viewed'|'changed';
+export interface GitHubFilesViewed {headSha:string; files:{path:string; state:GitHubFileViewedState}[]}
+export type GitHubDiffSide = 'LEFT'|'RIGHT';
+/** One pending line comment. `startLine` makes it a range that ends at `line`. */
+export interface GitHubPendingComment {id:string; path:string; line:number; side:GitHubDiffSide; startLine?:number; startSide?:GitHubDiffSide; body:string; createdAt:string}
+/** The pending review of one pull request: the head its comments were written on, and the comments. */
+export interface GitHubPendingReview {headSha:string|null; comments:GitHubPendingComment[]}
 
 // ---------------------------------------------------------------------------
 // #1331 part 5: the pull request Timeline's activity, and the reviewer and label pickers. Shapes ported from an
@@ -345,6 +360,23 @@ export interface GitHubCommands {
   'github.pr.labels': {input:{folderId:string; number:number; labels:string[]}; output:{labels:PullRequestLabel[]}};
   /** Takes back review requests from people (`login`) or teams (`org/slug`). */
   'github.pr.removeReviewers': {input:{folderId:string; number:number; reviewers:string[]}; output:GitHubPullRequest};
+  // #1331 part 6: the Code tab.
+  /** The commits up to `headSha` (the head shown), for the scope picker. */
+  'github.pr.commits': {input:{folderId:string; number:number; headSha?:string; refresh?:boolean}; output:GitHubPullCommits};
+  /** The files one commit changed. A commit never changes, so its read is kept for ten minutes. */
+  'github.pr.commitFiles': {input:{folderId:string; number:number; sha:string; refresh?:boolean}; output:GitHubPullFiles};
+  /** Which files of `headSha`'s change are marked viewed, and which changed since. Kept in the runtime, not on GitHub. */
+  'github.pr.viewed': {input:{folderId:string; number:number; headSha:string}; output:GitHubFilesViewed};
+  'github.pr.setViewed': {input:{folderId:string; number:number; headSha:string; files:{path:string; viewed:boolean}[]}; output:GitHubFilesViewed};
+  'github.pr.pendingReview': {input:{folderId:string; number:number}; output:GitHubPendingReview};
+  /** Adds a line comment written on `headSha`; refused while the pending comments are on another head. */
+  'github.pr.pendingReview.add': {input:{folderId:string; number:number; headSha:string; path:string; line:number; side:GitHubDiffSide; startLine?:number; startSide?:GitHubDiffSide; body:string}; output:GitHubPendingReview};
+  'github.pr.pendingReview.remove': {input:{folderId:string; number:number; id:string}; output:GitHubPendingReview};
+  'github.pr.pendingReview.discard': {input:{folderId:string; number:number}; output:GitHubPendingReview};
+  /** Moves the pending comments to a newer head the person has loaded. */
+  'github.pr.pendingReview.repin': {input:{folderId:string; number:number; headSha:string}; output:GitHubPendingReview};
+  /** Sends every pending comment in one review on `expectedHeadSha`; refused when the head moved past it. */
+  'github.pr.pendingReview.submit': {input:{folderId:string; number:number; event:GitHubReviewEvent; body?:string; expectedHeadSha:string}; output:{ok:true}};
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
@@ -358,4 +390,7 @@ export const GITHUB_COMMANDS = {
   'github.pr.update': true, 'github.pr.convertToDraft': true, 'github.pr.updateBranch': true, 'github.pr.deleteBranch': true,
   'github.pr.autoMerge': true, 'github.pr.mergeRules': true, 'github.pr.checkout': true,
   'github.pr.activity': true, 'github.pr.candidates': true, 'github.pr.labels': true, 'github.pr.removeReviewers': true,
+  'github.pr.commits': true, 'github.pr.commitFiles': true, 'github.pr.viewed': true, 'github.pr.setViewed': true, 'github.pr.pendingReview': true,
+  'github.pr.pendingReview.add': true, 'github.pr.pendingReview.remove': true, 'github.pr.pendingReview.discard': true,
+  'github.pr.pendingReview.repin': true, 'github.pr.pendingReview.submit': true,
 } as const satisfies Record<keyof GitHubCommands, true>;
