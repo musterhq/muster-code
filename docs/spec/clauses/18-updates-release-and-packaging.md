@@ -33,7 +33,7 @@ Boundaries:
 | [MUS-SPEC-18-1219A](18-updates-release-and-packaging.md#mus-spec-18-1219a) | Auto release starts from any run that finds every required CI workflow finished green on the main tip, and never for a commit whose version is already tagged. | [`the automatic release starts once every required CI workflow finished green, from any run that sees it`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
 | [MUS-SPEC-18-1219B](18-updates-release-and-packaging.md#mus-spec-18-1219b) | The release gate waits up to 60 minutes inside a longer job limit, the tag step keeps a tag already at the commit and refuses one elsewhere, and publishing overwrites same-named files. | [`the release gate waits longer than CI takes and the tag and publish steps can run twice`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
 | [MUS-SPEC-18-1219C](18-updates-release-and-packaging.md#mus-spec-18-1219c) | Windows CI builds only the NSIS installer with electron-builder and makes the portable zip with the same script as the release. | [`Windows CI packages exactly what the release packages`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
-| [MUS-SPEC-18-1219D](18-updates-release-and-packaging.md#mus-spec-18-1219d) | The macOS unit tests run on three runners, each test file runs exactly once, the once-only checks run on one runner, and verify still needs every runner. | [`the macOS unit tests run in three shards and every test file runs exactly once`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
+| [MUS-SPEC-18-1219D](18-updates-release-and-packaging.md#mus-spec-18-1219d) | The macOS unit tests run on two runners, each test file runs exactly once, the once-only checks run on one runner, and verify still needs every runner. | [`the macOS unit tests run in two shards and every test file runs exactly once`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
 | [MUS-SPEC-18-1219E](18-updates-release-and-packaging.md#mus-spec-18-1219e) | Every job that installs the app caches the Electron download (and the packaging jobs the electron-builder downloads) keyed on the locked versions, or skips the download; the npm cache covers every lockfile a job installs. | [`every job that installs the app caches its downloads`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
 
 ### Updates wait for running work
@@ -264,12 +264,12 @@ These cases read the workflow files and run the workflows' own shell steps again
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
 
 <a id="mus-spec-18-1219d"></a>
-#### MUS-SPEC-18-1219D: the macOS unit tests run in three shards and every test file runs exactly once
+#### MUS-SPEC-18-1219D: the macOS unit tests run in two shards and every test file runs exactly once
 
 - Precondition: The macOS job of "Muster Agent CI" and the app's `test` and `test:shard` scripts.
 - Action: Read the job's matrix and steps. Run the `test:shard` command line for each shard over a folder of small test files.
-- Expected result: The job runs on shards 1 to 3 and passes `<shard>/<total>` to `npm run test:shard`. `test:shard` is the `test` command with `--test-shard` placed before `--test`, so the same files are split. Across the shards every file runs exactly once. The spec, typecheck and router checks run only on shard 1. verify still needs `macos-tests`, so a failed or cancelled shard fails it.
-- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the macOS unit tests run in three shards and every test file runs exactly once`
+- Expected result: The job runs on shards 1 and 2 and passes `<shard>/<total>` to `npm run test:shard`. `test:shard` is the `test` command with `--test-shard` placed before `--test`, so the same files are split. Across the shards every file runs exactly once. The spec, typecheck and router checks run only on shard 1. verify still needs `macos-tests`, so a failed or cancelled shard fails it.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the macOS unit tests run in two shards and every test file runs exactly once`
 - Environment: Node test runner; small generated test files in a temporary folder.
 - Known gaps: How long each shard takes depends on which files land on it; the split is by file order, not by measured time.
 - Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
