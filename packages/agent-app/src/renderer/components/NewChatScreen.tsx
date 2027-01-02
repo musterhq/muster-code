@@ -15,7 +15,7 @@ import {useStore} from '../useStore';
 import {AttachmentStrip,type ComposerAttachment} from './AttachmentStrip';
 import {baseFileName,buildAddRows,buildMentionRows,buildSlashRows,ComposerMenuList,connectorEntries,firstRow,nextRow,pluginLabel,skillLabel,skillUsable,type MenuRow} from './ComposerMenu';
 import {ChipMirror} from './ComposerTokens';
-import {ALT_ENTER,MOD_ENTER,mentionProjectFor,projectAgentRows,seedChatEffort,taggedRecipients,useMentionEntries,useProjectAgents} from './Composer';
+import {ALT_ENTER,MOD_ENTER,agentRows,mentionProjectFor,projectAgentRows,seedChatEffort,sendToNamedAgents,taggedNamedAgents,taggedRecipients,useClaudeAgents,useMentionEntries,useNamedAgents,useProjectAgents,type NamedAgent} from './Composer';
 import type {ProjectMember} from '../../shared/domains/project-team-protocol';
 import {CaptureSourcePicker,type CaptureResult} from './CaptureSourcePicker';
 import {accessibilityAttachment} from '../captureRegion';
@@ -167,6 +167,11 @@ export function NewChatScreen():React.ReactElement {
   const roster=useProjectAgents(mentionProject);
   const [tags,setTags]=useState<{member:ProjectMember}[]>([]);
   const recipients=mentionProjectFor(draftProject,folderId)?taggedRecipients(tags,text,draftProject?.id):[];
+  // #1372: every draft's @ menu lists the user's named agents and the target folder's Claude Code agent types.
+  const namedAgents=useNamedAgents();
+  const claudeAgents=useClaudeAgents(folderId,Boolean(mention));
+  const [namedTags,setNamedTags]=useState<NamedAgent[]>([]);
+  const namedRecipients=taggedNamedAgents(namedTags,text);
   /** A retried team message reuses its requestId, so a reply lost after it landed never sends it twice. */
   const teamAttempt=useRef<{key:string;chatId:string;requestId:string}|null>(null);
 
@@ -309,7 +314,11 @@ export function NewChatScreen():React.ReactElement {
     setTags(prev=>[...prev.filter(t=>t.member.id!==member.id),{member}]);
     setToolMenu(null);setDismissed(null);
     replaceRange(mention.start,caret,'@'+member.name+' ');
-  }),...buildMentionRows({
+  }),...agentRows(namedAgents,claudeAgents,mention.query,agent=>{
+    setNamedTags(prev=>[...prev.filter(t=>t.id!==agent.id),agent]);
+    setToolMenu(null);setDismissed(null);
+    replaceRange(mention.start,caret,'@'+agent.title+' ');
+  },agent=>{setToolMenu(null);setDismissed(null);replaceRange(mention.start,caret,'@agent-'+agent.name+' ');}),...buildMentionRows({
     query:mention.query,files:mentionEntries.entries??[],plugins,
     onFile:entry=>insertChip({token:chipToken(entry.kind==='directory'?'folder':'file',entry.path),kind:entry.kind==='directory'?'folder':'file',id:entry.path,label:baseFileName(entry.path)},mentionRange!),
     onPlugin:plugin=>insertChip(pluginChip(plugin),mentionRange!),
@@ -397,6 +406,8 @@ export function NewChatScreen():React.ReactElement {
     // #1275 (I-10): a message that names a project agent goes to that agent as a team message, as in a project chat
     // (the agents run on their own models, so this comes before the connect-a-model check, as it does there).
     if(draftProject&&recipients.length){void sendTeamMessage(target,draftProject.id,text,recipients.map(t=>t.member.id));return;}
+    // #1372: a message that names one of the user's agents goes to that agent, as a message typed in its chat would.
+    if(namedRecipients.length){void sendNamed(text);return;}
     // R9: with no model connected, point at the connect actions instead of creating a chat that cannot run.
     if(noProvider){setConnectAsk(true);return;}
     // CHAT-17: retrying the same background message reuses the chat (and requestId) its failed attempt created. If that
@@ -474,6 +485,15 @@ export function NewChatScreen():React.ReactElement {
       sendMessage(at,text,extras,at===id?attachmentIds:[]));
     reset();
     focusComposer();
+  };
+  const sendNamed=async(text:string)=>{
+    if(attachments.length||chips.length){setStartError('Send agent mentions separately from files and tools.');return;}
+    setStartError('');setStarting(true);
+    try{
+      if(!await sendToNamedAgents(namedRecipients,text)){if(mounted.current)setStarting(false);return;}
+    }catch(cause){if(mounted.current){setStarting(false);setStartError(cause instanceof Error?cause.message:String(cause));}notifyError(cause);return;}
+    setNewChatText('');closeNewChat();
+    if(mounted.current){setNamedTags([]);setStarting(false);}
   };
   /** The project chat is made (or an unused one reused) first, then the message goes to the named agents. */
   const sendTeamMessage=async(target:{folderId?:string;projectId?:string},projectId:string,text:string,memberIds:string[])=>{

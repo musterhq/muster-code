@@ -81,6 +81,8 @@ export interface PendingQuestion { id: string; header: string; question: string;
 export interface PendingQuestionData { method: 'item/tool/requestUserInput'; questions: PendingQuestion[]; expiresAt?: string; expiredReason?: 'restart' | 'timeout' | 'stale'; reaskedAt?: string;
   /** ask_user: the run did not wait; it continued with `defaultAnswer`, and a later answer is delivered as a steer or the next turn. */
   nonBlocking?: true; defaultAnswer?: string; delivered?: 'steered' | 'sent' | 'queued'; answerDeliveryError?: 'refused' | 'uncertain' }
+/** #1372: a Claude Code agent type (`.claude/agents/<name>.md`); `@agent-<name>` in a message asks Claude Code to use it. */
+export interface ClaudeAgentType { name: string; description?: string }
 export interface TimelineItem { id: string; chatId: string; kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'notice'; text: string; status?: string; createdAt: string; data?: Record<string, unknown> }
 /** `data` of an approval item. `kind` picks the card body; every field is optional because providers omit them. */
 export interface ApprovalData { method: string; kind: 'command' | 'fileChange' | 'mcp'; command?: string; cwd?: string; reason?: string; diff?: Array<{path: string; diff?: string; kind?: string}>; server?: string; tool?: string; args?: string; expiredReason?: 'restart' | 'timeout' | 'stale'; /** ISO deadline stored with the request; whether it has expired is decided at read time. */ expiresAt?: string; /** Set once the user asked the agent again after it expired. */ reaskedAt?: string; /** R5: the command would stop a process the user started; never approvable for the whole session. */ protectsUserProcess?: boolean }
@@ -404,6 +406,8 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'providers.reveal': { input: {id: string}; output: {identity: string} };
   'chat.contextTelemetry': { input: {id: string}; output: ContextTelemetry };
   'plugins.list': { input: { folderPaths?: string[] }; output: SkillEntry[] };
+  /** #1372: the Claude Code agent types a folder defines in `.claude/agents`, for the @ menu. */
+  'claudeAgents.list': { input: { folderId: string }; output: ClaudeAgentType[] };
   'plugins.inventory': { input: undefined; output: PluginEntry[] };
   /** Writes ~/.codex/skills/<slug>/SKILL.md (+ agents/openai.yaml). Refuses to replace an existing skill unless `overwrite`. */
   'skills.create': { input: { name: string; description: string; body: string; overwrite?: boolean }; output: { id: string; slug: string; path: string; replaced: boolean } };

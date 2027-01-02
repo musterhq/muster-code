@@ -19,6 +19,10 @@ Boundaries:
 | [MUS-SPEC-01-1369B](01-chat-and-composer.md#mus-spec-01-1369b) | When that send fails, the runtime keeps the image staged and the new chat's composer still shows its one tile. | [`an image from a New chat send that fails stays in the new chat composer`](../../../packages/agent-app/tests/new-chat-attachments-1369-dom.tsx) |
 | [MUS-SPEC-01-1275A](01-chat-and-composer.md#mus-spec-01-1275a) | The draft lists the active project agents under "Project agents", above Files, and the typed name filters them. | [`a fresh New chat draft in a project lists the project agents in the @ menu, above its files`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
 | [MUS-SPEC-01-1275B](01-chat-and-composer.md#mus-spec-01-1275b) | Picking an agent and sending creates the project chat, sends one team message to that agent with the typed text, sends no plain chat message, and opens the chat. | [`picking an agent in the New chat draft and sending makes the project chat and sends a team message to that agent`](../../../packages/agent-app/tests/new-chat-agents-1275-dom.tsx) |
+| [MUS-SPEC-01-1372A](01-chat-and-composer.md#mus-spec-01-1372a) | In a New chat aimed at the shop-demo folder (no Project), @ lists "Agents": Mira and code-reviewer (the archived agent is left out), above Files, and no Project agents; "@rev" filters to code-reviewer; picking it writes "@agent-code-reviewer ". | [`#1372 the New chat @ menu lists the user's agents and the folder's Claude Code agent types outside a Project`](../../../packages/agent-app/tests/agent-mentions-1372-dom.tsx) |
+| [MUS-SPEC-01-1372B](01-chat-and-composer.md#mus-spec-01-1372b) | Picking Mira writes "@Mira "; sending "@Mira check the shop checkout flow" makes one chat.send to the chat mira with that text, no chat.create and no team message; Mira opens and the draft closes. | [`#1372 picking one of the user's agents in New chat outside a Project and sending starts that agent with the message`](../../../packages/agent-app/tests/agent-mentions-1372-dom.tsx) |
+| [MUS-SPEC-01-1372C](01-chat-and-composer.md#mus-spec-01-1372c) | In a folder chat, @ lists Agents Mira and code-reviewer and no Project agents; picking Mira and sending "@Mira summarise this chat" sends exactly that to mira and opens it. | [`#1372 a folder chat's @ menu lists the user's agents and the folder's Claude Code agent types, and a picked agent gets the message`](../../../packages/agent-app/tests/agent-mentions-1372-dom.tsx) |
+| [MUS-SPEC-01-1372D](01-chat-and-composer.md#mus-spec-01-1372d) | In a Project chat, @ lists Project agents (Lead) above Agents (Mira and the project folder's planner). | [`#1372 a Project chat's @ menu keeps its Project agents and also lists the user's agents and the folder's agent types`](../../../packages/agent-app/tests/agent-mentions-1372-dom.tsx) |
 | [MUS-SPEC-01-978A](01-chat-and-composer.md#mus-spec-01-978a) | System scrollbars preserve alignment. | [`a reserved scrollbar keeps the reply aligned with the draft`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-974A](01-chat-and-composer.md#mus-spec-01-974a) | Refresh the checkout warning as runs settle. | [`the checkout warning follows the current run and waits for confirmation when the checkout becomes free`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-950A](01-chat-and-composer.md#mus-spec-01-950a) | A split header keeps its title and primary actions. | [`compact headers prioritize the title while keeping the conversation menu`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
@@ -514,6 +518,52 @@ Boundaries:
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the chat and composer share a reading column as the workspace resizes`
 - Environment: Headless Chrome with both desktop themes and reduced motion.
 - Known gaps: Synthetic chat and browser.
+- Evidence: UNVERIFIED
+
+### Agents in every draft's @ menu (#1372)
+
+<a id="mus-spec-01-1372a"></a>
+#### MUS-SPEC-01-1372A: The New chat @ menu lists the user's agents and the folder's Claude Code agent types
+
+- Precondition: The user has a named agent Mira (and an archived one); the shop-demo folder defines code-reviewer in .claude/agents; New chat is aimed at shop-demo, not a Project.
+- Action: Type @, then @rev, then pick code-reviewer.
+- Expected result: The menu's Agents section lists Mira and code-reviewer above Files, with no Project agents. Typing filters it. Picking the agent type writes @agent-code-reviewer, which asks Claude Code to use that agent.
+- Test: `packages/agent-app/tests/agent-mentions-1372-dom.tsx::#1372 the New chat @ menu lists the user's agents and the folder's Claude Code agent types outside a Project`
+- Environment: Renderer DOM suite (linkedom) with the real NewChatScreen and Composer and a stubbed bridge.
+- Known gaps: Whether Claude Code acts on @agent-<name> is the provider's behaviour and is not run here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1372b"></a>
+#### MUS-SPEC-01-1372B: Picking a named agent in New chat outside a Project starts that agent with the message
+
+- Precondition: As above.
+- Action: Pick Mira from the @ menu, type the message and send.
+- Expected result: The message goes to Mira's own chat as typed, the way a message typed there would; no new chat is made and no team message is sent; Mira's chat opens and the draft closes.
+- Test: `packages/agent-app/tests/agent-mentions-1372-dom.tsx::#1372 picking one of the user's agents in New chat outside a Project and sending starts that agent with the message`
+- Environment: Renderer DOM suite (linkedom) with the real NewChatScreen and Composer and a stubbed bridge.
+- Known gaps: Only the renderer: chat.send is answered by a stub.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1372c"></a>
+#### MUS-SPEC-01-1372C: A folder chat's @ menu lists the agents and a picked named agent gets the message
+
+- Precondition: An existing chat in shop-demo, not in a Project.
+- Action: Type @, pick Mira, type the message and send.
+- Expected result: The menu lists Mira and code-reviewer under Agents and no Project agents. The message goes to Mira's chat and it opens.
+- Test: `packages/agent-app/tests/agent-mentions-1372-dom.tsx::#1372 a folder chat's @ menu lists the user's agents and the folder's Claude Code agent types, and a picked agent gets the message`
+- Environment: Renderer DOM suite (linkedom) with the real NewChatScreen and Composer and a stubbed bridge.
+- Known gaps: Only the renderer: chat.send is answered by a stub.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1372d"></a>
+#### MUS-SPEC-01-1372D: A Project chat keeps its Project agents beside the other agents
+
+- Precondition: A chat in a Project whose folder defines planner; the Project has the agent Lead.
+- Action: Type @.
+- Expected result: Project agents lists Lead, above Agents, which lists Mira and planner. The team-message path for Project agents is unchanged.
+- Test: `packages/agent-app/tests/agent-mentions-1372-dom.tsx::#1372 a Project chat's @ menu keeps its Project agents and also lists the user's agents and the folder's agent types`
+- Environment: Renderer DOM suite (linkedom) with the real NewChatScreen and Composer and a stubbed bridge.
+- Known gaps: None known.
 - Evidence: UNVERIFIED
 
 ### Fast mode in the composer (#920)
