@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {startActiveInterval} from '../windowActivity';
 import {CircleAlert,ChevronRight} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
-import {announcements,createThrottledAnnouncer,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
+import {announcements,createThrottledAnnouncer,formatClock,formatDuration,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
 import './turn-status.css';
 
 /** Codex text shimmer for live labels; static under reduced motion (CSS). */
@@ -39,6 +39,16 @@ function WorkingLabel({status}:{status:ReturnType<typeof tailStatus>}) {
   const ref=useRef<HTMLSpanElement>(null),now=useVisibleNow(ref,status.kind==='retry');
   const label=status.kind==='retry'?retryLabel(status.retryAt,now):status.label;
   return <span ref={ref}><Shimmer active={status.kind!=='approval'}>{label}</Shimmer></span>;
+}
+
+/** #1371: the same working row after the turn ended, while the chat waits on background work it started:
+ *  "Waiting on sleep 45" and how long it has waited ("0:23"). */
+export function WaitingTail({label,since}:{label:string;since:string}) {
+  const ref=useRef<HTMLDivElement>(null),now=useVisibleNow(ref),start=time(since);
+  return <div ref={ref} className="working-tail is-waiting" role="status">
+    <span><Shimmer>{label}</Shimmer></span>
+    <span className="working-tail-time">· {formatClock(Number.isFinite(start)?Math.max(0,now-start):0)}</span>
+  </div>;
 }
 
 /** Live turn header (Codex "Working for 11m 31s" with a rule): ticks while on screen. */

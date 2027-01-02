@@ -56,6 +56,7 @@ export function createDomainHooks() {
   let remoteRouter: RemoteFolderRouter | undefined;
   let remoteAgent: RemoteAgentResolver | undefined;
   let sendData: ((chatId: string, requestId: string) => Record<string, unknown> | undefined) | undefined;
+  const sendDataAdded = new Set<(chatId: string, requestId: string) => Record<string, unknown> | undefined>();
   const add = <T>(set: Set<T>, fn: T) => { set.add(fn); return () => { set.delete(fn); }; };
   const hooks: DomainHooks = {
     addPromptContributor: fn => add(prompts, fn),
@@ -97,6 +98,7 @@ export function createDomainHooks() {
     setTakeover(control) { takeover = control; },
     onTakeover: fn => add(takeoverObservers, fn),
     setSendData(fn) { sendData = fn; },
+    addSendData: fn => add(sendDataAdded, fn),
     onAgentEvent: fn => add(agentEvents, fn),
   };
   return {
@@ -165,7 +167,9 @@ export function createDomainHooks() {
     },
     /** #44: extra data for a sent message's transcript row; a resolver that throws adds nothing. */
     sendData(chatId: string, requestId: string): Record<string, unknown> {
-      try { return sendData?.(chatId, requestId) ?? {}; } catch { return {}; }
+      const out: Record<string, unknown> = {};
+      for (const fn of [...sendDataAdded, ...(sendData ? [sendData] : [])]) { try { Object.assign(out, fn(chatId, requestId) ?? {}); } catch { /* a resolver that throws adds nothing */ } }
+      return out;
     },
     /** #44: synchronous fan-out of approval and question cards opening and closing; an observer that throws is skipped. */
     attention(event: AttentionChange): void {
