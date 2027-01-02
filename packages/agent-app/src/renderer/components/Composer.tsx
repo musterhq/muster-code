@@ -3,6 +3,7 @@ import {AgentPortrait} from './AgentPortrait';
 import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-team-protocol';
 import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Clock, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
+import { rememberModelPick } from '../lastModelPick';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_ATTACHED_SKILL_BYTES, REASONING_EFFORTS, type Chat, type FileEntry, type PluginEntry, type ClaudeAgentType, type Project, type QueuedMessage, type ReasoningEffort, type SkillEntry, type TimelineItem } from '../../shared/protocol';
 import { goalResumable } from '../../shared/domains/goals-protocol';
@@ -680,6 +681,9 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     setModelError(''); modelPending.current = true; setModelChanging(true);
     try {
       await invoke('chat.selectProvider', { id: chat.id, providerId, model });
+      // #1357: the next new chat opens on this model, with this chat's effort when the model offers it.
+      const picked = modelOptions.find(option => option.id === model && option.providerId === providerId);
+      rememberModelPick({ providerId, model, effort: storedEffort && (picked?.efforts ?? REASONING_EFFORTS).includes(storedEffort) ? storedEffort : undefined }, getState().settings['general.defaultModel']);
       if (request === modelRequest.current && currentDraft.current.chatId === chat.id) { setModelOpen(false); if (running) flash('Model applies to the next turn'); requestAnimationFrame(() => modelTrigger.current?.focus()); }
     } catch (cause) {
       if (request === modelRequest.current && currentDraft.current.chatId === chat.id) setModelError(cause instanceof Error ? cause.message : 'Provider or model change was rejected. Your draft is unchanged.');
@@ -688,6 +692,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const chooseEffort = (value: ReasoningEffort) => {
     const next = { ...efforts, [chat.id]: value };
     effortMemory = next; setEfforts(next); writeLocal(EFFORT_KEY, next);
+    rememberModelPick({ providerId: chat.providerId, model: chat.model, effort: value }, getState().settings['general.defaultModel']);
     if (running) flash('Reasoning applies to the next turn');
   };
   const chooseFast = async (on: boolean) => {
@@ -746,7 +751,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     if (isCheckoutQueued(chat.id)) { flash('Already queued · starts when the other chat in this folder finishes'); return; }
     recall.current = null;
     const ids = readyIds, sentContext = new Set(contextChips.map(chip => chip.id)), sentChips = new Set(chips.map(chip => chip.token)), payload = chipPayload(text, chips, vocabulary), goal = chat.goal, body = outgoing(text), extras = { ...payload, ...(storedEffort ? { effort } : {}), ...(fast.explicit !== undefined ? { fast: fast.explicit } : {}) };
-    // CHAT-06: another chat running in this checkout → worktree / queue / run anyway / cancel, before anything starts.
+    // CHAT-06: asks (worktree / queue / run anyway / cancel) only when this chat and a running chat here edited the same file.
     void sendWithCheckoutGuard(chat.id, { hasAttachments: ids.length > 0 }, target => sendMessage(target, body, extras, target === chat.id ? ids : [])).then(sent => {
       if (!sent || currentDraft.current.chatId !== chat.id) return;
       // Only what was sent goes: a chip added while the send was in flight stays for the next message.
