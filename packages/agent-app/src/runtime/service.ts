@@ -146,7 +146,8 @@ function detail(value: unknown): string {
   if (typeof value === 'string') return value.slice(0, 65536);
   try { return JSON.stringify(value ?? {}).slice(0, 65536); } catch { return 'Details unavailable'; }
 }
-interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean }
+interface ActiveRun { /** Present only while one provider attempt owns input. */ providerAttempt?: symbol; cwd: string; stopped: boolean; /** #147 phase 2: the run's CLI works on its folder's SSH host. */ remote?: RemoteAgentRun; prompt?: string; promise?: Promise<void>; retry: AbortController; seal?(): void; /** #448: the run ended on a provider usage limit. */ limit?: {text: string; retryAfterMs?: number; notDispatched: boolean; prompt: string; attachmentIds: string[]}; /** #449: Muster quit under this run (not a user Stop); `shutdown` when it continues after the next start. */ quit?: boolean; shutdown?: boolean;
+  /** #1366: the quit found this run waiting on a chat approval that the next start raises again: that card, not a quit notice, is what the chat shows. */ quitOnCard?: boolean }
 /** `unattendedMinutes`: raised by a run nobody is attending; its deadline is fixed (no mute extension) and expiry cancels the run. */
 /** `restored` (#1294): an unattended run's card raised again after a restart. No provider waits on it: a yes re-runs the automation's event once. */
 interface PendingApproval { chatId: string; createdAt: string; expiresAt: number; resolve(decision: ApprovalDecision): void; timer: ReturnType<typeof setTimeout>; unattendedMinutes?: number; restored?: true;
@@ -293,6 +294,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
   /** #1294: what the owner approved on a restored card, by the automation run it came from. The re-run of that run's event may do
    *  exactly that action (same request kind and card text) once, inside the approval window, without a second card. */
   const resumeGrants = new Map<string, {method: string; text: string; until: number}>();
+  /** #1366: what the person approved on a chat's card restored after a restart (the provider request ended with the old process).
+   *  The agent, continuing the chat, asks again; the next matching request (same kind, card text and folder) in that chat is
+   *  answered from the grant, once, inside the approval window, instead of raising a second card. */
+  const restoredGrants = new Map<string, Array<{method: string; text: string; cwd: string; until: number}>>();
   /** #906: runs paused while the person has control, by chat. */
   const takeovers = new Map<string, PendingTakeover>();
   const questions = new Map<string, PendingQuestionRequest>();
@@ -336,7 +341,21 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     restartCandidates.push(chat.id);
   }
   // Adapter routes and the Messages lane (#688) run inside Muster: their work died with the process.
-  const orphaned = store.recoverOrphanedRuns(chat => inProcessLane(chat.providerThreadDriver) || isAdapterProvider(chat.providerThreadProviderId ?? chat.providerId ?? ''));
+  // #1366: a chat card raised again below is what its run was waiting on: the chat reads as needing the person, not cut off.
+  const restoredCards = new Map<string, Set<string>>();
+  for (const item of store.unsettledItems()) {
+    if (!restorableApproval(item) || automationApproval(item) || pendingStatusAtRead(item, Date.now(), true).status !== 'pending') continue;
+    restoredCards.set(item.chatId, (restoredCards.get(item.chatId) ?? new Set()).add(item.id));
+  }
+  const orphaned = store.recoverOrphanedRuns(chat => inProcessLane(chat.providerThreadDriver) || isAdapterProvider(chat.providerThreadProviderId ?? chat.providerId ?? ''), chatId => restoredCards.has(chatId));
+  // The step a restored card is for never ran (Muster held its only answer): its tool row waits on the card again, whatever the
+  // quit or crash left it as, until the card is answered or lapses (finishApproval settles it then).
+  for (const ids of restoredCards.values()) for (const cardId of ids) {
+    const card = store.item(cardId), rowId = typeof card?.data?.toolItemId === 'string' ? card.data.toolItemId : undefined, row = rowId ? store.item(rowId) : undefined;
+    if (!row || row.kind !== 'tool') continue;
+    const {executionDenied: _denied, deniedReason: _reason, ...data} = row.data ?? {};
+    store.updateItem(row.id, row.text, 'running', {...data, awaitingApproval: cardId});
+  }
   // #450: rows already sent are dropped and natively held rows come back; an orphaned chat's queue waits for it to continue.
   queue.recoverAtBoot();
   for (const chatId of orphaned) if (store.queue(chatId).length && !queue.paused(chatId)) queue.pause(chatId, 'interrupted');
@@ -611,7 +630,8 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (item) store.updateItem(itemId, item.text, status, status === 'expired' ? {...item.data, expiredReason: unattended ? 'unattended-timeout' : 'timeout'} : reason ? {...item.data, expiredReason:reason} : item.data);
     if (status === 'expired') store.appendItem(pending.chatId, 'notice', unattended ? approvalExpiredReason(unattended) : 'An approval request timed out before you answered, so the agent was told it was not approved. Use Ask again to have it re-ask.', 'completed', {kind:'attention-expired', itemId, ...(unattended ? {unattended:true} : {})});
     const toolItemId = typeof item?.data?.toolItemId === 'string' ? item.data.toolItemId : undefined, tool = toolItemId ? store.item(toolItemId) : undefined;
-    if (tool?.data?.awaitingApproval === itemId) { const {awaitingApproval: _cleared, ...rest} = tool.data; store.updateItem(tool.id, tool.text, tool.status, {...rest, ...(status === 'declined' ? {executionDenied:true} : status === 'expired' ? {executionDenied:true, deniedReason:'timeout'} : {})}); }
+    // #1366: a restored card's row belongs to a run that ended with the old process; once the card is settled, so is the row.
+    if (tool?.data?.awaitingApproval === itemId) { const {awaitingApproval: _cleared, ...rest} = tool.data; store.updateItem(tool.id, tool.text, pending.restored && tool.status === 'running' ? 'interrupted' : tool.status, {...rest, ...(status === 'declined' ? {executionDenied:true} : status === 'expired' ? {executionDenied:true, deniedReason:'timeout'} : {})}); }
     timeline(pending.chatId); state();
     // A restored card (#1294) has no run of its own any more: its expiry cancels nothing that is working now.
     if (unattended && !pending.restored) domainHooks.unattendedExpired({chatId: pending.chatId, itemId, minutes: unattended});
@@ -627,6 +647,11 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
     if (!item) return;
     if (item.status === 'expired') { store.updateItem(itemId, item.text, item.status, {...item.data, tellAgent: 'expired'}); return; }
     if (item.status !== 'approved' && item.status !== 'approved-session' && item.status !== 'declined') return;
+    if (item.status !== 'declined' && typeof item.data?.method === 'string') {
+      const grants = restoredGrants.get(item.chatId) ?? [];
+      grants.push({method: item.data.method, text: item.text, cwd: typeof item.data.cwd === 'string' ? item.data.cwd : '', until: Date.now() + ATTENTION_WINDOW_MS});
+      restoredGrants.set(item.chatId, grants);
+    }
     void deliverRestoredAnswer(item, restoredApprovalMessage(approvalSubject(item), item.status !== 'declined'));
   }
   async function deliverRestoredAnswer(item: TimelineItem, message: string): Promise<void> {
@@ -1606,6 +1631,14 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             // #1294: the owner already approved exactly this on the card restored after a restart; the re-run of that event does it once without asking again.
             const grant = unattendedRun?.resumedFrom ? resumeGrants.get(unattendedRun.resumedFrom) : undefined;
             if (grant && unattendedRun?.resumedFrom && grant.until > Date.now() && grant.method === method && grant.text === cardText) { resumeGrants.delete(unattendedRun.resumedFrom); return afterBaseline({decision: 'accept'}); }
+            // #1366: the person approved exactly this on the chat's card restored after a restart; the agent's re-ask is answered once.
+            const chatGrants = restoredGrants.get(chatId)?.filter(entry => entry.until > Date.now());
+            const granted = chatGrants?.findIndex(entry => entry.method === method && entry.text === cardText && entry.cwd === (base.cwd ?? '')) ?? -1;
+            if (chatGrants && granted >= 0) {
+              chatGrants.splice(granted, 1);
+              if (chatGrants.length) restoredGrants.set(chatId, chatGrants); else restoredGrants.delete(chatId);
+              return afterBaseline({decision: 'accept'});
+            }
             const data: ApprovalData = {...base, ...(taint ? {reason: taintReason(taint), outsideText: true, riskKind: taint.kind} : {}), ...(threat ? {reason: threat.message, protectsUserProcess: true} : {})};
             const toolItemId = typeof params.itemId === 'string' ? toolIds.get(params.itemId) : undefined;
             // #1318: the user widens access while this card waits. The same rules as above decide whether the wider access would
@@ -1742,7 +1775,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // A failure with no message at all stays unconfirmed (recovery-needed).
         const said = (result.errorMessage ?? '').replace(/\s+/g, ' ').trim().slice(0, 600);
         // A quit is not a Stop (#449), but a provider that may still be running the turn keeps that state for the check.
-        let recovery: ChatRecovery | undefined = run.quit && result.recovery?.kind !== 'recovery-needed' ? shutdownRecovery(!!run.shutdown) : result.recovery ?? (run.stopped ? {kind:'cancelled',retryable:false,reason:'Stopped.'}
+        let recovery: ChatRecovery | undefined = run.quitOnCard ? undefined : run.quit && result.recovery?.kind !== 'recovery-needed' ? shutdownRecovery(!!run.shutdown) : result.recovery ?? (run.stopped ? {kind:'cancelled',retryable:false,reason:'Stopped.'}
           : result.status === 'failed' ? (said && result.dispatchState !== 'unknown' ? {kind:'failed',retryable:false,reason:`The provider attempt failed: ${said}`} : {kind:'recovery-needed',retryable:false,reason:'The provider attempt did not settle with confirmed outcome. Check its saved turn before continuing; the prompt was not resent.'}) : undefined);
         // #426: the provider refused the turn because the conversation no longer fits the model's window. That is a settled
         // refusal, never an unconfirmed attempt: say so, and offer compaction or a fresh thread with a summary.
@@ -1775,7 +1808,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // #448: a limited turn that never started re-runs its own prompt at reset, so it is not also handed back as a draft (sent twice).
         const restoreDraft=result.status==='failed' && result.dispatchState==='not-dispatched' && recovery?.kind!=='recovery-needed' && store.chat(chatId)?.draft==='' && !(run.limit && settingOn('chats.resumeAfterLimit'));
         if (restoreDraft && attachmentIds.length) attachments.restage(attachmentIds);
-        store.updateChat(chatId, {status:recovery?.kind === 'recovery-needed' ? 'failed' : run.stopped || remoteDropped ? 'interrupted' : result.status,recovery:recovery ?? null,error:recovery?.reason ?? result.errorMessage ?? null,...(restoreDraft?{draft:prompt}:{})});
+        store.updateChat(chatId, {status:recovery?.kind === 'recovery-needed' ? 'failed' : run.stopped || remoteDropped ? 'interrupted' : result.status,recovery:recovery ?? null,error:run.quitOnCard ? null : recovery?.reason ?? result.errorMessage ?? null,...(restoreDraft?{draft:prompt}:{})});
       } catch (error) {
         if (!disposed) {
           seal();
@@ -1783,10 +1816,13 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
             ? {kind:'failed',retryable:true,reason:error.message}
             : run.stopped ? {kind:'cancelled',retryable:false,reason:'Stopped.'}
             : {kind:'recovery-needed',retryable:false,reason:'The provider attempt ended without a confirmed outcome. Check its saved turn before continuing; the prompt was not resent.'};
-          store.appendItem(chatId,'notice',recovery.reason,recovery.kind,{recovery});
-          const restore = error instanceof ProviderPreDispatchError && store.chat(chatId)?.draft==='';
-          if (restore && attachmentIds.length) attachments.restage(attachmentIds);
-          store.updateChat(chatId,{status:recovery.kind==='cancelled'?'interrupted':'failed',error:recovery.reason,recovery,...(restore?{draft:prompt}:{})});
+          if (run.quitOnCard) store.updateChat(chatId,{status:'interrupted',error:null,recovery:null});
+          else {
+            store.appendItem(chatId,'notice',recovery.reason,recovery.kind,{recovery});
+            const restore = error instanceof ProviderPreDispatchError && store.chat(chatId)?.draft==='';
+            if (restore && attachmentIds.length) attachments.restage(attachmentIds);
+            store.updateChat(chatId,{status:recovery.kind==='cancelled'?'interrupted':'failed',error:recovery.reason,recovery,...(restore?{draft:prompt}:{})});
+          }
         }
       } finally {
         // Background sub-agents can still be waiting on a card after the parent turn ended: keep it answerable.
@@ -3388,6 +3424,7 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
         // question, one the user was already stopping, or a continuation that was itself cut short.
         const prior = autoResume.get(chatId), chat = store.chat(chatId);
         if (!run.stopped) run.quit = true;
+        if (!run.stopped && [...approvals].some(([itemId, pending]) => { const item = store.item(itemId); return pending.chatId === chatId && !pending.restored && !!item && restorableApproval(item) && !automationApproval(item); })) run.quitOnCard = true;
         if (chat && !run.stopped && !approvalsFor(chatId) && !takeovers.has(chatId) && !(prior?.kind === 'restart' && prior.state === 'running')) {
           run.shutdown = true;
           autoResume.set({chatId, kind:'restart', state:'shutdown', resumeAt:null, attempts:0, prompt: run.prompt ?? null, reuseItemId:null, attachmentIds:[], noticeId:null, native: hasNativeSession(chat), ...(closingCause ? {cause: closingCause} : {})});

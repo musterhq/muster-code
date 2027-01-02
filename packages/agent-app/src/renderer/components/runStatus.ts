@@ -1,7 +1,7 @@
 import type {Chat, ChatStatus, TimelineItem} from '../../shared/protocol';
 import {classifyTool} from './toolPresentation.ts';
 
-/** Header status: a usage limit waiting to reset shows Limited; an open approval or question outranks running; a stall shows Reconnecting; an idle chat with queued follow-ups shows Queued.
+/** Header status: a usage limit waiting to reset shows Limited; an open approval or question outranks running (and, restored after a restart, interrupted); a stall shows Reconnecting; an idle chat with queued follow-ups shows Queued.
  *  Kept in its own non-JSX module so it (and planCardId below) can be unit tested with plain `node --test`, no DOM. */
 export function displayStatus(chat:Pick<Chat,'status'|'queue'|'autoResume'>,items:readonly TimelineItem[],stalled=false):ChatStatus {
   const live=chat.status==='running'||chat.status==='stopping';
@@ -9,6 +9,8 @@ export function displayStatus(chat:Pick<Chat,'status'|'queue'|'autoResume'>,item
   if(!live&&chat.autoResume&&!chat.autoResume.gaveUp)return 'limited';
   // An ask_user question (nonBlocking) does not hold the run: the agent keeps working on its default.
   if(live&&items.some(item=>(item.kind==='approval'||item.kind==='question')&&item.status==='pending'&&item.data?.nonBlocking!==true))return 'waiting';
+  // #1366: an approval raised again after a restart is what the interrupted run was waiting on: the chat needs the person.
+  if(chat.status==='interrupted'&&items.some(item=>item.kind==='approval'&&item.status==='pending'))return 'waiting';
   if(live&&stalled)return 'reconnecting';
   if(!live&&chat.queue?.length&&chat.status!=='failed'&&chat.status!=='interrupted')return 'queued';
   return chat.status;
