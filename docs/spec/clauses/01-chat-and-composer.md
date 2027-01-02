@@ -727,6 +727,8 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a folder default still wins over the last pick in its folder`
 - Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
 - Known gaps: Project defaults follow the same rule and are covered by the unit test only.
+- Evidence: UNVERIFIED
+
 <a id="mus-spec-01-1356a"></a>
 #### MUS-SPEC-01-1356A: Memory a turn used sits in its work log, not above the reply
 
