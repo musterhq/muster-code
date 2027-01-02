@@ -122,10 +122,24 @@ export function createProviderWatch(options: ProviderWatchOptions) {
         options.emit({ providers, connected, reason: initial ? 'launch' : reason });
         try { await options.onReady?.(providers); } catch { /* a default-model write failing never breaks detection */ }
       } else last = providers;
+      if (!initial) followUp(providers, reason);
       return providers;
     })();
     try { return await probing; }
     finally { probing = null; if (again && !disposed) { again = false; void probe(reason); } }
+  }
+  // #1318: a listing taken while a provider was being checked (Claude Code re-checking its sign-in after it rewrote its own file,
+  // a model list loading) is listed again once the checks end, so the window never keeps that moment's answer until the next
+  // file change or focus. At most a few in a row, each after the debounce, so a check that never reports settled cannot spin.
+  let following = false, followUps = 0;
+  function followUp(providers: readonly ProviderInfo[], reason: ProvidersChange['reason']): void {
+    if (!providers.some(p => p.checking)) { followUps = 0; return; }
+    if (following || !options.settled || followUps >= 10) return;
+    following = true; followUps++;
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    void Promise.race([options.settled().catch(() => undefined), new Promise<void>(resolve => { limit = setTimeout(resolve, options.settleMs ?? 60_000); limit.unref?.(); })])
+      .then(() => new Promise<void>(resolve => { if (limit) clearTimeout(limit); const wait = setTimeout(resolve, debounce); wait.unref?.(); }))
+      .then(() => { following = false; if (!disposed) return probe(reason); });
   }
   function poll(): void {
     if (disposed) return;

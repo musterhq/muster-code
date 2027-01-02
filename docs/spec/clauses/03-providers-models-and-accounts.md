@@ -159,6 +159,10 @@ Boundaries:
 | [MUS-SPEC-03-1324D](03-providers-models-and-accounts.md#mus-spec-03-1324d) | The error card shows the plain model-access message and one action that asks the composer to open the model picker; no Sign in, no Retry. | [`a model-access failure offers the model picker, never Sign in or Retry`](../../../packages/agent-app/tests/recovery-notice.tsx) |
 | [MUS-SPEC-03-1324E](03-providers-models-and-accounts.md#mus-spec-03-1324e) | Asking a chat's composer to open its model picker opens it for that chat only. | [`asking the composer to open its model picker opens it for that chat only`](../../../packages/agent-app/tests/composer-fast-920-dom.tsx) |
 | [MUS-SPEC-03-1226C](03-providers-models-and-accounts.md#mus-spec-03-1226c) | A reply that comes from a different model leaves one chat notice naming both models. | [`a reply from a different model leaves a notice naming both models`](../../../packages/agent-app/tests/http-chat-no-fallback.test.ts) |
+| [MUS-SPEC-03-1318A](03-providers-models-and-accounts.md#mus-spec-03-1318a) | Claude Code stays ready (and marked as checking) while its sign-in is re-checked after each `.claude.json` write; a failing re-check makes it unavailable with the reason. | [`Claude Code stays ready while a run rewrites its own .claude.json, and a sign-out found by the re-check still shows`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318B](03-providers-models-and-accounts.md#mus-spec-03-1318b) | A listing taken while a provider is re-checked emits nothing; when the checks settle the watch lists again and emits the sign-out. | [`a re-check that keeps a ready answer still reaches the window once it ends, without another file change`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318C](03-providers-models-and-accounts.md#mus-spec-03-1318c) | After a listing shows a provider being checked, the watch lists again once checks settle and emits it ready. | [`a check that ends after a write still refreshes the window when the provider turns ready again`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
+| [MUS-SPEC-03-1318D](03-providers-models-and-accounts.md#mus-spec-03-1318d) | The `claude auth status` fallback receives the path of the `claude` the provider list found. | [`the Claude Code sign-in status check runs the claude Muster found, not whatever claude is first on Muster's own PATH`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
 
 ### Configured routers
 
@@ -1769,4 +1773,52 @@ Any agent that speaks the Agent Client Protocol (JSON-RPC over stdio) can be add
 - Test: `packages/agent-app/tests/composer-fast-920-dom.tsx::asking the composer to open its model picker opens it for that chat only`
 - Environment: Renderer DOM suite (linkedom) with a fake runtime.
 - Known gaps: None known.
+- Evidence: UNVERIFIED
+
+### A working Claude Code run never reads as "no provider" (#1318)
+
+Claude Code rewrites `~/.claude.json`, which its sign-in check is stamped from, many times during a run. Each write used to reset the check to "checking", which listed Claude Code as unavailable; the window kept that answer until the next file change, so a chat that was working said "Enable a provider" and Settings showed the default model as Unavailable.
+
+<a id="mus-spec-03-1318a"></a>
+#### MUS-SPEC-03-1318A: Claude Code stays ready while a run rewrites its own files
+
+- Precondition: Claude Code is installed (a fake `claude` that answers `--version`) and signed in, and its row is ready.
+- Action: Rewrite `~/.claude.json` three times while the sign-in re-check is still running, as a running Claude Code does; let the re-check pass; then rewrite it again with a sign-in check that fails.
+- Expected result: During the re-check the row stays available and ready, marked as being checked. After it passes the mark is gone. After the failing check the row is unavailable with the "not signed in" reason.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::Claude Code stays ready while a run rewrites its own .claude.json, and a sign-out found by the re-check still shows`
+- Environment: Node test runner; the adapter catalog with a temp home, a fake spawn for `claude --version` and an injected sign-in check; no real Claude Code, no network.
+- Known gaps: The sign-in check itself is injected; the file-based and Keychain checks are covered by setup-detection.test.ts.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318b"></a>
+#### MUS-SPEC-03-1318B: A re-check that ends in a sign-out reaches the window without another file change
+
+- Precondition: Provider detection has listed Claude Code as ready.
+- Action: Its file changes; the listing keeps it ready while its sign-in is re-checked; the re-check then finds it signed out.
+- Expected result: Nothing is announced while it is re-checked. As soon as the checks end, detection lists again and the window gets Claude Code as unavailable, with no second file change or window focus.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::a re-check that keeps a ready answer still reaches the window once it ends, without another file change`
+- Environment: Node test runner; the provider watch with a scripted listing and a scripted "checks settled" signal; a temp file; no provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318c"></a>
+#### MUS-SPEC-03-1318C: A provider that turns ready again after a check is shown ready without another file change
+
+- Precondition: Provider detection has listed a provider as ready.
+- Action: A file change starts a fresh check, and the listing shows the provider as being checked (unavailable); the check then ends ready.
+- Expected result: The window first gets the provider as unavailable, then, as soon as the check ends and with no second file change, as ready again.
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::a check that ends after a write still refreshes the window when the provider turns ready again`
+- Environment: Node test runner; the provider watch with a scripted listing and a scripted "checks settled" signal; a temp file; no provider.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-03-1318d"></a>
+#### MUS-SPEC-03-1318D: The Claude Code sign-in status check runs the claude Muster found
+
+- Precondition: No API key, token, account file or Keychain item says Claude Code is signed in, so the check falls back to `claude auth status`.
+- Action: Check the sign-in with the `claude` path the provider list found.
+- Expected result: The status check runs that path, not a bare `claude` looked up on Muster's own PATH (which often lacks it when the app is opened from the desktop).
+- Test: `packages/agent-app/tests/provider-live-1318.test.ts::the Claude Code sign-in status check runs the claude Muster found, not whatever claude is first on Muster's own PATH`
+- Environment: Node test runner; the sign-in check with an injected status runner and a temp home; no real `claude`.
+- Known gaps: The catalog passes its found path to this check; that wiring is read, not run, by this test.
 - Evidence: UNVERIFIED

@@ -59,7 +59,7 @@ export function createAdapterCatalog(options: AdapterCatalogOptions = {}): Adapt
   const adapter = (key: string, make: () => RunnableAdapter) => { let found = adapters.get(key); if (!found) { found = make(); adapters.set(key, found); } return found; };
   const claudeCheck = new Validator(async () => (await probe(claudeBinary()!, ['--version'], options.spawn)).trim().split('\n')[0]!.slice(0, 80));
   // An installed but signed-out Claude Code is not offered as ready. Re-checked at once when its account files change.
-  const claudeAuth = new Validator(options.claudeSignIn ?? (() => claudeSignIn({env: env(), home})), 60_000);
+  const claudeAuth = new Validator(options.claudeSignIn ?? (() => claudeSignIn({env: env(), home, binary: claudeBinary()})), 60_000);
   const openCodeCheck = new Validator(() => openCodeCapabilities(openCodeBinary()!, options.spawn));
   const openAIBase = () => { try { return env().OPENAI_BASE_URL ? validateEndpoint(env().OPENAI_BASE_URL) : 'https://api.openai.com/v1'; } catch { return 'https://api.openai.com/v1'; } };
   const openAICheck = new Validator(async () => (await listChatModels(`${openAIBase()}/models`, {authorization: `Bearer ${env().OPENAI_API_KEY}`}, 'OpenAI', request)).filter(model => OPENAI_CHAT.test(model.id) && !OPENAI_EXCLUDE.test(model.id)).sort((a, b) => b.id.localeCompare(a.id)));
@@ -103,7 +103,10 @@ export function createAdapterCatalog(options: AdapterCatalogOptions = {}): Adapt
   const claudeReady = (claude: string): Validation<string> => {
     const version = claudeCheck.current(claude);
     if (version.status !== 'ok') return version;
-    const auth = claudeAuth.current(`${claude}|${claudeAuthStamp({env: env(), home})}`);
+    // #1318: the stamp follows ~/.claude.json, which a running Claude Code rewrites many times per turn. The ready answer stays
+    // while the sign-in is checked again, so a working run never lists its own provider as unavailable; a sign-out still shows
+    // as soon as that check ends (the row is marked checking, so detection lists again then).
+    const auth = claudeAuth.current(`${claude}|${claudeAuthStamp({env: env(), home})}`, {keepReady: true});
     return auth.status === 'ok' ? version : auth.status === 'error' ? {status: 'error', reason: auth.reason!, checkedAt: auth.checkedAt!} : {status: 'pending'};
   };
   /** Anthropic's live model list, when ANTHROPIC_API_KEY is set (shares the env-anthropic check; the key is only hashed). */
@@ -113,9 +116,10 @@ export function createAdapterCatalog(options: AdapterCatalogOptions = {}): Adapt
     const claude = claudeBinary();
     if (claude) {
       const bindingId = hash('claude-code', claude);
-      rows.push(gate({id: 'claude-code', name: 'Claude Code', driver: 'claude-code-cli', bindingId, identityMasked: 'Claude Code sign-in', models: [], available: false, source: claude},
+      const row = gate({id: 'claude-code', name: 'Claude Code', driver: 'claude-code-cli', bindingId, identityMasked: 'Claude Code sign-in', models: [], available: false, source: claude},
         claudeReady(claude), version => ({models: claudeCodeModels({home, env: e, dataDir: providerDataDir(), live: liveAnthropic()}), detail: `Runs Claude Code ${version} in the chat folder with its own tools, settings and MCP servers. Read-only and Plan chats use plan mode.`}),
-        () => adapter(`claude:${bindingId}`, () => claudeCodeAdapter({binary: claude, env: e, spawn: options.spawn}))));
+        () => adapter(`claude:${bindingId}`, () => claudeCodeAdapter({binary: claude, env: e, spawn: options.spawn})));
+      rows.push(row.info.available && claudeAuth.busy ? {...row, info: {...row.info, checking: true}} : row);
     }
     const openCode = openCodeBinary();
     if (openCode) {

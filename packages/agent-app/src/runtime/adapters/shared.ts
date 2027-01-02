@@ -14,8 +14,10 @@ export class Validator<T> {
   constructor(private check: () => Promise<T>, private ttlMs = 10 * 60_000, private now: () => number = Date.now, private errorTtlMs = 30_000) {}
   /** True while a check is in flight. */
   get busy(): boolean { return this.inflight !== undefined; }
-  current(key: string): Validation<T> {
-    if (key !== this.key) { this.key = key; this.state = {status: 'pending'}; this.inflight = undefined; }
+  /** `keepReady`: a new key keeps a ready answer visible while it is checked again, and the new result replaces it. For a key
+   *  that changes when nothing relevant did (#1318: Claude Code rewrites the file its sign-in is stamped from many times per run). */
+  current(key: string, options: {keepReady?: boolean} = {}): Validation<T> {
+    if (key !== this.key) { this.key = key; if (!(options.keepReady && this.state.status === 'ok')) this.state = {status: 'pending'}; this.inflight = undefined; if (this.state.status === 'ok') void this.refresh(); }
     if (!this.inflight && (this.state.status === 'pending' || this.now() - (this.state.checkedAt ?? 0) > (this.state.status === 'error' ? Math.min(this.ttlMs, this.errorTtlMs) : this.ttlMs))) void this.refresh();
     return this.state;
   }

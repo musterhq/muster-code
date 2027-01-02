@@ -1,7 +1,7 @@
-/** H-5: narrowing a chat's access mid-turn applies from the running turn's next tool call; widening waits for the next turn. */
+/** H-5: narrowing a chat's access mid-turn applies from the running turn's next tool call. Widening does too (#1318): access-widening-1318.test.ts. */
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createAgentService} from '../src/runtime/service.ts';
@@ -46,16 +46,6 @@ test('HTTP tools: a turn dispatched with Full access loses writes and commands a
   assert.equal(workspaceCommand.ok,false);assert.match(workspaceCommand.content,/narrowed this chat's access to Workspace/);
 });
 
-// Spec: MUS-SPEC-05-1275B (docs/spec/clauses/05-access-modes-and-approvals.md#mus-spec-05-1275b)
-test('HTTP tools: widening mid-turn does not widen the running turn',async t=>{
-  const cwd=await directory(t);await writeFile(join(cwd,'a.txt'),'keep');
-  const write=await executeTool(call('write_file',{path:'a.txt',content:'changed'}),ctx(cwd,'read-only',()=>'full'));
-  assert.equal(write.ok,false);assert.equal(write.content,'This chat has read-only access.','the dispatch access still decides');
-  assert.equal(await readFile(join(cwd,'a.txt'),'utf8'),'keep');
-  const command=await executeTool(call('run_command',{command:'echo hi'}),ctx(cwd,'workspace',()=>'full'));
-  assert.equal(command.ok,false);assert.equal(command.content,'Running commands needs Full access in this chat.');
-});
-
 // Spec: MUS-SPEC-05-1275C (docs/spec/clauses/05-access-modes-and-approvals.md#mus-spec-05-1275c)
 test('approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card',async t=>{
   const {service,chat,inputs,finish}=await harness(t);
@@ -75,29 +65,6 @@ test('approval gate: narrowing Full access mid-turn declines the next command, a
   await until(async()=>Boolean(card=(await service.invoke('chat.timeline',{id:chat.id})).items.find(item=>item.kind==='approval'&&item.status==='pending')));
   await service.invoke('approval.respond',{id:card!.id,approved:false,decision:'decline'});
   assert.deepEqual(await answer,{decision:'decline'},'Workspace asks the user instead of accepting');
-  finish();
-  await until(async()=>(await service.invoke('app.snapshot',undefined)).chats[0]?.status==='completed');
-});
-
-// Spec: MUS-SPEC-05-1275D (docs/spec/clauses/05-access-modes-and-approvals.md#mus-spec-05-1275d)
-test('approval gate: widening mid-turn waits for the next turn',async t=>{
-  const {service,chat,inputs,finish}=await harness(t);
-  await service.invoke('chat.setPermissionMode',{id:chat.id,permissionMode:'workspace'});
-  await service.invoke('chat.send',{id:chat.id,text:'work',requestId:'first'});
-  await until(()=>inputs.length===1);
-  const input=inputs[0]!;
-  await service.invoke('chat.setPermissionMode',{id:chat.id,permissionMode:'full',acknowledgeFullAccess:true});
-  assert.equal(input.liveAccess?.(),'workspace','the running turn keeps its narrower access');
-  const answer=input.onRequest('item/commandExecution/requestApproval',{command:'ls',itemId:'c1'});
-  let card:{id:string}|undefined;
-  await until(async()=>Boolean(card=(await service.invoke('chat.timeline',{id:chat.id})).items.find(item=>item.kind==='approval'&&item.status==='pending')));
-  await service.invoke('approval.respond',{id:card!.id,approved:true,decision:'accept'});
-  assert.deepEqual(await answer,{decision:'accept'},'the command still needed the card');
-  await service.invoke('chat.queue.add',{id:chat.id,text:'next',requestId:'second'});
-  finish();
-  await until(()=>inputs.length===2);
-  assert.equal(inputs[1]!.liveAccess?.(),'full','the next turn runs with the wider access');
-  assert.deepEqual(await inputs[1]!.onRequest('item/commandExecution/requestApproval',{command:'ls',itemId:'c2'}),{decision:'accept'});
   finish();
   await until(async()=>(await service.invoke('app.snapshot',undefined)).chats[0]?.status==='completed');
 });

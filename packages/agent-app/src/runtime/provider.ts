@@ -7,7 +7,6 @@ import { homedir } from 'node:os';
 import {awaitProviderListing,configuredProviderInstances,providerDataDir,providerListingsSettled,providerNode,type ProviderInstance,revalidateProviderInstances} from './provider-instances.ts';
 import {createAdapterCatalog,type AdapterCatalog} from './adapters/index.ts';
 import {readOwnedCommandOutputs} from './command-output-recovery.ts';
-import {narrowedAccess} from './access-narrowing.ts';
 import {authFailureStatus, authRecovery, coreBudgetOptions, classifyProviderFailure, lifecycleDiagnostic, modelAccessDenied, modelAccessRecovery, providerErrorParts, requestWhileOwned, providerAccessPolicy, type ProviderBudgets, type ProviderRecovery} from './provider-run-lifecycle.ts';
 import {currentProviderUsage, formatResetEta} from './provider-usage.ts';
 import {asSentence} from './admission-retry.ts';
@@ -107,7 +106,7 @@ export interface ProviderInput {
   onSuggestion?(text: string): void;
   /** `options` come from the adapter, never from the provider's parameters: policyOnly asks only for the rules, the guard and a card for a threat or an ask (an adapter that runs its own tools). */
   onRequest(method: string, params: Record<string, unknown>, options?: {policyOnly?: boolean}): Promise<RequestResult>;
-  /** H-5: the chat's effective access now (providerAccessPolicy of the stored chat). Routes that admit each tool call themselves (HTTP) apply a narrower one from the next call. */
+  /** H-5 / #1318: the chat's effective access now (providerAccessPolicy of the stored chat). Routes that admit or answer each tool call themselves (HTTP, Grok, ACP) apply it from the next call, narrower or wider. */
   liveAccess?(): ChatPermissionMode;
   /** The saved provider thread could not be resumed and a fresh one starts. Returns text (a digest of the earlier
    *  conversation) to send ahead of this turn's prompt. `reason` says why (#910, recorded with the notice). */
@@ -340,7 +339,8 @@ export function createProviderAdapter(options: { hosted?: boolean; core?: CoreCl
     try {
       const result = await adapter.run({
         chat: input.chat, cwd: input.remote?.root ?? input.cwd, ...(input.remote ? {remote: input.remote} : {}), prompt: native ? native.text : lane?.seed?.trim() ? `${lane.seed.trim()}\n\nCurrent user request:\n${input.prompt}` : input.prompt, model, permissionMode: routeAccess(access.permissionMode), signal: owned.controller.signal,
-        ...(input.liveAccess ? {liveAccess: () => routeAccess(narrowedAccess(access.permissionMode, input.liveAccess!()))} : {}),
+        // A sandboxed run stays read-only on the host whatever the chat's access becomes (#653).
+        ...(input.liveAccess ? {liveAccess: () => sandboxedRun(input.configOverrides) ? 'read-only' : routeAccess(input.liveAccess!())} : {}),
         contextWindow: input.contextWindow ?? route.info.models.find(entry => entry.id === model)?.contextWindow,
         ...(input.attempts ? {attempts: input.attempts} : {}),
         ...(sandboxedRun(input.configOverrides) ? {sandboxed: true} : {}),
