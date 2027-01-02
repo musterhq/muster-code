@@ -59,6 +59,7 @@ Boundaries:
 | [MUS-SPEC-20-1216D](20-performance.md#mus-spec-20-1216d) | Old backups are compressed and verified before their originals go; a stop after any step leaves a backup that verifies and the next run finishes it with no stray files; a backup whose copy does not match is left alone. | [`older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1216E](20-performance.md#mus-spec-20-1216e) | While a backup of a database of more than 10 MB runs, timers keep firing at least 5 times and no stall reaches 150 ms. | [`taking a backup keeps the event loop turning`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1216F](20-performance.md#mus-spec-20-1216f) | An old backup is compressed only when the disk has at least 1 GiB plus a quarter of its uncompressed databases free; otherwise it is skipped for this run, left exactly as it was, and compressed by a later run once there is room. | [`an older backup is compressed only when there is enough free disk, and is left as it was otherwise`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216G](20-performance.md#mus-spec-20-1216g) | Stopping the runtime while a scheduled backup runs resolves only after that backup has finished; retention queued behind it never starts; after that nothing in the data folder changes for 500 ms, no change is announced, no timer is armed, and a backup asked for is refused. | [`stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
 | [MUS-SPEC-20-1218A](20-performance.md#mus-spec-20-1218a) | Only `Cache` and `Code Cache` folders over their limit, in `muster-browser-*` partitions, are planned; anything at the limit, other partitions and other folders never are. | [`only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 | [MUS-SPEC-20-1218B](20-performance.md#mus-spec-20-1218b) | Measuring marks over-limit caches; the next start moves just those folders away and the trash is emptied later; cookies, local storage, IndexedDB, service workers and other partitions are byte-identical; a forged mark is ignored. | [`a marked cache is moved away at the next start before any session opens, and cookies and storage stay`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 
@@ -579,6 +580,17 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Environment: Node test runner, temporary data folder; free space comes from an injected function, the app reads it with statfs on the backup folder.
 - Known gaps: Free space is read once per backup, before it is compressed; a disk filled by something else during that backup is not watched.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216g"></a>
+#### MUS-SPEC-20-1216G: Stopping the runtime waits for a running backup and leaves the data folder alone
+
+- Precondition: A data folder with a database of more than 10 MB, so a backup takes a while. The backups domain runs on a fake clock.
+- Action: Let the scheduled backup start, queue a retention change behind it, then stop the domain and await its dispose.
+- Expected result: dispose returns a promise that resolves only once the running backup has finished. The queued retention never starts. After that, no file in the data folder is created, changed or removed for 500 ms, no change event is sent, no timer is armed, and a new backup is refused as stopping. The finished backup is kept and verifies, and the backup folder can be removed without retries.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after`
+- Environment: Node test runner, temporary data folder, fake backup clock.
+- Known gaps: A backup that hangs on I/O also holds up stopping; there is no time limit on that wait.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-20-1218a"></a>
 #### MUS-SPEC-20-1218A: Built-in browser caches are kept under a limit

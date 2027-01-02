@@ -220,3 +220,37 @@ test('an older backup is compressed only when there is enough free disk, and is 
   assert.deepEqual(room.compressed, [id], 'a later run with room compresses it');
   assert.deepEqual(readdirSync(dir).sort(), ['manifest.json', ...NAMES.map(n => `${n}.zst`)]);
 });
+
+// Spec: MUS-SPEC-20-1216G (docs/spec/clauses/20-performance.md#mus-spec-20-1216g)
+test('stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after', async t => {
+  const { d } = await fixture(t, 30_000, () => randomBytes(200).toString('hex'));
+  const events: unknown[] = [];
+  const clock = useFakeClock();
+  const m = createBackupsDomain(ctx(d, events)), status = () => m.handlers['backups.status']!({}) as BackupStatus;
+  await clock.advance(1000);
+  assert.equal(status().running, true, 'the scheduled backup is running when the runtime stops');
+  // Retention queued behind the running backup.
+  const retention = m.handlers['backups.settings.set']!({ keep: 3 });
+  const eventsAtStop = events.length;
+  const stopped = m.dispose?.();
+  assert.ok(stopped instanceof Promise, 'dispose returns a promise the runtime awaits');
+  await stopped;
+  assert.equal(status().running, false, 'the running backup has finished when dispose resolves');
+  await retention;
+  const tree = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return [`${p}/`, ...tree(p)];
+    const s = statSync(p); return [`${p} ${s.size} ${s.mtimeMs}`];
+  }).sort();
+  const before = tree(d);
+  await new Promise(r => setTimeout(r, 500));
+  assert.deepEqual(tree(d), before, 'no file in the data folder is created, changed or removed after dispose');
+  assert.equal(events.length, eventsAtStop, 'no change is announced after dispose');
+  assert.equal(clock.pending, 0, 'no timer is left armed');
+  const [entry] = listBackups(d);
+  assert.equal(listBackups(d).length, 1, 'the backup that was running is kept');
+  assert.equal((await verifyBackup(d, entry!.id)).id, entry!.id, 'and it verifies');
+  await assert.rejects(Promise.resolve().then(() => m.handlers['backups.run']!({})), /stopping/, 'a backup asked for after stop is refused');
+  // The data folder can be removed at once, without retries.
+  await rm(join(d, BACKUP_DIR), { recursive: true });
+});

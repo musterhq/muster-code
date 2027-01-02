@@ -30,7 +30,11 @@ export function createBackupsDomain(ctx: DomainContext): DomainModule {
   const changedEvent = () => ctx.emit({ type: 'backupsChanged' } as never);
   let queue: Promise<unknown> = Promise.resolve();
   /** Runs work on the backup folders after whatever is already running there. */
-  const exclusive = <T>(work: () => T | Promise<T>): Promise<T> => { const run = queue.then(work, work); queue = run.catch(() => undefined); return run; };
+  /** Work still queued when the runtime stops does not start, so nothing writes to the data folder after dispose. */
+  const exclusive = <T>(work: () => T | Promise<T>): Promise<T> => {
+    const guarded = () => { if (disposed) throw new Error('Backups are stopping.'); return work(); };
+    const run = queue.then(guarded, guarded); queue = run.catch(() => undefined); return run;
+  };
 
   function arm() {
     if (timer) { timers().clear(timer); timer = undefined; }
@@ -40,6 +44,7 @@ export function createBackupsDomain(ctx: DomainContext): DomainModule {
     timer = timers().set(() => { timer = undefined; void runNow('schedule').catch(() => undefined); }, wait);
   }
   function runNow(trigger: BackupEntry['trigger']): Promise<BackupEntry | null> {
+    if (disposed) return Promise.reject(new Error('Backups are stopping.'));
     if (running) return Promise.reject(new Error('A backup is already running.'));
     running = true;
     return exclusive(async () => {
@@ -53,7 +58,7 @@ export function createBackupsDomain(ctx: DomainContext): DomainModule {
       } catch (e) {
         state = { ...state, lastError: e instanceof Error ? e.message : String(e) }; save();
         throw e;
-      } finally { running = false; arm(); changedEvent(); }
+      } finally { running = false; arm(); if (!disposed) changedEvent(); }
     });
   }
   const status = (): BackupStatus => {
@@ -103,10 +108,13 @@ export function createBackupsDomain(ctx: DomainContext): DomainModule {
       },
     },
     power: event => { if (event.state === 'resume') arm(); },
-    dispose() {
+    // A backup, retention run or compression already writing to the data folder finishes before the runtime reports
+    // it has stopped, so the folder can be closed or removed (#1216); nothing queued behind it starts.
+    async dispose() {
       disposed = true;
       if (timer) timers().clear(timer); timer = undefined;
       if (migrateTimer) timers().clear(migrateTimer); migrateTimer = undefined;
+      await queue;
     },
   };
 }
