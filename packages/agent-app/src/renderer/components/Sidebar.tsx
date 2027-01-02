@@ -48,7 +48,6 @@ import {
   SlidersHorizontal,
   SquarePen,
   Trash2,
-  TriangleAlert,
   X,
   ArrowDownCircle,
   Inbox as InboxIcon,
@@ -494,7 +493,8 @@ export function Sidebar(): React.ReactElement {
   );
   // Task worktrees (Assign & start) sit under their project's task rows, not in Folders.
   const taskWorktrees = taskWorktreeFolderIds(snapshot);
-  const folderGroups = snapshot.folders.filter(folder=>!taskWorktrees.has(folder.id)&&!checkoutFolders?.has(folder.id)).map(folder=>({folder,gid:`folder:${folder.id}`,chats:inGroup(`folder:${folder.id}`)}));
+  // A folder whose path went away is hidden (#1352); its chats stay reachable through Search chats.
+  const folderGroups = snapshot.folders.filter(folder=>!folder.missing&&!taskWorktrees.has(folder.id)&&!checkoutFolders?.has(folder.id)).map(folder=>({folder,gid:`folder:${folder.id}`,chats:inGroup(`folder:${folder.id}`)}));
   const orphanChats = inGroup('chats');
   const archivedOpen = showArchived;
   // Visible row order drives roving focus; it mirrors the render order below.
@@ -646,13 +646,9 @@ export function Sidebar(): React.ReactElement {
             <Collapsible.Root className="nav-section" key={folder.id} open={isOpen(gid)} onOpenChange={value=>toggleGroup(gid,value)} data-folder-id={folder.id} {...dropMark}>
               {renamingFolder===folder.id
                 ? <FolderRename folder={folder} done={()=>setRenamingFolder(null)}/>
-                : <GroupHead nested draggable={folderIds.length>1} title={folderDisplayName(folder,snapshot.folders)} tooltip={folder.missing?`${folder.path} — not found`:`${folder.path}${folderIds.length>1?' · drag or ⌥⇧↑/⌥⇧↓ to reorder':''}`} chats={chats} className={folder.missing?'is-missing':''} icon={folder.missing?<TriangleAlert size={13}/>:<FolderOpen size={13}/>} onContextMenu={event=>{event.preventDefault();void folderMenu(folder,event.clientX,event.clientY);}}>
-                {folder.missing
-                  ? <button type="button" className="nav-relink" title={`${folder.path} was moved or deleted. Choose its new location.`} onClick={()=>void folderMenu(folder,0,0,'relink')}>Relink</button>
-                  : <>
-                    <Tip label="Browse files"><button type="button" className="icon-button" aria-label={`Browse files in ${folder.name}`} onClick={() => openFilesTab(folder.id, folder.name)}><Files size={13} /></button></Tip>
-                    <Tip label={`New chat in ${folder.name}`}><button type="button" className="icon-button" aria-label={`New chat in ${folder.name}`} onClick={() => openNewChat({folderId:folder.id})}><SquarePen size={13} /></button></Tip>
-                  </>}
+                : <GroupHead nested draggable={folderIds.length>1} title={folderDisplayName(folder,snapshot.folders)} tooltip={`${folder.path}${folderIds.length>1?' · drag or ⌥⇧↑/⌥⇧↓ to reorder':''}`} chats={chats} icon={<FolderOpen size={13}/>} onContextMenu={event=>{event.preventDefault();void folderMenu(folder,event.clientX,event.clientY);}}>
+                <Tip label="Browse files"><button type="button" className="icon-button" aria-label={`Browse files in ${folder.name}`} onClick={() => openFilesTab(folder.id, folder.name)}><Files size={13} /></button></Tip>
+                <Tip label={`New chat in ${folder.name}`}><button type="button" className="icon-button" aria-label={`New chat in ${folder.name}`} onClick={() => openNewChat({folderId:folder.id})}><SquarePen size={13} /></button></Tip>
                 <Tip label="Folder actions"><button type="button" className="icon-button" aria-label={`Actions for folder ${folder.name}`} onClick={event=>{const rect=event.currentTarget.getBoundingClientRect();void folderMenu(folder,rect.left,rect.bottom+4);}}><MoreHorizontal size={14}/></button></Tip>
               </GroupHead>}
               <Collapsible.Panel className="nav-group-panel is-nested-chats">{chats.length?rows(chats,context):<p className="nav-folder-empty">No chats</p>/* QA-#7 */}</Collapsible.Panel>

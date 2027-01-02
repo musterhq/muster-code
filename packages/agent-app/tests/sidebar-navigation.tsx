@@ -349,9 +349,10 @@ key(folderInput,{key:'Enter'});await delay(40);
 assert.ok(calls.some(call=>call.command==='folder.rename'&&call.input.name==='Client'),'Enter saves the label');
 assert.ok(document.querySelector('[aria-label="Actions for folder Client"]'),'and the head shows it');
 folders=folders.map(folder=>({...folder,missing:true}));listener({type:'snapshot',snapshot:snapshot()});await delay(30);
-const relink=Array.from(document.querySelectorAll<HTMLButtonElement>('.nav-relink')).find(button=>button.textContent==='Relink');assert.ok(relink,'a missing folder offers Relink in place');
-folderMenuAction=null;relink!.click();await delay(30);
-assert.ok(calls.some(call=>call.command==='folder.contextMenu'&&call.input.run==='relink'),'Relink goes straight to the relink dialog');
+assert.equal(document.querySelector('[aria-label="Actions for folder Client"]'),null,'a folder whose path went away is hidden from the sidebar (#1352)');
+assert.equal(document.querySelector('.nav-relink'),null,'and no Relink button is drawn');
+folders=folders.map(folder=>({...folder,missing:false}));listener({type:'snapshot',snapshot:snapshot()});await delay(30);folderMenuAction=null;
+assert.ok(document.querySelector('[aria-label="Actions for folder Client"]'),'it comes back once its path exists again');
 // --- UX-22: multiselect + batch actions ----------------------------------------------------------
 const clickEvt=(target:Element,init:Record<string,unknown>={})=>{const event=new window.Event('click',{bubbles:true,cancelable:true});Object.assign(event,init);target.dispatchEvent(event);return event;};
 const visibleChatIds=()=>Array.from(document.querySelectorAll<HTMLElement>('[data-chat-id]')).map(el=>el.dataset.chatId!);

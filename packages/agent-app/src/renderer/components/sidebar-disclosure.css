@@ -71,11 +71,6 @@
 .status-unread-dot { margin:0 3px; }
 .nav-unread-dot { width:6px; height:6px; margin-right:4px; }
 .chat-row.is-unread .chat-title { color:var(--text); font-weight:600; }
-/* A folder whose path went away: say so in place and offer Relink before a send fails. */
-.nav-section-head.is-missing .nav-section-icon,.nav-section-head.is-missing .nav-section-title { color:var(--warn); }
-.nav-section-head.is-missing .nav-section-actions { display:flex; }
-.nav-relink { height:20px; padding:0 7px; border:1px solid color-mix(in srgb,var(--warn) 40%,transparent); border-radius:var(--radius-6); color:var(--warn); font-size:var(--sidebar-badge); }
-.nav-relink:hover,.nav-relink:focus-visible { background:color-mix(in srgb,var(--warn) 12%,transparent); outline:none; }
 .nav-toolbar .tool-button.is-active { background:var(--bg-active); color:var(--text); }
 /* Automations entry: count of runs working right now, trailing like a row badge. */
 .nav-tool-count { margin-left:auto; min-width:18px; height:18px; padding:0 5px; border-radius:var(--radius-10); display:inline-grid; place-items:center; background:color-mix(in srgb,var(--accent) 18%,transparent); color:var(--accent); font-size:var(--sidebar-badge); font-variant-numeric:tabular-nums; }
