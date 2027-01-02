@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
-import {ChevronRight} from 'lucide-react';
+import {Check,ChevronRight,FileText,Pencil,Search,Send,Sparkles,Square,Terminal,X} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {ImageThumbs,McpGlyph,ToolCard,ToolGlyph} from './ToolCard';
 import {classifyTool} from './toolPresentation';
@@ -9,7 +9,10 @@ import {AgentGlyph} from '../agentIdentity';
 import {selectSubagent} from '../subagentActivity';
 import {getState,openSubagentsTab} from '../store';
 import './activity-group.css';
-import {FailedTools} from './TurnStatus';
+import {FailedTools,Loader,useVisibleNow} from './TurnStatus';
+import {formatDuration} from './turnStatusModel';
+import {ModelMark,modelLabel} from './modelVendor';
+import type {SubagentRowAgent} from './activityGrouping';
 import {AppGlyph} from './AppGlyph';
 import {Collapsible} from '@base-ui/react/collapsible';
 
@@ -18,10 +21,39 @@ function remember(id:string,open:boolean,page:number,manual:boolean){disclosures
 /** Codex: one agent opens its own transcript in the right pane; a merged row opens the list. */
 function openAgents(chatId:string,threadId:string|null){const {snapshot}=getState(),chat=snapshot?.chats.find(chat=>chat.id===chatId);selectSubagent(chatId,threadId);openSubagentsTab(chatId,chat?.folderId??snapshot?.folders[0]?.id,chat?.title||'Conversation');}
 function SubagentRow({row}:{row:Extract<ActivitySegment,{kind:'subagents'}>}) {
-  const label=subagentRowLabel(row),reason=subagentRowReason(row);
-  return <button type="button" className={`activity-summary subagent-row is-${row.event}`} title={[row.agents.length===1?`${label} · Open transcript`:label,reason].filter(Boolean).join('\n')} onClick={()=>openAgents(row.chatId,row.agents.length===1?row.agents[0].id:null)}>
-    <span className="agent-glyph-stack">{row.agents.slice(0,4).map(agent=><AgentGlyph key={agent.id} name={agent.name} state={agent.state}/>)}</span>
-    <span className="activity-summary-text">{label}</span>{reason&&<span className="subagent-row-reason">{reason}</span>}</button>;
+  // Design 2027-01: one row per agent — provider mark, name, model, live status with the latest action, elapsed, state.
+  const ref=useRef<HTMLDivElement>(null),live=row.agents.some(agent=>agent.state==='working'),now=useVisibleNow(ref,live);
+  const working=row.agents.filter(agent=>agent.state==='working').length;
+  return <div ref={ref} className={`subagent-block is-${row.event}`}>
+    {row.agents.length>1&&<div className="subagent-group-head">
+      {working?<Loader kind="tool" size={12}/>:<span className="subagent-group-done" aria-hidden="true"/>}
+      <span>{working?`Waiting on ${working} of ${row.agents.length} sub-agents`:`${row.agents.length} sub-agents finished`}</span>
+      <span className="subagent-group-marks" aria-hidden="true">{row.agents.map(agent=><ModelMark key={agent.id} model={{id:agent.model??'',name:agent.model??''}} provider={{id:'subagent',name:agent.model??agent.name}} size={14}/>)}</span>
+    </div>}
+    {row.agents.map(agent=><SubagentAgentRow key={agent.id} agent={agent} chatId={row.chatId} now={now} event={row.event}/>)}
+  </div>;
+}
+function actionGlyph(text:string){return /^(run|test|npm|pnpm|yarn|python|cargo|go )/i.test(text)?Terminal:/^(read|open|look)/i.test(text)?FileText:/^(edit|writ|patch|add)/i.test(text)?Pencil:/^(search|find|grep|rg)/i.test(text)?Search:Sparkles;}
+function SubagentAgentRow({agent,chatId,now,event}:{agent:SubagentRowAgent;chatId:string;now:number;event:string}) {
+  const state=agent.state==='failed'?'failed':agent.stopped?'stopped':agent.state==='working'?'working':agent.state==='done'||event==='finished'?'done':'idle';
+  const start=agent.startedAt?Date.parse(agent.startedAt):NaN,end=state==='working'?now:agent.updatedAt?Date.parse(agent.updatedAt):NaN;
+  const elapsed=Number.isFinite(start)&&Number.isFinite(end)?formatDuration(Math.max(0,end-start)):'';
+  const text=state==='failed'?(agent.reason??'Failed, no reason given'):state==='stopped'?'Stopped by you':(agent.activity??(state==='working'?'Starting…':'Finished'));
+  const Glyph=state==='working'?actionGlyph(text):null;
+  return <div className={`subagent-row-wrap is-${state}`}>
+    <button type="button" className={`activity-summary subagent-row is-${state==='done'?'finished':state}`} title={`${agent.name}${agent.model?` · ${agent.model}`:''} · Open transcript`} onClick={()=>openAgents(chatId,agent.id)}>
+      <ModelMark model={{id:agent.model??'',name:agent.model??''}} provider={{id:'subagent',name:agent.model??agent.name}} size={16}/>
+      <span className="subagent-row-name">{agent.name}</span>
+      {agent.model&&<span className="subagent-row-model">{modelLabel(agent.model)}</span>}
+      <span className="subagent-row-status">{Glyph&&<Glyph size={13} aria-hidden="true"/>}{state==='done'&&<Check size={13} aria-hidden="true"/>}{state==='failed'&&<X size={13} aria-hidden="true"/>}{state==='stopped'&&<Square size={11} aria-hidden="true"/>}<span>{text}</span></span>
+      {elapsed&&<span className="subagent-row-time">{elapsed}</span>}
+      {state==='working'&&<Loader kind="tool" size={12}/>}
+    </button>
+    {state==='working'&&<span className="subagent-row-actions">
+      <button type="button" onClick={()=>openAgents(chatId,agent.id)} aria-label={`Steer ${agent.name}`}><Send size={12}/>Steer</button>
+      <button type="button" className="is-stop" aria-label={`Stop ${agent.name}`}><Square size={10}/>Stop</button>
+    </span>}
+  </div>;
 }
 /** `reveal` names an item holding the active find match: its group, page and card open.
  * `live`: this activity is still the tail of a running turn, so it stays open between tool calls. */

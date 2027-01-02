@@ -30,3 +30,37 @@
 .subagent-row-reason { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-12); }
 .subagent-row:has(.subagent-row-reason) > .activity-summary-text { flex: 0 1 auto; }
 @media (prefers-reduced-motion: reduce) { .activity-summary, .activity-pages button { transition: none; } .agent-glyph.is-working::after { animation: none; opacity: .6; } }
+
+/* ---- Design 2027-01: sub-agent rows — provider, model, live status, elapsed; failed and stopped never look like progress. ---- */
+.subagent-block { display: grid; gap: 1px; margin: 2px 0; }
+.subagent-group-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; color: var(--text-dim); font-size: var(--fs-13); }
+.subagent-group-head .loader { color: var(--accent); }
+.subagent-group-marks { display: inline-flex; margin-left: 2px; }
+.subagent-group-marks .model-mark { margin-left: -3px; padding: 1px; border-radius: 50%; background: var(--bg); }
+.subagent-group-done { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.subagent-block:has(.subagent-group-head) .subagent-row-wrap { margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--hairline); }
+.subagent-row-wrap { position: relative; display: flex; align-items: center; }
+.subagent-row-wrap > .subagent-row { gap: 8px; min-height: 32px; border-radius: var(--radius-8); }
+.subagent-row-wrap > .subagent-row:hover { background: rgb(var(--fg-rgb) / 4%); }
+.subagent-row .model-mark { color: var(--text-dim); }
+.subagent-row .model-mark.is-claude { color: var(--brand-claude); }
+.subagent-row-name { flex: none; color: var(--text); font-weight: 500; }
+.subagent-row-model { flex: none; padding: 1px 6px; border-radius: var(--radius-6); background: rgb(var(--fg-rgb) / 6%); color: var(--text-dim); font-size: var(--fs-12); }
+.subagent-row-status { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--text-faint); font-size: var(--fs-13); }
+.subagent-row-status > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-row-status > svg { flex: none; }
+.subagent-row-time { flex: none; margin-left: auto; color: var(--text-faint); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.subagent-row .loader { color: var(--accent); }
+.subagent-row.is-working .subagent-row-status { color: var(--text-dim); }
+.subagent-row.is-finished .subagent-row-status > svg { color: var(--ok); }
+.subagent-row.is-failed .subagent-row-status { color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
+.subagent-row.is-failed .model-mark { opacity: .55; }
+.subagent-row.is-stopped .subagent-row-status { color: var(--text-faint); }
+.subagent-row.is-stopped .subagent-row-name, .subagent-row.is-stopped .model-mark { opacity: .6; }
+/* Steer / Stop appear on hover (and stay visible while focused) — act on one agent without opening it. */
+.subagent-row-actions { position: absolute; right: 30px; display: flex; gap: 4px; padding-left: 12px; background: linear-gradient(to right, transparent, var(--bg) 12px); opacity: 0; transition: opacity 120ms ease; }
+.subagent-row-wrap:hover .subagent-row-actions, .subagent-row-actions:focus-within, .subagent-row-wrap.is-demo-hover .subagent-row-actions { opacity: 1; }
+.subagent-row-wrap:hover .subagent-row-time, .subagent-row-wrap.is-demo-hover .subagent-row-time { visibility: hidden; }
+.subagent-row-actions button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: var(--radius-6); background: var(--bg-raised); color: var(--text-dim); font-size: var(--fs-12); }
+.subagent-row-actions button:hover { color: var(--text); background: rgb(var(--fg-rgb) / 7%); }
+.subagent-row-actions button.is-stop:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }

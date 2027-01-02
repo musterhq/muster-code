@@ -71,6 +71,8 @@ export function groupActivity(items:TimelineItem[]):TranscriptEntry[] {
   return rows;
 }
 export interface SubagentRowAgent {id:string;name:string;state:'working'|'done'|'failed'|'idle';
+  /** Design 2027-01: who is doing the work and what it is doing now. */
+  model?:string;startedAt?:string;updatedAt?:string;activity?:string;stopped?:boolean;
   /** Failed rows only: the provider's reason (DOGFOOD F51), or none when it gave none. */
   reason?:string}
 export type ActivitySegment = {kind:'tools';id:string;items:TimelineItem[]} | {kind:'subagents';id:string;chatId:string;event:SubagentLifecycleEvent;agents:SubagentRowAgent[]};
@@ -90,6 +92,7 @@ export function segmentActivity(items:TimelineItem[],prior?:ReadonlyMap<string,S
       const known=agents.get(id),kind=subagentState(known?.state).kind;
       const agent:SubagentRowAgent={id,name:names!.get(id)??agentDisplayName({name}),state:event==='failed'?'failed':event==='finished'?'done':kind==='working'||kind==='waiting'||item.status==='running'&&kind==='unknown'?'working':'idle'};
       const why=event==='failed'?reason??known?.error:undefined;if(why)agent.reason=why;
+      if(known){agent.model=known.model;agent.startedAt=known.startedAt;agent.updatedAt=known.updatedAt;agent.activity=known.result;agent.stopped=/interrupt|cancel|stop/i.test(known.state??'');}
       const previous=out.at(-1);
       if(event==='started'&&previous?.kind==='subagents'&&previous.event==='started'){if(!previous.agents.some(a=>a.id===id))previous.agents.push(agent);}
       else out.push({kind:'subagents',id:`${item.id}:${event}:${id}`,chatId:item.chatId,event,agents:[agent]});

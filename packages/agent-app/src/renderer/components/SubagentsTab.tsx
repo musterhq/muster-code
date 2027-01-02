@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {ModelMark, modelLabel} from './modelVendor';
 import { ArrowLeft, Bot, Brain, ChevronRight, CircleCheck, CircleDot, CircleHelp, CircleX, Clock3, Copy, MoreHorizontal, Send, Square } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
 import { Collapsible as Disclosure } from '@base-ui/react/collapsible';
 import type { TimelineItem } from '../../shared/protocol';
 import { SUBAGENT_STEER_MAX, type SubagentControlAction, type SubagentControlCapabilities, type SubagentTranscript } from '../../shared/domains/subagents-protocol';
 import type { WorkspaceTab } from '../store';
-import { notifyError, notifySuccess, retryTimeline, selectChat } from '../store';
+import { getState, notifyError, notifySuccess, retryTimeline, selectChat } from '../store';
 import { delegatedChildren, type DelegatedChild } from './DelegationRows';
 import { useStoreSlice, useWholeTimeline } from '../useStore';
 import { invoke } from '../bridge';
@@ -237,12 +238,15 @@ function SubagentDetail({agent, chatId, parentItems, parentModel, controls}: {ag
   useLayoutEffect(() => { const el = scroller.current; if (el && pinned.current) el.scrollTop = el.scrollHeight; }, [items.length, items.at(-1)?.text.length]);
   const copyId = () => copyText(agent.threadId).then(() => notifySuccess('Thread ID copied'), notifyError);
   return <section className="subagent-view" aria-label={`${agent.name} transcript`} onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); back(); } }}>
+    <nav className="subagent-view-crumb" aria-label="Breadcrumb">
+      <button type="button" onClick={back}><ArrowLeft size={13} aria-hidden="true" />{getState().snapshot?.chats.find(chat => chat.id === chatId)?.title ?? 'Conversation'}</button>
+      <span aria-hidden="true">/</span><span>Sub-agent</span>
+    </nav>
     <header className="subagent-view-head">
-      <Tip label="Back to subagents"><button type="button" className="subagent-back" onClick={back} aria-label="Back to subagents"><ArrowLeft size={15} /></button></Tip>
-      <span className="subagent-avatar"><AgentGlyph name={agent.name} state={phaseGlyph(phase.kind)} /></span>
+      <span className="subagent-avatar"><ModelMark model={{id: agent.model ?? '', name: agent.model ?? ''}} provider={{id: 'subagent', name: agent.model ?? agent.name}} size={18} /></span>
       <div className="subagent-view-title">
         <h2 title={agent.name}>{agent.name}</h2>
-        <p>{[role, model].filter(Boolean).join(' · ') || 'Subagent'}</p>
+        <p>{[modelLabel(agent.model) || model, role].filter(Boolean).join(' · ') || 'Subagent'}</p>
       </div>
       {agent.background && <BackgroundTag />}<PhaseBadge {...phase} />
       {elapsed && <span className="subagent-elapsed" aria-label={`${running ? 'Running for' : 'Ran for'} ${elapsed}`} title={running ? 'Running for' : 'Ran for'}><Clock3 size={12} aria-hidden="true" />{elapsed}</span>}
@@ -260,8 +264,9 @@ function SubagentDetail({agent, chatId, parentItems, parentModel, controls}: {ag
     {steering && running && <SteerForm agent={agent} controls={controls} onDone={() => setSteering(false)} />}
     {phase.kind === 'failed' && <FailureReason agent={agent} />}
     <div className="subagent-transcript" ref={scroller} onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }} aria-busy={load.phase === 'loading'}>
+      {agent.prompt && !items.some(item => item.kind === 'user') && <blockquote className="subagent-brief"><span>Brief</span>{agent.prompt}</blockquote>}
       <Transcript items={items} running={running} />
-      {load.phase === 'loading' && !transcript && <p className="subagents-status" role="status">Loading transcript…</p>}
+      {load.phase === 'loading' && !transcript && !items.length && !agent.prompt && <p className="subagents-status" role="status">Loading transcript…</p>}
       {load.phase === 'error' && <div className="subagents-error"><p className="subagents-status is-error" role="status">Transcript unavailable: {load.error}{transcript || tagged.length ? ' Showing the last available activity.' : ''}</p><button className="subagents-retry" onClick={retry} aria-label="Retry loading subagent transcript">Retry</button></div>}
       {load.phase === 'ready' && !items.length && <p className="subagents-status">{running ? 'Starting…' : 'This thread has no activity.'}</p>}
       {load.phase === 'ready' && agent.result && phase.kind === 'verified' && <div className="subagent-report"><span><CircleCheck size={12} aria-hidden="true" />Reported back to the parent</span><MessageBody text={agent.result} /></div>}
