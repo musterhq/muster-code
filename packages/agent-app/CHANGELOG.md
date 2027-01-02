@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Organisation mode: Skills & plugins no longer shows an error in a workspace without Flow. A Gmail or Google Drive card that is turned on but still waiting on the Google sign-in setup says so instead of asking to enable it. Project cards and 24/7 agents show readable times, the Orchestrator reads "0 agents working", and DXF and DWG drawings attached to records open in the CAD pane. The enterprise tests now run in CI (#1339).
 - Pull requests: the Code tab shows all changes or one commit, lets you tick files Viewed (a file changed by a newer commit says so), and gathers line comments and line ranges into one review you send with Comment, Approve or Request changes. Ticks and pending comments are kept by Muster, so they survive a reload; a push blocks the review until you load the new commits (#1331).
 - Phone (work sites): an Inbox agent reply has Open chat to go to the chat it came from, agent chat shows the daily model budget like the desktop, and a 24/7 agent shows how often it runs and its next check instead of only "Scheduled" (part of #1338).
 - Typing and streaming stay fast in long chats: a key no longer restyles the whole conversation, and a streamed reply no longer re-measures or redraws the rows above it.

@@ -9,12 +9,18 @@ const root=join(import.meta.dirname,'../../..');
 test('required verify rejects failed, skipped and cancelled platform jobs',()=>{
  const workflow=readFileSync(join(root,'.github/workflows/agent-app-ci.yml'),'utf8');
  const gate=workflow.split('\n  verify:\n')[1]!;
- assert.match(gate,/needs: \[linux-tests, server-tests, macos-tests\]/);
+ assert.match(gate,/needs: \[linux-tests, enterprise-tests, frappe-offline-tests, server-tests, macos-tests\]/);
  assert.match(gate,/if: always\(\)/);
  const command=gate.split('run: |\n')[1]!;
- const results=['success','failure','skipped','cancelled'];
- for(const linux of results)for(const server of results)for(const mac of results){
-   assert.equal(spawnSync('bash',['-e','-c',command],{env:{LINUX_RESULT:linux,SERVER_RESULT:server,MAC_RESULT:mac}}).status===0,linux==='success'&&server==='success'&&mac==='success');
+ const jobs=['LINUX_RESULT','ENTERPRISE_RESULT','FRAPPE_RESULT','SERVER_RESULT','MAC_RESULT'];
+ const passes=(env:Record<string,string>)=>spawnSync('bash',['-e','-c',command],{env}).status===0;
+ const green=Object.fromEntries(jobs.map(job=>[job,'success']));
+ assert.equal(passes(green),true);
+ // Any one required job that failed, skipped or was cancelled fails the gate, as does a job left out.
+ for(const job of jobs){
+   for(const result of ['failure','skipped','cancelled'])assert.equal(passes({...green,[job]:result}),false,job+'='+result);
+   const {[job]:_,...missing}=green;
+   assert.equal(passes(missing),false,job+' missing');
  }
  // The hosted server's PostgreSQL suites skip themselves without initdb, so the job must prove it is there before it runs them.
  const server=workflow.split('\n  server-tests:\n')[1]!.split('\n  macos-tests:\n')[0]!;

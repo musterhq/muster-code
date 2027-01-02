@@ -69,3 +69,6 @@ assert.match(host().textContent!, /Applied/);
 assert.equal(host().querySelector('button'), null, 'settled rows have no actions');
 await act(async () => root.unmount());
 console.log('flow approvals dom ok');
+// React's scheduler keeps a MessagePort open in Node, so the process never exits on its own (it hung for minutes).
+// FlowApprovals.test.ts runs this file in its own subprocess.
+process.exit(0);

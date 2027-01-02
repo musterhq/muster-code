@@ -76,6 +76,38 @@ class Access(unittest.TestCase):
         self.assertTrue(home()["private"])
         self.assertTrue(api.workspaces("buyer")[0].recall_lessons)
 
+    # Spec: MUS-SPEC-13-1339J
+    def test_home_names_google_setup_still_missing(self):
+        site, workspace, *_ = self.managed()
+        home = lambda: api.home()["workspaces"][0]
+        self.assertEqual((home()["gmail"], home()["needs_setup"]), (False, []))
+        site.allow_gmail = site.allow_drive = 1
+        workspace.allow_gmail = workspace.allow_drive = 1
+        from muster_enterprise import google
+        with patch.object(google, "configured", return_value=False):
+            self.assertEqual((home()["gmail"], home()["drive"], home()["needs_setup"]), (False, False, ["gmail", "drive"]))
+        with patch.object(google, "configured", side_effect=lambda key=None: key.lower() == "gmail"):
+            self.assertEqual((bool(home()["gmail"]), home()["drive"], home()["needs_setup"]), (True, False, ["drive"]))
+        workspace.allow_drive = 0
+        with patch.object(google, "configured", return_value=True):
+            self.assertEqual((bool(home()["gmail"]), home()["needs_setup"]), (True, []))
+
+    # Spec: MUS-SPEC-13-1339I
+    def test_home_says_whether_flow_tools_can_load(self):
+        site, workspace, *_ = self.managed()
+        home = lambda: api.home()["workspaces"][0]
+        self.assertFalse(home()["flow"])
+        site.allow_agents = site.allow_records = 1
+        workspace.allow_agent = workspace.allow_records = 1
+        installed = patch.object(frappe, "get_installed_apps", return_value=["frappe"])
+        installed.start()
+        self.addCleanup(installed.stop)
+        self.assertFalse(home()["flow"], "Flow is off for the workspace")
+        workspace.flow_enabled = 1
+        self.assertTrue(home()["flow"])
+        site.allow_records = 0
+        self.assertFalse(home()["flow"], "Flow tools need record access")
+
     # Spec: MUS-SPEC-13-1118A
     def test_memory_navigation_requires_reviewer(self):
         site, workspace, groups, restrictions, rule = self.managed()

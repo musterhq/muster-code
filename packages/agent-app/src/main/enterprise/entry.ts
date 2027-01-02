@@ -3,7 +3,7 @@ import { WorkComputer } from './work-computer.ts';
 import { WorkControl } from './work-control.ts';
 import { unpackedPath } from '../../runtime/unpacked-path.ts';
 import { choosePersonalSkill } from './personal-skill.ts';
-import { openLocalDrawing } from './cad.ts';
+import { drawingSource, openLocalDrawing } from './cad.ts';
 import { EnterpriseBrowser } from './browser.ts';
 import { captureSource, captureSources } from '../computer-capture.ts';
 import { desktopCapturer, BrowserWindow, ipcMain, shell, dialog } from 'electron';
@@ -225,6 +225,13 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         const drawing = await openLocalDrawing(choice.filePaths[0]);
         if (!(await allowed())) throw Error('Drawing access changed');
         return drawing;
+      }
+      if (op === 'recordDrawing') {
+        // A DXF or DWG attached to an ERP record, opened in the CAD pane. The site checks record access and the file.
+        const result = await session.call('drawing', { workspace: args.workspace, doctype: args.doctype, record: args.record, attachment: args.attachment, page: '1' });
+        const row = result.rows[0];
+        if (!row?.data || !/\.(dwg|dxf)$/i.test(row.title)) throw Error('Drawing unavailable');
+        return await drawingSource(row.title, Buffer.from(row.data, 'base64'));
       }
       if (op === 'captureList' || op === 'captureWindow') {
         const grant = (await session.call('home')).workspaces.find((w) => w.id === args.workspace);

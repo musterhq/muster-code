@@ -3,6 +3,7 @@ import uuid
 from contextlib import ExitStack
 from unittest.mock import patch, MagicMock
 import frappe
+import sites_db
 from muster_enterprise import agent, api, projects, project_worker, project_delegation as work, always_on
 
 
@@ -63,11 +64,9 @@ def check():
         assert not always_on.change(workspace,job,"delete")["agents"]
 
 
-for site in ("muster.localhost","operations.localhost"):
-    frappe.init(site=site)
+for site in sites_db.sites():
+    sites_db.connect(site)
     try:
-        frappe.connect()
-        assert (frappe.conf.db_host=="127.0.0.1" and frappe.conf.db_port==55468) or str(frappe.conf.db_socket).endswith("/pg-bench/run/maria.sock")
         check()
         print(site, "PASS delegation, independent review, return, synthesis, scheduled delivery and cleanup")
     finally:

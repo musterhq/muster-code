@@ -448,7 +448,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
       const result=data as Result;
       if (live && result.site_id===account.site_id) setLibrary({key:catalogKey,result});
     }).catch(()=>{if(live)setLibrary(undefined);});
-    void window.entry.run('flow_catalog',{workspace:space.id}).then(data => {
+    // A workspace without Flow is a normal setup: no Flow tools, and nothing failed to load.
+    if (space.flow === false) setCatalog({key:catalogKey,rows:[]});
+    else void window.entry.run('flow_catalog',{workspace:space.id}).then(data => {
       if (!live) return;
       const result=data as Result;
       setCatalog({key:catalogKey,rows:result.site_id===account.site_id ? result.rows : null});
@@ -629,7 +631,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const chosen = accessModes.findIndex(([id]) => id === modes[conversation]);
   const currentMode = accessModes[chosen < 0 || chosen > maxMode ? Math.min(1, maxMode) : chosen]!;
   const [cad, setCad] = useState<LocalDrawing>();
-  const cadOpen = !!cad && !!space?.drawings && active === 'Agent' && !webOpen;
+  // A record's drawing opens beside the record, in any tab; a drawing from this device belongs to the chat.
+  const cadOpen = !!cad && !!space?.drawings && (active === 'Agent' || !!cad.record) && !webOpen;
   useEffect(() => {
     setCad(undefined);
   }, [scope, space?.drawings]);
@@ -650,6 +653,22 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
     } catch {
       if (current === generation.current)
         problem('Couldn’t show this plan. Try an ASCII DXF under 12 MB or check the DWG converter.');
+    }
+  }
+  async function openRecordDrawing(target: { workspace: string; doctype: string; record: string; attachment: string }) {
+    if (!space?.drawings || target.workspace !== space.id) return false;
+    const current = generation.current;
+    problem('');
+    try {
+      const drawing = (await window.entry.run('recordDrawing', target)) as { name: string; source: string };
+      if (current !== generation.current) return false;
+      const plan = readPlan(drawing.source);
+      setCad({ name: drawing.name, plan, source: drawing.source, record: target.record });
+      return true;
+    } catch {
+      if (current === generation.current)
+        problem('Couldn’t show this plan. Try an ASCII DXF under 12 MB or check the DWG converter.');
+      return false;
     }
   }
   const record =
@@ -2366,6 +2385,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           toggle={() => setExpanded((value) => !value)}
           close={() => showPreview()}
           ask={space.agent ? askAbout : undefined}
+          openDrawing={space.drawings ? openRecordDrawing : undefined}
         />
       )}
     </div>

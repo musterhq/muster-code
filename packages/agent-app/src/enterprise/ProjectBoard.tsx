@@ -2,6 +2,7 @@ import React from 'react';
 import { BoardTicket } from '../renderer/components/BoardTicket';
 import { stagesOf } from '../shared/project-stages';
 import { ProjectRun, type RunAgent } from './ProjectRun';
+import { roomTime } from './WorkspaceRoom';
 import './ProjectBoard.css';
 
 type Row = Record<string, string>;
@@ -94,7 +95,7 @@ export function ProjectBoard({ rows, startOnBoard=false, busy, team, agent, chan
               </form>
             ) : task.priority && <p>Priority · {task.priority}</p>}
             {task.evidence && <div><strong>Recent task comments</strong><p>{task.evidence}</p></div>}
-            <small>Updated {task.base}</small>
+            <small>Updated <time dateTime={task.base} title={task.base}>{roomTime(task.base)}</time></small>
           </BoardTicket>
         ))}
       </ul>

@@ -66,6 +66,69 @@ jobs:
           MUSTER_RENDERER_SHARDS: 3
         run: npm run test:renderer
 
+  # The enterprise tests sit beside their components (src/enterprise, src/main/enterprise). npm test runs them on macOS too,
+  # but there the page tests skip without a headless Chromium; here they run against Playwright's headless shell.
+  enterprise-tests:
+    name: Enterprise desktop tests (headless Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: packages/agent-app/.nvmrc
+          cache: npm
+          cache-dependency-path: packages/agent-app/package-lock.json
+      - name: Install agent app
+        run: npm ci --no-audit --no-fund
+      - name: Headless Chromium
+        # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor, so Chromium finds no usable sandbox.
+        # Lift that restriction, as the server job does for bubblewrap; the tests keep Chromium's sandbox on.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npx --yes playwright@1.66.1 install --with-deps chromium-headless-shell
+          shell="$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)"
+          test -x "$shell"
+          echo "MUSTER_SIM_CHROME=$shell" >> "$GITHUB_ENV"
+      - name: Enterprise tests
+        # Every test must run: a skipped page test means the browser above was not found.
+        run: |
+          node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 \
+            --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=enterprise.tap \
+            'src/enterprise/*.test.ts' 'src/main/enterprise/*.test.ts'
+          if grep -q '# SKIP' enterprise.tap; then grep '# SKIP' enterprise.tap; echo 'Enterprise tests were skipped'; exit 1; fi
+
+  # The vendored Frappe app's tests that need no bench: each replaces frappe with an in-file stub (tests/ and
+  # muster_enterprise/tests_local/). The *_db.py tests need a disposable site and run on a bench by hand.
+  frappe-offline-tests:
+    name: Frappe app offline tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: integrations/frappe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: integrations/frappe/muster_enterprise/pyproject.toml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: packages/agent-app/.nvmrc
+      - name: Install
+        # WeasyPrint needs Pango. openpyxl, cryptography and pypdf only read what the app writes; requests ships with
+        # Frappe on a bench. The skill test runs node.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0
+          python -m pip install --quiet ./muster_enterprise requests openpyxl cryptography pypdf
+      - name: Compile every module
+        run: python -m compileall -q muster_enterprise/muster_enterprise muster_enterprise/tests muster_enterprise/compat
+      - name: Offline tests
+        run: python run_offline_tests.py
+
   server-tests:
     name: Server tests (PostgreSQL and worker sandbox)
     runs-on: ubuntu-24.04
@@ -169,7 +232,7 @@ jobs:
         run: npm exec --yes --package=@openai/codex@0.163.0 -- node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test tests/router-usage-workflow.test.ts
 
   verify:
-    needs: [linux-tests, server-tests, macos-tests]
+    needs: [linux-tests, enterprise-tests, frappe-offline-tests, server-tests, macos-tests]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -178,7 +241,9 @@ jobs:
         working-directory: .
         env:
           LINUX_RESULT: ${{ needs.linux-tests.result }}
+          ENTERPRISE_RESULT: ${{ needs.enterprise-tests.result }}
+          FRAPPE_RESULT: ${{ needs.frappe-offline-tests.result }}
           SERVER_RESULT: ${{ needs.server-tests.result }}
           MAC_RESULT: ${{ needs.macos-tests.result }}
         run: |
-          test "$LINUX_RESULT" = success && test "$SERVER_RESULT" = success && test "$MAC_RESULT" = success
+          test "$LINUX_RESULT" = success && test "$ENTERPRISE_RESULT" = success && test "$FRAPPE_RESULT" = success && test "$SERVER_RESULT" = success && test "$MAC_RESULT" = success

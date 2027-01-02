@@ -2,13 +2,12 @@
 import uuid
 from unittest.mock import patch
 import frappe
+import sites_db
 from muster_enterprise import api,projects
 
-for site in ("muster.localhost","operations.localhost"):
-    frappe.init(site=site)
+for site in sites_db.sites():
+    sites_db.connect(site)
     try:
-        frappe.connect()
-        assert (frappe.conf.db_host=="127.0.0.1" and frappe.conf.db_port==55468) or str(frappe.conf.db_socket).endswith("/pg-bench/run/maria.sock")
         workspace=frappe.db.get_value("Muster Workspace",{},"name")
         assert workspace
         row=frappe._dict(name=workspace,allow_projects=1,allow_project_creation=1)

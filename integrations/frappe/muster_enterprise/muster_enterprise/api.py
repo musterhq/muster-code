@@ -116,6 +116,8 @@ def home():
                                       and row.allow_records and row.allow_agent and project_flags(row)["project_orchestration"]),
              **project_flags(row),
              native_flow=native_flow.visible(row, user),
+             # Flow tools can be offered here. Without it the desktop shows no Flow tools and no load error.
+             flow=bool(row.flow_enabled and row.allow_agent and row.allow_records),
              memory_navigation=bool(row.show_memory), projects=bool(assigned(row)), project_catalog=bool(row.allow_projects),
              team=bool(row.team_messages), orders=can_read_orders(row), industry=row.industry, work_function=guidance.function(row),
              browser=bool(row.allowed_hosts),browser_hosts=row.allowed_hosts,drawings=row.allow_drawings, drafts=row.allow_drafts, inbox=row.allow_inbox, agent=agent_available(row), documents=bool(row.allow_documents and project_flags(row)["document_assistance"] and can_read_orders(row)),
@@ -125,7 +127,7 @@ def home():
              agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
              mattermost=bool(getattr(row,"allow_mattermost",False)),
              mattermost_origin=frappe.conf.get("muster_mattermost_origin") if getattr(row,"allow_mattermost",False) else "",
-             whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), atlassian=bool(getattr(row,"allow_atlassian",0)), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
+             whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, needs_setup=list(getattr(row,"needs_setup",None) or []), gchat=_gchat(row), atlassian=bool(getattr(row,"allow_atlassian",0)), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
         for row in workspaces(user)
         for resident in [always_on.status(site,user,row)]
     ])

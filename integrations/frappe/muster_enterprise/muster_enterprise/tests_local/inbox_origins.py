@@ -2,7 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 frappe = sys.modules["frappe"] = MagicMock()
@@ -136,12 +136,16 @@ class QueuedJobSteps(unittest.TestCase):
         wrong = self.step("running", "Step 2", "Q", queue="Q2")
         self.assertEqual([r["detail"] for r in self.rows(other, wrong)], ["Step 1", "Step 2"])
 
+    # Spec: MUS-SPEC-13-1339G
     def test_missing_queue_fails_safely(self):
         frappe.db.table_exists = Mock(return_value=False)
         self.assertEqual(len(self.rows(*self.job())), 8)
         self.assertFalse([c for c in frappe.get_all.call_args_list if c.args[0] == inbox.QUEUE])
+        # A bench whose frappe.db has no table_exists: the queue read must not raise. Order history is not under test
+        # here. It asks table_exists directly (every supported Frappe has it), so it reports no work orders for this step.
         del frappe.db.table_exists
-        self.assertEqual(len(self.rows(*self.job())), 8)
+        with patch("muster_enterprise.order_history.index", return_value={}):
+            self.assertEqual(len(self.rows(*self.job())), 8)
         frappe.db.table_exists = Mock(return_value=True)
         self.queue = RuntimeError("old bench")
         self.assertEqual(len(self.rows(*self.job())), 8)
