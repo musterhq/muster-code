@@ -418,7 +418,7 @@ function installedClaudeCode(env:NodeJS.ProcessEnv,home:string):RunnableAdapter|
   const binary=claudeBinaryHit.value;
   if(!binary)return undefined;
   let found=routerClaudeCode.get(binary);
-  if(!found){if(routerClaudeCode.size>=8)routerClaudeCode.clear();found=claudeCodeAdapter({binary,env});routerClaudeCode.set(binary,found);}
+  if(!found){if(routerClaudeCode.size>=8)routerClaudeCode.clear();found=claudeCodeAdapter({binary,env,keepWarm:true});routerClaudeCode.set(binary,found);}
   return found;
 }
 function claudeLaneFor(route:CodexRouteSpec,env:NodeJS.ProcessEnv,fetcher:typeof fetch|undefined,key:string,home:string):ClaudeLane {
