@@ -4,12 +4,13 @@ import type {TimelineItem} from '../../shared/protocol';
 import {ImageThumbs,McpGlyph,ToolCard,ToolGlyph} from './ToolCard';
 import {classifyTool} from './toolPresentation';
 import type {SubagentActivity,SubagentLifecycleEvent} from '../subagentActivity';
+import {groupIconName,liveStepLabel,summarizeToolGroup} from './workLogModel';
+import {WorkSpinner} from './WorkGlyph';
 import {activityApp,activityKind,segmentActivity,subagentRowLabel,subagentRowReason,activitySummary,viewedImages,type ActivitySegment} from './activityGrouping';
-import {AgentGlyph} from '../agentIdentity';
 import {selectSubagent} from '../subagentActivity';
 import {getState,openSubagentsTab} from '../store';
 import './activity-group.css';
-import {FailedTools,Loader,useVisibleNow} from './TurnStatus';
+import {FailedTools,useVisibleNow} from './TurnStatus';
 import {formatDuration} from './turnStatusModel';
 import {ModelMark,modelLabel} from './modelVendor';
 import type {SubagentRowAgent} from './activityGrouping';
@@ -22,12 +23,14 @@ function remember(id:string,open:boolean,page:number,manual:boolean){disclosures
 function openAgents(chatId:string,threadId:string|null){const {snapshot}=getState(),chat=snapshot?.chats.find(chat=>chat.id===chatId);selectSubagent(chatId,threadId);openSubagentsTab(chatId,chat?.folderId??snapshot?.folders[0]?.id,chat?.title||'Conversation');}
 function SubagentRow({row}:{row:Extract<ActivitySegment,{kind:'subagents'}>}) {
   // Design 2027-01: one row per agent — provider mark, name, model, live status with the latest action, elapsed, state.
+  // #1354: the running glyph is the work log's spinner, and a started row with agents working says so.
   const ref=useRef<HTMLDivElement>(null),live=row.agents.some(agent=>agent.state==='working'),now=useVisibleNow(ref,live);
   const working=row.agents.filter(agent=>agent.state==='working').length;
-  return <div ref={ref} className={`subagent-block is-${row.event}`}>
+  const label=subagentRowLabel(row),reason=subagentRowReason(row),status=row.agents.length===1?'Working':`${working} working`;
+  return <div ref={ref} className={`subagent-block is-${row.event}`} title={[label,reason].filter(Boolean).join('\n')}>
     {row.agents.length>1&&<div className="subagent-group-head">
-      {working?<Loader kind="tool" size={12}/>:<span className="subagent-group-done" aria-hidden="true"/>}
-      <span>{working?`Waiting on ${working} of ${row.agents.length} sub-agents`:`${row.agents.length} sub-agents finished`}</span>
+      {working?<WorkSpinner size={12} label={status}/>:<span className="subagent-group-done" aria-hidden="true"/>}
+      <span data-testid={row.event==='started'&&working>0?'subagent-row-status':undefined}>{working?`Waiting on ${working} of ${row.agents.length} sub-agents`:`${row.agents.length} sub-agents finished`}</span>
       <span className="subagent-group-marks" aria-hidden="true">{row.agents.map(agent=><ModelMark key={agent.id} model={{id:agent.model??'',name:agent.model??''}} provider={{id:'subagent',name:agent.model??agent.name}} size={14}/>)}</span>
     </div>}
     {row.agents.map(agent=><SubagentAgentRow key={agent.id} agent={agent} chatId={row.chatId} now={now} event={row.event}/>)}
@@ -47,7 +50,7 @@ function SubagentAgentRow({agent,chatId,now,event}:{agent:SubagentRowAgent;chatI
       {agent.model&&<span className="subagent-row-model">{modelLabel(agent.model)}</span>}
       <span className="subagent-row-status">{Glyph&&<Glyph size={13} aria-hidden="true"/>}{state==='done'&&<Check size={13} aria-hidden="true"/>}{state==='failed'&&<X size={13} aria-hidden="true"/>}{state==='stopped'&&<Square size={11} aria-hidden="true"/>}<span>{text}</span></span>
       {elapsed&&<span className="subagent-row-time">{elapsed}</span>}
-      {state==='working'&&<Loader kind="tool" size={12}/>}
+      {state==='working'&&<WorkSpinner size={12} label={`${agent.name} working`}/>}
     </button>
     {state==='working'&&<span className="subagent-row-actions">
       <button type="button" onClick={()=>openAgents(chatId,agent.id)} aria-label={`Steer ${agent.name}`}><Send size={12}/>Steer</button>
@@ -75,13 +78,16 @@ function ToolGroup({items,reveal,live}:{items:TimelineItem[];reveal?:string;live
   useEffect(()=>{if(revealIndex<0)return;setOpen(true);setPage(Math.floor(revealIndex/PAGE));},[reveal,revealIndex]);
   const changePage=(value:number)=>{setPage(value);remember(key,open,value,manual.current);};
   const lastPage=Math.max(0,Math.ceil(items.length/PAGE)-1),current=Math.min(page,lastPage);
-  const {label,detail,failed}=activitySummary(items),glyph=activityKind(items),app=activityApp(items),images=useMemo(()=>viewedImages(items),[items]);
-  const mcpItem=glyph.kind==='mcp'?items.find(item=>classifyTool(item.data).kind==='mcp'):undefined;
+  const {failed}=activitySummary(items),glyph=activityKind(items),app=activityApp(items),images=useMemo(()=>viewedImages(items),[items]);
+  // #1354: the reference design's group row: one glyph for what the steps share, one sentence for what they did.
+  // While a step runs, the sentence covers the finished steps; the running step names itself on its own row.
+  const label=useMemo(()=>{const settled=items.filter(item=>item.status!=='running');if(settled.length)return summarizeToolGroup(settled);const live=items.findLast(item=>item.status==='running');return live?liveStepLabel(classifyTool(live.data),live.data,classifyTool(live.data).subject):'';},[items,items.length]),icon=groupIconName(items);
+  const mcpItem=glyph.kind==='mcp'&&items.every(item=>classifyTool(item.data).kind==='mcp')?items.find(item=>classifyTool(item.data).kind==='mcp'):undefined;
   if(items.length===1)return <ToolCard item={items[0]} reveal={revealIndex===0}/>;
   return <Collapsible.Root open={open} onOpenChange={value=>{manual.current=true;setOpen(value);remember(key,value,page,true);}} className="activity-group" role="region" aria-label="Agent activity">
     <Collapsible.Trigger className="activity-summary" title={label}>
-      {app?<AppGlyph app={app.app} target={app.target} running={active}/>:glyph.kind==='mcp'&&mcpItem?<McpGlyph item={mcpItem} running={active}/>:<ToolGlyph kind={glyph.kind} running={active} image={glyph.image}/>}
-      {detail&&<span className="activity-summary-text">{detail}</span>}<FailedTools count={failed}/><ChevronRight className="tool-chevron" size={13} aria-hidden="true"/></Collapsible.Trigger>
+      {app&&items.every(item=>classifyTool(item.data).kind==='computer')?<AppGlyph app={app.app} target={app.target} running={active}/>:mcpItem?<McpGlyph item={mcpItem} running={active}/>:<ToolGlyph kind={glyph.kind} icon={icon}/>}
+      <span className="activity-summary-text">{label}</span><FailedTools count={failed}/><ChevronRight className="tool-chevron" size={14} aria-hidden="true"/></Collapsible.Trigger>
     {!open&&images.length>0&&<ImageThumbs item={items[0]} paths={images}/>}
     <Collapsible.Panel className="activity-disclosure"><div id={id} className="activity-details">
       {items.slice(current*PAGE,(current+1)*PAGE).map(item=><ToolCard key={item.id} item={item} reveal={item.id===reveal}/>)}

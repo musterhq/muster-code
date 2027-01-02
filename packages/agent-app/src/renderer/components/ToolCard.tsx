@@ -1,7 +1,10 @@
 import {ToolOutput,ToolDetail} from './ToolOutput';
 import {useDisclosure} from './useDisclosure';
 import {copyText} from '../clipboard';
-import { Blocks, BookOpen, Bot, Check, ChevronRight, Circle, CircleCheck, CircleDot, Copy, Image as ImageIcon, ListChecks, MousePointerClick, PencilLine, Search, Sparkles, SquareSlash, SquareTerminal, Wrench } from 'lucide-react';
+import { Check, ChevronRight, Circle, CircleCheck, CircleDot, Copy } from 'lucide-react';
+import {LiveActivity,WorkEntryIcon} from './WorkGlyph';
+import {formatElapsed,liveStep,liveStepLabel,settledCommandTitle,workEntryIconName,type WorkEntryIconName} from './workLogModel';
+import {useVisibleNow} from './TurnStatus';
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import type { TimelineItem } from '../../shared/protocol';
 import { autoApprovedRule, autoApprovedText, toolState, awaitingApproval, executionDenied, basename, classifyTool, commandLabel, commandOutcome, planPreview, planSteps, resolveToolPath, uniqueFileLabels, type PlanStep, type ToolKind } from './toolPresentation';
@@ -33,10 +36,9 @@ const HtmlRenderCard = React.lazy(() => import('./rich/HtmlRenderCard'));
 /** #844: an MCP tool's own app (MCP Apps), drawn under its row the same way. */
 const McpAppCard = React.lazy(() => import('./rich/McpAppCard'));
 
-type Glyph = React.ComponentType<{size?: number; strokeWidth?: number; 'aria-hidden'?: boolean | 'true'}>;
-/** Codex transcript glyphs: thin, monochrome, one per verb. */
-const ICONS: Record<ToolKind, Glyph> = {
-  read: BookOpen, edit: PencilLine, search: Search, list: ListChecks, command: SquareTerminal, subagent: Bot, mcp: Blocks, computer: MousePointerClick, skill: Sparkles, generic: Wrench,
+/** #1354: the reference design's glyph per verb (16px, stroke 2); a row's own icon name wins when the caller has one. */
+const KIND_ICON: Record<ToolKind, WorkEntryIconName> = {
+  read: 'eye', edit: 'square-pen', search: 'search', list: 'search', command: 'terminal', subagent: 'bot', mcp: 'hammer', computer: 'browser', skill: 'hammer', generic: 'wrench',
 };
 /** #729: an MCP or app tool row carries the mark of the plugin that provides it (Figma, GitHub, Google Drive…); unknown servers keep the generic glyph. */
 function useMcpMark(item:TimelineItem,enabled=true):McpMark|undefined {
@@ -48,10 +50,19 @@ function useMcpMark(item:TimelineItem,enabled=true):McpMark|undefined {
 }
 export function McpGlyph({item,running=false}:{item:TimelineItem;running?:boolean}) {
   const mark=useMcpMark(item);
-  if(!mark)return <ToolGlyph kind="mcp" running={running}/>;
+  if(!mark)return <ToolGlyph kind="mcp" running={running} icon={workEntryIconName(item)}/>;
   return <span className={running?'tool-glyph is-plugin is-active':'tool-glyph is-plugin'} aria-hidden="true" data-plugin={mark.plugin}><PluginIcon icon={mark.icon} name={mark.plugin} brandColor={mark.brandColor} size={15}/></span>;
 }
-export function ToolGlyph({kind,running=false,image=false,slash=false}:{kind:ToolKind;running?:boolean;image?:boolean;slash?:boolean}) { const Icon=image?ImageIcon:slash?SquareSlash:ICONS[kind];return <span className={running?'tool-glyph is-active':'tool-glyph'} aria-hidden="true"><Icon size={15} strokeWidth={1.6}/></span>; }
+/** `running` is accepted for callers; a running row shows itself with the shimmer on its label, not a pulsing glyph. */
+export function ToolGlyph({kind,icon,image=false,slash=false}:{kind:ToolKind;running?:boolean;image?:boolean;slash?:boolean;icon?:WorkEntryIconName}) {
+  const name=icon??(image?'eye':slash?'hammer':KIND_ICON[kind]);
+  return <span className="tool-glyph" aria-hidden="true" data-icon={name}><WorkEntryIcon name={name}/></span>;
+}
+/** A running step's live elapsed time, ticking only while it is on screen. */
+export function RunningElapsed({since}:{since:string}) {
+  const ref=useRef<HTMLSpanElement>(null),now=useVisibleNow(ref),start=Date.parse(since);
+  return <span ref={ref} className="tool-row-duration work-elapsed" data-testid="tool-elapsed">{formatElapsed(Number.isFinite(start)?Math.max(0,now-start):0)}</span>;
+}
 
 /** CUA-06: screenshots in a tool result are pictures, never base64 text; click opens the full-resolution viewer. */
 function Shot({shot,source,index}:{shot:ToolShot;source:PipSource;index:number}) {
@@ -236,21 +247,30 @@ export function ToolCard({item,reveal=false}: {item: TimelineItem;reveal?:boolea
   const live=p.kind==='command'&&running&&!open?output.replace(/\s+$/,'').split('\n').filter(line=>line.trim()).slice(-4):[];
   const excerpt=open?[]:outcome.excerpt;
   // Sub-second timings read as noise ("Read math.js 0ms"); only real waits are shown.
-  const duration=typeof item.data?.durationMs==='number'&&item.data.durationMs>=1000?outcome.duration:undefined;
+  // #1354: the same format the live timer used, so a finished row does not change its number's shape ("7s", not "7.0s").
+  const duration=typeof item.data?.durationMs==='number'&&item.data.durationMs>=1000&&item.status!=='running'?formatElapsed(item.data.durationMs):undefined;
   const fileLabels=files.length?uniqueFileLabels(files.map(file=>file.path)):undefined;
-  const label=`${state} ${files.length?files.map(file=>fileLabels?.get(file.path)??basename(file.path)).join(', '):subject}${outcome.suffix?' '+outcome.suffix:''}`.trim();
+  // #1354: present tense while it runs ("Running · Wait 8 seconds, then print ok"); a finished command with a description reads as it.
+  const settledTitle=item.status==='completed'&&!failed&&!executionDenied(item.data)?settledCommandTitle(p,item.data):undefined;
+  const step=running&&!files.length?liveStep(p,item.data,subject):undefined,liveLabel=step?liveStepLabel(p,item.data,subject):undefined;
+  const label=liveLabel??settledTitle??`${state} ${files.length?files.map(file=>fileLabels?.get(file.path)??basename(file.path)).join(', '):subject}${outcome.suffix?' '+outcome.suffix:''}`.trim();
+  const icon=p.computer?undefined:workEntryIconName(item,p);
   const edit=p.kind==='edit';
+  // The live copy under the shimmer is text only: its file names are not a second set of buttons.
+  const glyph=(highlighted:boolean)=>p.computer?<AppGlyph app={p.computer.app} target={p.computer.target} running={running&&!highlighted}/>:p.kind==='mcp'?<McpGlyph item={item}/>:<ToolGlyph kind={p.kind} icon={icon} image={images.length>0} slash={p.slash}/>;
+  const text=(highlighted:boolean)=><span className="tool-row-text">
+    {step?<><span className="tool-row-state">{step.state}</span>{step.subject?<> <span className="tool-row-subject">{step.subject}</span></>:null}</>
+      :settledTitle?<span className="tool-row-subject">{settledTitle}</span>
+      :<><span className="tool-row-state">{state}</span>
+        {files.length?<> <span className="tool-row-files">{highlighted?files.slice(0,3).map(file=>fileLabels?.get(file.path)??basename(file.path)).join(', '):<FileLinks item={item} files={files}/>}</span></>:subject?<> <span className="tool-row-subject">{subject}</span></>:null}</>}
+  </span>;
   return <Collapsible.Root open={open} onOpenChange={setOpen} className={`tool-row-card kind-${p.kind}${images.length?' is-images':''}${running ? ' is-running' : ''}${waiting ? ' is-waiting' : ''}${failed ? ' is-failed' : ''}`}>
     <div className="tool-row-head">
       {/* The trigger covers the whole row; file links sit above it so they stay separate buttons. */}
       <Collapsible.Trigger className="tool-row-hit" aria-label={label} title={[p.slash&&typeof item.data?.source==='string'?[item.data.source,item.data.path].filter(value=>typeof value==='string'&&value).join(' · '):p.subject,autoApprovedRule(item.data)&&autoApprovedText(autoApprovedRule(item.data)!)].filter(Boolean).join('\n')||undefined}/>
-      {p.computer?<AppGlyph app={p.computer.app} target={p.computer.target} running={running}/>:p.kind==='mcp'?<McpGlyph item={item} running={running}/>:<ToolGlyph kind={p.kind} running={running} image={images.length>0} slash={p.slash}/>}
-      <span className="tool-row-text">
-        <span className="tool-row-state">{state}</span>
-        {files.length?<> <span className="tool-row-files"><FileLinks item={item} files={files}/></span></>:subject?<> <span className="tool-row-subject">{subject}</span></>:null}
-      </span>
+      {running?<LiveActivity active className="tool-row-live">{highlighted=><span className="tool-row-live-line">{glyph(highlighted)}{text(highlighted)}</span>}</LiveActivity>:<>{glyph(false)}{text(false)}</>}
       {outcome.suffix&&<span className={`tool-row-outcome${failed?' is-error':''}`}>{outcome.suffix}</span>}
-      {duration&&<span className="tool-row-duration">{duration}</span>}
+      {running?<RunningElapsed since={item.createdAt}/>:duration&&<span className="tool-row-duration">{duration}</span>}
       <ChevronRight className="tool-chevron" size={13} aria-hidden="true"/>
     </div>
     {running&&isOfficeTool(item.data)&&<OfficeToolProgress chatId={item.chatId}/>}

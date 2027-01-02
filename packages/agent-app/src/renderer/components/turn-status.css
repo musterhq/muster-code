@@ -1,31 +1,23 @@
 /* Transcript chrome: live tail, per-turn "Worked for" header, folded rows, live region. */
-.shimmer-text {
-  /* Compositor-only: pulsing opacity instead of sweeping a text-clipped gradient, which repainted the text every frame. */
-  color:var(--text-dim);
-  animation:shimmer-text 2.2s ease-in-out infinite;
-  will-change:opacity;
-}
-@keyframes shimmer-text { 0%,100% { opacity:.5; } 50% { opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .shimmer-text { animation:none; will-change:auto; opacity:1; } }
+/* #1354: live labels shimmer with the work log's sweep (work-log.css); inline where they sit in running text. */
+.live-activity.is-inline { display: inline-block; vertical-align: bottom; }
 
 .timeline-tail { display:flex; align-items:center; height:40px; padding-block:0; }
-.working-tail { display:flex; align-items:baseline; gap:10px; min-width:0; padding:0 8px; font-size:var(--fs-14); color:var(--text-faint); }
-.working-tail > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.working-tail.is-approval .shimmer-text, .working-tail.is-approval > span { color:var(--warn); }
+.working-tail { display:flex; align-items:center; gap:10px; min-width:0; padding:0 2px; font-size:var(--fs-14); color:var(--text-dim); }
+.working-tail-line { display:block; min-width:0; max-width:100%; }
+.working-tail.is-approval .work-line { color:var(--warn); }
+.work-glyph.is-provider { color:var(--text-dim); }
 .working-tail-time { flex:none; font-size:var(--fs-11); font-variant-numeric:tabular-nums; color:var(--text-faint); }
-.working-tail.is-approval > span:first-child { color:var(--warn); }
 
-.turn-worked { display:flex; align-items:center; gap:4px; width:100%; margin-top:14px; padding:4px 8px; border-radius:var(--radius-6); color:var(--text-faint); font-size:var(--fs-13); text-align:left; font-variant-numeric:tabular-nums; transition:color 130ms ease; }
+/* #1354: the reference design's fold: "Worked for 7s ›" in muted 14px text over a full-width hairline. */
+.turn-worked { display:flex; align-items:center; gap:4px; width:100%; margin-top:14px; padding:4px 2px 8px; border-bottom:1px solid var(--hairline); color:var(--text-dim); font-size:var(--fs-14); line-height:1.625; text-align:left; font-variant-numeric:tabular-nums; transition:color 130ms ease; }
 .turn-worked.is-live { cursor:default; }
-.turn-worked > span:first-child { flex: none; white-space: nowrap; }
+.turn-worked-label { display:inline-flex; align-items:center; gap:4px; flex:none; white-space:nowrap; border-radius:var(--radius-6); }
 .failed-tools { display:inline-flex; align-items:center; gap:4px; flex:none; white-space:nowrap; color:color-mix(in srgb,var(--danger) 80%,var(--text)); }
-.turn-worked-summary { min-width:0; white-space:pre; overflow:hidden; text-overflow:ellipsis; color:var(--text-dim); }
-.turn-worked::after { content:""; flex:1; min-width:0; height:1px; margin-left:8px; background:var(--hairline); }
-button.turn-worked:hover,button.turn-worked:focus-visible { color:var(--text); }
+button.turn-worked:hover .turn-worked-label,button.turn-worked:focus-visible .turn-worked-label { color:var(--text); }
 .turn-worked:focus-visible { outline:1px solid color-mix(in srgb,var(--accent) 55%,transparent); outline-offset:-1px; }
-.turn-worked-chevron { flex:none; transition:transform 180ms cubic-bezier(.2,.8,.2,1); }
-.turn-worked[aria-expanded='true'] .turn-worked-chevron { transform:rotate(90deg); }
+.turn-worked-chevron { flex:none; }
 .timeline-row.is-folded { padding-block:0; }
 
 .turn-live-region { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-@media (prefers-reduced-motion:reduce) { .turn-worked,.turn-worked-chevron { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .turn-worked { transition:none; } }
