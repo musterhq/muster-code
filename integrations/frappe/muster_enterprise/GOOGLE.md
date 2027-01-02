@@ -13,18 +13,7 @@ Gmail's metadata-only scope does not allow the search query parameter. The Gmail
 
 1. Follow Google's [web-server OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server). Use separate Google Cloud projects for Gmail and Drive to keep project-level revocation independent. Enable only the respective API, configure each consent screen and create one Web application client per project. Use isolated test accounts during validation.
 2. For both clients register the exact HTTPS redirect URI `https://site.example/api/method/muster_enterprise.google.callback`, substituting the site's canonical origin. Exclude callback query strings from request logs. Protect the Frappe encryption key and database backups.
-3. Set the following keys in this site's protected site_config.json. Use real values from the secret manager. Omit both keys for a service you do not offer. The origin must omit the trailing slash. Keep credentials off client devices and out of Desk settings.
-
-```json
-{
-  "muster_google_enabled": 1,
-  "muster_google_origin": "https://site.example",
-  "muster_google_gmail_client_id": "<Gmail OAuth web client ID>",
-  "muster_google_gmail_client_secret": "<Gmail OAuth web client secret>",
-  "muster_google_drive_client_id": "<Drive OAuth web client ID>",
-  "muster_google_drive_client_secret": "<Drive OAuth web client secret>"
-}
-```
+3. Enter each client ID and secret in **Muster Settings → Integrations → Google**, set **Let employees connect Google** to On and press **Test connection**. Leave a service empty if you don't offer it. [Set up Muster](ADMIN_SETUP.md#2-google-gmail-drive-and-chat) has the steps. Secrets are stored in encrypted Password fields and never reach client devices. Older sites that keep `muster_google_*` keys in site_config.json keep working: the form reads the file while a field is empty, and offers **Copy into settings**.
 
 4. Migrate the Frappe app, reload the web processes and enable only the intended services in Muster Settings and the assigned workspace. A personal restriction can remove access. Do not grant roles direct permissions on Muster Connection. Enabling a service does not connect any account.
 

@@ -14,6 +14,7 @@ import time
 import uuid
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import api, records
 
@@ -32,7 +33,7 @@ def _text(value, size=140):
 
 
 def _binding(user, workspace):
-    data = frappe.conf.get(CONFIG_KEY)
+    data = setting(CONFIG_KEY)
     if not (isinstance(data, dict) and data.get("enabled") is True):
         return False
     bindings = data.get("bindings")

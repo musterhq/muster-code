@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 import frappe
+from muster_enterprise.config import has as has_setting
 from muster_enterprise import api, flow_bridge
 
 TOOL = flow_bridge.APP + "__get_tasks"
@@ -40,7 +41,7 @@ def task(row, ident):
 
 
 def opted_in(workspace):
-    if not workspace or "muster_project_delegation" in (frappe.conf or {}):
+    if not workspace or has_setting("muster_project_delegation"):
         return False
     return bool(frappe.db.exists("Muster Workspace",dict(name=workspace, enabled=1, team_configured=1,
         team_assignments=1, team_background=1, allow_agent=1, allow_projects=1)))

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 import frappe
+from muster_enterprise.config import get as setting
 
 ID = r"(?P<id>[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+)"
 CLAIM = re.compile(r"\s*@muster\s+flow(?:\s.*)?", re.I | re.S)
@@ -135,7 +136,7 @@ def _binding(user, workspace):
         else:
             tools = [v.strip() for v in (doc.get("flow_allowed_tools") or "").splitlines() if v.strip()]
         return doc.flow_agent, list(dict.fromkeys(tools))
-    conf = (frappe.conf or {}).get("muster_thread_flow")
+    conf = setting("muster_thread_flow")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("bindings"), list):
         raise Denied
     mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user and b.get("workspace") == workspace]

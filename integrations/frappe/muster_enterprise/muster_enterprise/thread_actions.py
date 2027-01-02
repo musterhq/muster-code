@@ -7,6 +7,7 @@ import json
 import re
 
 import frappe
+from muster_enterprise.config import get as setting
 
 ID = r"(?P<id>[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+)"
 KIND = r"(?P<kind>[A-Za-z][A-Za-z ]{0,60}?)"
@@ -87,7 +88,7 @@ def permitted(user, workspace, computer=False):
     from muster_enterprise import api, records
     if not user or getattr(frappe.session, "user", None) != user or getattr(frappe.local, "request", None):
         return None
-    conf = (frappe.conf or {}).get("muster_thread_tools")
+    conf = setting("muster_thread_tools")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("bindings"), list):
         return None
     mine = [b for b in conf["bindings"] if isinstance(b, dict) and b.get("employee") == user
@@ -167,7 +168,7 @@ def route(user, workspace, alias, computer=False):
         return None
     if permitted(user, workspace, computer) is None:
         return None
-    conf = (frappe.conf or {}).get("muster_thread_projects")
+    conf = setting("muster_thread_projects")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("routes"), list):
         return None
     mine = [r for r in conf["routes"] if isinstance(r, dict) and r.get("employee") == user

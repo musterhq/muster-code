@@ -3,23 +3,29 @@ frappe.ui.form.on("Muster Settings", {
     frm.add_custom_button(__("Add a workspace"), () => frappe.new_doc("Muster Workspace"));
     frm.add_custom_button(__("Schedules"), () => frappe.set_route("List", "Muster Routine"));
     frm.add_custom_button(__("Manage people"), () => frappe.set_route("List", "User"));
-    frm.add_custom_button(__("Flow providers"),()=>frappe.set_route("List","Flow Provider"),__("Model setup"));
-    frm.add_custom_button(__("Flow models"),()=>frappe.set_route("List","Flow Model"),__("Model setup"));
-    if (frappe.user.has_role("System Manager")) {
-      frm.add_custom_button(__("Browse models"),musterBrowseModels,__("Model setup"));
-      frm.add_custom_button(__("User assignments"),()=>frappe.set_route("List","Muster Model Assignment"),__("Model setup"));
-    }
     const root = frm.fields_dict.start.$wrapper.empty();
     const {message: status} = await frappe.call("muster_enterprise.api.summary");
+    // Flow is optional (Frappe v15 has none). Without it, show no Flow buttons, links or text.
+    const flow=!!status.flow;
+    frm.toggle_display("flow_section",flow);
+    if (frappe.user.has_role("System Manager")) {
+      frm.add_custom_button(__("Models"),()=>musterGoTo(frm,"models_section"),__("Model setup"));
+      frm.add_custom_button(__("User assignments"),()=>frappe.set_route("List","Muster Model Assignment"),__("Model setup"));
+    }
+    if (flow) {
+      frm.add_custom_button(__("Flow providers"),()=>frappe.set_route("List","Flow Provider"),__("Model setup"));
+      frm.add_custom_button(__("Flow models"),()=>frappe.set_route("List","Flow Model"),__("Model setup"));
+      if (frappe.user.has_role("System Manager")) frm.add_custom_button(__("Browse Flow models"),musterBrowseModels,__("Model setup"));
+    }
     const guide=$("<div>").css({padding:"14px 16px",background:"var(--control-bg)",borderRadius:"12px",marginTop:"10px"}).appendTo(root);
     $("<strong>").text(__("Connect a model")).appendTo(guide);
-    $("<div>").addClass("text-muted").css({marginTop:"4px"}).text(__("Add OmniRoute or another provider in Flow, fetch its catalog, then enable the models you want. Choose the workspace default under Agent. User assignments apply to one employee in one workspace.")).appendTo(guide);
+    $("<div>").addClass("text-muted").css({marginTop:"4px"}).text(__("Add models in the Integrations tab under Models: type one in, or fetch the list from your router. Choose the workspace default under Agent. User assignments apply to one employee in one workspace.")).appendTo(guide);
     const actions=$("<div>").css({display:"flex",gap:"8px",flexWrap:"wrap",marginTop:"10px"}).appendTo(guide);
     if (frappe.user.has_role("System Manager")) {
-      $('<button type="button" class="btn btn-sm btn-primary">').text(__("Browse models")).appendTo(actions).on("click",musterBrowseModels);
+      $('<button type="button" class="btn btn-sm btn-primary">').text(__("Add models")).appendTo(actions).on("click",()=>musterGoTo(frm,"models_section"));
       $('<button type="button" class="btn btn-sm btn-default">').text(__("User assignments")).appendTo(actions).on("click",()=>frappe.set_route("List","Muster Model Assignment"));
     }
-    for(const [label,dt] of [[__("Flow providers"),"Flow Provider"],[__("Flow models"),"Flow Model"],[__("Assign to workspace"),"Muster Workspace"]]){
+    for(const [label,dt] of [...(flow?[[__("Flow providers"),"Flow Provider"],[__("Flow models"),"Flow Model"]]:[]),[__("Assign to workspace"),"Muster Workspace"]]){
       $('<button type="button" class="btn btn-sm btn-default">').text(label).appendTo(actions).on("click",()=>frappe.set_route("List",dt));
     }
     const grid = $("<div>").css({display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"10px",marginTop:"10px"}).appendTo(root);
@@ -86,18 +92,11 @@ frappe.ui.form.on("Muster Settings", {
       const label=$("<div>").appendTo(bar);
       $("<strong>").text(name).appendTo(label);
       $('<div class="text-muted">').text(scope).appendTo(label);
-      $('<span class="indicator-pill">').addClass(summary.sources[key]?"green":"gray").text(summary.sources[key]?__("Configured"):__("Setup needed")).appendTo(bar);
+      $('<span class="indicator-pill">').addClass(summary.sources[key]?"green":"gray").text(summary.sources[key]?__("Configured"):__("Set up in Integrations")).appendTo(bar);
     }
   }
 });
 
-frappe.ui.form.on("Muster Settings", {
-  refresh(frm) {
-    if (!frappe.user.has_role("System Manager")) return;
-    frm.add_custom_button(__("Skill library"), () => frappe.set_route("List", "Muster Skill"), __("Skills"));
-    frm.add_custom_button(__("Skill assignments"), () => frappe.set_route("List", "Muster Skill Assignment"), __("Skills"));
-  },
-});
 
 // Discovery is always an explicit administrator action. The provider owns its secret.
 function musterBrowseModels() {
@@ -164,3 +163,123 @@ function musterBrowseModels() {
   dialog.$wrapper.on("hidden.bs.modal",()=>{generation++;});
   dialog.show();
 }
+
+// Integrations tab: status, Test connection and "Copy into settings" per section. No secret ever reaches this page.
+const MUSTER_SETUP_HELP={
+  outlook: __("Muster reads each person's own mailbox through Frappe. Add their mailbox as an Email Account linked to them (for Outlook, sign in with Microsoft through a Connected App), then allow Work email or Outlook in the Connections tab and in the workspace. There is nothing to paste here."),
+  always_on: __("24/7 agents keep working for an employee while Muster is closed. Turn on workspace agents and set “24/7 agents per employee” in the Agents & memory tab. The site's scheduler must be on."),
+};
+
+function musterGoTo(frm, fieldname) {
+  try { frm.scroll_to_field(fieldname); } catch { /* older Desk: stay on the page */ }
+}
+
+function musterSetupStatus(frm, sections) {
+  for (const [section, info] of Object.entries(sections || {})) {
+    const field = frm.fields_dict[section + "_status"];
+    if (!field) continue;
+    const root = field.$wrapper.empty();
+    const box = $("<div>").css({padding:"12px 14px",borderRadius:"10px",background:"var(--control-bg)",marginBottom:"8px"}).appendTo(root);
+    const top = $("<div>").css({display:"flex",alignItems:"center",gap:"10px",flexWrap:"wrap"}).appendTo(box);
+    const color = {"Ready":"green","Problem":"orange","Not set up":"gray"}[info.state] || "gray";
+    $('<span class="indicator-pill">').addClass(color).text(__(info.state)).appendTo(top);
+    $("<span>").css({flex:"1 1 240px"}).text(info.message).appendTo(top);
+    if (MUSTER_SETUP_HELP[section]) $('<p class="text-muted">').css({margin:"8px 0 0"}).text(MUSTER_SETUP_HELP[section]).appendTo(box);
+    if (section !== "advanced") {
+      const button = $('<button type="button" class="btn btn-xs btn-default">').text(__("Test connection")).appendTo(top);
+      const result = $('<div role="status" aria-live="polite">').css({marginTop:"8px"}).appendTo(box);
+      button.on("click", async () => {
+        if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+        button.prop("disabled", true).text(__("Checking…"));
+        try {
+          const {message: r} = await frappe.call({method:"muster_enterprise.setup.test_connection", type:"POST", args:{section}});
+          result.empty();
+          $('<span class="indicator-pill">').addClass(r.ok ? "green" : "red").text(r.ok ? __("Connected") : __("Problem")).appendTo(result);
+          $("<span>").css({marginLeft:"8px"}).text(r.message).appendTo(result);
+        } finally {
+          button.prop("disabled", false).text(__("Test connection"));
+        }
+      });
+    }
+    if (info.site_config && info.site_config.length) {
+      const note = $('<div class="text-muted">').css({marginTop:"8px",fontSize:"12px"}).appendTo(box);
+      $("<span>").text(__("Still read from the server settings file (site_config.json): {0}. It keeps working. Copy it here to manage it in this form.", [info.site_config.join(", ")])).appendTo(note);
+      $('<button type="button" class="btn btn-xs btn-default">').css({marginLeft:"8px"}).text(__("Copy into settings")).appendTo(note).on("click", async function () {
+        if (frm.is_dirty()) return frappe.msgprint(__("Save your changes first."));
+        $(this).prop("disabled", true);
+        const {message} = await frappe.call({method:"muster_enterprise.setup.copy_from_site_config", type:"POST", args:{section}});
+        frappe.show_alert({message: message.copied.length ? __("Copied: {0}", [message.copied.join(", ")]) : __("Nothing new to copy. A value you saved here always wins."), indicator:"green"});
+        await frm.reload_doc();
+      });
+    }
+  }
+}
+
+frappe.ui.form.on("Muster Settings", {
+  async refresh(frm) {
+    if (!frappe.user.has_role("System Manager")) return;
+    const {message} = await frappe.call("muster_enterprise.setup.overview");
+    musterSetupStatus(frm, message);
+  },
+  router_fetch(frm) {
+    if (frm.is_dirty()) return frappe.msgprint(__("Save the router address and key first."));
+    musterRouterDialog(frm);
+  },
+});
+
+frappe.ui.form.on("Muster Model", {
+  async test_model(frm, cdt, cdn) {
+    const row = locals[cdt][cdn];
+    if (frm.is_dirty() || row.__islocal) return frappe.msgprint(__("Save the settings first, then test this model."));
+    const {message: r} = await frappe.call({method:"muster_enterprise.settings_models.test_model", type:"POST", args:{row: cdn},
+      freeze:true, freeze_message:__("Sending a test message…")});
+    frappe.msgprint({title: r.ok ? __("Model answered") : __("Model didn't answer"), indicator: r.ok ? "green" : "red", message: frappe.utils.escape_html(r.message)});
+  },
+});
+
+async function musterRouterDialog(frm) {
+  const {message} = await frappe.call({method:"muster_enterprise.settings_models.fetch_router", type:"POST",
+    freeze:true, freeze_message:__("Asking the router for its models…")});
+  if (!message) return;
+  const picked = new Set();
+  const dialog = new frappe.ui.Dialog({
+    title: __("Models on your router"),
+    fields: [{fieldname:"filter", label:__("Filter models"), fieldtype:"Data"}, {fieldname:"list", fieldtype:"HTML"}],
+    primary_action_label: __("Add selected"),
+    primary_action: async () => {
+      if (!picked.size) return frappe.msgprint(__("Tick the models people may use."));
+      const {message: result} = await frappe.call({method:"muster_enterprise.settings_models.add_router_models", type:"POST",
+        args:{models: JSON.stringify([...picked])}, freeze:true});
+      dialog.hide();
+      frappe.show_alert({message: __("{0} model(s) added. Each one has a Test button.", [result.added.length]), indicator:"green"});
+      await frm.reload_doc();
+    },
+  });
+  const out = dialog.fields_dict.list.$wrapper;
+  const render = () => {
+    out.empty();
+    const query = (dialog.get_value("filter") || "").toLocaleLowerCase().trim();
+    const rows = message.models.filter(m => m.id.toLocaleLowerCase().includes(query));
+    $('<p class="text-muted">').text(__("{0} chat models. {1} others, such as image or speech models, are left out.", [message.models.length, message.other])).appendTo(out);
+    const panel = $("<div>").css({maxHeight:"360px", overflowY:"auto"}).appendTo(out);
+    for (const model of rows.slice(0, 500)) {
+      const line = $("<label>").css({display:"flex", alignItems:"center", gap:"8px", padding:"6px 0", borderTop:"1px solid var(--border-color)", margin:0}).appendTo(panel);
+      $('<input type="checkbox">').prop({checked: model.added || picked.has(model.id), disabled: model.added}).appendTo(line)
+        .on("change", function () { this.checked ? picked.add(model.id) : picked.delete(model.id); });
+      $("<span>").css({overflowWrap:"anywhere"}).text(model.id).appendTo(line);
+      if (model.added) $('<span class="text-muted">').text(__("Already added")).appendTo(line);
+    }
+    if (!rows.length) $("<p>").text(message.models.length ? __("No matches. Try another name.") : __("The router returned no chat models.")).appendTo(out);
+  };
+  dialog.fields_dict.filter.$input.on("input", render);
+  render();
+  dialog.show();
+}
+
+frappe.ui.form.on("Muster Settings", {
+  refresh(frm) {
+    if (!frappe.user.has_role("System Manager")) return;
+    frm.add_custom_button(__("Skill library"), () => frappe.set_route("List", "Muster Skill"), __("Skills"));
+    frm.add_custom_button(__("Skill assignments"), () => frappe.set_route("List", "Muster Skill Assignment"), __("Skills"));
+  },
+});

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import api, google, google_events, mattermost_threads as mm, providers, whatsapp_events as wa
 
@@ -64,7 +65,7 @@ def mattermost(rule):
 
 
 def self_folder(rule):
-    settings=frappe.conf.get('muster_self_gateway') or {}
+    settings=setting('muster_self_gateway') or {}
     folder=Path(settings.get('directory',''))
     config=wa._config()
     if not folder.is_absolute() or not config:api.deny()

@@ -22,17 +22,7 @@ https://site.example/api/method/muster_enterprise.providers.callback
 
 ## Configure the site
 
-Keep the client settings in the site's protected site_config.json. Omit credentials for unused providers. Never put application secrets in workspace fields. Exclude authorization codes, callback query strings and authentication headers from request logs.
-
-```json
-{
-  "muster_providers_enabled": 1,
-  "muster_providers_origin": "https://site.example",
-  "muster_github_client_id": "<GitHub App client ID>",
-  "muster_github_client_secret": "<GitHub App client secret>",
-  "muster_autodesk_client_id": "<APS public client ID>"
-}
-```
+Enter the client settings in **Muster Settings → Integrations** (GitHub, Autodesk Docs, Jira and Confluence), set **Let employees connect GitHub, Jira, Confluence, Autodesk and Mattermost** to On under **Before you start**, and press **Test connection** in each section. [Set up Muster](ADMIN_SETUP.md) has the steps. Secrets are stored in encrypted Password fields. Never put application secrets in workspace fields. Exclude authorization codes, callback query strings and authentication headers from request logs. Sites that still keep these values in site_config.json keep working until they press **Copy into settings**.
 
 Migrate the app and reload the site's processes. Keep Muster Connection inaccessible to direct role reads and writes. In Muster Settings enable the intended services. In the workspace enable each required provider and enter its exact resource.
 
@@ -59,17 +49,9 @@ Autodesk revision inspection uses the [item versions API](https://aps.autodesk.c
 Mattermost is an Inbox source, not a search provider. An employee reads recent posts and threads only in channels that are approved for the site, selected for the workspace and where the employee is currently a member. Muster posts only when the employee presses Send. Reading never posts.
 
 1. In Mattermost, enable OAuth 2.0 service providers and register a **confidential** OAuth app. Use the same callback as the other providers, for example `https://site.example/api/method/muster_enterprise.providers.callback`. Leave the app untrusted so each employee consents personally.
-2. Add the server and client to site_config.json alongside the provider settings above. The origin must be an exact `https://` host with an optional port and no path.
+2. Enter the server address, app ID and secret in **Muster Settings → Integrations → Mattermost**. The address must be an exact `https://` host with an optional port and no path. Press **Test connection**.
 
-```json
-{
-  "muster_mattermost_origin": "https://chat.example",
-  "muster_mattermost_client_id": "<Mattermost OAuth app ID>",
-  "muster_mattermost_client_secret": "<Mattermost OAuth app secret>"
-}
-```
-
-3. Migrate the app and reload the site's processes. In Muster Settings enable Mattermost and list the approved 26-character channel IDs, one per line. The provider panel shows **Configured** only when the origin, client and secret are present.
+3. In Muster Settings enable Mattermost and list the approved 26-character channel IDs, one per line. The provider panel shows **Configured** only when the origin, client and secret are present.
 4. In each workspace enable Inbox and Mattermost, then select up to ten of the site-approved channel IDs. A workspace with Inbox off, more than ten channels or an unapproved ID offers no Mattermost access. Use the personal restriction **Block Mattermost** to remove one employee.
 
 Consent binds the site, employee, workspace, server origin and channel list. Changing any of them requires new consent. Every read and send rechecks channel membership and that a thread root belongs to the selected channel. Mattermost does not let an OAuth session deauthorize its own app, so disconnect deletes the local credentials and reports `revoked: false`. The employee can remove the app from Mattermost's account settings.

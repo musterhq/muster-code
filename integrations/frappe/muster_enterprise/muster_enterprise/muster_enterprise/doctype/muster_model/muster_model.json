@@ -1,0 +1,102 @@
+{
+ "doctype": "DocType",
+ "name": "Muster Model",
+ "module": "Muster Enterprise",
+ "istable": 1,
+ "editable_grid": 0,
+ "field_order": [
+  "label",
+  "connection",
+  "enabled",
+  "base_url",
+  "model_id",
+  "api_key",
+  "column_model",
+  "roles",
+  "input_price_per_million",
+  "output_price_per_million",
+  "test_model"
+ ],
+ "fields": [
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Name people see",
+   "reqd": 1,
+   "length": 140,
+   "in_list_view": 1,
+   "description": "Shown in the workspace model picker, for example Company assistant. Use a new name for each model. Don't start it with Flow, and don't use a slash."
+  },
+  {
+   "fieldname": "connection",
+   "fieldtype": "Select",
+   "label": "Connection type",
+   "options": "OpenAI-compatible",
+   "default": "OpenAI-compatible",
+   "reqd": 1,
+   "description": "OpenAI-compatible covers the OpenAI API, routers, company gateways and self-hosted servers."
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "base_url",
+   "fieldtype": "Data",
+   "label": "Address",
+   "reqd": 1,
+   "length": 500,
+   "in_list_view": 1,
+   "description": "The provider's API address, for example https://api.openai.com/v1 or https://router.example.com/v1. Use https. A server on this computer may use http://127.0.0.1."
+  },
+  {
+   "fieldname": "model_id",
+   "fieldtype": "Data",
+   "label": "Model ID",
+   "reqd": 1,
+   "length": 140,
+   "in_list_view": 1,
+   "description": "The exact model name the provider expects, for example gpt-4o-mini. Your provider's model list shows it."
+  },
+  {
+   "fieldname": "api_key",
+   "fieldtype": "Password",
+   "label": "API key",
+   "length": 4096,
+   "description": "From your provider's dashboard, usually under API keys. Stored encrypted. Leave empty for a server that needs no key."
+  },
+  {
+   "fieldname": "column_model",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "roles",
+   "fieldtype": "Small Text",
+   "label": "Allowed roles",
+   "description": "One Frappe role per line. Only people with one of these roles can use this model. Leave empty so everyone with workspace access can."
+  },
+  {
+   "fieldname": "input_price_per_million",
+   "fieldtype": "Currency",
+   "label": "Price per million input tokens",
+   "description": "Optional. What your provider charges for one million tokens sent to the model."
+  },
+  {
+   "fieldname": "output_price_per_million",
+   "fieldtype": "Currency",
+   "label": "Price per million output tokens",
+   "description": "Optional. What your provider charges for one million tokens the model writes."
+  },
+  {
+   "fieldname": "test_model",
+   "fieldtype": "Button",
+   "label": "Test this model",
+   "description": "Save first. Sends one tiny chat message and tells you whether the model answered."
+  }
+ ],
+ "permissions": [],
+ "modified": "2027-01-02 12:00:00.000000"
+}

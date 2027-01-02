@@ -126,7 +126,7 @@ function Panel({
       setError(
         connected
           ? 'Couldn’t confirm disconnection. Refresh to check.'
-          : 'Couldn’t connect. Try again or contact your administrator.',
+          : `Couldn’t connect. Try again. If it keeps failing, your administrator may need to finish ${provider} setup in Muster Settings.`,
       );
       if (connected) refresh();
     } finally {

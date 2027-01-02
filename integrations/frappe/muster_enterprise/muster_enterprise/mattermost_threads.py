@@ -18,6 +18,7 @@ import re
 import time
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import agent, mattermost, mattermost_inbox, policy, providers
 from muster_enterprise.inbox import _sender
@@ -50,7 +51,7 @@ def _id(value):
 
 
 def _config():
-    data = frappe.conf.get(CONFIG_KEY)
+    data = setting(CONFIG_KEY)
     if not (isinstance(data, dict) and data.get("enabled") is True and _id(data.get("bot_id"))
             and isinstance(data.get("bot_token_encrypted"), str) and data["bot_token_encrypted"]
             and isinstance(data.get("routes"), list)):

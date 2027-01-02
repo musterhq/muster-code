@@ -18,6 +18,7 @@ import json
 import re
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import api, project_delegation, project_runs, projects
 
@@ -39,7 +40,7 @@ def _label(value, limit, required):
 
 
 def roster(workspace):
-    teams = frappe.conf.get(CONFIG) or {}
+    teams = setting(CONFIG) or {}
     if not isinstance(teams, dict):
         _invalid()
     from muster_enterprise import team_config

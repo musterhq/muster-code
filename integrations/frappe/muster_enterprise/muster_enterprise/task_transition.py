@@ -6,6 +6,7 @@ start() runs only inside the live MCP request as the employee, with no permissio
 success only after the saved Task is re-read as Working with its project unchanged.
 """
 import frappe
+from muster_enterprise.config import get as setting
 
 CONFIG_KEY = "muster_task_transitions"
 FROM, TO = "Open", "Working"
@@ -19,7 +20,7 @@ def _text(value):
 def allowed(user, workspace, task, old=FROM, new=TO):
     if old != FROM or new != TO or not all(_text(v) for v in (user, workspace, task)):
         return False
-    conf = (frappe.conf or {}).get(CONFIG_KEY)
+    conf = setting(CONFIG_KEY)
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("routes"), list):
         return False
     routes = conf["routes"]

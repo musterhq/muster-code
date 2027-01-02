@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import frappe
+from muster_enterprise.config import get as setting
 from muster_enterprise import memory_config
 
 
@@ -80,7 +81,7 @@ def _bank(workspace):
 def _marker(doc):
     # The controller keeps tombstones outside site and index backups. Missing
     # controller storage is an outage, never a newly empty revocation list.
-    root = Path(frappe.conf.get("muster_hindsight_state") or "")
+    root = Path(setting("muster_hindsight_state") or "")
     if not root.is_absolute() or not root.is_dir():
         raise OSError("Missing publication state")
     return root / _hash(_bank(doc.workspace), doc.revision)

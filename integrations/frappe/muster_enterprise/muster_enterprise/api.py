@@ -1,6 +1,7 @@
 """Frappe owns identity, group membership and every ERP permission decision."""
 
 import frappe
+from muster_enterprise.config import get as setting
 import json
 import re
 from muster_enterprise import guidance, policy, records as panels
@@ -124,7 +125,7 @@ def home():
              chat_access=row.chat_access or "workspace",agent_name=row.agent_name or "Agent", agent_avatar=row.agent_avatar or "robot",
              agent_description=row.agent_description if row.allow_agent else "", annotations=bool(row.allow_annotations and can_read_orders(row)), model=row.agent_profile if site.show_model and row.allow_agent else "",
              mattermost=bool(getattr(row,"allow_mattermost",False)),
-             mattermost_origin=frappe.conf.get("muster_mattermost_origin") if getattr(row,"allow_mattermost",False) else "",
+             mattermost_origin=setting("muster_mattermost_origin") if getattr(row,"allow_mattermost",False) else "",
              whatsapp=bool(getattr(row,"allow_whatsapp",False)), email=bool(getattr(row,"allow_email",0)), outlook=bool(getattr(row,"allow_outlook",0)), gmail=row.allow_gmail, drive=row.allow_drive, gchat=_gchat(row), atlassian=bool(getattr(row,"allow_atlassian",0)), github=row.allow_github, autodesk=row.allow_autodesk, learning=bool(row.show_memory), reviewer=bool(row.show_memory and row.reviewer))
         for row in workspaces(user)
         for resident in [always_on.status(site,user,row)]
@@ -281,7 +282,7 @@ def _bridge_read_route(user, row, alias):
         return None
     if not isinstance(alias, str) or not thread_actions.ALIAS.fullmatch(alias):
         return None
-    conf = (frappe.conf or {}).get("muster_thread_projects")
+    conf = setting("muster_thread_projects")
     if not isinstance(conf, dict) or conf.get("enabled") is not True or not isinstance(conf.get("routes"), list):
         return None
     routes = [r for r in conf["routes"] if isinstance(r, dict) and r.get("employee") == user]
@@ -748,7 +749,8 @@ def summary():
     """Aggregate setup state. Never load messages, credentials or employee names."""
     frappe.only_for("System Manager")
     from muster_enterprise import providers, google
-    return dict(sources={k:bool(google.configured(k) if k in ("gmail","drive") else providers.configured(k))
+    from muster_enterprise.assigned_models import flow_installed
+    return dict(flow=flow_installed(), sources={k:bool(google.configured(k) if k in ("gmail","drive") else providers.configured(k))
                          for k in ("gmail","drive","github","autodesk","mattermost","atlassian")}, groups=frappe.db.count("User Group"),
                 workspaces=frappe.db.count("Muster Workspace", {"enabled": 1}),
                 limits=frappe.db.count("Muster Restriction"),

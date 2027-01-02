@@ -809,11 +809,11 @@ Boundaries:
 
 - Precondition: A signed-in employee has a managed workspace.
 - Action: Retry expired access after policy changes.
-- Expected result: Explain denied connections and enforce employee access independently of private notes.
+- Expected result: Explain denied connections in plain words and enforce employee access independently of private notes. An app the workspace doesn't allow says "Ask your administrator to enable Gmail for this workspace." An allowed app the site refuses names the missing integration: "Your administrator needs to finish Google setup in Muster Settings."
 - Test: `packages/agent-app/src/enterprise/WorkLibrary.test.ts::Workspace denial, expired access, shared workspaces and missing props never bypass permissions`
 - Environment: Isolated managed desktop fixtures.
-- Known gaps: No external provider grant in this check.
-- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 src/enterprise/{Residents,WorkLibrary,Connections,Browser,FlowProject}.test.ts (macOS, uncommitted working tree); exit 0; 12 passed, 0 failed, 0 skipped; commit e727bcb7d5d43a36a416a2e48da72ba97dce244c
+- Known gaps: No external provider grant in this check. The client cannot tell an unfinished site setup from other refusals of an allowed app, so both show the setup sentence.
+- Evidence: UNVERIFIED
 
 <a id="mus-spec-15-1171d"></a>
 #### MUS-SPEC-15-1171D: 24/7 agents stay hidden when the workspace has no allowance

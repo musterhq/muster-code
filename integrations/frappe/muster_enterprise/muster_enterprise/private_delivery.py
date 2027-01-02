@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import frappe
+from muster_enterprise.config import get as setting
 
 
 def matches_repo(repo, full_name, expected_id):
@@ -98,7 +99,7 @@ class Repository:
 
     def verify(self):
         rule=self.rule
-        grant=frappe.conf.get("muster_private_delivery") or {}
+        grant=setting("muster_private_delivery") or {}
         if not (os.environ.get("GH_TOKEN") and re.fullmatch(r"[A-Za-z0-9-]+/[a-zA-Z0-9._-]+",self.name)
                 and grant.get("repository")==self.name and str(grant.get("id"))==str(rule.repository_id)
                 and grant.get("workspace")==rule.workspace and grant.get("employee")==rule.employee
@@ -111,7 +112,7 @@ class Repository:
 
     def initial(self):
         base=self.api("/git/ref/heads/main")["object"]["sha"]
-        if base!=(frappe.conf.muster_private_delivery or {}).get("base"):
+        if base!=(setting("muster_private_delivery") or {}).get("base"):
             raise frappe.PermissionError("Unexpected starting revision")
         entries=self.api("/git/trees/"+base+"?recursive=1")
         if entries.get("truncated") or any(e["path"] not in ("README.md","LICENSE") for e in entries["tree"]):

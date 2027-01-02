@@ -19,6 +19,10 @@ def complete(config, instructions, prompt, limit, *, tools=None, chat_usage=None
     if config.get("kind") == "flow":
         from muster_enterprise.provider_transport import complete as flow_complete
         return flow_complete(config, instructions, prompt, limit, tools=tools, chat_usage=chat_usage)
+    if config.get("kind") == "settings":
+        # A Muster Settings model: recheck the row and read its key only now, on the server.
+        from muster_enterprise.settings_models import transport
+        config = transport(config)
     if config.get("kind") == "apple":
         binary = Path(config["binary"])
         if not binary.is_absolute() or not binary.is_file():

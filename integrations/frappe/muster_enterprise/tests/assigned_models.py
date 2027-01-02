@@ -14,6 +14,8 @@ frappe.only_for = MagicMock()
 frappe.get_roles = lambda *args:['Flow User','QA']
 frappe.get_list = MagicMock(return_value=['Executor'])
 frappe.get_doc = MagicMock()
+# Flow is installed (Frappe v16 with Flow). tests/settings_models.py also runs without Flow.
+frappe.db = Obj(exists=lambda dt, name=None: dt == 'DocType' and name == 'Flow Model', get_single_value=lambda *a: None)
 flow = ModuleType('frappe.flow.lib.model')
 flow.model_config = MagicMock(return_value=dict(api='chat_completions',api_base='https://router.example/v1',model='main/executor',api_key='fixture-secret'))
 sys.modules.update({'frappe':frappe,'frappe.flow.lib.model':flow})
