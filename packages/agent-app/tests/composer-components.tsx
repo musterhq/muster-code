@@ -17,11 +17,13 @@ Object.defineProperty(window.HTMLElement.prototype,'scrollHeight',{get:()=>40});
 Object.defineProperty(window.HTMLElement.prototype,'clientWidth',{get:()=>600});
 const style={minHeight:'26px',maxHeight:'200px',borderTopWidth:'0px',borderBottomWidth:'0px',lineHeight:'20px',paddingTop:'3px',paddingBottom:'3px',getPropertyValue:()=>'',display:'block',visibility:'visible',position:'static',overflow:'visible',animationName:'none',transitionDuration:'0s',transitionDelay:'0s'};
 window.getComputedStyle=()=>style;window.innerWidth=1200;window.innerHeight=800;
-Object.assign(globalThis,{window,document:window.document,Node:window.Node,HTMLElement:window.HTMLElement,HTMLButtonElement:window.HTMLButtonElement,Element:window.Element,ShadowRoot:window.ShadowRoot,MutationObserver:window.MutationObserver,ResizeObserver:class{observe(){}disconnect(){}},localStorage:{getItem(){return null;},setItem(){}},requestAnimationFrame:(callback:any)=>setTimeout(callback,0),cancelAnimationFrame:clearTimeout,getComputedStyle:()=>style});
+Object.assign(globalThis,{window,document:window.document,Node:window.Node,HTMLElement:window.HTMLElement,HTMLButtonElement:window.HTMLButtonElement,Element:window.Element,ShadowRoot:window.ShadowRoot,MutationObserver:window.MutationObserver,ResizeObserver:class{observe(){}disconnect(){}},localStorage:{getItem(){return null;},setItem(key:string,value:string){if(key==='muster.lastModelPick.v1')lastPick=JSON.parse(value);}},requestAnimationFrame:(callback:any)=>setTimeout(callback,0),cancelAnimationFrame:clearTimeout,getComputedStyle:()=>style});
 // SketchPad's canvas: linkedom has no real 2D context or toBlob; a stroke only needs React state (points are pushed
 // directly, painting is skipped when getContext() returns null), and Attach only needs toBlob to hand back a Blob.
 window.HTMLCanvasElement.prototype.getContext=()=>null;
 (window.HTMLCanvasElement.prototype as any).toBlob=function(callback:(blob:Blob|null)=>void){callback(new Blob(['sketch'],{type:'image/png'}));};
+// #1357: the model and effort last picked in a chat, which the next New chat opens on.
+let lastPick:any=null;
 let chat:any={id:'chat',title:'Composer test',folderId:'folder',draft:'Keep my draft',pinned:false,archived:false,status:'completed',updatedAt:'',mode:'agent',permissionMode:'workspace',providerId:'hybrow',model:'shared-model'};
 let staged=0;
 let stashes:any[]=[];
@@ -203,12 +205,14 @@ await type(modelSearch,'');
 (Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="Reasoning effort"] [role="radio"]')).find(button=>button.textContent==='High')!).click();await delay(20);
 assert.match(byTest('composer-model')!.textContent??'',/Shared modelHigh/);
 assert.equal(byTest('composer-model')!.querySelector('.composer-effort-label')?.textContent,'High');
+assert.deepEqual({...lastPick,basis:undefined},{providerId:'hybrow',model:'shared-model',effort:'high',basis:undefined},'#1357: an effort picked in a chat is what the next New chat opens on');
 assert.equal(document.querySelectorAll('.model-picker-list [role="option"]').length,1,'still scoped to Hybrow');
 (document.querySelector('.model-picker-rail [aria-label="All providers"]') as HTMLButtonElement).click();await delay(20);
 modelChoices=Array.from(document.querySelectorAll<HTMLButtonElement>('.model-picker-list [role="option"]'));
 assert.equal(modelChoices.length,2,'same model id remains selectable from both providers');
 modelChoices.find(button=>button.title.startsWith('OpenAI Direct'))!.click();await delay(40);
 assert.ok(calls.some(call=>call.command==='chat.selectProvider'&&call.input.providerId==='openai-direct'&&call.input.model==='shared-model'));
+assert.deepEqual({...lastPick,basis:undefined},{providerId:'openai-direct',model:'shared-model',effort:'high',basis:undefined},'#1357: so is a model picked in a chat, with the chat’s effort');
 // Access: three levels; Full needs confirmation and turns the label orange.
 await click('[data-testid="composer-access"]');
 assert.equal(document.querySelectorAll('[role="menuitemradio"]').length,4,'Read only, Ask for approval, Auto (#841), Full access');
