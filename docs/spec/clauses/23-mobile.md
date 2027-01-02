@@ -36,6 +36,9 @@ Boundaries:
 | [MUS-SPEC-23-1156N](23-mobile.md#mus-spec-23-1156n) | Identical attempts reuse a change ID, a conflict preserves the draft and requires explicit comparison, per-agent receipts distinguish misses from unknown delivery, and the earlier answer opens before review. View-only phones cannot edit, retry or keep. | [`a phone compares a draft with newer instructions before updating the team`](../../../packages/mobile/tests/group-thread.test.tsx) |
 | [MUS-SPEC-23-1156M](23-mobile.md#mus-spec-23-1156m) | The computer resolves the user row in the watched chat. View access allows reading alone. Replay delivers once, invalid checks are refused, a matching reply gets a text receipt, retry targets the miss, review requires the right task revision and switching chats invalidates the old row. | [`a paired phone updates only the open group request`](../../../packages/agent-app/tests/mobile-326.test.ts) |
 | [MUS-SPEC-23-1100H](23-mobile.md#mus-spec-23-1100h) | Toggle the Chat grant and try unexpected OAuth scopes and callback URLs. | [`Google Chat is a separate read-only grant gated by the live flag, exact scope and callback`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1338A](23-mobile.md#mus-spec-23-1338a) | An Inbox agent reply opens its own private chat; record rows, other sources, malformed ids and workspaces without an agent get no link. | [`a managed inbox reply opens its private agent chat, and only a valid agent reply links`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1338B](23-mobile.md#mus-spec-23-1338b) | Agent chat shows the site's daily model budget at 80% or more, says when it is used up, and hides it below 80%, when malformed and outside agent chat. | [`managed agent chat shows the daily model budget the site returns, and only in agent chat`](../../../packages/mobile/tests/enterprise.test.tsx) |
+| [MUS-SPEC-23-1338C](23-mobile.md#mus-spec-23-1338c) | A 24/7 agent card shows its interval and next check to the minute, and falls back to Scheduled or Paused. | [`a 24/7 agent card shows its interval and next check in minutes, and falls back without them`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1227A](23-mobile.md#mus-spec-23-1227a) | The managed Inbox shows the permitted origin and a plain sender name, falls back without them, and shows nothing stale after a workspace switch or revocation. | [`managed inbox shows permitted sender and origin, falls back without metadata and drops stale or revoked rows`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1112D](23-mobile.md#mus-spec-23-1112d) | The drawer is quota bound: Start agent is disabled at the limit and resident turns stay apart from chats. | [`resident agents have a separate quota-bound drawer and isolated turns`](../../../packages/mobile/tests/enterprise.test.tsx) |
 | [MUS-SPEC-23-1113C](23-mobile.md#mus-spec-23-1113c) | Permissions show the current ceiling without enabling Full access, hiding personal connections and keeping the draft. | [`the composer explains current access without changing permissions or losing text`](../../../packages/mobile/tests/enterprise.test.tsx) |
@@ -3247,3 +3250,36 @@ Boundaries:
 - Environment: Real isolated WebSockets on loopback.
 - Known gaps: Public hosting requires an operator and DNS.
 - Evidence: UNVERIFIED
+
+<a id="mus-spec-23-1338a"></a>
+#### MUS-SPEC-23-1338A: an Inbox agent reply opens the private chat it came from
+
+- Precondition: A managed workspace with the Inbox and agent chat enabled, and a second workspace with the Inbox but no agent. The site's Inbox returns an agent reply with a chat id, a task-assignment summary without one, an agent reply about a record, an agent reply with a malformed id and an assignment row carrying an id.
+- Action: Open the Inbox, press Open chat, then switch to the workspace without an agent and open its Inbox.
+- Expected result: Only the valid agent reply shows Open chat. Pressing it reads that chat (`messages` with `visibility: Agent` and the same `conversation`) and shows its turns, without sending anything. The workspace without an agent shows no Open chat.
+- Test: `packages/mobile/tests/enterprise.test.tsx::a managed inbox reply opens its private agent chat, and only a valid agent reply links`
+- Environment: Mobile Jest with an isolated managed client and mocked fetch; no network connection or device.
+- Known gaps: The chat id is checked for shape on the phone; whether it belongs to the employee is checked by the site (`inbox.py` `_chat_links`, `api._thread`). No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand tests/enterprise.test.tsx (Linux, Node 24.24.0, uncommitted working tree); exit 0; 30 passed, 0 failed, 0 skipped; commit bd7fcc1bff08f9838f341d0ee290f15f929ead2b
+
+<a id="mus-spec-23-1338b"></a>
+#### MUS-SPEC-23-1338B: agent chat shows the daily model budget the site returns
+
+- Precondition: A managed workspace with agent chat. The site returns `budget {used, limit, day}` beside the rows of agent `post` and `messages`, and a budget on Team `messages` too.
+- Action: Send four agent messages whose replies carry 85 of 100, 120 of 100, 50 of 100 and a malformed budget (limit 0); then open Team chat.
+- Expected result: At 85 the chat says "85% of your daily model budget used in Mill. 15 units left. Larger requests may need more." At 120 it says "100% … Wait for the daily reset or ask your administrator for more." Below 80%, with a malformed budget and in Team chat, no budget notice shows. The text matches the desktop notice.
+- Test: `packages/mobile/tests/enterprise.test.tsx::managed agent chat shows the daily model budget the site returns, and only in agent chat`
+- Environment: Mobile Jest with an isolated managed client and mocked fetch; no network connection or device.
+- Known gaps: The snapshot is display-only; the site still checks the ledger on send. Units are the site's current budget units; a change to token budgets (#1338) must keep or version this field. No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand tests/enterprise.test.tsx (Linux, Node 24.24.0, uncommitted working tree); exit 0; 30 passed, 0 failed, 0 skipped; commit bd7fcc1bff08f9838f341d0ee290f15f929ead2b
+
+<a id="mus-spec-23-1338c"></a>
+#### MUS-SPEC-23-1338C: a 24/7 agent card shows its interval and next check
+
+- Precondition: A managed workspace with three 24/7 agents: one every 12 hours with a next check of `2027-01-02 13:03:04.561121`, one with an out-of-range interval and `None` as next check, and one paused.
+- Action: Open the sidebar.
+- Expected result: The first card reads "Every 12 h · next check 2027-01-02 13:03" with no seconds or microseconds. The second reads "Scheduled" and never shows the bad interval. The paused one reads "Paused".
+- Test: `packages/mobile/tests/enterprise.test.tsx::a 24/7 agent card shows its interval and next check in minutes, and falls back without them`
+- Environment: Mobile Jest with an isolated managed client and mocked fetch; no network connection or device.
+- Known gaps: The time is the site's local time as Frappe sends it, without a time zone. No real Frappe site or device run.
+- Evidence: local; cd packages/mobile && jest --runInBand tests/enterprise.test.tsx (Linux, Node 24.24.0, uncommitted working tree); exit 0; 30 passed, 0 failed, 0 skipped; commit bd7fcc1bff08f9838f341d0ee290f15f929ead2b
