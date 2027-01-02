@@ -4,7 +4,7 @@ Give employees one address, their own Frappe sign-in and a workspace that matche
 
 ## 1. Prepare the site
 
-- A site operator installs the [Frappe v16 companion](README.md#install-on-a-bench) once, then verifies the web service, scheduler and workers. Each independent organisation needs its own site. Keep personal installations separate.
+- A site operator installs the [Frappe companion (v15.99.0 or later, or v16)](README.md#install-on-a-bench) once, then verifies the web service, scheduler and workers. Each independent organisation needs its own site. Keep personal installations separate.
 - A System Manager opens **Muster Settings** in Desk. Check the organisation name, sign-in and the two public OAuth clients under **Sign-in**. Installation provisions **Muster Desktop** and **Muster Mobile**. Keep consent enabled. Employees only need the site's HTTPS origin, such as `https://erp.example.org`.
 - Set the approved model profile and budget before enabling agent work. The operator provisions the gateway credentials on the server. Use a low pilot budget and enable only the services needed. Do not distribute provider keys.
 

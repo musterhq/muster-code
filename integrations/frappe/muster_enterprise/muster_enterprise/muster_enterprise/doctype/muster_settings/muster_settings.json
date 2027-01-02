@@ -161,6 +161,23 @@
       "depends_on": "eval:doc.allow_agents"
     },
     {
+      "fieldname": "agent_tools_section",
+      "fieldtype": "Section Break",
+      "label": "What agents may do",
+      "description": "Muster's own tools. Turn a tool off, or name the roles that may use it. A tool still needs the site and workspace switches above, and the employee's own permissions. Record changes stay proposals the employee approves."
+    },
+    {
+      "fieldname": "agent_tools",
+      "fieldtype": "Table",
+      "label": "Muster tools",
+      "options": "Muster Agent Tool"
+    },
+    {
+      "fieldname": "flow_tools_html",
+      "fieldtype": "HTML",
+      "label": "Frappe Flow tools"
+    },
+    {
       "fieldname": "memory_section",
       "label": "Shared memory",
       "fieldtype": "Section Break"
@@ -745,7 +762,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 18:48:00.000000",
+  "modified": "2027-01-02 12:00:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -776,6 +793,9 @@
     "allow_event_watch",
     "column_2",
     "daily_limit",
+    "agent_tools_section",
+    "agent_tools",
+    "flow_tools_html",
     "memory_section",
     "show_memory",
     "allow_learning",

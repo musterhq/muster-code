@@ -1,6 +1,6 @@
 # Connect Muster to a Frappe site
 
-This Frappe v16 app gives employees assigned workspaces, private agent conversations, team chat, notes, personal connections and reviewed guidance. On an ERPNext site it can also list purchase orders for a single project. It never imports the desktop profile. Messages stay in the site's database. Notes are filtered by author in Muster. Like any site record, they remain subject to server operator and backup access.
+This Frappe app (v15.99.0 or later, or v16) gives employees assigned workspaces, private agent conversations, team chat, notes, personal connections and reviewed guidance. On an ERPNext site it can also list purchase orders for a single project. It never imports the desktop profile. Messages stay in the site's database. Notes are filtered by author in Muster. Like any site record, they remain subject to server operator and backup access.
 
 [Roll out Muster to your organisation](ROLLOUT.md) · [Desktop and mobile releases](https://github.com/musterhq/muster-code/releases)
 
@@ -10,7 +10,7 @@ Prefer PostgreSQL for a new Muster site. The companion also supports an existing
 
 ## Install on a bench
 
-For a new install, use a Frappe v16 bench and replace the example hostname. Run the commands from the bench root. Fetch the app once per bench, then install it on each intended site.
+For a new install, use a Frappe v16 bench, or a Frappe v15 bench at 15.99.0 or later, and replace the example hostname. Run the commands from the bench root. Fetch the app once per bench, then install it on each intended site. On v15, use the branch `deploy/frappe-enterprise-v15` in place of `deploy/frappe-enterprise-v16`. Both branches hold the same commit. Frappe Flow ships only with v16, so a v15 site hides Flow features; see [Frappe v15 and v16](COMPAT.md).
 
 ```sh
 site=erp.example.org

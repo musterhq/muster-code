@@ -15,6 +15,9 @@ def _register(name, redirect):
 
 
 def setup():
+    from muster_enterprise import agent_tools, compat
+    agent_tools.seed()
+    compat.sync_flow_links()
     settings = frappe.get_single("Muster Settings")
     if settings.site_id and settings.oauth_client and settings.mobile_client:
         return

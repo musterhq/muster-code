@@ -2,7 +2,7 @@
 name = "muster_enterprise"
 authors = [{name = "Muster"}]
 description = "Organisation sign-in and governed workspaces for Muster"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = ["jsonschema>=4.22,<5", "python-docx>=1.2,<2", "XlsxWriter>=3.2,<4", "weasyprint>=68,<71", "pypdfium2>=4.30,<6", "Pillow>=11,<14", "lxml>=5,<7"]
 
@@ -11,4 +11,5 @@ requires = ["flit_core>=3.4,<4"]
 build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
-frappe = ">=16.5.0,<17.0.0"
+# 15.99.0 is the first v15 that ships WeasyPrint 68. See COMPAT.md.
+frappe = ">=15.99.0,<17.0.0"

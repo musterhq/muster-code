@@ -10,6 +10,8 @@ frappe.db.exists.return_value=False
 frappe.session.user="user"
 frappe.PermissionError=PermissionError
 from muster_enterprise import assigned_models as models
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 class Catalog(unittest.TestCase):
     def test_more_than_200(self):
         names=["Model-%04d"%i for i in range(1201)]

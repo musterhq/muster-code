@@ -7,7 +7,7 @@ import secrets
 
 import frappe
 
-from muster_enterprise import agent, api, flow_bridge, policy
+from muster_enterprise import agent, api, compat, flow_bridge, policy
 
 RUN = "Muster Native Run"
 CLIENT = {"read_screen", "request_secret"}
@@ -26,6 +26,8 @@ def narrow(cfg, allowed):
 
 
 def _scope(workspace, user):
+    if not compat.flow_installed():
+        api.deny()
     from frappe.flow.tools.builtins import tool_call_name
 
     site, _, row, linked, slugs = flow_bridge._authorized(api.settings(), user, workspace)
@@ -73,7 +75,7 @@ def _scope(workspace, user):
 
 
 def visible(row, user):
-    if not (getattr(row, "flow_enabled", 0) and getattr(row, "flow_native", 0)):
+    if not (getattr(row, "flow_enabled", 0) and getattr(row, "flow_native", 0)) or not compat.flow_installed():
         return False
     try:
         return bool(_scope(row.name, user))
@@ -143,6 +145,8 @@ def _destination(args, targets):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def callback(callback_type: str, **payload):
     """The tenant's native daemon authenticates here using Frappe's callback credential."""
+    if not compat.flow_installed():
+        api.deny()
     from frappe.flow.daemon import callback as hooks
 
     hooks._authenticate()
@@ -173,7 +177,7 @@ def callback(callback_type: str, **payload):
             # The desktop polls a per-call challenge. Do not broadcast the token to other open tabs.
             key = _slot(sid)
             with frappe.cache.lock(key + ":lock", timeout=5):
-                if frappe.cache.get_value(key, use_local_cache=False):
+                if compat.shared_value(key):
                     return hooks._error("Another screen request is waiting.")
                 frappe.cache.set_value(
                     key, {"nonce": secrets.token_hex(16), "token": token}, expires_in_sec=115
@@ -333,7 +337,7 @@ def _card(sid, seq, call, targets):
         name=name,
         id=_challenge(sid, seq, call),
         seq=seq,
-        saved=bool(frappe.cache.get_value(key, use_local_cache=False)),
+        saved=bool(compat.shared_value(key)),
         detail=_destination(args, targets)
         if name == "request_secret"
         else json.dumps(args, ensure_ascii=False)[:4000],
@@ -344,6 +348,8 @@ def _card(sid, seq, call, targets):
 def interact(
     workspace, action, sid="", prompt="", request_id="", challenge="", screen="", decision="", password=""
 ):
+    if not compat.flow_installed():
+        api.deny()
     from frappe.flow.daemon.client import DaemonClient
     from frappe.flow.api import api as native
 
@@ -373,7 +379,7 @@ def interact(
                 client.abort(sid)
             frappe.cache.delete_value(_slot(sid))
         if action == "screen":
-            waiting = frappe.cache.get_value(_slot(sid), use_local_cache=False) or {}
+            waiting = compat.shared_value(_slot(sid)) or {}
             check_challenge(challenge, waiting.get("nonce"))
             if (
                 "read_screen" not in allowed
@@ -402,7 +408,7 @@ def interact(
                 api.deny()
             key = f"muster:answered:{sid}:{seq}:"
             call_id = call["id"]
-            if frappe.cache.get_value(key + call_id, use_local_cache=False):
+            if compat.shared_value(key + call_id):
                 api.deny()
             if decision == "approve" and call["name"] == "request_secret":
                 _destination(call["args"], targets)
@@ -416,7 +422,7 @@ def interact(
                 key + call_id, "Approve" if decision == "approve" else "Deny", expires_in_sec=600
             )
             answers = {
-                c["id"]: frappe.cache.get_value(key + c["id"], use_local_cache=False)
+                c["id"]: compat.shared_value(key + c["id"])
                 for i, c in calls
                 if i == seq
             }
@@ -431,7 +437,7 @@ def interact(
                         frappe.cache.delete_value(key + ident)
                     raise
                 return interact(workspace, "poll", sid)
-        waiting = frappe.cache.get_value(_slot(sid), use_local_cache=False)
+        waiting = compat.shared_value(_slot(sid))
         if waiting and not client.tool_waiting(sid, waiting["token"]).get("waiting"):
             frappe.cache.delete_value(_slot(sid))
             waiting = None

@@ -1,0 +1,50 @@
+{
+ "doctype": "DocType",
+ "name": "Muster Agent Tool",
+ "module": "Muster Enterprise",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "tool",
+  "enabled",
+  "roles",
+  "what"
+ ],
+ "fields": [
+  {
+   "fieldname": "tool",
+   "fieldtype": "Data",
+   "label": "Tool",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "On",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "roles",
+   "fieldtype": "Small Text",
+   "label": "Allowed roles",
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "One role per line. Leave empty to allow everyone who can use the workspace."
+  },
+  {
+   "fieldname": "what",
+   "fieldtype": "Small Text",
+   "label": "What it does",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "permissions": [],
+ "modified": "2027-01-02 12:00:00.000000"
+}

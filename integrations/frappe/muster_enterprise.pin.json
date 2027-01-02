@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/musterhq/muster_enterprise",
-  "commit": "9810886ef67b380b28c324138f7f93dc544162ee",
-  "tree": "690fa491984efd60c4abbf4137c8ee54a486487b",
+  "commit": "ef8b7c81566f0d8585597d6c63c9be4d7200ec6f",
+  "tree": "53198c30c54912bedc649cfdb5c17f5d04b507e5",
   "refresh": "rm -rf integrations/frappe/muster_enterprise && mkdir integrations/frappe/muster_enterprise && git -C <muster_enterprise checkout> archive <commit> | tar -x -C integrations/frappe/muster_enterprise, then set commit and tree (git -C <checkout> rev-parse <commit>^{tree}) here"
 }

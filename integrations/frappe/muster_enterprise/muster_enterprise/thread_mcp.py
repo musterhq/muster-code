@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import frappe
 import requests
 
-from muster_enterprise import api
+from muster_enterprise import api, compat
 
 CONFIG_KEY = "muster_thread_tools"
 PILOT_KEY = "muster_mattermost_private_pilot"
@@ -92,7 +92,7 @@ def _token(binding, user, site):
     if not grant.client or grant.client not in allowed:
         return None
     client = frappe.get_doc("OAuth Client", grant.client)
-    if not client.is_public_client() or client.skip_authorization or not client.user_has_allowed_role():
+    if not compat.public_client(client) or client.skip_authorization or not client.user_has_allowed_role():
         return None
     return token
 

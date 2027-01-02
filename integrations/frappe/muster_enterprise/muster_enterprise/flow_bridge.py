@@ -9,7 +9,7 @@ from datetime import timedelta
 import secrets
 import json
 import re
-from muster_enterprise import api, policy, flow_registry, thread_flow as flow
+from muster_enterprise import api, compat, policy, flow_registry, thread_flow as flow
 import frappe
 
 APP = "hybrowlabs_implementation"
@@ -223,7 +223,7 @@ def _execute(context, name, args, request_id):
     ctx = ToolContext(session_id=session_id, agent=agent.name, user=user,
                       read_only=not schema["requires_confirmation"])
     if name not in TOOLS and not schema["requires_confirmation"]:
-        with frappe.db.read_only():
+        with compat.read_only():
             result = tool(ctx=ctx, **values)
     else:
         result = tool(ctx=ctx, **values)

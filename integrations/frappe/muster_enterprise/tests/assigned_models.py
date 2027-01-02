@@ -18,6 +18,8 @@ flow = ModuleType('frappe.flow.lib.model')
 flow.model_config = MagicMock(return_value=dict(api='chat_completions',api_base='https://router.example/v1',model='main/executor',api_key='fixture-secret'))
 sys.modules.update({'frappe':frappe,'frappe.flow.lib.model':flow})
 from muster_enterprise import agent
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 class AssignedModels(unittest.TestCase):
     def setUp(self):

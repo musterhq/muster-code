@@ -53,6 +53,8 @@ sys.modules["frappe.flow.lib.tool"] = flow_tool_module
 sys.modules["frappe.flow.tools.builtins"] = builtins_module
 
 from muster_enterprise import api, records, thread_actions, thread_flow
+from muster_enterprise import compat
+compat.flow_installed = lambda: True  # A site with Frappe Flow (v16). tests/flow_absent.py covers a v15 site.
 
 USER, WS, AGENT, PROJECT = "employee@example.com", "north", "Muster Operations", "PROJ-0001"
 TASK = "TASK-2026-00005"

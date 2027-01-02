@@ -4,7 +4,7 @@ import json
 import re
 
 import frappe
-from muster_enterprise import assigned_models, provider_catalog
+from muster_enterprise import assigned_models, compat, provider_catalog
 
 WORKSPACE = "Muster Workspace"
 # The provider may return non-chat endpoints in the same /models response.
@@ -34,6 +34,8 @@ def prepare(base, ids):
 
 def registered(provider):
     # Even disabled or restricted Flow models must never acquire an alternate access path.
+    if not compat.flow_installed():
+        return set()
     return set(frappe.get_all("Flow Model",filters={"model_id":["like",provider+"/%"]},
                              pluck="model_id",limit_page_length=0))
 
@@ -96,6 +98,8 @@ def check(config):
 def sync(workspace: str):
     """Approve a snapshot of the saved gateway, never IDs or an endpoint supplied by a client."""
     frappe.only_for("System Manager")
+    if not compat.flow_installed():
+        frappe.throw("Gateway catalogs come from a Flow provider. " + compat.FLOW_NOTE)
     row=frappe.get_doc(WORKSPACE,workspace)
     row.check_permission("write")
     if not row.enabled or not row.allow_agent:

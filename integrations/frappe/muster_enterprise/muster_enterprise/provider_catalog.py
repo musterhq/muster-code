@@ -251,6 +251,9 @@ def _fetch(doc):
 def discover(provider: str):
     """Desk only. Return upstream IDs and links to already readable registrations."""
     frappe.only_for("System Manager")
+    from muster_enterprise import compat
+    if not compat.flow_installed():
+        frappe.throw(compat.FLOW_NOTE)
     if not isinstance(provider,str) or not PROVIDER.fullmatch(provider):
         frappe.throw("Choose a saved Flow Provider.",frappe.PermissionError)
     try:

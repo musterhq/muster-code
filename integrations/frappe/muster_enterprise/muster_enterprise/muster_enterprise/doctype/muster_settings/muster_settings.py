@@ -4,8 +4,9 @@ from frappe.model.document import Document
 
 class MusterSettings(Document):
     def validate(self):
-        from muster_enterprise import branding, memory_config as config
+        from muster_enterprise import agent_tools, branding, memory_config as config
         branding.validate(self)
+        agent_tools.validate(self)
         selected = self.memory_profile or config.DEFAULT
         if config.publish_enabled(self) and selected not in config.profiles():
             frappe.throw("Choose an approved Hindsight destination or select Review only.")

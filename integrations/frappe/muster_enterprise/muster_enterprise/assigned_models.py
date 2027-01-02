@@ -3,11 +3,13 @@ import re
 
 import frappe
 
+from muster_enterprise import compat
+
 PREFIX = "Flow · "
 
 
 def _model(name):
-    if not name or frappe.session.user == "Guest" or not frappe.session.user:
+    if not name or frappe.session.user == "Guest" or not frappe.session.user or not compat.flow_installed():
         return None
     doc = frappe.get_doc("Flow Model", name)
     if (doc.name != name or not doc.enabled or doc.embedding or not doc.provider
@@ -64,9 +66,10 @@ def resolve(label,workspace=None):
 
 def available(workspace=None):
     labels = set((frappe.conf.get("muster_models") or {}).keys())
+    names = []
     try:
-        names = []
-        while True:
+        # Site profiles only on a site without Frappe Flow (every v15 site).
+        while compat.flow_installed():
             page=frappe.get_list("Flow Model",filters={"enabled":1,"embedding":0},pluck="name",
                                  order_by="name asc",start=len(names),limit_page_length=500)
             if not page or (names and names[-1]==page[-1]):
@@ -97,6 +100,8 @@ def check_route(config):
 
 
 def transport(config):
+    if not compat.flow_installed():
+        raise ValueError(compat.FLOW_NOTE)
     from frappe.flow.lib.model import model_config
 
     check_route(config)

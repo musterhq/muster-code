@@ -1,12 +1,12 @@
 import frappe
 from frappe.model.document import Document
 
-from muster_enterprise import assigned_models, policy
+from muster_enterprise import assigned_models, compat, policy
 
 
 def on_doctype_update():
     # A concurrent save must never leave two different active models for the same person.
-    frappe.db.add_unique("Muster Model Assignment", ["workspace", "user"], "unique_muster_workspace_model_user")
+    compat.add_unique("Muster Model Assignment", ["workspace", "user"], "unique_muster_workspace_model_user")
 
 
 class MusterModelAssignment(Document):

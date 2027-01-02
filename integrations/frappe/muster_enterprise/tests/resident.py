@@ -16,8 +16,13 @@ from muster_enterprise import always_on as resident
 
 
 class Row(dict):
-    __getattr__ = dict.get
     __setattr__ = dict.__setitem__
+
+    def __getattr__(self, name):
+        # copy.copy looks up dunder hooks; a plain dict.get answered None and broke it on Python 3.10.
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return self.get(name)
 
 
 class ResidentCase(unittest.TestCase):
