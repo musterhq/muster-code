@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {test,mock,type TestContext} from 'node:test';
+import {after,test,mock,type TestContext} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -16,7 +16,11 @@ const rejected=(retryAfterMs?:number):ProviderResult=>({status:'failed',finalMes
 const flush=async(rounds=20)=>{for(let i=0;i<rounds;i++)await new Promise(resolve=>setImmediate(resolve));};
 /** Advances mocked time in small steps until `read` finds what it looks for (the HTTP adapter waits between its own tries too). */
 async function settled<T>(read:()=>Promise<T|undefined>):Promise<T>{for(let i=0;i<400;i++){await flush();const value=await read();if(value!==undefined)return value;mock.timers.tick(250);}throw new Error('Timed out waiting for the service.');}
-async function directory(t:TestContext){const path=await mkdtemp(join(tmpdir(),'muster-admission-'));t.after(()=>rm(path,{recursive:true,force:true}));return path;}
+// Removed after the whole file: a test's own after hooks run in the order they were added, so removing the folder there
+// raced the service that was still saving into it (ENOTEMPTY), and the failed hook skipped mock.timers.reset() for the tests after it.
+const directories:string[]=[];
+after(async()=>{await Promise.all(directories.map(path=>rm(path,{recursive:true,force:true,maxRetries:5,retryDelay:50})));});
+async function directory(_t:TestContext){const path=await mkdtemp(join(tmpdir(),'muster-admission-'));directories.push(path);return path;}
 
 test('schedule: 5/10/20/40/60s with ±20% jitter; Retry-After wins without shortening the requested wait',()=>{
   assert.deepEqual([1,2,3,4,5].map(n=>admissionRetryDelay(n,undefined,()=>0.5)),[5000,10000,20000,40000,60000]);
