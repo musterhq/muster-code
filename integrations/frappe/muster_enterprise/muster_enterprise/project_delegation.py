@@ -44,6 +44,9 @@ FIELDS = ["name", "employee", "workspace", "project", "task", "root", "parent_wo
 PUBLIC = ("name", "root", "parent_work", "task", "depth", "manager", "recipient", "assignee", "role", "state",
           "lease_no", "author", "verifier")
 TAG = re.compile(r"@([a-z0-9][a-z0-9_-]{0,63})(?:\s+|$)")
+# A routing tag is "@member" at the start of a line. An address or handle inside a report ("a@acme.test",
+# "ping @ops later") routes nothing, so only a line-leading tag is refused.
+LEADING_TAG = re.compile(r"^[ \t]*@[A-Za-z0-9_-]", re.M)
 TOOL = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 BODY_LIMIT, RESULT_LIMIT, FEED_LIMIT, DEPENDENCY_LIMIT = 2000, 4000, 500, 20
 DEFAULT_DEPTH, DEFAULT_FANOUT, DEFAULT_LEASE, DEPTH_CEILING = 3, 6, 900, 8
@@ -117,7 +120,7 @@ def _plain(value, limit, required=True):
     if any(unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cs") and ch not in "\n\t" for ch in value):
         _invalid("Text is invalid.")
     text = "\n".join(" ".join(line.split()) for line in value.strip().splitlines()).strip()
-    if len(text) > limit or (required and not text) or "@" in text:
+    if len(text) > limit or (required and not text) or LEADING_TAG.search(text):
         _invalid("Text is invalid.")
     return text
 
@@ -672,7 +675,9 @@ def feed(workspace, user, tasks, team, project=""):
         filters["project"] = "Muster/" + project
     rows = frappe.get_all(EVENT, filters=filters,
                           fields=["event_key", "root", "task", "kind", "actor", "recipient", "body", "at"],
-                          order_by="creation asc", limit_page_length=FEED_LIMIT)
+                          order_by="creation desc", limit_page_length=FEED_LIMIT)
+    # The newest FEED_LIMIT events, shown oldest first. Sorting ascending under the limit hid new events.
+    rows = rows[::-1]
     return [dict(id="D:" + row["event_key"][:24], root=row.get("root"), task=row["task"], phase=PHASES.get(row["kind"], ""),
                  actor=row["actor"] if row["actor"] in members else "",
                  recipient=row["recipient"] if row["recipient"] in members else "",

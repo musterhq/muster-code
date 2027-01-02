@@ -196,9 +196,47 @@ class EventWatch(unittest.TestCase):
         self.reader.poll.side_effect = RuntimeError("provider down")
         self.assertEqual(event_watch.wake("event", "buyer", "north"), 0)
         self.assertEqual(frappe.session.user, "worker")
+        # Only the failing watch backs off; the job (and the employee's other watches) keep being queued.
         frappe.enqueue.reset_mock()
         event_watch.dispatch()
-        self.assertEqual([c.kwargs["kind"] for c in frappe.enqueue.call_args_list], ["mattermost"])
+        self.assertEqual(sorted(c.kwargs["kind"] for c in frappe.enqueue.call_args_list), ["event", "mattermost"])
+        self.reader.poll.reset_mock()
+        self.assertEqual(event_watch.wake("event", "buyer", "north"), 0)
+        self.reader.poll.assert_not_called()
+
+    # Spec: MUS-SPEC-13-1346M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346m)
+    def test_a_wake_left_started_by_a_dead_worker_is_released_and_requeued(self):
+        import os as _os
+        import socket as _socket
+        alive = Mock(hostname=_socket.gethostname(), pid=_os.getpid())
+        alive.name = "worker-alive"  # its process exists, even if busy with a long job
+        elsewhere = Mock(hostname="another-host", pid=1)
+        elsewhere.name = "worker-on-another-host"  # cannot be checked here: trust the registration
+        killed = Mock(hostname=_socket.gethostname(), pid=2 ** 22 + 7)
+        killed.name = "worker-killed"  # still registered, but its process is gone
+        rq_worker = types.ModuleType("rq.worker")
+        rq_worker.Worker = Mock(all=Mock(return_value=[alive, elsewhere, killed]))
+        sys.modules["rq"], sys.modules["rq.worker"] = types.ModuleType("rq"), rq_worker
+        sys.modules["frappe.utils"], sys.modules["frappe.utils.background_jobs"] = frappe.utils, frappe.utils.background_jobs
+        jobs = {}
+        frappe.utils.background_jobs.get_job.side_effect = lambda job_id: jobs.get(job_id)
+        try:
+            job_id = event_watch._id("event", "buyer", "north")
+            for worker, released in (("worker-killed", True), ("worker-unregistered", True), ("worker-alive", False),
+                                     ("worker-on-another-host", False), ("", True)):
+                stale = jobs[job_id] = Mock(worker_name=worker)
+                stale.get_status.return_value = "started"
+                frappe.enqueue.reset_mock()
+                event_watch.dispatch()
+                self.assertEqual(stale.delete.called, released, worker)
+                self.assertTrue(any(c.kwargs["job_id"] == job_id for c in frappe.enqueue.call_args_list))
+            queued = jobs[job_id] = Mock(worker_name="")
+            queued.get_status.return_value = "queued"
+            event_watch.dispatch()
+            queued.delete.assert_not_called()
+        finally:
+            for name in ("rq", "rq.worker", "frappe.utils", "frappe.utils.background_jobs"):
+                sys.modules.pop(name, None)
 
     def test_scheduled_mattermost_uses_existing_run(self):
         module = types.ModuleType("muster_enterprise.mattermost_inbox")
@@ -206,7 +244,7 @@ class EventWatch(unittest.TestCase):
         sys.modules["muster_enterprise.mattermost_inbox"] = module
         try:
             self.assertEqual(event_watch.wake("mattermost", "clerk", "north"), 2)
-            module.run.assert_called_once_with("clerk", "north")
+            module.run.assert_called_once_with("clerk", "north", strict=True)
             self.assertEqual(event_watch.wake("shell", "clerk", "north"), 0)
         finally:
             sys.modules.pop("muster_enterprise.mattermost_inbox", None)

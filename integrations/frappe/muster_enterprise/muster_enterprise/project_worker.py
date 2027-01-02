@@ -61,7 +61,8 @@ def plan(text, people, limit):
         if not isinstance(result, dict) or not 0 < len(result) <= limit:
             raise ValueError("Invalid number of recipients")
         for ident, body in result.items():
-            if ident not in people or not isinstance(body, str) or not body.strip() or len(body) > 800 or "@" in body:
+            if (ident not in people or not isinstance(body, str) or not body.strip() or len(body) > 800
+                    or work.LEADING_TAG.search(body)):
                 raise ValueError("Invalid handoff")
     except (TypeError, json.JSONDecodeError) as error:
         raise ValueError("Invalid plan") from error
@@ -358,9 +359,11 @@ def review(owner, workspace, name):
                 parent = fresh["parent_work"]
                 siblings = frappe.get_all(work.WORK, filters=dict(employee=owner, parent_work=parent),
                                           fields=["state"], order_by="creation asc")
-                frappe.db.commit()
+                # Queue the parent before the commit: submit() enqueues after commit, and workspace_write's
+                # closing rollback discards any after-commit callback registered once the commit is done.
                 if not waiting(siblings):
                     submit(parent)
+                frappe.db.commit()
             else:
                 frappe.db.commit()
             return decision

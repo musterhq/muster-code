@@ -107,8 +107,9 @@ class GoogleEvents(unittest.TestCase):
         token, listing, meta = self.calls
         self.assertEqual(token[2]["data"]["grant_type"], "refresh_token")
         self.assertEqual(token[2]["data"]["refresh_token"], "long-gmail")
-        self.assertEqual(listing[2]["params"], dict(q="(label:vendors) after:%d" % ((NOW - DAY) // 1000),
-                                                    maxResults=20, fields="messages/id,resultSizeEstimate"))
+        self.assertEqual(listing[2]["params"], dict(q="(label:vendors) after:%d" % ((NOW - DAY) // 1000 - 1),
+                                                    maxResults=500,
+                                                    fields="messages/id,nextPageToken,resultSizeEstimate"))
         self.assertEqual(meta[1], google.MAIL + "/a1")
         self.assertEqual(meta[2]["params"]["format"], "metadata")
         self.assertNotIn("attachment", str(meta[2]).lower())
@@ -124,7 +125,7 @@ class GoogleEvents(unittest.TestCase):
         self.assertFalse(any(call[1] == "https://chat.googleapis.com/v1/spaces/AAA" for call in self.calls))
         params = listing[2]["params"]
         self.assertEqual(params["pageSize"], 20)
-        self.assertEqual(params["orderBy"], "createTime desc")
+        self.assertEqual(params["orderBy"], "createTime asc")
         self.assertTrue(params["filter"].startswith('createTime > "2027-01-14T'))
         self.assertIn("chat.messages.readonly", CHAT_SCOPE)
 
@@ -197,7 +198,7 @@ class GoogleEvents(unittest.TestCase):
         self.mail.clear()
         self.assertEqual(self.poll(), [])
         token, listing = self.calls
-        self.assertEqual(listing[2]["params"]["fields"], "messages/id,resultSizeEstimate")
+        self.assertEqual(listing[2]["params"]["fields"], "messages/id,nextPageToken,resultSizeEstimate")
         self.assertEqual(token[2]["data"]["grant_type"], "refresh_token")
         frappe.throw.assert_not_called()
 
@@ -208,7 +209,7 @@ class GoogleEvents(unittest.TestCase):
         self.assertEqual(self.poll(), [])
         self.calls.clear()
         self.poll(since=0)
-        self.assertIn("after:%d" % ((NOW - 7 * DAY) // 1000), self.calls[1][2]["params"]["q"])
+        self.assertIn("after:%d" % ((NOW - 7 * DAY) // 1000 - 1), self.calls[1][2]["params"]["q"])
 
     def test_gchat_refused_until_scope_wired(self):
         del google.SCOPES["gchat"]

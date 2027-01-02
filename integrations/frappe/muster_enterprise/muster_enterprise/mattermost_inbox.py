@@ -243,8 +243,11 @@ def _routed(post, key, channel, me, route, account, personal):
         route.get("alias") and at > route["alias_since"] and _trigger(route["alias"]).search(text)))
 
 
-def run(user, workspace):
-    """Store summaries of new mentions for the employee. Returns how many were stored."""
+def run(user, workspace, strict=False):
+    """Store summaries of new mentions for the employee. Returns how many were stored.
+
+    A model failure stops the run at once. With ``strict`` (the scheduled wake) it is re-raised so that
+    event_watch.wake backs the job off instead of retrying on the next five-minute tick."""
     actor, stored = frappe.session.user, 0
     try:
         frappe.set_user(user)
@@ -300,7 +303,7 @@ def run(user, workspace):
                 fresh_route = routed_here and position > cursor
                 if fresh_route and not _valid(item, post, channel, me, mention):
                     result = _route_one(site, user, workspace, row, reader, verify, approved, channel, post, item,
-                                        me, mention, route, fingerprint)
+                                        me, mention, route, fingerprint, strict)
                     if result is False:
                         return stored
                     if result is None:
@@ -322,8 +325,12 @@ def run(user, workspace):
                 try:
                     body, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted)
                 except Exception:
+                    # Stop at the first model failure: trying every remaining mention on every run would
+                    # hammer an unavailable model. The scheduled caller (strict) re-raises so the job backs off.
                     frappe.clear_last_message()
-                    continue
+                    if strict:
+                        raise
+                    return stored
                 units = int(units or 0)
                 # End the snapshot taken before the model call, then repeat every check.
                 frappe.db.rollback()
@@ -349,8 +356,9 @@ def run(user, workspace):
 
 
 def _route_one(site, user, workspace, row, reader, verify, approved, channel, post, item, me, mention, route,
-               fingerprint):
-    """Summarise one routed post. True: not routable. None: retry later. False: stop. Else the fresh row."""
+               fingerprint, strict=False):
+    """Summarise one routed post. True: not routable. None: retry later. False: stop. Else the fresh row.
+    A model failure stops the run (False), or raises when strict; the cursor stays put."""
     account = reader.account(item.get("user_id") or "") if isinstance(item, dict) else {}
     if not _routed(item, post, channel, me, route, account, mention):
         return True
@@ -362,8 +370,11 @@ def _route_one(site, user, workspace, row, reader, verify, approved, channel, po
     try:
         body, units, _ = agent.answer(user, row, ROUTE_PROMPT, attachments=untrusted)
     except Exception:
+        # As in run(): stop the whole run (the cursor stays put); the scheduled caller backs off.
         frappe.clear_last_message()
-        return None
+        if strict:
+            raise
+        return False
     units = int(units or 0)
     frappe.db.rollback()
     try:

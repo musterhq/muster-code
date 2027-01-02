@@ -14,6 +14,7 @@ READONLY = {
 }
 CHAT = "https://chat.googleapis.com/v1/"
 LIMIT = 20
+ID_PAGE, ID_PAGES = 500, 4  # Gmail lists ids newest first; page ids (cheap) so the oldest unread come first.
 WINDOW_MS = 7 * 86_400_000
 SKEW_MS = 5 * 60_000
 SPACE = re.compile(r"spaces/[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -82,14 +83,31 @@ def _ms(value):
     return None
 
 
+def _gmail_ids(scope, since, read):
+    """Matching message ids, oldest first. Gmail returns newest first, so taking only the first page would
+    skip the oldest messages of a burst for good once the cursor passes them."""
+    ids, token = [], None
+    for _ in range(ID_PAGES):
+        # after: takes whole seconds. Start one second early so a message in the same second as the cursor is
+        # not lost; poll's millisecond filter and the event request key drop anything already seen.
+        params = dict(q="(%s) after:%d" % (scope, since // 1000 - 1), maxResults=ID_PAGE,
+                      fields="messages/id,nextPageToken,resultSizeEstimate")
+        if token:
+            params["pageToken"] = token
+        listing = read(google.MAIL, **params)
+        for match in listing.get("messages") or []:
+            key = isinstance(match, dict) and match.get("id")
+            if isinstance(key, str) and HEX.fullmatch(key) and key not in ids:
+                ids.append(key)
+        token = listing.get("nextPageToken")
+        if not (isinstance(token, str) and token):
+            break
+    return ids[::-1]
+
+
 def _gmail(scope, since, read):
-    listing = read(google.MAIL, q="(%s) after:%d" % (scope, since // 1000), maxResults=LIMIT,
-                   fields="messages/id,resultSizeEstimate")
     rows = []
-    for match in (listing.get("messages") or [])[:LIMIT]:
-        key = isinstance(match, dict) and match.get("id")
-        if not (isinstance(key, str) and HEX.fullmatch(key)) or any(r["id"] == key for r in rows):
-            continue
+    for key in _gmail_ids(scope, since, read)[:LIMIT]:
         msg = read(google.MAIL + "/" + key, format="metadata", metadataHeaders=["From", "Subject"],
                    fields="id,threadId,internalDate,snippet,payload/headers")
         if not isinstance(msg, dict) or msg.get("id") != key:
@@ -109,7 +127,8 @@ def _gmail(scope, since, read):
 def _gchat(scope, since, read):
     # chat.messages.readonly cannot call spaces.get; Google enforces membership on messages.list.
     after = datetime.fromtimestamp(since / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    listing = read(CHAT + scope + "/messages", pageSize=LIMIT, orderBy="createTime desc",
+    # Oldest first after the cursor, so a burst is read in order and nothing is skipped.
+    listing = read(CHAT + scope + "/messages", pageSize=LIMIT, orderBy="createTime asc",
                    filter='createTime > "%s"' % after,
                    fields="messages(name,sender(name,displayName),text,createTime,thread(name))")
     own = re.compile(re.escape(scope) + r"/(messages|threads)/[A-Za-z0-9._-]{1,128}")
@@ -148,5 +167,7 @@ def poll(user, workspace, service, scope, since_ms):
 
     rows = (_gmail if service == "gmail" else _gchat)(scope, since, read)
     verify()
-    rows = [r for r in rows if isinstance(r["created_ms"], int) and since < r["created_ms"] <= now + SKEW_MS]
-    return sorted(rows, key=lambda r: -r["created_ms"])[:LIMIT]
+    # ">=" as in event_watch: an unprocessed message in the cursor's millisecond is kept; the request key
+    # drops the one already summarised.
+    rows = [r for r in rows if isinstance(r["created_ms"], int) and since <= r["created_ms"] <= now + SKEW_MS]
+    return sorted(rows, key=lambda r: (r["created_ms"], r["id"]))[:LIMIT]
