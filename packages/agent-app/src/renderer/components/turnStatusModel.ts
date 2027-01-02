@@ -42,8 +42,15 @@ export function describeTurns(rows:readonly TranscriptEntry[],running:boolean):{
   finish(true);
   return {turns,rowTurn,last:current?.id};
 }
-/** Rows a completed, folded turn hides: its tool activity and reasoning. Prose, approvals and pages the agent showed (#771) stay. */
-export const foldable=(row:TranscriptEntry)=>row.kind==='activity'?!row.visual:row.kind==='reasoning';
+/** #1356: the "Context from Memory (N)" row a run records when recalled notes or other context joined it. It belongs to
+ *  the turn's work log, never above the reply: it folds with the work, and a turn with no other work hides it. */
+export const isContextSources=(row:TranscriptEntry|undefined):boolean=>row?.kind==='notice'&&row.data?.kind==='context-sources';
+/** Rows a completed, folded turn hides: its tool activity, reasoning and the context it used. Prose, approvals and pages the
+ *  agent showed (#771) stay. */
+export const foldable=(row:TranscriptEntry)=>row.kind==='activity'?!row.visual:row.kind==='reasoning'||isContextSources(row);
+/** Whether a foldable row is out of sight: its finished turn is folded, or it is a context row in a turn with no work log. */
+export const foldedRow=(row:TranscriptEntry,turn:TurnInfo|undefined,open:boolean):boolean=>
+  !!turn&&foldable(row)&&(isContextSources(row)&&!turn.work||turn.complete&&turn.work>0&&!open);
 
 export interface TailStatus {label:string;kind:'thinking'|'tool'|'responding'|'approval'|'retry';since?:string;retryAt?:number}
 /** Live tail: what the agent is doing right now, and since when (the current turn's user message). */
