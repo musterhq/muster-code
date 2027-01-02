@@ -82,7 +82,10 @@ jobs:
       - name: Install agent app
         run: npm ci --no-audit --no-fund
       - name: Headless Chromium
+        # Ubuntu 24.04 blocks unprivileged user namespaces through AppArmor, so Chromium finds no usable sandbox.
+        # Lift that restriction, as the server job does for bubblewrap; the tests keep Chromium's sandbox on.
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           npx --yes playwright@1.66.1 install --with-deps chromium-headless-shell
           shell="$(ls -d ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort -V | tail -1)"
           test -x "$shell"

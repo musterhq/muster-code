@@ -75,6 +75,8 @@ test('CI runs the enterprise tests with a browser and the Frappe offline tests, 
   const job = (name: string) => workflow.split(/\n {2}(?=[a-z-]+:\n)/).find((block) => block.startsWith(name + ':\n')) ?? '';
   const enterprise = job('enterprise-tests');
   assert.match(enterprise, /playwright@[\d.]+ install --with-deps chromium-headless-shell/);
+  assert.match(enterprise, /sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0/, 'Chromium keeps its sandbox on Ubuntu 24.04');
+  assert.doesNotMatch(workflow, /--no-sandbox/);
   assert.match(enterprise, /MUSTER_SIM_CHROME=\$shell/);
   assert.match(enterprise, /'src\/enterprise\/\*\.test\.ts' 'src\/main\/enterprise\/\*\.test\.ts'/);
   assert.match(enterprise, /grep -q '# SKIP' enterprise\.tap/, 'a skipped page test fails the job');
