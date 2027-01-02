@@ -7,12 +7,13 @@
  * - Commands, monitors and pull request watches are rows in `chat_waits`, so after a restart the chat still knows what it
  *   waited on. A command or monitor cannot outlive Muster (the process supervisor marks it lost), so the startup repair
  *   ends it as failed; a pull request watch resumes reading.
- * - `waits.list` reads a chat's list and `waitsChanged` events carry each change, for the future status line under the
- *   composer. The engine draws nothing.
+ * - `waits.list` reads a chat's list and `waitsChanged` events carry each change; the chat's working row shows them
+ *   (#1371). The engine draws nothing itself.
  * - Waking: an entry that finishes or fails, and a sub-agent that asks a question or waits for an approval, leaves a
  *   report. Reports that arrive close together are one wake message, delivered like a delegation's (#1266): steered into
  *   the chat's running turn when the provider takes it, otherwise joined to the wake still waiting in its queue, otherwise
- *   queued. The queue's own rules apply, so a wake waits while the queue is paused after a turn that did not finish. An
+ *   queued. The queue's own rules apply, so a wake waits while the queue is paused after a turn that did not finish. A
+ *   wake's transcript row carries `origin: 'muster-report'` (#1371): it reads as Muster's note and never names the chat. An
  *   approval is never the agent's to give: the wake says only the user can. A stopped entry never wakes the chat. A
  *   chat's sub-agents' results reach it through the delegation domain; command exits keep #472's rules (main decides).
  * - Working: a chat with a non-empty list is working (its snapshot carries `waits`), never idle or done. A command,
@@ -27,7 +28,7 @@
 import { createHash } from 'node:crypto';
 import type { Chat, ChatStatus, Folder } from '../../shared/protocol.ts';
 import {
-  WAIT_BATCH_MS, WAIT_MAX_PR_WATCHES, WAIT_PR_POLL_MS, WAIT_WAKE_BUDGET,
+  MUSTER_REPORT_ORIGIN, WAIT_BATCH_MS, WAIT_MAX_PR_WATCHES, WAIT_PR_POLL_MS, WAIT_WAKE_BUDGET,
   type ChatWaits, type WaitChecks, type WaitEntry, type WaitKind, type WaitPullRequest, type WaitState, type WaitsCommands,
 } from '../../shared/domains/waits-protocol.ts';
 import { getPullRequest, listChecks } from '../github.ts';
@@ -305,6 +306,12 @@ export function createWaits(ctx: DomainContext) {
     if (delivered && status === 'completed') resumeCompleted(db, chatId);
   }
   const offSettled = ctx.hooks.onRunSettled(run => turnSettled(run.chat.id, run.runId, run.status));
+  /** #1371: a wake (and a process exit queued on its own, #472) is Muster's report: its transcript row says so, so it reads
+   *  as a note and never names the chat. */
+  const offSendData = ctx.hooks.addSendData?.((chatId, requestId) => {
+    const ours = requestId.startsWith('process-exit-') || (requestId.startsWith('waitwake-') && !!db.prepare('SELECT 1 AS hit FROM wait_wakes WHERE request_id = ? AND chat_id = ?').get(requestId, chatId));
+    return ours ? { origin: MUSTER_REPORT_ORIGIN } : undefined;
+  });
 
   /** A chat started with delegate_task opened an approval or a question: its parent's next turn hears of it. Only the user
    *  answers an approval; the parent is told so, never asked to grant it. */
@@ -477,7 +484,7 @@ export function createWaits(ctx: DomainContext) {
       'waits.watchPullRequest': input => watchPullRequest(input as WaitsCommands['waits.watchPullRequest']['input']),
     },
     dispose() {
-      disposed = true; offEvents?.(); offSettled(); offAttention?.();
+      disposed = true; offEvents?.(); offSettled(); offAttention?.(); offSendData?.();
       for (const timer of flushTimers.values()) clearTimeout(timer);
       flushTimers.clear();
       if (refreshTimer) clearTimeout(refreshTimer);

@@ -22,6 +22,20 @@ export interface ChatWaits { count: number; kinds: Partial<Record<WaitKind, numb
 const BUSY: ReadonlySet<ChatStatus> = new Set<ChatStatus>(['running', 'stopping', 'waiting', 'queued', 'reconnecting']);
 /** A chat is working while a turn runs or while it waits on background work: it is neither idle nor done. */
 export const chatWorking = (chat: { status: ChatStatus; waits?: ChatWaits }): boolean => BUSY.has(chat.status) || (chat.waits?.count ?? 0) > 0;
+/** #1371: a message Muster itself sends a chat (a wake with what it waited on, or a sub-agent's question or approval): it
+ *  carries this origin in its transcript data, reads as a note from Muster (never the user's bubble) and never names the chat. */
+export const MUSTER_REPORT_ORIGIN = 'muster-report';
+/** A transcript user row Muster wrote for the agent, not the user: a wait report or a delegated chat's report (#44). */
+export const isMusterReport = (data: Record<string, unknown> | null | undefined): boolean => data?.origin === MUSTER_REPORT_ORIGIN || data?.kind === 'delegation-report';
+/** The note's one-line heading, and the report without the line that tells the agent it is not the user's message. */
+export function musterReport(text: string): { title: string; body: string } {
+  const lead=/^Muster: ([^\n]*)(?:\n\n|\n|$)/.exec(text);
+  const head=lead?.[1]??'',body=lead?text.slice(lead[0].length):text;
+  const many=/^(\d+) things you were waiting on/.exec(head);
+  const title=/needs an answer/.test(head)?'Background work needs an answer':many?`${many[1]} background results`:'Background work ended';
+  return {title,body:body.trim()};
+}
+
 /** The attention source of a waited entry that failed (it reaches the Inbox like a card until the chat is opened). */
 export const WAIT_FAILED_SOURCE = 'Background work failed';
 
