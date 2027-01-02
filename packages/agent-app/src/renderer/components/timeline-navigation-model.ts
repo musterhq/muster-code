@@ -11,6 +11,8 @@ export function findTranscriptMatches(rows:readonly TranscriptEntry[],query:stri
   const matches:TranscriptMatch[]=[];
   for(let rowIndex=0;rowIndex<rows.length;rowIndex++){
     const row=rows[rowIndex],items=row.kind==='activity'?row.items:[row];let occurrence=0;
+    // #1356: the context row is work-log chrome (hidden on a turn with no other work), not transcript text.
+    if(row.kind==='notice'&&row.data?.kind==='context-sources')continue;
     for(const item of items){
       const text=item.text.toLocaleLowerCase();
       for(let offset=text.indexOf(needle);offset>=0;offset=text.indexOf(needle,offset+needle.length)){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {announcements,createThrottledAnnouncer,describeTurns,formatDuration,retryLabel,tailStatus,thoughtLabel,elapsed} from '../src/renderer/components/turnStatusModel.ts';
+import {announcements,createThrottledAnnouncer,describeTurns,foldable,foldedRow,formatDuration,isContextSources,retryLabel,tailStatus,thoughtLabel,elapsed} from '../src/renderer/components/turnStatusModel.ts';
 import {groupActivity} from '../src/renderer/components/activityGrouping.ts';
 import type {TimelineItem} from '../src/shared/protocol.ts';
 const at=(s:number)=>new Date(Date.UTC(2026,8,22,10,0,s)).toISOString();
@@ -25,6 +25,25 @@ test('turns span a user row to the next; worked-for runs to the last item and on
   assert.equal(describeTurns(rows,false).turns.get('u3')!.complete,false,'a still-running tool keeps its turn open');
   const pending=describeTurns(groupActivity([item('u','user',0),item('t','tool',1,{status:'completed'}),item('ap','approval',2,{status:'pending'})]),false);
   assert.equal(pending.turns.get('u')!.complete,false,'awaiting approval is not finished');
+});
+
+// #1356: "Context from Memory (N)" is never a caption above the reply: it is one row of the turn's work log.
+test('the context a run used folds with the work log, and a turn with no work log hides it',()=>{
+  const context=(id:string,seconds:number)=>item(id,'notice',seconds,{status:'completed',text:'Context from Memory (5)',data:{kind:'context-sources',sources:['Memory (5)']}});
+  const rows=groupActivity([item('u1','user',0),context('c1',0),item('a1','assistant',4),
+    item('u2','user',10),context('c2',10),item('r2','reasoning',11,{status:'completed'}),item('t2','tool',12,{status:'completed'}),item('a2','assistant',15),
+    item('u3','user',20),item('n3','notice',20,{status:'completed',text:'Stopped'}),item('a3','assistant',21)]);
+  const model=describeTurns(rows,false),turnOf=(id:string)=>model.turns.get(model.rowTurn[rows.findIndex(row=>row.id===id)]!);
+  const row=(id:string)=>rows.find(entry=>entry.id===id)!;
+  assert.equal(model.turns.get('u1')!.work,0,'the context row is not work: a prose reply gets no work log for it');
+  assert.equal(model.turns.get('u2')!.work,2);
+  assert.ok(isContextSources(row('c1'))&&isContextSources(row('c2'))&&!isContextSources(row('n3')));
+  assert.ok(foldable(row('c2')),'it folds with the rest of the work');
+  assert.equal(foldedRow(row('c1'),turnOf('c1'),true),true,'a turn with no work log never shows it, open or not');
+  assert.equal(foldedRow(row('c2'),turnOf('c2'),false),true,'a folded turn hides it');
+  assert.equal(foldedRow(row('c2'),turnOf('c2'),true),false,'an open work log shows it');
+  assert.equal(foldedRow(row('n3'),turnOf('n3'),false),false,'other notices stay visible');
+  assert.equal(foldedRow(row('a2'),turnOf('a2'),false),false,'the reply stays visible');
 });
 
 test('tail says Thinking until something streams, then the live action, approval, or retry countdown',()=>{

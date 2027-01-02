@@ -72,3 +72,13 @@
 .nav .project-rail button[aria-label=Settings]{margin-top:auto}
 @keyframes rail-show{from{opacity:.75;transform:translateX(-8px)}}
 @media(prefers-reduced-motion:reduce){.nav[data-peek=true] .nav-content{animation:none!important}}
+
+/* The work area is a panel inset from the window top, with a rounded top-left corner where it meets the sidebar (#1360). The sidebar
+   colour continues behind the corner, and the panel's own hairline replaces the sidebar's right border. A hidden sidebar and the
+   narrow web drawer keep the flush layout. */
+@media (min-width: 641px) {
+  .app:not([data-nav-hidden='true']) { background: var(--nav-solid); }
+  .app:not([data-nav-hidden='true']) > .nav { border-right-color: transparent; }
+  .app:not([data-nav-hidden='true']) > .center { margin-top: 8px; border: solid rgb(var(--fg-rgb) / 7%); border-width: 1px 0 0 1px; border-top-left-radius: var(--radius-12); overflow: hidden; }
+  .app:not([data-nav-hidden='true']) > .center .chat-head { height: 36px; min-height: 36px; }
+}
