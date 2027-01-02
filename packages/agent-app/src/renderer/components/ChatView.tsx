@@ -50,9 +50,10 @@ import { GalleryCoverage } from './ImageGallery';
 import { ActivityGroup } from './ActivityGroup';
 import { activitySummary, viewedImages, type TranscriptEntry } from './activityGrouping';
 import { MessageBody, localImagePath } from './MessageBody';
-import {LiveAnnouncer,LiveTurnHeader,TurnHeader,WorkingTail} from './TurnStatus';
+import {LiveAnnouncer,LiveTurnHeader,TurnHeader,WaitingTail,WorkingTail} from './TurnStatus';
 import {wakeEvent} from './wakeEvent';
 import {WakeEventRow} from './WakeEventRow';
+import {useChatWaits,waitingLabel} from '../chatWaits';
 import {ReasoningRow} from './ReasoningRow';
 import {TurnFileChanges} from './TurnFileChanges';
 import {LaterEditsContext,laterEdits} from '../turnFileChanges';
@@ -137,7 +138,7 @@ function TimelineCardImpl({ item, nextAt, reveal, turn, tail=false, actions, edi
     case 'user':
       // #44: a child's report that woke this chat is a notice, not the user's words.
       if (item.data?.kind === 'delegation-report') return <div className="delegation-report-turn"><DelegationReportRow item={item}/>{turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>;
-      // #1354: background work, checks or messages that woke the chat are an event row, not the user's words.
+      // #1354, #1371: Muster's own report (background work ended, checks, messages that woke the chat) is an event row, not the user's words.
       {const wake=wakeEvent(item);if(wake)return <div className="delegation-report-turn"><WakeEventRow item={item} event={wake}/>{turn&&('live' in turn?<LiveTurnHeader since={turn.live}/>:<TurnHeader {...turn}/>)}</div>;}
       return (
         <div className="user-message-row">
@@ -244,7 +245,9 @@ const TAIL_HEIGHT=40;
 const EARLIER_PRELOAD_PX=800;
 type EarlierState='more'|'loading'|'error';
 
-export function Timeline({ items, chatId, onScrolled, running, planMode=false, earlier, onEarlier, olderTurns }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+export function Timeline({ items, chatId, onScrolled, running, waiting, planMode=false, earlier, onEarlier, olderTurns }: { items: TimelineItem[]; chatId:string; onScrolled?: (scrolled:boolean)=>void; running?:boolean; planMode?:boolean;
+  /** #1371: after the turn ended, what the chat still waits on ("Waiting on sleep 45") and since when; the working row shows it. */
+  waiting?: {label:string;since:string};
   /** #1245: the turns above a long chat's loaded page, so the turn list still lists the whole chat. */
   olderTurns?: readonly TurnSummary[];
   /** A long chat holds only its latest rows: older ones exist ('more'), are loading, or failed to load. */
@@ -351,7 +354,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
   // The newest row alone: older pages added above the reader are not new activity.
   const revision=`${items.at(-1)?.id}:${items.at(-1)?.status}:${items.at(-1)?.text.length}`;
   const lastRevision=useRef(revision);
-  const tail=live?TAIL_HEIGHT:0;
+  const waitingRow=!live&&waiting?waiting:undefined;
+  const tail=live||waitingRow?TAIL_HEIGHT:0;
   // #1354: a row that grows (a disclosure opening, output arriving) moves the rows under it in the same frame. The library
   // re-renders on React's schedule, so an opened row could paint over the reply below it until React got to it; the rows'
   // offsets and the list height are written straight away (React writes the same values when it renders).
@@ -588,6 +592,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
           </div>;
         })}
         {live&&<div className="timeline-row timeline-tail" style={{transform:`translateY(${totalSize-TAIL_HEIGHT}px)`}}><WorkingTail items={items} provider={startingProvider}/></div>}
+        {waitingRow&&<div className="timeline-row timeline-tail" style={{transform:`translateY(${totalSize-TAIL_HEIGHT}px)`}}><WaitingTail label={waitingRow.label} since={waitingRow.since}/></div>}
       </div>
     </div></LaterEditsContext.Provider>
     {away&&<button className="jump-latest" onClick={jumpToLatest} aria-label={unread?'New activity — jump to latest':'Jump to latest'}><ArrowUp size={14} style={{transform:'rotate(180deg)'}}/>{unread&&<span>New activity</span>}</button>}
@@ -649,6 +654,9 @@ export function ChatView(): React.ReactElement {
   // transport is just running, and missed events resync from a snapshot instead of spinning forever.
   const stream=useStreamHealth(chat?.id,liveItems,!!chat&&chat.status==='running');
   const stalled=stream.presence==='reconnecting'||stream.presence==='offline';
+  // #1371: what the chat waits on after its turn, for the working row.
+  const waitEntries=useChatWaits(chat?.id,chat?.waits);
+  const waiting=useMemo(()=>waitingLabel(waitEntries),[waitEntries]);
 
   // New chat is a draft until its first message: no chat row exists yet.
   if (newChat.open || !chat) return <NewChatScreen />;
@@ -690,7 +698,7 @@ export function ChatView(): React.ReactElement {
           <h2 className="chat-empty-prompt">{chat.assistant?'Message '+chat.title:project?'What should the team work on?':<>What should we build{place?<> in <u title={placeTitle}>{place}</u></>:null}?</>}</h2>
         </div>
       ) : (
-        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} planMode={chat.mode==='plan'}
+        <Timeline key={`timeline:${chat.id}`} items={timeline.value ?? []} chatId={chat.id} onScrolled={setScrolled} running={chat.status==='running'||chat.status==='stopping'||!!state.sending[chat.id]} waiting={waiting} planMode={chat.mode==='plan'}
           earlier={state.timelineEarlier[chat.id]} onEarlier={all=>loadEarlierTimeline(chat.id,{all})} olderTurns={olderTurns} />
       )}
       {timeline.value&&<LiveAnnouncer key={`announce:${chat.id}`} status={chat.status} items={timeline.value}/>}

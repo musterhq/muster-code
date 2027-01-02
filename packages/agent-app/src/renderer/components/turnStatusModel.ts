@@ -12,6 +12,11 @@ export function formatDuration(ms:number):string {
   if(s<3600)return `${Math.floor(s/60)}m ${s%60}s`;
   return `${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`;
 }
+/** A running clock: "0:23", "12:05", "1:02:09". */
+export function formatClock(ms:number):string {
+  const s=Math.max(0,Math.floor(ms/1000)),two=(n:number)=>String(n).padStart(2,'0');
+  return s<3600?`${Math.floor(s/60)}:${two(s%60)}`:`${Math.floor(s/3600)}:${two(Math.floor(s%3600/60))}:${two(s%60)}`;
+}
 export function thoughtLabel(status:string|undefined,ms:number|null):string {
   if(status==='running')return 'Thinking';
   if(status==='failed')return 'Thinking failed';

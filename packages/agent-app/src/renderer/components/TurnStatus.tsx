@@ -5,7 +5,7 @@ import {LiveActivity,WorkEntryIcon} from './WorkGlyph';
 import {formatElapsed} from './workLogModel';
 import {ProviderLogo} from './ProviderLogo';
 import type {TimelineItem} from '../../shared/protocol';
-import {announcements,createThrottledAnnouncer,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
+import {announcements,createThrottledAnnouncer,formatClock,retryLabel,tailStatus,time,type AnnounceState} from './turnStatusModel';
 import './turn-status.css';
 
 /** #1354: the reference design's live text: a bright copy of the label under a sweeping window; still under reduced motion. */
@@ -48,6 +48,16 @@ function WorkingLabel({status,starting}:{status:ReturnType<typeof tailStatus>;st
   const label=starting?`Starting ${starting.name}`:status.kind==='retry'?retryLabel(status.retryAt,now):status.label;
   const glyph=starting?<span className="work-glyph is-plain is-provider"><ProviderLogo id={starting.id} name={starting.name} size={16}/></span>:status.kind==='thinking'?<span className="work-glyph"><WorkEntryIcon name="brain"/></span>:null;
   return <span ref={ref} className="working-tail-line"><LiveActivity active={status.kind!=='approval'}>{()=><span className="work-line">{glyph}<span className="work-line-label">{label}</span></span>}</LiveActivity></span>;
+}
+
+/** #1371: the same working row after the turn ended, while the chat waits on background work it started:
+ *  "Waiting on sleep 45" and how long it has waited ("0:23"). */
+export function WaitingTail({label,since}:{label:string;since:string}) {
+  const ref=useRef<HTMLDivElement>(null),now=useVisibleNow(ref),start=time(since);
+  return <div ref={ref} className="working-tail is-waiting" role="status">
+    <span className="working-tail-line"><Shimmer><span className="work-line-label">{label}</span></Shimmer></span>
+    <span className="working-tail-time">· {formatClock(Number.isFinite(start)?Math.max(0,now-start):0)}</span>
+  </div>;
 }
 
 /** Live turn header ("Working for 11m 31s" over a rule): ticks while on screen. `since` is the turn's first message, so a steer keeps the clock. */

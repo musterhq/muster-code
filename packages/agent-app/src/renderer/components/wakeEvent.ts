@@ -5,6 +5,7 @@
  */
 import type {TimelineItem} from '../../shared/protocol';
 import type {WorkEntryIconName} from './workLogModel';
+import {MUSTER_REPORT_ORIGIN,musterReport} from '../../shared/domains/waits-protocol.ts';
 
 export type WakeKind = 'command' | 'checks-failed' | 'checks-passed' | 'pull-request' | 'review' | 'message' | 'schedule' | 'agent' | 'monitor' | 'question' | 'other';
 export type WakeIconName = WorkEntryIconName | 'pull-request' | 'mail' | 'calendar-clock' | 'message-square';
@@ -25,9 +26,12 @@ export function wakeEvent(item:Pick<TimelineItem,'kind'|'text'|'data'>):WakeEven
   if(item.kind!=='user'||item.data?.kind==='delegation-report')return null;
   const text=item.text??'',head=HEAD.exec(text),requestId=typeof item.data?.requestId==='string'?item.data.requestId:'';
   const process=PROCESS.exec(text);
-  if(!head&&!process&&!requestId.startsWith('waitwake-'))return null;
-  const report=head?text.slice(head[0].length):text;
-  return {...describe(report,head?.[1]??''),report};
+  const origin=item.data?.origin===MUSTER_REPORT_ORIGIN;
+  if(!head&&!process&&!origin&&!requestId.startsWith('waitwake-'))return null;
+  // #1371: the report drops its heading and the lines meant for the agent ("Continue the task from here…").
+  const lead=head?.[1]??/^Muster: ([^\n]*)/.exec(text)?.[1]??'';
+  const report=musterReport(text).body;
+  return {...describe(report,lead),report};
 }
 
 function describe(report:string,lead:string):{kind:WakeKind;summary:string;failed?:true} {
