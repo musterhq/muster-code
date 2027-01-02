@@ -10,6 +10,9 @@ import {
   markReady, mergePullRequest, replyToThread, repoInfo, requestReviewers, resolveThread, searchPullRequests, submitReview,
   checkoutHere, convertToDraft, deleteBranch, fetchPullHead, getPullRequestDetail, mergeRules, setAutoMerge, updateBranch, updatePullRequest,
 } from '../github.ts';
+import {
+  addIssueComment, getIssue, issueCandidates, issueComments, searchIssues, setIssueAssignees, setIssueLabels, setIssueState, updateIssue,
+} from '../github-issues.ts';
 import {compareUrl, gitStatus, listPullRequests} from '../git-local.ts';
 import {bitbucketForge} from './bitbucket.ts';
 import {resetHostedCache} from './common.ts';
@@ -25,6 +28,10 @@ export const githubForge: Forge = {
   repo: async (root, refresh, viewer) => ({...await repoInfo(root, refresh, viewer), forge: 'github'}),
   list: root => listPullRequests(root),
   search: searchPullRequests,
+  issues: {
+    search: searchIssues, get: getIssue, comments: issueComments, candidates: issueCandidates, comment: addIssueComment,
+    setState: setIssueState, update: updateIssue, setLabels: setIssueLabels, setAssignees: setIssueAssignees,
+  },
   compareUrl: root => compareUrl(root),
   draft: createDraft,
   create: createPullRequest,

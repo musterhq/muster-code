@@ -6,16 +6,16 @@
  * on the chat screen, where plain letters belong to the transcript and composer. The ⌘ shortcuts of the app menu are unchanged.
  *
  *   /  search            ?  this list           c  new task          [  toggle the sidebar   ]  toggle properties   u  undo the last Inbox action
- *   g i  Inbox   g d  Dashboard   g t  Tasks   g r  Roster   g o  Outputs   g l  Ledger   g p  Projects   g m  Pull requests   g c  comment box
+ *   g i  Inbox   g d  Dashboard   g t  Tasks   g r  Roster   g o  Outputs   g l  Ledger   g p  Projects   g m  Pull requests   g u  Issues   g c  comment box
  *   j / k  next / previous row      Enter  open      Inbox rows: a or y dismiss, r mark read
  */
 export type ShortcutAction =
   | 'new-task' | 'search' | 'cheatsheet' | 'toggle-sidebar'
-  | 'go-inbox' | 'go-dashboard' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-projects' | 'go-pulls' | 'focus-comment'
+  | 'go-inbox' | 'go-dashboard' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-projects' | 'go-pulls' | 'go-issues' | 'focus-comment'
   | 'next-row' | 'prev-row' | 'toggle-properties' | 'undo';
 
 export const CHORD_MS = 1200;
-export const GO_KEYS: Record<string, ShortcutAction> = { i: 'go-inbox', d: 'go-dashboard', t: 'go-tasks', r: 'go-roster', o: 'go-outputs', l: 'go-ledger', p: 'go-projects', m: 'go-pulls', c: 'focus-comment' };
+export const GO_KEYS: Record<string, ShortcutAction> = { i: 'go-inbox', d: 'go-dashboard', t: 'go-tasks', r: 'go-roster', o: 'go-outputs', l: 'go-ledger', p: 'go-projects', m: 'go-pulls', u: 'go-issues', c: 'focus-comment' };
 
 export interface ShortcutKey {
   key: string; /** The physical key (`KeyG`): used for letters when the layout produces a non-Latin character. */ code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean;
@@ -81,7 +81,7 @@ export const CHEATSHEET: readonly CheatSection[] = [
   ] },
   { title: 'Go to', entries: [
     { keys: ['g', 'i'], label: 'Inbox', then: true }, { keys: ['g', 'd'], label: 'Dashboard', then: true }, { keys: ['g', 't'], label: 'Tasks', then: true }, { keys: ['g', 'r'], label: 'Roster', then: true },
-    { keys: ['g', 'o'], label: 'Outputs', then: true }, { keys: ['g', 'l'], label: 'Ledger', then: true }, { keys: ['g', 'p'], label: 'Projects', then: true }, { keys: ['g', 'm'], label: 'Pull requests', then: true }, { keys: ['g', 'c'], label: 'Comment box of the open task', then: true },
+    { keys: ['g', 'o'], label: 'Outputs', then: true }, { keys: ['g', 'l'], label: 'Ledger', then: true }, { keys: ['g', 'p'], label: 'Projects', then: true }, { keys: ['g', 'm'], label: 'Pull requests', then: true }, { keys: ['g', 'u'], label: 'Issues', then: true }, { keys: ['g', 'c'], label: 'Comment box of the open task', then: true },
   ] },
   { title: 'Lists', entries: [{ keys: ['j'], label: 'Next row' }, { keys: ['k'], label: 'Previous row' }, { keys: ['Enter'], label: 'Open the row' }] },
   { title: 'Inbox', entries: [{ keys: ['a'], label: 'Dismiss the row' }, { keys: ['y'], label: 'Dismiss the row' }, { keys: ['r'], label: 'Mark the row read' }, { keys: ['U'], label: 'Mark the row unread' }, { keys: ['x'], label: 'Dismiss a decision (a row that needs you)' }] },

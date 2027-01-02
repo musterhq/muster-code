@@ -1,6 +1,8 @@
 import type {Folder} from '../../shared/protocol.ts';
 import {getIssueSummary, pullRequestLog, repoAuthors, repoLabels} from '../github.ts';
 import {searchAcrossForges} from '../pull-request-search.ts';
+import {searchIssuesAcrossForges} from '../issue-search.ts';
+import {unsupportedIssues} from '../forge/common.ts';
 import type {PullRequestActor, PullRequestLabel} from '../../shared/domains/github-protocol.ts';
 import {forgeFor} from '../forge/index.ts';
 import {unsupported} from '../forge/common.ts';
@@ -40,7 +42,35 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     }, cause => { error ??= cause instanceof Error ? cause.message : String(cause); })));
     return {items: [...seen.values()], ...(seen.size === 0 && error ? {error} : {})};
   };
+  /** #1331: the folder's issues on its forge; a host without them is refused, naming the host. */
+  const issues = async (input: Record<string, unknown>) => {
+    const {target, path, forge} = await at(input);
+    return {folderId: target.id, path, issues: forge.issues ?? unsupportedIssues(forge.kind)};
+  };
+  const text = (value: unknown) => typeof value === 'string' ? value : undefined;
   return {handlers: {
+    'github.issue.search': async input => searchIssuesAcrossForges(await many(input.folderIds), {
+      folderIds: [], state: input.state === 'closed' || input.state === 'all' ? input.state : 'open',
+      involvement: input.involvement === 'assigned' || input.involvement === 'authored' || input.involvement === 'mentioned' ? input.involvement : 'all',
+      ...(input.sort === 'created' ? {sort: 'created' as const} : {}),
+      ...(typeof input.q === 'string' ? {q: input.q} : {}),
+      ...(Array.isArray(input.labels) ? {labels: input.labels.filter((label): label is string => typeof label === 'string').slice(0, 20)} : {}),
+      ...(typeof input.assignee === 'string' && input.assignee ? {assignee: input.assignee.slice(0, 100)} : {}),
+      ...(input.cursors && typeof input.cursors === 'object' ? {cursors: Object.fromEntries(Object.entries(input.cursors as Record<string, unknown>).filter(([, cursor]) => typeof cursor === 'string')) as Record<string, string>} : {}),
+      ...(typeof input.first === 'number' ? {first: input.first} : {}),
+      refresh: refresh(input),
+    }),
+    'github.issue.get': async input => { const {folderId, path, issues: read} = await issues(input); return {...await read.get(path, number(input.number), refresh(input)), folderId}; },
+    'github.issue.comments': async input => { const {path, issues: read} = await issues(input); return read.comments(path, number(input.number), input.before); },
+    'github.issue.candidates': async input => { const {path, issues: read} = await issues(input); return read.candidates(path, refresh(input)); },
+    'github.issue.comment': async input => { const {path, issues: write} = await issues(input); return write.comment(path, number(input.number), input.body); },
+    'github.issue.setState': async input => { const {path, issues: write} = await issues(input); return write.setState(path, number(input.number), input.state); },
+    'github.issue.update': async input => {
+      const {path, issues: write} = await issues(input);
+      return write.update(path, number(input.number), {...(input.title !== undefined ? {title: text(input.title) ?? ''} : {}), ...(input.body !== undefined ? {body: text(input.body) ?? ''} : {})});
+    },
+    'github.issue.labels': async input => { const {path, issues: write} = await issues(input); return write.setLabels(path, number(input.number), input.labels); },
+    'github.issue.assignees': async input => { const {path, issues: write} = await issues(input); return write.setAssignees(path, number(input.number), input.assignees); },
     'github.pr.search': async input => searchAcrossForges(await many(input.folderIds), {
       folderIds: [], state: input.state === 'closed' || input.state === 'merged' || input.state === 'all' ? input.state : 'open',
       involvement: input.involvement === 'reviewing' || input.involvement === 'authored' ? input.involvement : 'all',

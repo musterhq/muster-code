@@ -5,6 +5,10 @@
  */
 import type {PullRequestInvolvement, PullRequestListFilters, PullRequestListState} from '../../../shared/domains/github-protocol.ts';
 import type {PullRequestListSort} from './pullRequestList.logic.ts';
+import {
+  readSavedViewsOf, SAVED_VIEW_NAME_MAX_LENGTH, savedViewMatchesOf, savedViewNameError, savedViewSelectionOf, writeSavedViewsOf,
+  type PreferenceStorage, type SavedView as GenericSavedView, type SavedViewsKind,
+} from './savedViews.ts';
 
 export interface PullRequestListPreferences {
   readonly involvement: PullRequestInvolvement;
@@ -25,7 +29,6 @@ export const PULL_REQUEST_LIST_PREFERENCES_KEY = 'muster.pulls.preferences.v1';
 export const PULL_REQUEST_SAVED_VIEWS_KEY = 'muster.pulls.savedViews.v1';
 const TEXT_MAX = 200;
 const LABELS_MAX = 10;
-export const SAVED_VIEW_NAME_MAX_LENGTH = 80;
 
 const INVOLVEMENTS: ReadonlySet<string> = new Set(['all', 'reviewing', 'authored', 'watching']);
 const STATES: ReadonlySet<string> = new Set(['all', 'open', 'closed', 'merged']);
@@ -60,7 +63,6 @@ export function listFilters(preferences: PullRequestListPreferences): PullReques
   };
 }
 
-type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 const storageOf = (storage?: PreferenceStorage) => storage ?? (typeof localStorage === 'undefined' ? undefined : localStorage);
 
 export function readPullRequestListPreferences(storage?: PreferenceStorage): PullRequestListPreferences {
@@ -74,51 +76,29 @@ export function writePullRequestListPreferences(preferences: PullRequestListPref
 }
 
 // ---------------------------------------------------------------------------
-// Saved views
+// Saved views: the generic store in savedViews.ts, bound to this list's settings and key.
 
-export interface SavedView {readonly id: string; readonly name: string; readonly preferences: PullRequestListPreferences}
+export type SavedView = GenericSavedView<PullRequestListPreferences>;
 
-export function readSavedViews(storage?: PreferenceStorage): SavedView[] {
-  try {
-    const raw = JSON.parse(storageOf(storage)?.getItem(PULL_REQUEST_SAVED_VIEWS_KEY) ?? '[]');
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(view => view && typeof view.id === 'string' && view.id && typeof view.name === 'string' && view.name.trim() && view.name.length <= SAVED_VIEW_NAME_MAX_LENGTH)
-      .map(view => ({id: view.id, name: view.name, preferences: pullRequestListPreferences(view.preferences)}));
-  } catch { return []; }
-}
-/** True when the views were written (and read back the same). */
-export function writeSavedViews(views: ReadonlyArray<SavedView>, storage?: PreferenceStorage): boolean {
-  try {
-    const store = storageOf(storage);
-    if (!store) return false;
-    const text = JSON.stringify(views);
-    store.setItem(PULL_REQUEST_SAVED_VIEWS_KEY, text);
-    return store.getItem(PULL_REQUEST_SAVED_VIEWS_KEY) === text;
-  } catch { return false; }
-}
-
-const viewKey = (preferences: PullRequestListPreferences) => {
-  const normalized = pullRequestListPreferences(preferences);
-  return JSON.stringify({...normalized, labels: normalized.labels ? [...normalized.labels].sort() : undefined});
+export const PULL_REQUEST_SAVED_VIEWS: SavedViewsKind<PullRequestListPreferences> = {
+  storageKey: PULL_REQUEST_SAVED_VIEWS_KEY,
+  normalize: pullRequestListPreferences,
+  key: preferences => {
+    const normalized = pullRequestListPreferences(preferences);
+    return JSON.stringify({...normalized, labels: normalized.labels ? [...normalized.labels].sort() : undefined});
+  },
+  suggestedName: preferences => preferences.involvement === 'reviewing' ? 'PRs Requesting My Review' : preferences.involvement === 'watching' ? 'PRs I’m Watching' : '',
+  placeholder: 'PRs Requesting My Review',
+  menuLabel: 'Saved pull request views',
+  dialogNoun: 'PR view',
+  storageNoun: 'pull request views',
 };
-export function savedViewMatches(view: SavedView, preferences: PullRequestListPreferences): boolean {
-  return viewKey(view.preferences) === viewKey(preferences);
-}
 
-export function savedViewNameError(name: string, views: ReadonlyArray<SavedView>, editingId?: string): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return 'Enter a name for this view.';
-  if (trimmed.length > SAVED_VIEW_NAME_MAX_LENGTH) return `Use ${SAVED_VIEW_NAME_MAX_LENGTH} characters or fewer.`;
-  return views.some(view => view.id !== editingId && view.name.toLowerCase() === trimmed.toLowerCase()) ? 'A view with this name already exists.' : null;
-}
-
+export const readSavedViews = (storage?: PreferenceStorage): SavedView[] => readSavedViewsOf(PULL_REQUEST_SAVED_VIEWS, storage);
+/** True when the views were written (and read back the same). */
+export const writeSavedViews = (views: ReadonlyArray<SavedView>, storage?: PreferenceStorage): boolean => writeSavedViewsOf(PULL_REQUEST_SAVED_VIEWS, views, storage);
+export const savedViewMatches = (view: SavedView, preferences: PullRequestListPreferences): boolean => savedViewMatchesOf(PULL_REQUEST_SAVED_VIEWS, view, preferences);
+export {savedViewNameError, SAVED_VIEW_NAME_MAX_LENGTH};
 /** The view a list shows as chosen: the one picked or last matched, else the first match. */
-export function savedViewSelection(views: ReadonlyArray<SavedView>, selectedId: string | null, preferences: PullRequestListPreferences): {view: SavedView | undefined; modified: boolean} {
-  const selected = views.find(view => view.id === selectedId);
-  if (selected) return {view: selected, modified: !savedViewMatches(selected, preferences)};
-  return {view: views.find(view => savedViewMatches(view, preferences)), modified: false};
-}
-
-export function suggestedViewName(preferences: PullRequestListPreferences): string {
-  return preferences.involvement === 'reviewing' ? 'PRs Requesting My Review' : preferences.involvement === 'watching' ? 'PRs I’m Watching' : '';
-}
+export const savedViewSelection = (views: ReadonlyArray<SavedView>, selectedId: string | null, preferences: PullRequestListPreferences) => savedViewSelectionOf(PULL_REQUEST_SAVED_VIEWS, views, selectedId, preferences);
+export const suggestedViewName = (preferences: PullRequestListPreferences): string => PULL_REQUEST_SAVED_VIEWS.suggestedName(preferences);

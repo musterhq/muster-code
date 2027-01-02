@@ -9,13 +9,14 @@ import {isPullRequestSearchShortcut} from './pullRequestList.logic';
 
 const FIND_BLOCKER_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"], dialog[open]';
 
-export function PullRequestRefreshControl({refreshing, onRefresh}: {refreshing: boolean; onRefresh: () => void}) {
-  return <button type="button" className="pulls-tool is-icon" aria-label="Refresh pull requests" title="Refresh pull requests" onClick={onRefresh} disabled={refreshing}>
+export function PullRequestRefreshControl({refreshing, onRefresh, label = 'Refresh pull requests'}: {refreshing: boolean; onRefresh: () => void; label?: string}) {
+  return <button type="button" className="pulls-tool is-icon" aria-label={label} title={label} onClick={onRefresh} disabled={refreshing}>
     <RefreshCw size={15} aria-hidden="true" className={refreshing ? 'is-spinning' : undefined}/>
   </button>;
 }
 
-export function PullRequestsColumn({refreshing, onRefresh, scopeLabel, onClearScope, searchInput, searchRef, sortMenu, filtersMenu, savedViewsMenu, hostMenu, listBody, active}: {
+export function PullRequestsColumn({refreshing, onRefresh, scopeLabel, onClearScope, searchInput, searchRef, sortMenu, filtersMenu, savedViewsMenu, hostMenu, listBody, active,
+  title = 'Pull requests', refreshLabel = 'Refresh pull requests'}: {
   refreshing: boolean;
   onRefresh: () => void;
   /** The one folder the list is narrowed to, when it is. */
@@ -29,6 +30,9 @@ export function PullRequestsColumn({refreshing, onRefresh, scopeLabel, onClearSc
   hostMenu: ReactNode;
   listBody: ReactNode;
   active: boolean;
+  /** The screen's name; the Issues screen (#1331) shares this column. */
+  title?: string;
+  refreshLabel?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -47,8 +51,8 @@ export function PullRequestsColumn({refreshing, onRefresh, scopeLabel, onClearSc
   }, [active, searchRef]);
   return <div className="pulls-column">
     <header className="pulls-topbar">
-      <nav className="pulls-breadcrumb" aria-label="Pull requests breadcrumb">
-        <h1>Pull requests</h1>
+      <nav className="pulls-breadcrumb" aria-label={`${title} breadcrumb`}>
+        <h1>{title}</h1>
         {scopeLabel && <span className="pulls-scope-chip">in {scopeLabel}
           {onClearScope && <button type="button" className="icon-button" aria-label="Show every folder" title="Show every folder" onClick={onClearScope}><X size={12}/></button>}
         </span>}
@@ -63,7 +67,7 @@ export function PullRequestsColumn({refreshing, onRefresh, scopeLabel, onClearSc
             {filtersMenu}
             {savedViewsMenu}
             {hostMenu}
-            <PullRequestRefreshControl refreshing={refreshing} onRefresh={onRefresh}/>
+            <PullRequestRefreshControl refreshing={refreshing} onRefresh={onRefresh} label={refreshLabel}/>
           </div>
         </div>
         {listBody}

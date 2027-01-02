@@ -165,7 +165,111 @@ export interface PullRequestSearchResult {
   viewers:Record<string, string>;
 }
 
+// ---------------------------------------------------------------------------
+// #1331 Issues screen: one search across every folder's repository, and one issue read in full. The row, state, event
+// and detail shapes are ported from an MIT-licensed upstream (see THIRD_PARTY_NOTICES.md).
+
+export type IssueListState = 'open'|'closed'|'all';
+/** Who the list is about: everyone, or the signed-in account as assignee, author or mention. */
+export type IssueInvolvement = 'all'|'assigned'|'authored'|'mentioned';
+export type IssueListSort = 'updated'|'created';
+export type IssueCloseReason = 'completed'|'not-planned'|'duplicate';
+/** A state the host names: open, or closed for a reason ("Completed", "Not planned", "Duplicate"; plain "Closed" when none). */
+export interface IssueState {category:'open'|'closed'; name:string; closeReason?:IssueCloseReason}
+/** What an issue can be moved to: `open` reopens, the others close it for that reason. */
+export type IssueStateTarget = 'open'|IssueCloseReason;
+export interface IssueRow {
+  /** The folder the row was read through: the detail opens through it. */
+  folderId:string;
+  host:string; repository:string; number:number; title:string; url:string;
+  state:IssueState;
+  createdAt:string; updatedAt:string; closedAt:string|null;
+  author:PullRequestActor|null;
+  assignees:PullRequestActor[];
+  labels:PullRequestLabel[];
+  commentCount:number;
+}
+export interface IssueSearchInput {
+  folderIds:string[];
+  /** The person's search words. Qualifiers that would reach past these repositories are dropped. */
+  q?:string;
+  state:IssueListState;
+  involvement:IssueInvolvement;
+  sort?:IssueListSort;
+  labels?:string[];
+  assignee?:string;
+  /** Load more: the cursor each repository gave last time. Only the repositories named here are read. */
+  cursors?:Record<string, string>;
+  /** Rows per repository, 1 to 99. */
+  first?:number;
+  refresh?:boolean;
+}
+export interface IssueSearchError {folderId?:string; repository?:string; message:string}
+/** One tracker the folders' repositories live on, whether or not it answered. */
+export interface IssueTracker {
+  tracker:'github'|'gitlab'|'bitbucket';
+  host:string;
+  /** Folders whose repository is on this tracker. */
+  folderIds:string[];
+  /** False when the tracker cannot be read from here; `detail` says why, naming the host. */
+  configured:boolean;
+  detail?:string;
+}
+export interface IssueSearchResult {
+  rows:IssueRow[];
+  cursors:Record<string, string>;
+  errors:IssueSearchError[];
+  trackers:IssueTracker[];
+  /** Host → the signed-in login, where the host said. */
+  viewers:Record<string, string>;
+}
+export interface IssueReaction {content:string; count:number; viewerHasReacted:boolean}
+export interface IssueComment {id:string; author:PullRequestActor|null; body:string; createdAt:string; url:string|null; reactions:IssueReaction[]}
+export type IssueEventKind = 'closed'|'reopened'|'labeled'|'unlabeled'|'assigned'|'unassigned'|'renamed'|'referenced';
+export interface IssueEvent {
+  id:string; kind:IssueEventKind; actor:PullRequestActor|null; createdAt:string;
+  /** The label, person, new title, close reason or `owner/repo#n` the event names; null when it names none. */
+  detail:string|null;
+  reference?:{repository:string; number:number; kind:'pull-request'|'issue'; url:string};
+}
+export interface IssueLinkedPullRequest {repository:string; number:number; title:string; url:string; state:'open'|'closed'|'merged'; isDraft:boolean; closesIssue:boolean}
+export interface IssueDetail {
+  folderId:string; host:string; repository:string; number:number; title:string; url:string; body:string;
+  state:IssueState;
+  author:PullRequestActor|null;
+  createdAt:string; updatedAt:string; closedAt:string|null;
+  labels:PullRequestLabel[];
+  assignees:PullRequestActor[];
+  reactions:IssueReaction[];
+  commentCount:number;
+  /** The newest comments, oldest first. */
+  comments:IssueComment[];
+  /** Older comments exist before this cursor. */
+  commentsCursor:string|null;
+  events:IssueEvent[];
+  linkedPullRequests:IssueLinkedPullRequest[];
+  /** What the signed-in account may do here. */
+  permissions:{comment:boolean; edit:boolean; setState:boolean; labels:boolean; assignees:boolean};
+  viewer:string|null;
+  /** Every state the issue can be in; the menu offers the others. */
+  states:IssueState[];
+}
+export interface IssueCandidates {labels:PullRequestLabel[]; assignees:PullRequestActor[]; truncated:boolean}
+
 export interface GitHubCommands {
+  /** #1331: issues across the named folders, one GraphQL search per account with one alias per repository. */
+  'github.issue.search': {input:IssueSearchInput; output:IssueSearchResult};
+  /** #1331: one issue with its description, labels, assignees, linked pull requests, comments and events. Read only. */
+  'github.issue.get': {input:{folderId:string; number:number; refresh?:boolean}; output:IssueDetail};
+  /** #1331: the hundred comments before `before`, oldest first. */
+  'github.issue.comments': {input:{folderId:string; number:number; before:string}; output:{comments:IssueComment[]; cursor:string|null}};
+  /** #1331: the labels and people an issue in the folder's repository can be given. */
+  'github.issue.candidates': {input:{folderId:string; refresh?:boolean}; output:IssueCandidates};
+  'github.issue.comment': {input:{folderId:string; number:number; body:string}; output:IssueComment};
+  'github.issue.setState': {input:{folderId:string; number:number; state:IssueStateTarget}; output:{state:IssueState}};
+  'github.issue.update': {input:{folderId:string; number:number; title?:string; body?:string}; output:{title:string; body:string}};
+  'github.issue.labels': {input:{folderId:string; number:number; labels:string[]}; output:{labels:PullRequestLabel[]}};
+  'github.issue.assignees': {input:{folderId:string; number:number; assignees:string[]}; output:{assignees:PullRequestActor[]}};
   /** #1331: pull requests across the named folders, one GraphQL search per account with one alias per repository. */
   'github.pr.search': {input:PullRequestSearchInput; output:PullRequestSearchResult};
   /** #1331: the labels of the folders' repositories, for the list's Labels filter. */
@@ -211,6 +315,8 @@ export interface GitHubCommands {
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
   'github.pr.search': true, 'github.repo.labels': true, 'github.repo.authors': true,
+  'github.issue.search': true, 'github.issue.get': true, 'github.issue.comments': true, 'github.issue.candidates': true, 'github.issue.comment': true,
+  'github.issue.setState': true, 'github.issue.update': true, 'github.issue.labels': true, 'github.issue.assignees': true,
   'github.pr.log': true, 'github.repo': true, 'github.pr.draft': true, 'github.pr.create': true, 'github.pr.get': true, 'github.pr.checks': true,
   'github.pr.files': true, 'github.pr.threads': true, 'github.pr.conversation': true, 'github.pr.comment': true,
   'github.pr.reviewComment': true, 'github.pr.reply': true, 'github.pr.resolve': true, 'github.pr.ready': true,

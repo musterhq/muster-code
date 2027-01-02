@@ -27,6 +27,10 @@ export function unsupported(kind: ForgeKind, what: string): never {
   throw new ForgeError('unsupported', `${what} ${/s$/.test(what) ? 'are' : 'is'} GitHub-only in Muster for now. Open this ${terms.noun} on ${terms.label} to do that.`);
 }
 
+/** #1331: issues on a host Muster does not read them from yet, said with the host's name. */
+export const issuesUnsupportedMessage = (kind: ForgeKind): string => `Issues on ${forgeTerms(kind).label} are not shown in Muster yet. Open the repository on ${forgeTerms(kind).label} to see them.`;
+export function unsupportedIssues(kind: ForgeKind): never { throw new ForgeError('unsupported', issuesUnsupportedMessage(kind)); }
+
 const caches = new Map<string, Map<string, {at: number; value: unknown}>>();
 export function resetHostedCache(): void { caches.clear(); }
 export function invalidate(root: string, prefix?: string): void {

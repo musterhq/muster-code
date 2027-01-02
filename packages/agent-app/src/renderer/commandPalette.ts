@@ -17,7 +17,7 @@ export type CommandId =
   | 'rename-chat' | 'mark-unread' | 'pin-chat' | 'snooze-chat' | 'archive-chat' | 'copy-link' | 'next-chat' | 'prev-chat'
   | 'settings' | 'providers' | 'plugins' | 'memory' | 'automations' | 'projects' | 'stashes' | 'import-conversations'
   | 'git-changes' | 'git-history' | 'git-pull-request'
-  | 'new-task' | 'go-inbox' | 'go-dashboard' | 'go-pulls' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-costs' | 'show-shortcuts' | 'show-welcome'
+  | 'new-task' | 'go-inbox' | 'go-dashboard' | 'go-pulls' | 'go-issues' | 'go-tasks' | 'go-roster' | 'go-outputs' | 'go-ledger' | 'go-costs' | 'show-shortcuts' | 'show-welcome'
   | `chat-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
 export type CommandGroup = 'Chat' | 'File' | 'View' | 'Go' | 'App';
@@ -97,6 +97,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { id: 'go-dashboard', label: 'Go to Dashboard', group: 'Go', shortcut: 'g d', keywords: 'overview stats profile you activity' },
   { id: 'go-tasks', label: 'Go to Tasks', group: 'Go', shortcut: 'g t', keywords: 'issues list board' },
   { id: 'go-pulls', label: 'Go to Pull requests', group: 'Go', shortcut: 'g m', keywords: 'pr prs github gitlab merge review checks ci' },
+  { id: 'go-issues', label: 'Go to Issues', group: 'Go', shortcut: 'g u', keywords: 'issues bugs tracker github tickets' },
   { id: 'go-roster', label: 'Go to Roster', group: 'Go', shortcut: 'g r', keywords: 'agents org team' },
   { id: 'go-outputs', label: 'Go to Outputs', group: 'Go', shortcut: 'g o', keywords: 'files artifacts documents' },
   { id: 'go-ledger', label: 'Go to Ledger', group: 'Go', shortcut: 'g l', keywords: 'receipts timeline audit runs' },
