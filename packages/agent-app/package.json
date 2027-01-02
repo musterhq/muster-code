@@ -18,6 +18,7 @@
     "typecheck:parity": "node scripts/typecheck-parity.mjs",
     "pretest": "node scripts/build-write-helper.mjs",
     "test": "node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test 'tests/*.test.ts' 'tests/*.test.cjs' 'src/enterprise/*.test.ts' 'src/main/enterprise/*.test.ts'",
+    "test:shard": "node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test-shard=${MUSTER_TEST_SHARD:?} --test 'tests/*.test.ts' 'tests/*.test.cjs' 'src/enterprise/*.test.ts' 'src/main/enterprise/*.test.ts'",
     "test:renderer": "node scripts/test-renderer.mjs",
     "test:electron": "node scripts/test-electron.mjs",
     "test:server-e2e": "node scripts/test-server-e2e.mjs",

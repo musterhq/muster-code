@@ -30,6 +30,11 @@ Boundaries:
 | [MUS-SPEC-18-1310A](18-updates-release-and-packaging.md#mus-spec-18-1310a) | GPL, AGPL, LGPL-with-exception and MIT-AND-GPL production packages each fail with their name, version and lockfile path; an allowlist entry needs a reason, covers its pinned version only, and an unused entry is reported. | [`a copyleft production package fails the licence check until the allowlist records a reason for it`](../../../packages/agent-app/tests/check-licences-1310.test.ts) |
 | [MUS-SPEC-18-1310B](18-updates-release-and-packaging.md#mus-spec-18-1310b) | "(MIT OR GPL)" and "(MIT OR EUPL)" pass, EPL-or-GPL is a weak-copyleft warning, SSPL and OSL fail, dev-only packages are skipped, optional ones are checked, a missing licence warns. | [`a dual licence with a permissive option passes, dev-only packages are skipped, and a missing licence only warns`](../../../packages/agent-app/tests/check-licences-1310.test.ts) |
 | [MUS-SPEC-18-1310C](18-updates-release-and-packaging.md#mus-spec-18-1310c) | The real script reads both shipped lockfiles and exits 0 with "check-licences: OK". | [`the shipped desktop app and Muster Server lockfiles pass the copyleft licence check`](../../../packages/agent-app/tests/check-licences-1310.test.ts) |
+| [MUS-SPEC-18-1219A](18-updates-release-and-packaging.md#mus-spec-18-1219a) | Auto release starts from any run that finds every required CI workflow finished green on the main tip, and never for a commit whose version is already tagged. | [`the automatic release starts once every required CI workflow finished green, from any run that sees it`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
+| [MUS-SPEC-18-1219B](18-updates-release-and-packaging.md#mus-spec-18-1219b) | The release gate waits up to 60 minutes inside a longer job limit, the tag step keeps a tag already at the commit and refuses one elsewhere, and publishing overwrites same-named files. | [`the release gate waits longer than CI takes and the tag and publish steps can run twice`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
+| [MUS-SPEC-18-1219C](18-updates-release-and-packaging.md#mus-spec-18-1219c) | Windows CI builds only the NSIS installer with electron-builder and makes the portable zip with the same script as the release. | [`Windows CI packages exactly what the release packages`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
+| [MUS-SPEC-18-1219D](18-updates-release-and-packaging.md#mus-spec-18-1219d) | The macOS unit tests run on three runners, each test file runs exactly once, the once-only checks run on one runner, and verify still needs every runner. | [`the macOS unit tests run in three shards and every test file runs exactly once`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
+| [MUS-SPEC-18-1219E](18-updates-release-and-packaging.md#mus-spec-18-1219e) | Every job that installs the app caches the Electron download (and the packaging jobs the electron-builder downloads) keyed on the locked versions, or skips the download; the npm cache covers every lockfile a job installs. | [`every job that installs the app caches its downloads`](../../../packages/agent-app/tests/ci-workflows-1219.test.ts) |
 
 ### Updates wait for running work
 
@@ -220,3 +225,62 @@ These cases run the real updater with a real `codesign` and a throwaway self-sig
 - Environment: Node test runner; reads the committed lockfiles; no install and no network.
 - Known gaps: The IDE extension (pnpm workspace) is not checked. A dependency change that adds a copyleft package makes this test and the CI step fail until the package is replaced or allowlisted.
 - Evidence: UNVERIFIED
+
+### CI and the automatic release (#1219)
+
+These cases read the workflow files and run the workflows' own shell steps against a stand-in `gh`. They do not run GitHub Actions.
+
+<a id="mus-spec-18-1219a"></a>
+#### MUS-SPEC-18-1219A: the automatic release starts once every required CI workflow finished green, from any run that sees it
+
+- Precondition: A push to main whose app version has no `agent-v` tag yet. The three required workflows ("Muster Agent CI", "Muster Agent Windows & Linux", "CI") finish at different times, and each one's completion starts the auto-release workflow. GitHub keeps one pending run per concurrency group and a newly queued run cancels the older pending one, so the run for the workflow that finished last can be cancelled when completions arrive out of order.
+- Action: Run the auto-release plan step for each completion: while one workflow is still running, after one failed, when one never ran, when the version is already tagged, when main has moved on, when all three finished green (once for the run that finished last and once for an earlier one), and after a green or a failed manual re-run.
+- Expected result: Any run that finds all three green on the main tip sets `release=true` and the tag, whether or not its own workflow finished last; the newest push or manual run of each workflow is the one that counts. Every other case sets `release=false` and says why. One concurrency group per commit holds the decision and the whole release, and it never cancels a run in progress, so a later run for the commit waits and then finds the tag. The called release workflow's own group is named by tag and differs from it, and no job sets its own group.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the automatic release starts once every required CI workflow finished green, from any run that sees it`
+- Environment: Node test runner; bash and jq; a stand-in `gh` that answers from fixtures. No GitHub Actions run.
+- Known gaps: GitHub's own `workflow_run` delivery and concurrency queue are not exercised; the test checks the groups' names and that neither cancels.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
+
+<a id="mus-spec-18-1219b"></a>
+#### MUS-SPEC-18-1219B: the release gate waits longer than CI takes and the tag and publish steps can run twice
+
+- Precondition: The release workflow's gate and publish jobs.
+- Action: Read the gate's wait and the job limit. Run the publish job's tag step when the tag is missing, when it already points at the commit, and when it points at another commit.
+- Expected result: The gate waits up to 60 minutes for running checks and its job limit is longer than that wait; the timeout message uses the same number. A missing tag is created at the commit; a tag already at the commit is kept and the step succeeds; a tag at another commit stops the release with an error. The publish step overwrites files of the same name, so publishing again does not fail.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the release gate waits longer than CI takes and the tag and publish steps can run twice`
+- Environment: Node test runner; bash; a stand-in `gh` that answers from fixtures.
+- Known gaps: The real GitHub release upload is not run.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
+
+<a id="mus-spec-18-1219c"></a>
+#### MUS-SPEC-18-1219C: Windows CI packages exactly what the release packages
+
+- Precondition: The Windows & Linux CI workflow and the release workflow.
+- Action: Read both workflows' Windows packaging steps.
+- Expected result: Both build only the NSIS installer with electron-builder (`-c.win.target=nsis`). Both make the portable zip with `scripts/ci-windows-portable-zip.sh`, which zips `win-unpacked` with 7-Zip at normal compression (`-mx=5`) under the release file name. Neither runs electron-builder's zip target.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::Windows CI packages exactly what the release packages`
+- Environment: Node test runner, no network.
+- Known gaps: The packaging itself runs only on the Windows runner in CI.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
+
+<a id="mus-spec-18-1219d"></a>
+#### MUS-SPEC-18-1219D: the macOS unit tests run in three shards and every test file runs exactly once
+
+- Precondition: The macOS job of "Muster Agent CI" and the app's `test` and `test:shard` scripts.
+- Action: Read the job's matrix and steps. Run the `test:shard` command line for each shard over a folder of small test files.
+- Expected result: The job runs on shards 1 to 3 and passes `<shard>/<total>` to `npm run test:shard`. `test:shard` is the `test` command with `--test-shard` placed before `--test`, so the same files are split. Across the shards every file runs exactly once. The spec, typecheck and router checks run only on shard 1. verify still needs `macos-tests`, so a failed or cancelled shard fails it.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::the macOS unit tests run in three shards and every test file runs exactly once`
+- Environment: Node test runner; small generated test files in a temporary folder.
+- Known gaps: How long each shard takes depends on which files land on it; the split is by file order, not by measured time.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
+
+<a id="mus-spec-18-1219e"></a>
+#### MUS-SPEC-18-1219E: every job that installs the app caches its downloads
+
+- Precondition: Every workflow job that runs `npm ci` for the app.
+- Action: Read the jobs' setup and cache steps.
+- Expected result: Each job either skips the Electron download or restores a cache of the Electron download keyed on the OS, CPU and the Electron version from the lockfile. Jobs that run electron-builder use a separate cache that is also keyed on the locked electron-builder version, so its downloads are kept too. The npm cache of each job covers every lockfile it installs.
+- Test: `packages/agent-app/tests/ci-workflows-1219.test.ts::every job that installs the app caches its downloads`
+- Environment: Node test runner, no network.
+- Known gaps: Cache hits are only visible in CI logs. Homebrew is no longer used once the server release job installs PostgreSQL without it (#1134).
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/ci-workflows-1219.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 5f19d998fbcd73226059e5d77e46b889979ba32c
