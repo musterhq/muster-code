@@ -13,6 +13,7 @@ import { runSchemaMigrations, type MigrationResult, type SchemaMigration } from 
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CHAT_TITLE, generateChatTitle } from './chat-title.ts';
 import { shellPatchChanges } from './shell-patch.ts';
+import { ChatLinks } from './chat-links.ts';
 import type { TimelineDigest, TimelineSnapshot, Chat, ChatRecovery, ChatTitleSource, ChatStatus, ContextTelemetry, Folder, Project, QueuedMessage, Snapshot, TimelineItem } from '../shared/protocol.ts';
 
 /** Transcripts of subagents that run inside a CLI provider (Claude Code Task/Agent): rows keyed by the child thread id, never mixed into the parent timeline. */
@@ -173,6 +174,8 @@ export class AgentStore {
 
   /** Raw handle for runtime modules that keep their own tables in this database. */
   database(): DatabaseSync { return this.db; }
+  /** #1331: each chat's links to pull requests and issues (the chat record's `links`). */
+  readonly links: ChatLinks;
 
   constructor(dataDir: string) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -182,6 +185,7 @@ export class AgentStore {
     // PER-08: versioned upgrades. An existing database is backed up before any pending step runs.
     this.schemaMigration = runSchemaMigrations(this.db, join(dataDir, 'muster-agent.sqlite'), STORE_MIGRATIONS);
     this.db.exec(SCHEMA);
+    this.links = new ChatLinks(() => this.db);
     this.migrateTimelineChanges();
     this.ensureTimelineTriggers();
     // Existing timelines start at an empty delta baseline. Triggers above
@@ -287,9 +291,10 @@ export class AgentStore {
     for (const row of this.db.prepare('SELECT * FROM chat_queue ORDER BY chat_id, position').all() as unknown as QueueRow[]) {
       const list = queues.get(row.chat_id) ?? []; list.push(rowToQueued(row)); queues.set(row.chat_id, list);
     }
+    const links = this.links.all();
     const chats = (this.db.prepare('SELECT * FROM chats ORDER BY updated_at DESC').all() as unknown as ChatRow[]).map(row => {
-      const chat = rowToChat(row), queue = queues.get(chat.id);
-      return queue ? {...chat, queue} : chat;
+      const chat: Chat = rowToChat(row), queue = queues.get(chat.id), chatLinks = links.get(chat.id);
+      return {...chat, ...(queue ? {queue} : {}), ...(chatLinks ? {links: chatLinks} : {})};
     });
     // primary_folder_id and archived are added lazily by the projects domain, so both stay optional.
     const projects = (this.db.prepare('SELECT * FROM projects').all() as unknown as { id: string; name: string; goal: string; folder_ids: string; primary_folder_id?: string | null; archived?: number | null }[])

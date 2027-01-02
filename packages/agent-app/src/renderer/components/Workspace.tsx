@@ -64,6 +64,7 @@ import {BrowserTab} from './BrowserTab';
 import {LiveViewTab} from './ComputerPip';
 import {SubagentsTab} from './SubagentsTab';
 import {MailboxInbox} from './MailboxInbox';
+import {LinkedItemsPanel} from './links/LinkedItemsPanel';
 import {CanvasTab} from './CanvasTab';
 import {SideChatTab} from './SideChatTab';
 import {PluginUiTab} from './PluginUiTab';
@@ -240,6 +241,8 @@ function TabBody({ tab, visible, onToggleResourceMaximize, resourceMaximized }: 
       return <SubagentsTab tab={tab} />;
     case 'inbox':
       return tab.chatId ? <MailboxInbox chatId={tab.chatId} /> : <p className="subagents-status is-error" role="status">This saved tab has no conversation reference.</p>;
+    case 'links':
+      return tab.chatId ? <LinkedItemsPanel chatId={tab.chatId} /> : <p className="subagents-status is-error" role="status">This saved tab has no conversation reference.</p>;
     case 'conflict':
       return <ConflictTab tab={tab} />;
     case 'canvas':

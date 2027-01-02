@@ -27,6 +27,7 @@ import {SandboxApplySheet} from './SandboxApplySheet';
 import { isNotGitRepository } from './resourceErrors';
 import './summary-card.css';
 import {SummaryScheduled} from './SummaryScheduled';
+import {SummaryLinkedItems} from './links/SummaryLinkedItems';
 import {automationsForFolders} from '../scheduledAutomations';
 import {CheckLogDisclosure, CiRepairControls, useCiRepair} from './CiRepair';
 import {ciRepairActive} from '../../shared/domains/ci-protocol';
@@ -361,7 +362,7 @@ export function SummaryCard() {
   // The draft (Codex-style "New chat") has no real chat behind it yet, and a chat with neither a
   // folder nor any activity has nothing to summarize: the card disappears rather than showing a note.
   const hasActivity = items.length > 0 || activeCommands > 0;
-  const eligible = !!chat && !draft.open && (folders.length > 0 || hasActivity);
+  const eligible = !!chat && !draft.open && (folders.length > 0 || hasActivity || !!chat.links?.length);
   // S3-E / DF-F38: servers this chat's shells, commands or agent left listening (agent first).
   const {ports: listening} = useListeningPorts(eligible ? chat?.id : undefined);
   const shownPorts = useMemo(() => [...listening].sort((a, b) => Number(b.owner === 'agent') - Number(a.owner === 'agent') || a.port - b.port).slice(0, 4), [listening]);
@@ -370,7 +371,8 @@ export function SummaryCard() {
   const running = chat?.status === 'running' || chat?.status === 'stopping';
   // #792: a chat with activity but no section to show (a plain reply, no folder) gets no card and no
   // reserved room, rather than an empty bar; the card appears as soon as one section has something.
-  const present = eligible && (running || folders.length > 0 || scheduled || activeCommands > 0 || shownPorts.length > 0 || agents.length > 0 || sources.length > 0);
+  const linked = !!chat?.links?.length;
+  const present = eligible && (running || linked || folders.length > 0 || scheduled || activeCommands > 0 || shownPorts.length > 0 || agents.length > 0 || sources.length > 0);
   const emptyTimeline = items.length === 0;
 
   // Pick the layout from the conversation's real size with one ResizeObserver (no media queries, no
@@ -447,6 +449,8 @@ export function SummaryCard() {
   const sections = <>
     {running && <div className="summary-now" role="status"><CircleDot size={13} className="summary-pulse" aria-hidden="true"/><span title={latestAction}>{latestAction || 'Working…'}</span></div>}
     {folders.map(folder => <FolderSection key={folder.id} folder={folder} chat={chat} project={project} activity={items.length}/>)}
+    {/* #1331: every pull request and issue this chat links to. */}
+    <SummaryLinkedItems chatId={chat.id}/>
     {/* IMG-2026-09-18T1224: automations that target this folder. */}
     <SummaryScheduled folderIds={folderIds} projectId={project?.id}/>
     {(activeCommands > 0 || shownPorts.length > 0) && <section className="summary-section" aria-label="Terminal">

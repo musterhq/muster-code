@@ -2,9 +2,9 @@ import {toolsForProject,openProjectTool} from './ProjectWorkspace';
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {imeComposing} from '../ime';
 import {Popover} from '@base-ui/react/popover';
-import {Bot, Smartphone, Inbox, Files as FileIcon, GitCompare, Globe, History, MessagesSquare, NotebookPen, Plus, Search, SquareTerminal} from 'lucide-react';
+import {Bot, Smartphone, Inbox, Link2, Files as FileIcon, GitCompare, Globe, History, MessagesSquare, NotebookPen, Plus, Search, SquareTerminal} from 'lucide-react';
 import {createCanvas, openSideChat, selectedText, sideChatBindingForTab} from '../artifacts';
-import {openBrowserTab, openChangesTab, openFile, openFilesTab, openInboxTab, openSubagentsTab, openTab, pickFolder, type WorkspaceTab} from '../store';
+import {openBrowserTab, openChangesTab, openFile, openFilesTab, openInboxTab, openLinkedItemsTab, openSubagentsTab, openTab, pickFolder, type WorkspaceTab} from '../store';
 import {useStore} from '../useStore';
 import {browserAddress} from '../../shared/browser-protocol';
 import {useFileSearch} from './FileSearch';
@@ -98,6 +98,7 @@ function ResourceAddContent({close}: {close: () => void}): React.ReactElement {
         return binding && current ? [{id: 'sidechat', group: 'new' as const, label: 'Side chat', detail: current.title, icon: <MessagesSquare size={14} aria-hidden="true"/>, run: act(() => { const withSelection = sideChatBindingForTab(current, excerpt); if (withSelection) void openSideChat(withSelection); })}] : [];
       })(),
       {id: 'inbox', group: 'new', label: 'Inbox', detail: chat ? undefined : 'Open a chat first', icon: <Inbox size={14} aria-hidden="true"/>, disabled: !chat, run: act(() => chat && openInboxTab(chat.id, chat.title || 'Chat'))},
+      {id: 'links', group: 'new', label: 'Linked items', detail: chat ? undefined : 'Open a chat first', icon: <Link2 size={14} aria-hidden="true"/>, disabled: !chat, run: act(() => chat && openLinkedItemsTab(chat.id))},
       {id: 'subagents', group: 'new', label: 'Subagents', detail: chat ? undefined : 'Open a chat first', icon: <Bot size={14} aria-hidden="true"/>, disabled: !chat, run: act(() => chat && openSubagentsTab(chat.id, folder?.id, folder?.name ?? chat.title))},
       // #363: simulators and emulators (desktop app only).
       ...(devicesAvailable() ? [{id: 'devices', group: 'new' as const, label: 'Devices', detail: 'iOS Simulators and Android Emulators', icon: <Smartphone size={14} aria-hidden="true"/>, run: act(() => openTab({id: DEVICES_TAB_ID, kind: 'device', title: 'Devices'}))}] : []),

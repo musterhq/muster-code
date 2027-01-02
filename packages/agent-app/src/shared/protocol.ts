@@ -12,6 +12,7 @@ import type {ChatWaits} from './domains/waits-protocol.ts';
 import type {ImageRef} from './domains/files-protocol.ts';
 import type {ExcludedModel, ModelPricing} from './model-catalog.ts';
 import type {FastReport, FastStatus, FastTier} from './fast-mode.ts';
+import type {ChatLink, ChatLinkSource, ChatLinkTarget, LegacyChatPull, LinkedChat} from './chat-links.ts';
 /** The only renderer capability surface. Main validates every command and sender. */
 /** One slice of a 3D model file (or companion texture); `size` is the whole file's length. */
 export interface ModelChunk { size: number; offset: number; bytes: Uint8Array }
@@ -56,6 +57,8 @@ export interface Chat { assistantAvatar?:string }
 /** #1280: present while the chat waits on background work (sub-agents, commands, monitors, pull requests); such a chat is
  *  working (chatWorking), not idle or done. */
 export interface Chat { waits?: ChatWaits }
+/** #1331: the pull requests and issues this chat links to, oldest first. Absent when there are none. */
+export interface Chat { links?: ChatLink[] }
 /** What Edit can do with an earlier prompt. Forking is always offered; replacing only when nothing after it touched files. */
 export interface EditResendOptions { canReplace: boolean; replaceBlockedReason?: string; dirtyFiles: number }
 /** CHAT-18: what "Replace and restore files" would put back. `files` are the Muster-owned paths (touched by agent turns after the
@@ -170,7 +173,7 @@ export type ContextSource = 'live' | 'restored';
 /** Context-window occupancy telemetry. Unknown values are null ("Unavailable"), never zero. */
 export interface ContextBreakdownEntry { label: string; tokens: number }
 export interface ContextTelemetry { usedTokens: number | null; windowTokens: number | null; source: ContextSource | null; compacted: boolean; updatedAt: string | null; /** #739: the model (`provider::model`) whose turn reported windowTokens; absent on rows written before reports were tagged. */ windowModel?: string; /** Only when the provider reports one; never estimated. */ breakdown?: ContextBreakdownEntry[] }
-export type AgentEvent = {type:'groupReply';chatId:string;itemId:string;agentName:string;failed:boolean} | DomainEvent | ProcessEvent | BrowserEvent | ScopedComputerEvent | DeviceEvent | UpdateEvent | {type:'fileMoved';folderId:string;from:string;to:string} | {type:'workspaceChanged';folderId:string} | {type:'projectChanged';projectId:string;taskId:string;seq?:number} | {type:'chatSelected'; chatId:string} | {type:'chatWoke'; chatId:string; title:string; reason:WakeReason} | { type: 'snapshot'; snapshot: Snapshot } | { type: 'timeline'; chatId: string; items: TimelineItem[] } | { type: 'timelineStale'; chatId: string } | { type: 'timelinePatch'; chatId: string; patch: TimelinePatch } | { type: 'notice'; message: string } | { type: 'contextTelemetry'; chatId: string; telemetry: ContextTelemetry };
+export type AgentEvent = {type:'groupReply';chatId:string;itemId:string;agentName:string;failed:boolean} | DomainEvent | ProcessEvent | BrowserEvent | ScopedComputerEvent | DeviceEvent | UpdateEvent | {type:'fileMoved';folderId:string;from:string;to:string} | {type:'workspaceChanged';folderId:string} | {type:'projectChanged';projectId:string;taskId:string;seq?:number} | {type:'chatSelected'; chatId:string} | {type:'chatWoke'; chatId:string; title:string; reason:WakeReason} | { type: 'snapshot'; snapshot: Snapshot } | { type: 'timeline'; chatId: string; items: TimelineItem[] } | { type: 'timelineStale'; chatId: string } | { type: 'timelinePatch'; chatId: string; patch: TimelinePatch } | { type: 'notice'; message: string } | {type:'chatLinksChanged'; chatId:string; links:ChatLink[]} | { type: 'contextTelemetry'; chatId: string; telemetry: ContextTelemetry };
 export interface MemoryEntry { id: string; kind: string; summary: string; sourceUri?: string; observedAt: string; confidence: number; provenance: string[]; scopes: Array<{kind: string; id: string}>; redactionState: 'none' | 'redacted' | 'hashed' | 'blocked'; links?: string[] }
 export interface HindsightStatus { configured: boolean; endpoint?: string; bankId?: string; error?: string; revision?: number; connection?: 'unchecked' | 'verified' | 'failed'; checkedAt?: string; connectionError?: string }
 export interface Commands extends DomainCommands, BrowserCommands, ScopedComputerCommands, DeviceCommands, ProcessCommands, UpdateCommands {
@@ -211,6 +214,15 @@ export interface Commands extends DomainCommands, BrowserCommands, ScopedCompute
  'chat.delete': {input:{id:string;force?:boolean};output:void};
  /** Mark as unread (default) or read again. Never reorders the sidebar. */
  'chat.markUnread': {input:{id:string;unread?:boolean};output:Chat};
+ /** #1331: a chat's links to pull requests and issues. */
+ 'chat.links.list': {input:{chatId:string};output:ChatLink[]};
+ /** Links a pull request or issue (by `url` or `target`) once; a second add keeps the first source and time. */
+ 'chat.links.add': {input:{chatId:string;url?:string;target?:ChatLinkTarget;source?:ChatLinkSource};output:{link:ChatLink;added:boolean}};
+ 'chat.links.remove': {input:{chatId:string;target:ChatLinkTarget};output:{removed:boolean}};
+ /** The unarchived chats linking to a pull request or issue (the "Linked from n chats" chip). */
+ 'chat.links.byTarget': {input:ChatLinkTarget;output:LinkedChat[]};
+ /** One-time import of the renderer's old `muster.chatPulls.v1` entries; duplicates merge. */
+ 'chat.links.migrate': {input:{entries:LegacyChatPull[]};output:{added:number}};
  'chat.export': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:ChatExport};
  /** Share sheet: saves an export through a save dialog (main process). */
  'chat.export.file': {input:{id:string;format:'markdown'|'html'|'json';redact?:boolean};output:{saved:boolean;fileName?:string}};

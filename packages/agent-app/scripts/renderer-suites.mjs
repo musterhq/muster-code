@@ -16,6 +16,7 @@ export function discoverRenderer(cwd = root) {
 export const split = new Set([
   'pr-list-screen-dom',
   'orgs-dom',
+  'chat-item-links-dom',
   'compare-agents-175-dom',
   'org-sidebar-pages-dom',
   'markdown-table-dom',

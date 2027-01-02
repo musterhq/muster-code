@@ -1,5 +1,5 @@
 import {NAV_AUTO_COLLAPSE_WIDTH} from './responsiveNav';
-import {linkChatPull} from './chatPulls';
+import {linkOpenedPull, migrateChatPulls} from './chatLinks';
 import {endsWithTab} from './deviceSessions.ts';
 import {askStopChoice, type StopChoice} from './stopChoice';
 import type {
@@ -58,7 +58,7 @@ export interface WorkspaceTab {
   id: string;
   /** 'git' is the one Git surface per folder (Changes · History · Pull request). The older 'changes', 'history' and
    *  'pullRequest' kinds are only read from saved workspaces and are mapped onto 'git' on restore. */
-  kind: 'files' | 'git' | 'changes' | 'file' | 'diff' | 'subagents' | 'browser' | 'computer' | 'processes' | 'attachment' | 'pullRequest' | 'history' | 'conflict' | 'canvas' | 'sideChat' | 'pluginUi' | 'inbox' | 'liveView' | 'rich' | 'device';
+  kind: 'files' | 'git' | 'changes' | 'file' | 'diff' | 'subagents' | 'browser' | 'computer' | 'processes' | 'attachment' | 'pullRequest' | 'history' | 'conflict' | 'canvas' | 'sideChat' | 'pluginUi' | 'inbox' | 'liveView' | 'rich' | 'device' | 'links';
   /** kind: 'git' only — which segment is showing. */
   gitView?: GitView;
   /** kind: 'diff' — comparison local to this tab, independent of the Changes picker. */
@@ -658,6 +658,15 @@ export async function boot(): Promise<void> {
   removeFocusRefresh = () => { clearTimeout(focusTimer); window.removeEventListener('focus',refreshVisible); };
   unsubscribe = subscribe((event) => {
     if (event.type === 'snapshot') applySnapshot(event.snapshot);
+    else if (event.type === 'chatLinksChanged') {
+      // #1331: links land on the chat at once; the next snapshot agrees.
+      const snapshot = state.snapshot;
+      if (snapshot?.chats.some(chat => chat.id === event.chatId)) set({snapshot: {...snapshot, chats: snapshot.chats.map(chat => {
+        if (chat.id !== event.chatId) return chat;
+        const {links: _previous, ...rest} = chat;
+        return event.links.length ? {...rest, links: event.links} : rest;
+      })}});
+    }
     else if (event.type === 'fileMoved') remapFileTab(event.folderId, event.from, event.to);
     else if (event.type === 'workspaceChanged') void refreshResources(event.folderId);
     else if (event.type === 'chatSelected') void selectChat(event.chatId).then(()=>focusComposer());
@@ -700,6 +709,7 @@ export async function boot(): Promise<void> {
     if (revision === snapshotRevision()) applySnapshot(snapshot);
     set({ boot: { phase: 'ready', value: true } });
     void loadSettings();
+    void migrateChatPulls().catch(() => undefined);
     syncResourceWatches();
     if (state.activeChatId) void loadTimeline(state.activeChatId);
   } catch (cause) {
@@ -1476,6 +1486,10 @@ export function openConflictTab(folderId: string, path: string): void {
 export function openInboxTab(chatId: string, title: string): void {
   openTab({id:`inbox:${chatId}`, kind:'inbox', chatId, title:`Inbox · ${title}`});
 }
+/** #1331: the chat's Linked items (pull requests and issues it links to). */
+export function openLinkedItemsTab(chatId: string): void {
+  openTab({id:`links:${chatId}`, kind:'links', chatId, title:'Linked items'});
+}
 export function openSubagentsTab(chatId: string, folderId: string | undefined, folderName: string): void {
   openTab({id:`subagents:${chatId}`, kind:'subagents', ...(folderId ? {folderId} : {}), chatId, title:`Subagents · ${folderName}`});
 }
@@ -1498,7 +1512,7 @@ export function openAttachmentTab(chatId: string, attachmentId: string, name: st
 /** A pull request in the Git tab's Pull request segment (GIT-12). */
 /** A link in a reply or the log gets its own stable tab. The repository’s Git tab stays where it was. */
 export function openPullResource(folderId:string, number:number, title:string, url:string, chatId?:string):void {
-  if(chatId)linkChatPull(chatId,folderId,number,url);
+  if(chatId)void linkOpenedPull(chatId,url);
   openTab({id:`pull:${folderId}:${number}`,kind:'pullRequest',folderId,prNumber:number,url,
     title:title.trim() || `PR #${number}`,...(chatId?{chatId}:{})});
 }

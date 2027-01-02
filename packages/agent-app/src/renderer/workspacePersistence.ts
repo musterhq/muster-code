@@ -3,7 +3,7 @@ import {browserURL} from '../shared/browser-protocol.ts';
 import {MAX_SAVED_RICH_SOURCE, richTabId, type RichKind} from '../shared/rich-fence.ts';
 export interface SavedTab {
   id: string;
-  kind: 'files' | 'git' | 'changes' | 'file' | 'diff' | 'subagents' | 'browser' | 'computer' | 'processes' | 'attachment' | 'pullRequest' | 'history' | 'conflict' | 'canvas' | 'sideChat' | 'pluginUi' | 'inbox' | 'liveView' | 'rich' | 'device';
+  kind: 'files' | 'git' | 'changes' | 'file' | 'diff' | 'subagents' | 'browser' | 'computer' | 'processes' | 'attachment' | 'pullRequest' | 'history' | 'conflict' | 'canvas' | 'sideChat' | 'pluginUi' | 'inbox' | 'liveView' | 'rich' | 'device' | 'links';
   gitView?: 'changes' | 'review' | 'pullLog' | 'history' | 'pullRequest';
   sha?: string;
   canvasId?: string;
@@ -90,6 +90,11 @@ export function readWorkspace(storage: Pick<Storage, 'getItem'>, scope = 'person
       if (t?.kind === 'inbox') {
         // SBX-12/17: an Inbox tab restores from its chat reference; the mail itself reloads from the runtime.
         if (typeof t.chatId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(t.chatId) && typeof t.title === 'string' && t.title.length <= 4096 && !tabs.some(tab => tab.id === `inbox:${t.chatId}`)) tabs.push({id:`inbox:${t.chatId}`, kind:'inbox', chatId:t.chatId, title:t.title, ...(t.pinned === true ? {pinned:true} : {})});
+        continue;
+      }
+      if (t?.kind === 'links') {
+        // #1331: Linked items restores from its chat reference; the links reload from the runtime.
+        if (typeof t.chatId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(t.chatId) && !tabs.some(tab => tab.id === `links:${t.chatId}`)) tabs.push({id:`links:${t.chatId}`, kind:'links', chatId:t.chatId, title:'Linked items', ...(t.pinned === true ? {pinned:true} : {})});
         continue;
       }
       if (t?.kind === 'browser') {
