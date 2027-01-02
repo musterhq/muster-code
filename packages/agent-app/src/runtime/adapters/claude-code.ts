@@ -2,9 +2,10 @@ import {spawnOwned} from '../owned-process.ts';
 import {permissionResult} from '../permission-result.ts';
 import {spawn as nodeSpawn, type ChildProcess} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {isAbsolute, join, resolve as resolvePath} from 'node:path';
+import {applyPatch} from 'diff';
 import {cliSpawn, jsonLines, loadImages, text} from './shared.ts';
 import {killTree} from './cli-common.ts';
 import {launcherSpec} from '../launcher-script.ts';
@@ -93,8 +94,33 @@ export function claudeResultPatch(result: unknown): string | undefined {
   }
   return undefined;
 }
-/** A Claude Code tool_use block as the Codex item shape the timeline already renders. */
-export function claudeToolItem(id: string, name: string, args: Record<string, unknown>, cwd: string, childThreadId?: string): Record<string, unknown> {
+/** #1367: an edit's before and after texts are kept on its item up to the inline diff's file limit, so a card of an old
+ *  edit draws from them and not from the file as it is today. */
+const EDIT_TEXT_LIMIT = 512 * 1024;
+/** #1367: what a Claude Code edit result says happened to the file: a Write reports `type` (create or update); any result
+ *  that carries the file as it was (`originalFile`) edited a file that existed. Undefined when it does not say. */
+export function claudeResultKind(value: unknown): 'add' | 'update' | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const result = value as Record<string, unknown>;
+  if (result.type === 'create') return 'add';
+  if (result.type === 'update' || typeof result.originalFile === 'string') return 'update';
+  return undefined;
+}
+/** #1367: the file before and after the edit, from the result itself (never read from disk), when it fits. */
+export function claudeResultTexts(value: unknown): {before: string; after: string} | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const result = value as Record<string, unknown>;
+  const before = result.type === 'create' ? '' : typeof result.originalFile === 'string' ? result.originalFile : undefined;
+  if (before === undefined) return undefined;
+  const hunks = Array.isArray(result.structuredPatch) ? result.structuredPatch : [];
+  const applied = (result.type === 'create' || result.type === 'update') && typeof result.content === 'string' ? result.content
+    : hunks.length ? applyPatch(before, {hunks} as never) : undefined;
+  const after = typeof applied === 'string' ? applied : undefined;
+  return after !== undefined && before.length <= EDIT_TEXT_LIMIT && after.length <= EDIT_TEXT_LIMIT ? {before, after} : undefined;
+}
+/** A Claude Code tool_use block as the Codex item shape the timeline already renders. `existed`: a Write's file was already
+ *  there when the tool was called (#1367), so until its result says otherwise the card reads as an edit. */
+export function claudeToolItem(id: string, name: string, args: Record<string, unknown>, cwd: string, childThreadId?: string, existed = false): Record<string, unknown> {
   const path = text(args.file_path) || text(args.notebook_path) || text(args.path);
   switch (name) {
     case 'Bash': return {id, type: 'commandExecution', command: text(args.command), cwd, ...(text(args.description) ? {title: text(args.description)} : {})};
@@ -102,7 +128,7 @@ export function claudeToolItem(id: string, name: string, args: Record<string, un
     case 'Grep': return {id, type: 'commandExecution', command: `grep ${text(args.pattern)}`, cwd, commandActions: [{type: 'search', query: text(args.pattern), path}]};
     case 'Glob': return {id, type: 'commandExecution', command: `glob ${text(args.pattern)}`, cwd, commandActions: [{type: 'search', query: text(args.pattern), path}]};
     case 'LS': return {id, type: 'commandExecution', command: `ls ${path}`, cwd, commandActions: [{type: 'listFiles', path}]};
-    case 'Write': return {id, type: 'fileChange', changes: [{path, kind: 'add', diff: quoteDiff('', text(args.content))}]};
+    case 'Write': return {id, type: 'fileChange', changes: [{path, kind: existed ? 'update' : 'add', diff: quoteDiff('', text(args.content))}]};
     case 'Edit': return {id, type: 'fileChange', changes: [{path, kind: 'update', diff: quoteDiff(text(args.old_string), text(args.new_string))}]};
     case 'MultiEdit': return {id, type: 'fileChange', changes: [{path, kind: 'update', diff: (Array.isArray(args.edits) ? args.edits : []).slice(0, 64).map(edit => quoteDiff(text((edit as Record<string, unknown>)?.old_string), text((edit as Record<string, unknown>)?.new_string))).join('\n')}]};
     case 'NotebookEdit': return {id, type: 'fileChange', changes: [{path, kind: 'update', diff: quoteDiff('', text(args.new_source))}]};
@@ -406,7 +432,9 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
                 continue;
               }
               if (block.name === 'Bash' && args.run_in_background === true) backgroundShell = true;
-              const item = claudeToolItem(block.id, block.name, args, input.cwd);
+              const written = block.name === 'Write' ? text(args.file_path) : '';
+              const existed = !!written && !input.remote && existsSync(isAbsolute(written) ? written : resolvePath(input.cwd, written));
+              const item = claudeToolItem(block.id, block.name, args, input.cwd, undefined, existed);
               if (tools.size < 4096) { tools.set(block.id, item); toolThreads.set(block.id, threadFor(event.parent_tool_use_id)); }
               input.onEvent('item/started', {threadId: threadFor(event.parent_tool_use_id), turnId, item});
             }
@@ -434,9 +462,15 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
             }
             const item = tools.get(block.tool_use_id); if (!item) continue;
             const output = resultText(block.content).slice(0, 256 * 1024);
-            // `tool_use_result` describes the message's single tool result; with several it is ambiguous.
-            const applied = item.type === 'fileChange' && !block.is_error && results.length === 1 ? claudeResultPatch(event.tool_use_result) : undefined;
-            const changes = applied && Array.isArray(item.changes) ? (item.changes as Record<string, unknown>[]).slice(0, 1).map(change => ({...change, diff: applied})) : undefined;
+            // `tool_use_result` describes one tool result of the message: the one whose file it names (#1367: parallel results
+            // keep their own patches), or the message's only result when it names none.
+            const own = (item.changes as Record<string, unknown>[] | undefined)?.[0];
+            const described = event.tool_use_result && typeof event.tool_use_result === 'object' ? event.tool_use_result as Record<string, unknown> : undefined;
+            const at = (path: unknown) => typeof path === 'string' && path ? (isAbsolute(path) ? path : resolvePath(input.cwd, path)) : '';
+            const mine = item.type === 'fileChange' && !block.is_error && !!described && !!own
+              && (typeof described.filePath === 'string' ? at(described.filePath) === at(own.path) : results.length === 1);
+            const applied = mine ? claudeResultPatch(described) : undefined, kind = mine ? claudeResultKind(described) : undefined, texts = mine ? claudeResultTexts(described) : undefined;
+            const changes = own && (applied || kind || texts) ? [{...own, ...(applied ? {diff: applied} : {}), ...(kind ? {kind} : {}), ...(texts ? texts : {})}] : undefined;
             input.onEvent('item/completed', {threadId: toolThreads.get(block.tool_use_id) ?? threadFor(event.parent_tool_use_id), turnId, item: {...item, ...(changes ? {changes} : {}), status: block.is_error ? 'failed' : 'completed', aggregatedOutput: output, ...(block.is_error ? {success: false} : {})}});
             tools.delete(block.tool_use_id); toolThreads.delete(block.tool_use_id);
           }

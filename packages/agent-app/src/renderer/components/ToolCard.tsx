@@ -178,7 +178,7 @@ function EditDiffs({item}:{item:TimelineItem}) {
     const later=history.get(laterEditsKey(item.id,patch.path)),now=later?.path??patch.movePath??patch.path;
     return <div key={patch.path+index} className="tool-edit-diff">
       {patches.length>1&&<div className="tool-edit-diff-path" title={patch.path}><span>{patch.path}</span><DiffStat adds={patch.adds} dels={patch.dels}/></div>}
-      <FileChangeView path={patch.movePath??patch.path} kind={patch.kind} target={fileTarget(item,now)} edit={{chatId:item.chatId,itemId:item.id,readPath:now}} later={later?.patches} patches={patch.patch?[{diff:patch.patch,adds:patch.adds,dels:patch.dels}]:[]} truncated={patch.truncated}/>
+      <FileChangeView path={patch.movePath??patch.path} kind={patch.kind} target={fileTarget(item,now)} edit={{chatId:item.chatId,itemId:item.id,readPath:now}} later={later?.patches} patches={patch.patch?[{diff:patch.patch,adds:patch.adds,dels:patch.dels,...(typeof patch.before==='string'&&typeof patch.after==='string'?{before:patch.before,after:patch.after}:{})}]:[]} truncated={patch.truncated}/>
     </div>;
   })}</div>;
 }
