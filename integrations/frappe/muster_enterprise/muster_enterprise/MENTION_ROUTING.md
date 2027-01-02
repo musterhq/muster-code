@@ -90,7 +90,9 @@ reconnect, opt-out, ineligibility, routing change, leaving the channel or desele
 to the newest existing post. Earlier posts are never processed. After the model call, everything is checked
 again: the grant, eligibility, the route and fingerprint, channel approval and selection, membership, that the
 post still exists and still tags Muster, the budget, and that the post is not a duplicate. If any check fails,
-nothing is stored. If the model call fails, the post stays pending and is retried.
+nothing is stored. If the model call fails, the post stays pending and the run stops at once, so no further
+post in that run reaches the failing model; the scheduled job then backs off (5 minutes, doubling, at most
+6 hours) before it retries.
 
 ## Scheduler
 

@@ -51,14 +51,64 @@ def _backed_off(job, now):
         return False
 
 
-def _fail(job):
+def _watch_key(job, watch):
+    return job + ":" + str(watch)
+
+
+def _fail(job, what=None):
+    """Back off one job (or one watch, ``job:watch``). The first failure of a streak leaves a content-free
+    Error Log so an administrator can see that a grant or reader needs attention; later ones only back off."""
     try:
         failures = int(json.loads(frappe.cache.get_value(_backoff_key(job)) or "{}").get("failures", 0)) + 1
     except (TypeError, ValueError, AttributeError):
         failures = 1
     delay = min(BACKOFF_BASE * 2 ** min(failures - 1, 10), BACKOFF_MAX)
+    # Keep the streak well past the retry time: dispatch runs only every 4 to 8 minutes, and a key that expired
+    # before the next attempt would restart the streak (a new Error Log and the shortest delay every time).
     frappe.cache.set_value(_backoff_key(job), json.dumps({"until": time.time() + delay, "failures": failures}),
-                           expires_in_sec=delay + BACKOFF_BASE)
+                           expires_in_sec=delay + BACKOFF_MAX)
+    if failures == 1 and what:
+        try:
+            # Deferred: the wake rolls back between watches, which would discard a normal insert.
+            frappe.log_error(title="Muster scheduled wake needs attention", defer_insert=True,
+                             message=what + " failed and now retries with backoff (first retry in %d minutes, at most "
+                             "every %d hours). If this continues, ask the employee to reconnect the account or check "
+                             "the provider settings. No message content is recorded." % (delay // 60, BACKOFF_MAX // 3600))
+        except Exception:
+            pass
+    return failures
+
+
+HEARTBEAT_GRACE = 120  # seconds; RQ workers heartbeat about every 30 s while a job runs
+
+
+def _live_workers():
+    try:
+        from frappe.utils.background_jobs import get_redis_conn
+        from rq.worker import Worker
+        now = time.time()
+        return {w.name for w in Worker.all(connection=get_redis_conn())
+                if w.last_heartbeat and now - w.last_heartbeat.timestamp() < HEARTBEAT_GRACE}
+    except Exception:
+        return None
+
+
+def _release_orphan(job_id, live):
+    """A wake left "started" by a worker that died (killed, out of memory, redeployed) makes deduplicate=True skip
+    every later enqueue until RQ times it out (600 s plus cleanup). Drop it once its worker is gone; the event
+    request key still stops a second summary. Returns True when a stale job was released."""
+    if live is None:
+        return False
+    try:
+        from frappe.utils.background_jobs import get_job
+        job = get_job(job_id)
+        if not job or job.get_status(refresh=False) != "started" or (job.worker_name and job.worker_name in live):
+            return False
+        job.delete()
+        frappe.logger("muster_enterprise").warning("Released a wake job left by a stopped worker")
+        return True
+    except Exception:
+        return False
 
 
 def dispatch():
@@ -78,7 +128,9 @@ def dispatch():
     last = frappe.cache.get_value(CURSOR) or ""
     start = next((i for i, (job, _) in enumerate(ready) if job > last), 0)
     chosen = (ready[start:] + ready[:start])[:MAX_JOBS]
+    live = _live_workers() if chosen else None
     for job, (kind, user, workspace) in chosen:
+        _release_orphan(job, live)
         frappe.enqueue(METHOD, queue="long", timeout=600, job_id=job, deduplicate=True,
                        kind=kind, user=user, workspace=workspace)
     if chosen:
@@ -110,23 +162,23 @@ def wake(kind, user, workspace):
     try:
         if kind == "mattermost":
             module = _module("mattermost_inbox")
-            stored = module.run(user, workspace) if module and callable(getattr(module, "run", None)) else 0
+            stored = module.run(user, workspace, strict=True) if module and callable(getattr(module, "run", None)) else 0
             threads = _module("mattermost_threads")
             if threads and callable(getattr(threads, "run", None)):
                 threads.run(user, workspace)
         else:
             failed = []
-            stored = _events(user, workspace, failed)
+            stored = _events(user, workspace, failed, job)
             if failed:
-                _fail(job)
+                # Only the failing watches back off (in _events); the employee's other watches keep waking.
                 frappe.logger("muster_enterprise").warning("Scheduled event wake had %s failed watch(es)", len(failed))
-                return stored
         frappe.cache.delete_value(_backoff_key(job))
         return stored
     except Exception:
         frappe.db.rollback()
         frappe.clear_last_message()
-        _fail(job)
+        _fail(job, "The scheduled %s wake for %s in workspace %s" % (
+            "Mattermost" if kind == "mattermost" else "event", user, workspace))
         frappe.logger("muster_enterprise").warning("Scheduled %s wake failed", kind)
         return 0
     finally:
@@ -191,22 +243,28 @@ def _valid(event, since):
                 and isinstance(event.get("sender"), str))
 
 
-def _events(user, workspace, failed=None):
+def _events(user, workspace, failed=None, job=None):
     frappe.set_user(user)
     stored = 0
+    job = job or _id("event", user, workspace)
+    now = time.time()
     watches = frappe.get_all(DOCTYPE, filters={"employee": user, "workspace": workspace, "enabled": 1},
                              fields=["name", "service", "scope", "opted_in_ms", "cursor_ms"], order_by="name asc")
     for watch in watches:
         if stored >= MAX_PER_RUN:
             break
-        if _reply_only(watch):
+        if _reply_only(watch) or _backed_off(_watch_key(job, watch.name), now):
             continue
         try:
             stored += _watch(watch, user, workspace, MAX_PER_RUN - stored)
+            frappe.cache.delete_value(_backoff_key(_watch_key(job, watch.name)))
         except Exception:
             frappe.db.rollback()
+            frappe.clear_last_message()
             frappe.set_user(user)
             frappe.logger("muster_enterprise").warning("event watch %s skipped after a reader failure", watch.name)
+            _fail(_watch_key(job, watch.name), "The %s event watch %s for %s" % (
+                SERVICES.get(watch.service, ("", "event"))[1].replace(" message", ""), watch.name, user))
             if failed is not None:
                 failed.append(watch.name)
     return stored
@@ -223,7 +281,8 @@ def _watch(watch, user, workspace, limit):
         return 0
     site_id = frappe.get_single("Muster Settings").site_id
     stored, cursor = 0, since
-    for event in sorted((e for e in events[:POLL_LIMIT] if _valid(e, since)), key=lambda e: e["created_ms"]):
+    # Oldest first, then bound: a reader may return newest first, and the cursor must never pass an unread event.
+    for event in sorted((e for e in events if _valid(e, since)), key=lambda e: (e["created_ms"], e["id"]))[:POLL_LIMIT]:
         if stored >= limit:
             break
         key = policy.request_key(site_id, user, workspace, "EventWatch", [watch.service, watch.scope, event["id"]])

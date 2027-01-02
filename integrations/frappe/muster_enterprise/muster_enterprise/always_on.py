@@ -242,14 +242,51 @@ def run(name):
     if not ref or ref.next_check > frappe.utils.now_datetime():
         return
     actor = frappe.session.user
+    guard = dict(name=name, owner=ref.owner, workspace=ref.workspace, site_id=ref.site_id,
+                 next_check=ref.next_check, deleted=0)
     try:
         frappe.set_user(ref.owner)
         _execute(ref, ref.owner, ref.workspace, name, due=ref.next_check)
+        frappe.cache.delete_value(BACKOFF + name)
     except frappe.PermissionError:
         frappe.db.rollback()
-        # A withdrawn grant must not leave a hot loop in the site scheduler.
-        frappe.db.set_value(AGENT, dict(name=name, owner=ref.owner, workspace=ref.workspace,
-                                       site_id=ref.site_id, next_check=ref.next_check, deleted=0),
-                            {"paused": 1})
+        frappe.clear_last_message()
+        # A withdrawn grant must not leave a hot loop in the site scheduler. A spent daily budget also lands
+        # here (pause, not defer: unchanged), so say so where an administrator can see it.
+        frappe.db.set_value(AGENT, guard, {"paused": 1})
+        frappe.db.commit()
+        _note("Resident %s for %s in workspace %s was paused: an access or daily-budget check failed. It stays "
+              "paused until the employee resumes it." % (name, ref.owner, ref.workspace))
+    except Exception:
+        # A provider outage or a busy budget lock: retry later with a bounded backoff instead of on every tick.
+        frappe.db.rollback()
+        frappe.clear_last_message()
+        delay, failures = _backoff(name)
+        frappe.db.set_value(AGENT, guard, {"next_check": frappe.utils.now_datetime() + timedelta(seconds=delay)})
+        frappe.db.commit()
+        if failures == 1:
+            _note("Resident %s for %s in workspace %s could not run (the model or provider may be unavailable). "
+                  "It retries with backoff, at most every %d hours." % (name, ref.owner, ref.workspace,
+                                                                       BACKOFF_MAX // 3600))
     finally:
         frappe.set_user(actor)
+
+
+BACKOFF, BACKOFF_BASE, BACKOFF_MAX = "muster:resident-backoff:", 300, 6 * 3600
+
+
+def _backoff(name):
+    try:
+        failures = int(frappe.cache.get_value(BACKOFF + name) or 0) + 1
+    except (TypeError, ValueError):
+        failures = 1
+    frappe.cache.set_value(BACKOFF + name, failures, expires_in_sec=2 * BACKOFF_MAX)
+    return min(BACKOFF_BASE * 2 ** min(failures - 1, 10), BACKOFF_MAX), failures
+
+
+def _note(message):
+    """A content-free Error Log entry an administrator can see in Desk. Never includes task or reply text."""
+    try:
+        frappe.log_error(title="Muster resident needs attention", message=message, defer_insert=True)
+    except Exception:
+        pass

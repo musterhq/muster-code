@@ -203,7 +203,7 @@ def poll(user, workspace, service, scope, since_ms=0):
         except (OSError, ValueError):
             continue
         if (isinstance(item, dict) and item.get("thread") == chat and isinstance(item.get("created_ms"), int)
-                and item["created_ms"] > since_ms):
+                and item["created_ms"] >= since_ms):  # event_watch's cursor is inclusive; the request key dedupes
             events.append({key: item.get(key) for key in ("id", "sender", "text", "created_ms", "thread")})
     events.sort(key=lambda event: (event["created_ms"], event["id"]))
     return events[:POLL_LIMIT]

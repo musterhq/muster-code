@@ -128,7 +128,7 @@ class Wake(unittest.TestCase):
 
     def test_mattermost_wake_runs_mentions_and_threads(self):
         self.assertEqual(ew.wake("mattermost", USER, WS), 2)
-        self.inbox.run.assert_called_once_with(USER, WS)
+        self.inbox.run.assert_called_once_with(USER, WS, strict=True)
         self.threads.run.assert_called_once_with(USER, WS)
         self.assertEqual(frappe.session.user, "Administrator")
 

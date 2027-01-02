@@ -73,6 +73,10 @@ class Store:
 
     def get_all(self, doctype, filters=None, fields=None, pluck=None, **kw):
         found = [r for r in self.tables[doctype].values() if matches(r, filters or {})]
+        if str(kw.get("order_by", "")).startswith("creation desc"):
+            found = found[::-1]  # rows are kept in insertion (creation) order
+        if kw.get("limit_page_length"):
+            found = found[:kw["limit_page_length"]]
         if pluck:
             return [r[pluck] for r in found]
         return [{field: r.get(field) for field in fields} for r in found]
@@ -423,7 +427,7 @@ class Delegation(unittest.TestCase):
             flow.claim(root["name"], "asha")
         frappe.session.user = "buyer@example.com"
         with self.assertRaises(ValueError):
-            self.root("Ask @ravi to call buyer@example.com", task="T2")
+            self.root("Call the buyer\n@ravi take this over", task="T2")
         with self.assertRaises(PermissionError):
             self.root(task="T9")
         with self.assertRaises(PermissionError):
@@ -441,6 +445,34 @@ class Delegation(unittest.TestCase):
         self.assertNotIn("frappe.db.sql", source)
         self.assertNotIn("project_delegation", Path(api.__file__).read_text())
         self.assertFalse(any("@" in str(e["body"]) for e in self.store.events()))
+
+    # Spec: MUS-SPEC-13-1504H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504h)
+    def test_a_report_that_quotes_an_address_is_accepted_but_a_leading_tag_is_not(self):
+        root = self.leased_root()
+        child = flow.claim(self.child(root["name"], "@ravi Part A")["name"], "ravi")
+        report = "Called vera@supplier.example about the pour; ping @kiran later if it slips."
+        self.assertEqual(flow.complete(child["name"], "ravi", 1, report)["state"], "review")
+        self.assertEqual(self.store.work(child["name"])["result"], report)
+        other = flow.claim(self.child(root["name"], "@meera Part B")["name"], "meera")
+        for routed in ("@kiran approve this", "Done.\n  @asha sign it off"):
+            with self.assertRaises(ValueError):
+                flow.complete(other["name"], "meera", 1, routed)
+        self.assertEqual(self.store.work(other["name"])["state"], "claimed")
+
+    # Spec: MUS-SPEC-13-1504I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504i)
+    def test_feed_keeps_the_newest_events_when_over_the_limit(self):
+        root = self.leased_root()
+        self.child(root["name"], "@ravi Part A")
+        roster = project_room.roster("north")
+        everything = flow.feed("north", "buyer@example.com", ["T1"], roster)
+        limit = flow.FEED_LIMIT
+        try:
+            flow.FEED_LIMIT = 2
+            rows = flow.feed("north", "buyer@example.com", ["T1"], roster)
+        finally:
+            flow.FEED_LIMIT = limit
+        self.assertEqual(rows, everything[-2:])
+        self.assertEqual([r["phase"] for r in rows], ["Delegated", "Delegated"])
 
     def test_feed_returns_only_visible_own_events_with_known_members(self):
         root = self.leased_root()

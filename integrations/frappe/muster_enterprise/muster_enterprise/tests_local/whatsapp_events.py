@@ -75,7 +75,10 @@ class WhatsAppEvents(unittest.TestCase):
         self.assertEqual(wa.poll("a@test.invalid", "WS-A", "whatsapp", "ops", 0), [
             {"id": "MSG.1", "sender": "Alice", "text": "Please check the pour schedule",
              "created_ms": NOW - 1000, "thread": CHAT}])
-        self.assertEqual(wa.poll("a@test.invalid", "WS-A", "whatsapp", "ops", NOW - 1000), [])
+        # The cursor is inclusive (event_watch dedupes by request key), so an event in the cursor's
+        # millisecond is still returned; anything older is not.
+        self.assertEqual(len(wa.poll("a@test.invalid", "WS-A", "whatsapp", "ops", NOW - 1000)), 1)
+        self.assertEqual(wa.poll("a@test.invalid", "WS-A", "whatsapp", "ops", NOW - 999), [])
 
     def test_duplicate_is_stored_once(self):
         self.assertTrue(self.push())

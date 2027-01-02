@@ -106,6 +106,19 @@ class Worker(unittest.TestCase):
         m[3].assert_called_once_with("P")
         self.assertIn("Approved: Evidence",m[2].call_args_list[-1].args[2])
 
+    # Spec: MUS-SPEC-13-1504K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504k)
+    def test_parent_wake_is_queued_before_the_commit_so_the_closing_rollback_cannot_drop_it(self):
+        # Frappe 16 rollback() resets after-commit callbacks (frappe/database/database.py), and
+        # workspace_write always ends with a rollback, so submit() must be registered before the commit.
+        order=[]
+        from contextlib import ExitStack
+        with ExitStack() as stack, patch.object(frappe.db,"commit",side_effect=lambda:order.append("commit")):
+            mocks=[stack.enter_context(p) for p in self._review_env('{"verdict":"approve","note":"Evidence covers the request."}')]
+            mocks[3].side_effect=lambda name:order.append("submit "+name)
+            self.assertEqual(worker.review("o","w","C"),"approve")
+        self.assertIn("submit P",order)
+        self.assertLess(order.index("submit P"),len(order)-1-order[::-1].index("commit"))
+
     def test_hold_or_invalid_output_stays_in_review(self):
         for reply in ('{"verdict":"hold","note":"No test output shown."}','approve','{"verdict":"approve"}',
                       '{"verdict":"approve","note":"ok","extra":1}'):

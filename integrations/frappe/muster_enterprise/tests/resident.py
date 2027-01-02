@@ -128,6 +128,41 @@ class ResidentCase(unittest.TestCase):
     def create(self, workspace="east"):
         return resident.create(workspace, "Mira", "panda", "Check purchase orders", "2")
 
+    # Spec: MUS-SPEC-13-1504J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504j)
+    def test_provider_outage_backs_off_and_a_budget_pause_is_logged(self):
+        cache = {}
+        frappe.cache.get_value.side_effect = lambda key, **kw: cache.get(key)
+        frappe.cache.set_value.side_effect = lambda key, value, **kw: cache.__setitem__(key, value)
+        frappe.cache.delete_value.side_effect = lambda key: cache.pop(key, None)
+        frappe.log_error.reset_mock()
+        self.create()
+        frappe.session.user = "scheduler"
+        resident.agent.answer.side_effect = ValueError("Your organisation's model could not answer.")
+        delays = []
+        for _ in range(12):  # an outage longer than every bounded step
+            job = self.db[resident.AGENT][0]
+            frappe.utils.now_datetime.return_value = job.next_check
+            resident.run("id-0")
+            delays.append(int((job.next_check - frappe.utils.now_datetime.return_value).total_seconds()))
+        self.assertEqual(delays[:5], [300, 600, 1200, 2400, 4800])
+        self.assertEqual(max(delays), resident.BACKOFF_MAX)
+        self.assertEqual(resident.agent.answer.call_count, 12, "one attempt per due time, never a hot loop")
+        self.assertFalse(self.db[resident.AGENT][0].paused, "an outage defers; it does not pause")
+        frappe.log_error.assert_called_once()
+        self.assertTrue(frappe.log_error.call_args.kwargs.get("defer_insert"))
+        self.assertNotIn("purchase orders", frappe.log_error.call_args.kwargs["message"].lower())
+        # Recovery clears the backoff; a spent budget afterwards still pauses (unchanged) and now says so.
+        resident.agent.answer.side_effect = self.answer
+        frappe.utils.now_datetime.return_value = self.db[resident.AGENT][0].next_check
+        resident.run("id-0")
+        self.assertNotIn(resident.BACKOFF + "id-0", cache)
+        self.used = 95
+        frappe.utils.now_datetime.return_value = self.db[resident.AGENT][0].next_check
+        resident.run("id-0")
+        self.assertTrue(self.db[resident.AGENT][0].paused)
+        self.assertEqual(frappe.log_error.call_count, 2)
+        self.assertIn("paused", frappe.log_error.call_args.kwargs["message"])
+
     # Spec: MUS-SPEC-13-1112C
     def test_site_and_employee_limits_serialize_creation_and_keep_paused_slots(self):
         self.workspaces["east"].resident_limit = 1

@@ -3,14 +3,14 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 import frappe
+import sites_db
 from frappe.utils.backups import new_backup
 from frappe.model.sync import sync_for
 from muster_enterprise import api
 
-for site in ('muster.localhost','operations.localhost'):
-    frappe.init(site=site)
+for site in sites_db.sites(flags=('backup','sync')):
+    sites_db.connect(site)
     try:
-        frappe.connect()
         print(site,frappe.conf.db_type,flush=True)
         if 'backup' in sys.argv:
             b=new_backup(force=True,ignore_files=True,ignore_conf=True)
