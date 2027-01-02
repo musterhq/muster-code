@@ -88,7 +88,8 @@ await check('#1371 the wake report reads as Muster\'s note on the left with its 
   const note=document.querySelector('[data-testid="muster-report"]');
   assert.ok(note,'the report is a note');
   assert.equal(note!.getAttribute('role'),'note');
-  assert.equal(note!.querySelector('.muster-report-head')?.textContent,'Muster · Background work ended');
+  assert.equal(note!.querySelector('.muster-report-head')?.textContent,'Background work ended');
+  assert.ok(!note!.textContent!.includes('Muster ·'),'the note has no "Muster ·" prefix');
   // Markdown: the fenced output is a code block, not literal fences.
   assert.equal(note!.querySelector('pre')?.textContent?.trim(),'done');
   assert.ok(!(note!.textContent??'').includes('```'),'no literal fences');

@@ -32,7 +32,7 @@ const preview=(text:string,limit:number)=>{
 function promptText(row:{text:string;data?:Record<string,unknown>}):string {
   const data=row.data;
   // #1371: so is Muster's report of background work it waited on.
-  if(data?.origin===MUSTER_REPORT_ORIGIN)return `Muster · ${musterReport(row.text).title}`;
+  if(data?.origin===MUSTER_REPORT_ORIGIN)return musterReport(row.text).title;
   return data?.kind==='delegation-report'?`${String(data.title??'A started chat')} ${data.state==='failed'?'failed':'finished'}${typeof data.summary==='string'?` · ${data.summary}`:''}`:row.text;
 }
 export function summarizeTurns(rows:readonly TranscriptEntry[],previous:readonly TurnSummary[]=[]):readonly TurnSummary[] {

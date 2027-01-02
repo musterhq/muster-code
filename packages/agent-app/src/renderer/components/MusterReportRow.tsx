@@ -10,7 +10,7 @@ import './muster-report.css';
 export function MusterReportRow({item}:{item:TimelineItem}):React.ReactElement {
   const {title,body}=useMemo(()=>musterReport(item.text),[item.text]);
   return <div className="muster-report" role="note" data-testid="muster-report">
-    <div className="timeline-notice muster-report-head"><Info size={12} aria-hidden="true"/><span>Muster · {title}</span></div>
+    <div className="timeline-notice muster-report-head"><Info size={12} aria-hidden="true"/><span>{title}</span></div>
     {body&&<div className="msg msg-assistant muster-report-body"><MessageBody text={body} chatId={item.chatId} itemId={item.id}/></div>}
   </div>;
 }
