@@ -10,6 +10,7 @@ import {CircleCheck, CircleDot, CircleSlash, GitPullRequest} from 'lucide-react'
 import type {Chat, Snapshot} from '../../../shared/protocol';
 import type {ChatLink} from '../../../shared/chat-links';
 import type {GitHubIssueSummary} from '../../../shared/domains/github-protocol';
+import {summaryIssueState} from '../../../shared/issue-state';
 import {useStoreSelector} from '../../useStore';
 import {compactAge} from '../../relativeTime';
 import {PrStateIcon} from '../GitStatus';
@@ -42,7 +43,9 @@ export function ago(value: string | undefined, now = Date.now()): string {
 }
 
 export function issueStateLabel(issue: Pick<GitHubIssueSummary, 'state' | 'stateReason'>): string {
-  return issue.state === 'open' ? 'Open' : issue.stateReason === 'not_planned' ? 'Not planned' : issue.stateReason === 'duplicate' ? 'Duplicate' : 'Completed';
+  // The Issues screen's vocabulary; a closed issue with no reason still reads as done here, as it always has.
+  const state = summaryIssueState(issue);
+  return state.name === 'Closed' ? 'Completed' : state.name;
 }
 /** Open: green dot · completed: merged violet tick · not planned / duplicate: grey slash. */
 export function IssueStateIcon({issue, size = 14}: {issue?: Pick<GitHubIssueSummary, 'state' | 'stateReason'>; size?: number}): React.ReactElement {

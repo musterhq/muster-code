@@ -8,6 +8,7 @@
  */
 import {promises as fs} from 'node:fs';
 import {GitHubError, githubApi, runAliasedSearch, searchRepositoryGroups, searchTerms, type PullRequestSearchTarget, type SearchRepo} from './github.ts';
+import {COMPLETED, DUPLICATE, ISSUE_STATES, NOT_PLANNED, OPEN, toIssueState} from '../shared/issue-state.ts';
 import type {
   IssueCandidates, IssueCloseReason, IssueComment, IssueDetail, IssueEvent, IssueInvolvement, IssueLinkedPullRequest, IssueListSort, IssueListState,
   IssueReaction, IssueRow, IssueSearchInput, IssueSearchResult, IssueState, IssueStateTarget, PullRequestActor, PullRequestLabel,
@@ -31,21 +32,7 @@ const qualifierValue = (value:string) => `"${value.replaceAll('"', '').trim()}"`
 // ---------------------------------------------------------------------------
 // States
 
-export const OPEN:IssueState = {category: 'open', name: 'Open'};
-export const COMPLETED:IssueState = {category: 'closed', name: 'Completed', closeReason: 'completed'};
-export const NOT_PLANNED:IssueState = {category: 'closed', name: 'Not planned', closeReason: 'not-planned'};
-export const DUPLICATE:IssueState = {category: 'closed', name: 'Duplicate', closeReason: 'duplicate'};
-/** What an issue can be moved to on GitHub: open, or closed for one of the reasons GitHub records. */
-export const ISSUE_STATES:IssueState[] = [OPEN, COMPLETED, NOT_PLANNED, DUPLICATE];
-
-/** GitHub spells close reasons in capitals (GraphQL) or lower case (REST); an open issue has none, or `REOPENED`. */
-export function toIssueState(state:unknown, stateReason:unknown):IssueState {
-  if (str(state).trim().toUpperCase() !== 'CLOSED') return OPEN;
-  const reason = str(stateReason).trim().toUpperCase();
-  if (reason === 'COMPLETED') return COMPLETED;
-  if (reason === 'NOT_PLANNED') return NOT_PLANNED;
-  return reason === 'DUPLICATE' ? DUPLICATE : {category: 'closed', name: 'Closed'};
-}
+export {OPEN, COMPLETED, NOT_PLANNED, DUPLICATE, ISSUE_STATES, toIssueState};
 
 // ---------------------------------------------------------------------------
 // Search

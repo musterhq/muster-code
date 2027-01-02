@@ -1,6 +1,6 @@
 /**
  * #1331 Issues screen: one issue beside the list. Repository and number (opens on GitHub), the state menu (close as
- * Completed, Not planned or Duplicate, or Reopen), refresh, an inline title edit, the description with its reactions and
+ * Completed, Not planned or Duplicate, or Reopen), Link to chat and the Linked from n chats chip, refresh, an inline title edit, the description with its reactions and
  * its own edit, labels and assignees with their pickers, linked pull requests ("Closes this issue"), the activity (events
  * as one-liners, comments as cards, older comments on request) and the comment box at the foot. While the issue loads, the
  * row it was opened from stands in; when it cannot be read, the panel says so with Retry and Open on GitHub.
@@ -20,7 +20,7 @@ import {PrStateIcon} from '../GitStatus';
 import {PullRequestsUnavailableState} from '../pulls/PullRequestListEmptyState';
 import {PullRequestLabelChip} from '../pulls/pullRequestPresentation';
 import {IssueAssigneePicker, IssueLabelPicker} from './IssueCandidatePicker';
-import {IssueChatLinksSlot} from './IssueChatLinksSlot';
+import {LinkedChatsChip, LinkToChatButton} from '../links';
 import {IssueCommentComposer} from './IssueCommentComposer';
 import {IssueDetailGhost} from './IssueDetailGhost';
 import {issueEntryKey, issueEventSentence, issueStateChoices} from './issueList.logic';
@@ -197,7 +197,8 @@ export function IssueDetailPanel({folderId, number, url, seed, onOpenPullRequest
           </button>
           <span className="issue-head-spacer"/>
           <StateMenu state={detail.state} states={detail.states} allowed={detail.permissions.setState} busy={changingState} onMove={target => void moveTo(target)}/>
-          <IssueChatLinksSlot target={{kind: 'issue', host: detail.host, repository: detail.repository, number: detail.number, url: detail.url, title: detail.title}}/>
+          <LinkToChatButton target={{kind: 'issue', host: detail.host, repo: detail.repository, number: detail.number}}/>
+          <LinkedChatsChip target={{kind: 'issue', host: detail.host, repo: detail.repository, number: detail.number}}/>
           <button type="button" className="icon-button" aria-label="Refresh issue" title="Refresh issue" disabled={loading} onClick={() => { setOlder({comments: [], cursor: undefined, loading: false}); void reload(); }}>
             <RefreshCw size={14} className={loading ? 'is-spinning' : undefined}/>
           </button>

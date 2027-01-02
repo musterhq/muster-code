@@ -39,6 +39,8 @@ const detail=(number:number,extra:Record<string,unknown>={})=>({...row(number),b
   states:[{category:'open',name:'Open'},{category:'closed',name:'Completed',closeReason:'completed'},{category:'closed',name:'Not planned',closeReason:'not-planned'},{category:'closed',name:'Duplicate',closeReason:'duplicate'}],...extra});
 let getIssue:(input:any)=>any=input=>detail(input.number);
 let write:(command:string,input:any)=>any=()=>undefined;
+const linkLookups:any[]=[];
+let linkedChats:any[]=[];
 (window as any).muster={subscribe(){return()=>{};},async invoke(command:string,input:any){
   calls.push({command,input});
   if(command==='app.snapshot')return {version:1,chats:[],folders:[{id:'f',name:'widgets',path:'/widgets'}],projects:[],activeChatId:null};
@@ -47,6 +49,7 @@ let write:(command:string,input:any)=>any=()=>undefined;
   if(command==='github.repo.authors')return {authors:[]};
   if(command==='github.issue.get')return getIssue(input);
   if(command==='github.issue.candidates')return {labels:[{name:'bug',color:'d73a4a'},{name:'docs',color:'0075ca',description:'Docs'}],assignees:[{login:'alice',avatarUrl:null},{login:'bob',avatarUrl:null}],truncated:false};
+  if(command==='chat.links.byTarget'){linkLookups.push(input);return linkedChats;}
   if(command.startsWith('github.issue.'))return write(command,input);
   return undefined;
 }};
@@ -285,5 +288,24 @@ await check('#1331 a failed comment keeps its draft, a posted one clears it, and
   assert.deepEqual(sent.find(call=>call.command==='github.issue.labels')!.input,{folderId:'f',number:11,labels:['docs']},'one write with the picks, on close');
   await until(()=>clean(host.querySelector('.issue-facts'))?.startsWith('Labelsdocs'),'the new labels');
   await unmount();
+});
+// Spec: MUS-SPEC-08-1340R (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1340r)
+await check('#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette', async () => {
+  answer=()=>({rows:[row(11)]});
+  getIssue=input=>detail(input.number);
+  linkedChats=[{chatId:'c1',title:'Fix the rate limiter',folderId:'f',source:'user',addedAt:'2026-12-31T00:00:00Z'},{chatId:'c2',title:'Triage sleep bugs',folderId:'f',source:'agent',addedAt:'2026-12-31T00:00:00Z'}];
+  await mount();
+  await until(()=>text().includes('Issue 11'),'the row');
+  await openIssue('Issue 11');
+  await until(()=>host.querySelector('[data-testid="linked-chats-chip"]'),'the linked chats chip');
+  const chip=host.querySelector('[data-testid="linked-chats-chip"]')!;
+  assert.equal(chip.getAttribute('aria-label'),'Linked from 2 chats');
+  assert.deepEqual(linkLookups.at(-1),{kind:'issue',host:'github.com',repo:'acme/widgets',number:11},'the reverse lookup names this issue');
+  assert.equal(document.querySelector('[data-testid="link-to-chat-palette"]'),null);
+  await click(button('Link to chat',host.querySelector('.issue-crumbs')!));
+  await until(()=>document.querySelector('[data-testid="link-to-chat-palette"]'),'the link palette');
+  assert.equal(document.querySelector('[data-testid="link-to-chat-palette"]')!.getAttribute('aria-label'),'Link issue to a chat');
+  await unmount();
+  linkedChats=[];
 });
 process.exit(0);

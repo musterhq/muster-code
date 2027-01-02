@@ -95,6 +95,8 @@ export interface GitHubCreateDraft {
 }
 
 /** #1331: what a Linked items row shows for an issue. `isPullRequest` when the number is a pull request. */
+/** The few issue facts a Linked items row shows (#1333). `src/shared/issue-state.ts` reads its state in the Issues screen's
+ *  words (`IssueState`, below); the screen's own row and detail carry more. */
 export interface GitHubIssueSummary {number:number; title:string; url:string; state:'open'|'closed'; stateReason?:'completed'|'not_planned'|'reopened'|'duplicate';
   author:string; comments:number; updatedAt:string; isPullRequest?:true}
 

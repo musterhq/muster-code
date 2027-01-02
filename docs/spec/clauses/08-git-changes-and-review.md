@@ -55,6 +55,7 @@ Boundaries:
 | [MUS-SPEC-08-1340O](08-git-changes-and-review.md#mus-spec-08-1340o) | Group order, rows, errors, Load more and both sort orders. | [`#1331 issues group per tracker in name order with their own errors and Load more; rows sort by the chosen time`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
 | [MUS-SPEC-08-1340P](08-git-changes-and-review.md#mus-spec-08-1340p) | Every returned value. | [`#1331 facets, event sentences, picker writes, state choices and saved views`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
 | [MUS-SPEC-08-1340Q](08-git-changes-and-review.md#mus-spec-08-1340q) | The chord, the palette entry and the sheet. | [`#1331 Go to Issues is in the palette and on g u, a chord no other screen uses`](../../../packages/agent-app/tests/issue-list-logic.test.ts) |
+| [MUS-SPEC-08-1340R](08-git-changes-and-review.md#mus-spec-08-1340r) | The chip’s label, the reverse lookup target and the palette opened by the button. | [`#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`](../../../packages/agent-app/tests/issues-screen-dom.tsx) |
 | [MUS-SPEC-08-1317A](08-git-changes-and-review.md#mus-spec-08-1317a) | The pane keeps head `aaa` with its counts, reports `bbb`, and the 409 merge on `aaa` reads "New commits were pushed…"; the merge on `bbb` succeeds. | [`#1317 a pushed head keeps the reviewed commits on screen and a merge on the old head is refused in plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317B](08-git-changes-and-review.md#mus-spec-08-1317b) | Each ordering picks the expected summary and the five titles match. | [`#1317 the CI banner title and tone follow the newest check results, not the failure that raised it`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
 | [MUS-SPEC-08-1317C](08-git-changes-and-review.md#mus-spec-08-1317c) | Only Comment is offered to the author, the login is read only when asked, and each refusal reads as the plain sentence. | [`#1317 on your own PR only Comment is offered and GitHub review refusals read as plain words`](../../../packages/agent-app/tests/pr-pane-1317.test.ts) |
@@ -1842,4 +1843,15 @@ Boundaries:
 - Test: `packages/agent-app/tests/issue-list-logic.test.ts::#1331 Go to Issues is in the palette and on g u, a chord no other screen uses`
 - Environment: Node test runner; the production shortcut and palette tables.
 - Known gaps: The sidebar item is not pressed here.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1340r"></a>
+#### MUS-SPEC-08-1340R: The issue header shows Linked from n chats, and Link to chat opens the link palette
+
+- Precondition: A fake bridge whose reverse lookup (`chat.links.byTarget`) names two chats linking issue #11 of `acme/widgets`.
+- Action: Open the issue beside the list, then press Link to chat in its header.
+- Expected result: The header chip reads “Linked from 2 chats” and the lookup names `{kind: issue, host: github.com, repo: acme/widgets, number: 11}`; Link to chat opens the palette “Link issue to a chat”.
+- Test: `packages/agent-app/tests/issues-screen-dom.tsx::#1331 the issue header shows Linked from n chats and its Link to chat button opens the link palette`
+- Environment: Renderer suite (linkedom) with the production IssueDetailPanel and the chat-link components.
+- Known gaps: Linking from the palette and the chip’s popover are covered by the chat links suite.
 - Evidence: UNVERIFIED
