@@ -165,6 +165,7 @@ Boundaries:
 | [MUS-SPEC-14-1280D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280d) | waits.stop on the build command answers {stopped: 1} and emits waitStop for process:build-1; on the Lint sub-agent it answers {stopped: 1} and the provider was told to stop that child; the list then holds #7 Add search, Docs, Types and health watch; chat.stop on the idle parent stops the other two children and the monitor (waitStop for process:health-1) and empties the list; the parent gets no new turn. | [`#1280 stopping one entry leaves the chat waiting on the rest; Stop on the chat stops every entry and nothing wakes it`](../../../packages/agent-app/tests/waits-1280.test.ts) |
 | [MUS-SPEC-14-1280E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280e) | After its turn completes while a build command is registered, the parent's snapshot carries waits {count: 1, kinds: {command: 1}} and the settle tracker gives no "Finished" notice; when the build fails the parent wakes, its snapshot has no waits, and snapshot.attention lists one "Background work failed" request for it (questionCount 1) until the chat is selected. | [`#1280 a chat with a non-empty wait list is working, not done, and a failed entry reaches the Inbox until the chat is opened`](../../../packages/agent-app/tests/waits-1280.test.ts) |
 | [MUS-SPEC-14-1280F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280f) | NO_PROMISE_RULE says to register what a turn waits on so Muster wakes it, names delegate_task, run_background (monitor: true) and watch_pull_request, says the next turn starts with the result, and keeps waiting inside the turn with a tool call for what cannot be registered; it no longer forbids ending a turn while waiting; it is in agent mode only; a turn that ends "I'll report back when it finishes" still classifies as advanced, not completed. | [`#1280 agent mode tells the agent to register what it waits on, or wait in the turn when it cannot; a promise nothing keeps is still not a finished run`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1372A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1372a) | For a folder with code-reviewer.md (front matter name and description), planner.md (no front matter), a .txt file, a hidden .md and a link to a file outside, the list is exactly code-reviewer with its description and planner; a folder without .claude/agents lists none. | [`#1372 claudeAgents.list reads the folder's .claude/agents: front matter names and descriptions, file names otherwise, nothing outside it`](../../../packages/agent-app/tests/claude-agents-1372.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
@@ -1626,6 +1627,19 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/waits-1280.test.ts::#1280 agent mode tells the agent to register what it waits on, or wait in the turn when it cannot; a promise nothing keeps is still not a finished run`
 - Environment: Node test runner; the instruction strings and the liveness classifier; no provider.
 - Known gaps: Whether a given model follows the instruction is not measured here.
+- Evidence: UNVERIFIED
+
+### Claude Code agent types for the @ menu (#1372)
+
+<a id="mus-spec-14-1372a"></a>
+#### MUS-SPEC-14-1372A: The @ menu reads a folder's Claude Code agent types
+
+- Precondition: A folder whose .claude/agents holds an agent with front matter, one without, a non-Markdown file, a hidden file and a link to a file outside the folder; and a folder with no .claude/agents.
+- Action: Call claudeAgents.list for each folder.
+- Expected result: The first lists code-reviewer (with its description) and planner, by name; the other files are left out. The second lists none.
+- Test: `packages/agent-app/tests/claude-agents-1372.test.ts::#1372 claudeAgents.list reads the folder's .claude/agents: front matter names and descriptions, file names otherwise, nothing outside it`
+- Environment: Node test runner; the real agent service; temporary folders.
+- Known gaps: User-level agents in ~/.claude/agents are not listed.
 - Evidence: UNVERIFIED
 
 ### Muster tools for agents on an SSH host (#147)

@@ -154,6 +154,7 @@ const COMMANDS = {
   'providers.acp.check': true,
   'providers.cancelCheck': true,
   'plugins.list': true,
+  'claudeAgents.list': true,
   'plugins.inventory': true,
   'skills.create': true,
   'memory.list': true,

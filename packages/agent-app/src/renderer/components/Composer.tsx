@@ -4,7 +4,7 @@ import {DEFAULT_AGENT_ID,type ProjectMember} from '../../shared/domains/project-
 import { ArrowUp, AtSign, BookmarkPlus, Boxes, Brain, Check, ChevronDown, CircleAlert, CircleDot, Clock, Cpu, FilePlus, FileText, Folder, FolderKanban, Gauge, GitBranch, GitCompare, Globe, Goal, Lightbulb, LoaderCircle, MessageSquarePlus, Monitor, MessagesSquare, Mic, Paperclip, PenLine, Pencil, Plus, Search, Server, Shrink, Sparkles, Square, SquarePen, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { MemoryRecallChip } from './MemoryRecallChip';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { MAX_ATTACHED_SKILL_BYTES, REASONING_EFFORTS, type Chat, type FileEntry, type PluginEntry, type Project, type QueuedMessage, type ReasoningEffort, type SkillEntry, type TimelineItem } from '../../shared/protocol';
+import { MAX_ATTACHED_SKILL_BYTES, REASONING_EFFORTS, type Chat, type FileEntry, type PluginEntry, type ClaudeAgentType, type Project, type QueuedMessage, type ReasoningEffort, type SkillEntry, type TimelineItem } from '../../shared/protocol';
 import { goalResumable } from '../../shared/domains/goals-protocol';
 import { invoke } from '../bridge';
 import { completedAnswer, forkChat } from '../messageActions';
@@ -206,6 +206,58 @@ export function projectAgentRows(roster: ProjectMember[], projectId: string | nu
     key: 'agent:' + member.id, section: 'Project agents', label: member.name, description: member.title || 'Agent', icon: <AgentPortrait name={member.name} avatar={member.avatar} size={22}/>, score: 0,
     run: () => pick(member),
   }));
+}
+/* #1372: every draft's @ menu also lists the user's named agents (New agent) and the folder's Claude Code agent types. */
+/** The user's named agents, except `exclude` (the agent whose own chat this is). */
+export interface NamedAgent { id: string; title: string; assistantAvatar?: string }
+export function useNamedAgents(exclude?: string): NamedAgent[] {
+  // A narrow key, so a snapshot that changes nothing here does not re-render the composer.
+  const key = useStoreSelector(state => JSON.stringify((state.snapshot?.chats ?? []).filter(chat => chat.assistant && !chat.archived && chat.id !== exclude).map(chat => [chat.id, chat.title, chat.assistantAvatar ?? ''])));
+  return useMemo(() => (JSON.parse(key) as [string, string, string][]).map(([id, title, avatar]) => ({ id, title, ...(avatar ? { assistantAvatar: avatar } : {}) })), [key]);
+}
+/** The Claude Code agent types the folder defines (`.claude/agents`), read when the @ menu opens. */
+export function useClaudeAgents(folderId: string | null | undefined, open: boolean): ClaudeAgentType[] {
+  const [agents, setAgents] = useState<{ folderId: string; list: ClaudeAgentType[] } | null>(null);
+  useEffect(() => {
+    if (!open || !folderId) return;
+    let live = true;
+    void invoke('claudeAgents.list', { folderId }).then(list => { if (live) setAgents({ folderId, list: Array.isArray(list) ? list : [] }); }, () => { if (live) setAgents({ folderId, list: [] }); });
+    return () => { live = false; };
+  }, [folderId, open]);
+  return agents && agents.folderId === folderId ? agents.list : [];
+}
+/** The "Agents" rows for a query: named agents (picking one sends the message to that agent) and Claude Code agent
+ *  types (picking one asks Claude Code to use it, with `@agent-<name>`). */
+export function agentRows(named: NamedAgent[], claude: ClaudeAgentType[], query: string, pickNamed: (agent: NamedAgent) => void, pickClaude: (agent: ClaudeAgentType) => void): MenuRow[] {
+  const q = query.toLowerCase();
+  return [
+    ...named.filter(agent => agent.title.toLowerCase().includes(q)).slice(0, 8).map((agent): MenuRow => ({
+      key: 'named-agent:' + agent.id, section: 'Agents', label: agent.title, description: 'Your agent', icon: <AgentPortrait name={agent.title} avatar={agent.assistantAvatar} size={22}/>, score: 0,
+      run: () => pickNamed(agent),
+    })),
+    ...claude.filter(agent => agent.name.toLowerCase().includes(q)).slice(0, 8).map((agent): MenuRow => ({
+      key: 'claude-agent:' + agent.name, section: 'Agents', label: agent.name, description: agent.description || 'Claude Code agent', icon: <AgentPortrait name={agent.name} size={22}/>, score: 0,
+      run: () => pickClaude(agent),
+    })),
+  ];
+}
+/** The named agents picked whose `@Name` is still in the text as a word of its own. */
+export function taggedNamedAgents(agents: NamedAgent[], text: string): NamedAgent[] {
+  return agents.filter(agent => {
+    const token = '@' + agent.title;
+    for (let at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length)) {
+      if ((at === 0 || /\s/.test(text[at - 1])) && (!text[at + token.length] || /[\s,.:!?]/.test(text[at + token.length]))) return true;
+    }
+    return false;
+  });
+}
+/** A message that names one of the user's agents goes to that agent's own chat, as a message typed there would (the
+ *  first agent named opens). */
+export async function sendToNamedAgents(agents: NamedAgent[], text: string): Promise<boolean> {
+  let sent = false;
+  for (const agent of agents) sent = await sendMessage(agent.id, text) || sent;
+  if (sent && agents[0]) await selectChat(agents[0].id);
+  return sent;
 }
 /** The picked agents whose `@Name` is still in the text as a word of its own. */
 export function taggedRecipients<T extends { member: ProjectMember }>(tags: T[], text: string, projectId: string | undefined): T[] {
@@ -418,6 +470,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const mentionProject=mention?mentionProjectFor(project,chat.folderId):null;
   const roster=useProjectAgents(mentionProject);
   const recipients=taggedRecipients(tags.filter(t=>t.chatId===chat.id),text,project?.id);
+  // #1372: the user's named agents and the folder's Claude Code agent types, in every chat's @ menu.
+  const namedAgents=useNamedAgents(chat.assistant?chat.id:undefined);
+  const claudeAgents=useClaudeAgents(chat.folderId,Boolean(mention));
+  const [namedTags,setNamedTags]=useState<{chatId:string;agent:NamedAgent}[]>([]);
+  const namedRecipients=taggedNamedAgents(namedTags.filter(t=>t.chatId===chat.id).map(t=>t.agent),text);
   const [workTurn,setWorkTurn]=useState<string|null>(null);
   const canWork=chat.mode==='agent'&&(chat.permissionMode==='workspace'||chat.permissionMode==='full')&&!chat.archived;
   const allowEdits=canWork&&workTurn===chat.id;
@@ -666,6 +723,17 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       void invoke('project.team.message',{projectId:project.id,chatId:chat.id,text,memberIds,requestId:groupKey.current.requestId,...(allowEdits?{allowEdits:true}:{})}).then(()=>{
         groupKey.current={key:'',requestId:''};setWorkTurn(null);
         if(currentDraft.current.chatId===chat.id&&currentDraft.current.text===text){clearIfUnchanged(text);setTags([]);}
+      },notifyError).finally(()=>{groupSending.current=false;});
+      return;
+    }
+    // #1372: a message that names one of the user's agents goes to that agent, as a message typed in its chat would.
+    if (namedRecipients.length > 0) {
+      if(groupSending.current||composing.current||sending||chat.archived)return;
+      if(attachments.length||contextChips.length||chips.length){flash('Send agent mentions separately from files and tools.');return;}
+      groupSending.current=true;
+      const sentFrom=chat.id;
+      void sendToNamedAgents(namedRecipients,text).then(sent=>{
+        if(sent&&currentDraft.current.chatId===sentFrom&&currentDraft.current.text===text){setComposerDraft(sentFrom,'');setNamedTags([]);}
       },notifyError).finally(()=>{groupSending.current=false;});
       return;
     }
@@ -1172,7 +1240,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
       setTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.member.id!==member.id),{chatId:chat.id,member}]);
       replaceRange(mentionRange.start,mentionRange.end,'@'+member.name+' ');
     });
-    return [...agents,...buildMentionRows({
+    const mine=agentRows(namedAgents,claudeAgents,q,agent=>{if(!mentionRange)return;
+      setNamedTags(prev=>[...prev.filter(t=>t.chatId===chat.id&&t.agent.id!==agent.id),{chatId:chat.id,agent}]);
+      replaceRange(mentionRange.start,mentionRange.end,'@'+agent.title+' ');
+    },agent=>{if(!mentionRange)return;replaceRange(mentionRange.start,mentionRange.end,'@agent-'+agent.name+' ');});
+    return [...agents,...mine,...buildMentionRows({
       query: q, files: mentionEntries.entries ?? [], plugins,
       onFile: entry => insertChip({ token: chipToken(entry.kind === 'directory' ? 'folder' : 'file', entry.path), kind: entry.kind === 'directory' ? 'folder' : 'file', id: entry.path, label: baseFileName(entry.path) }, mentionRange),
       onPlugin: plugin => invokePlugin(plugin, mentionRange),

@@ -54,7 +54,7 @@ import {createEntry, moveFile} from './file-operations.ts';
 import { isElicitationRequest, elicitationPolicy, elicitationResult, elicitationText, elicitationServer } from '../shared/computer-use.ts';
 import { isCompactCommand } from '../shared/compact-command.ts';
 import { createProviderAdapter, NO_LIVE_SESSION, ProviderPreDispatchError, type ProviderAdapter, type ProviderResult } from './provider.ts';
-import { claudeReachesByName, commandArguments, commandBody, discoverPlugins, discoverSkills, expandClaudeCommand, invokedPluginContext, resolveAttachedSkill, resolveInvokedPlugins, selectedSkillBlock, setIconDownscaler, type IconDownscaler } from './plugin-library.ts';
+import { claudeReachesByName, commandArguments, commandBody, discoverPlugins, discoverSkills, listClaudeAgents, expandClaudeCommand, invokedPluginContext, resolveAttachedSkill, resolveInvokedPlugins, selectedSkillBlock, setIconDownscaler, type IconDownscaler } from './plugin-library.ts';
 import { onBrandWanted, refreshRemotePluginIcons, setRemoteIconStore, type RemoteIconOptions } from './remote-plugin-icons.ts';
 import { CLAUDE_COMMAND_EVENT } from './adapters/claude-code.ts';
 import { cleanSuggestion } from './adapters/follow-up.ts';
@@ -3169,6 +3169,10 @@ export function createAgentService(options: { memoryAccess?: import('./domains/t
       case 'hindsight.recall': return hindsightClient().recall({folderId: p.folderId === undefined ? 'personal' : id(p.folderId), query: text(p.query, 'query', 8192), budget: p.budget as 'low'|'mid'|'high'|undefined ?? 'low', maxTokens: typeof p.maxTokens === 'number' ? p.maxTokens : 2048, types: p.types as ('world'|'experience'|'observation')[]|undefined, tags: p.tags as string[]|undefined});
       case 'hindsight.reflect': return hindsightClient().reflect({folderId: p.folderId === undefined ? 'personal' : id(p.folderId), query: text(p.query, 'query', 8192), context: p.context === undefined ? undefined : text(p.context, 'context', 32768), budget: p.budget as 'low'|'mid'|'high'|undefined ?? 'low', maxTokens: typeof p.maxTokens === 'number' ? p.maxTokens : 2048});
       case 'skills.create': return createSkill({name: text(p.name, 'skill name', 256), description: text(p.description, 'skill description', 2048), body: text(p.body, 'skill instructions', 65536), ...(p.overwrite === true ? {overwrite: true} : {})});
+      case 'claudeAgents.list': {
+        const folder = store.folder(id(p.folderId));
+        return folder && !folder.missing ? listClaudeAgents(folder.path) : [];
+      }
       case 'plugins.list': {
         const allowedFolders = new Set(store.snapshot().folders.map(folder => folder.path));
         const folderPaths = Array.isArray(p.folderPaths)

@@ -3,7 +3,7 @@ import { constants, promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { MAX_ATTACHED_SKILL_BYTES, type ItemIcon, type PluginEntry, type SkillEntry } from '../shared/protocol.ts';
+import { MAX_ATTACHED_SKILL_BYTES, type ClaudeAgentType, type ItemIcon, type PluginEntry, type SkillEntry } from '../shared/protocol.ts';
 import { BRAND_COLOR, luminance, monogram } from '../shared/item-icon.ts';
 import { readAsset } from './file-assets.ts';
 import { brandIconFiles, remoteIconFiles, type RemoteIconFiles } from './remote-plugin-icons.ts';
@@ -267,6 +267,26 @@ async function commandEntry(path: string, name: string, source: SkillRoot, root:
   const shortDescription = front.description || firstLine;
   return { id: path, name, provenance: source.provenance, path, readme, readError, claude: 'command', displayName: name,
     ...(shortDescription ? { shortDescription } : {}), ...(front['argument-hint'] ? { argumentHint: front['argument-hint'] } : {}) };
+}
+/** #1372: the Claude Code agent types a folder defines (`.claude/agents/<name>.md`), for the @ menu. The name is the front
+ *  matter's `name` (else the file name), the description its `description`. At most 50, by name. */
+export async function listClaudeAgents(folderPath: string): Promise<ClaudeAgentType[]> {
+  let root: string;
+  try { root = await fs.realpath(join(folderPath, '.claude', 'agents')); if (!(await fs.stat(root)).isDirectory()) return []; } catch { return []; }
+  let entries: import('node:fs').Dirent[];
+  try { entries = await fs.readdir(root, { withFileTypes: true }); } catch { return []; }
+  const out: ClaudeAgentType[] = [];
+  for (const entry of entries) {
+    if (out.length >= 50 || entry.name.startsWith('.') || extname(entry.name) !== '.md' || (!entry.isFile() && !entry.isSymbolicLink())) continue;
+    const safe = await contained(join(root, entry.name), root);
+    if (!safe) continue;
+    const text = await readContainedText(safe, root, MAX_README, true).catch(() => null);
+    const front = frontMatter(text);
+    const name = (front.name || basename(entry.name, '.md')).trim();
+    if (!/^[\w.-]{1,64}$/.test(name) || out.some(agent => agent.name === name)) continue;
+    out.push({ name, ...(front.description ? { description: front.description.slice(0, 200) } : {}) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 /** The command text without its front matter. */
 export function commandBody(text: string): string { return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''); }
