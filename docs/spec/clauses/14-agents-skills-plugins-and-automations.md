@@ -224,6 +224,10 @@ Boundaries:
 | [MUS-SPEC-14-1299A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299a) | A scheduled run of an automation in a Project over its monthly budget ends skipped with the budget reason and makes no model call; the same occurrence makes no second run. A task target is skipped the same way before any task is made. Three webhook events refused by the budget each answer skipped with the reason and leave one skipped run, not three. | [`an automation in a Project whose budget is used up is skipped with the budget reason, with no model call and no retry loop`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
 | [MUS-SPEC-14-1299B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299b) | The due run stays queued while the only agent slot is taken, with no model call, and waits in the resource scheduler’s queue. When the slot frees the same run starts and completes with one model call. A run paused while it waits is skipped and leaves the scheduler’s queue. | [`with the resource scheduler at its limit a due run stays queued, then starts when a slot frees`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
 | [MUS-SPEC-14-1299C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1299c) | The automation outside the Project runs on schedule and completes with one model call; the Project’s budget stop does not apply to it. | [`an automation outside a Project still runs while a Project’s budget is used up`](../../../packages/agent-app/tests/automation-budget-1299.test.ts) |
+| [MUS-SPEC-14-1338A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338a) | The tick enqueues one deduplicated long-queue job per rule with a timeout, runs none inline, and skips an order awaiting approval. | [`#1338 automatic orders run one deduplicated job per rule on the long queue`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-14-1338B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338b) | 429, 5xx, timeouts and lost connections retry with a doubling backoff up to 8 attempts and log ids only; 401, 422, permission refusals and requested changes block; a spent allowance waits a day. | [`#1338 temporary provider and code host errors retry with backoff; only refusals block`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-14-1338C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338c) | No merge call without the owner's approval of the same head; the model review stays the first gate; only the admin opt-out merges without a person. | [`#1338 nothing merges to the default branch without a person unless an admin opts the rule out`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-14-1338D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338d) | The owner's Inbox card shows the merge with the pull request link, checks and review; approve records owner and head and queues the job; others see nothing; decline stops without merging. | [`#1338 the merge request reaches the rule owner on the existing Inbox approval card`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -2553,3 +2557,49 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; loopback webhook, in-memory secret store, a mocked GitHub transport and a scripted provider; no accounts, gh, network or model.
 - Known gaps: An answer that fails (expired, stale) is not logged, so it can be retried or asked again as before.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/inbound-events-1316.test.ts; exit 0; 5 passed, 0 failed, 0 skipped; commit 118c598ef230e7402f0bccd7b6a49b50f1d37701
+
+### Automatic orders: one job per rule, retries, and a person before merge (#1338)
+
+<a id="mus-spec-14-1338a"></a>
+#### MUS-SPEC-14-1338A: automatic orders run one deduplicated job per rule on the long queue
+
+- Precondition: Two live work rules and automatic orders turned on.
+- Action: The scheduler tick runs.
+- Expected result: It enqueues muster_enterprise.automatic_orders.process once per rule on the long queue with a 1,500-second timeout, job id muster-work-rule-<rule> and deduplicate, and runs no rule inline. An order waiting for approval is not reprocessed. Before #1338 tick() ran every rule inline in the scheduler job, so one slow Deliver rule blocked every other rule.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 automatic orders run one deduplicated job per rule on the long queue`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: The real queue timeout on a bench is for the live integration tests.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1338b"></a>
+#### MUS-SPEC-14-1338B: temporary provider and code host errors retry with backoff; only refusals block
+
+- Precondition: An order whose next step fails.
+- Action: Fail it with a 503, a 429, a timeout, a lost connection, a code host 502; then with a 401, a code host 422, a permission refusal and a requested change.
+- Expected result: Temporary errors set the order to Retrying with a backoff of 60 s doubling to 1 hour, for up to 8 attempts, and frappe.log_error records only the rule, order, error class, status and attempt. Refusals block at once. A spent background allowance waits for the next budget day without using a retry. Before #1338 one 429 or 503 marked the order Blocked for good and failures went to print().
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 temporary provider and code host errors retry with backoff; only refusals block`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: None known offline.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1338c"></a>
+#### MUS-SPEC-14-1338C: nothing merges to the default branch without a person unless an admin opts the rule out
+
+- Precondition: A Deliver module order with passing tests, a model review that starts with APPROVE, and an open pull request.
+- Action: Publish without an approval, with an approval from someone else, for an older head, declined, with a RETURN review, with the owner's approval, and with the rule listed under "Merge without asking a person (not recommended)".
+- Expected result: The order asks once per pull request head and stops in Awaiting approval; no merge call is made until the rule owner approves that exact head, and the model review stays the first gate. The admin opt-out merges after the model review alone. Before #1338 a reply starting with APPROVE from the same provider merged to main.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 nothing merges to the default branch without a person unless an admin opts the rule out`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: An approval only counts while the rule is live (at most 24 hours); after that the card expires.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1338d"></a>
+#### MUS-SPEC-14-1338D: the merge request reaches the rule owner on the existing Inbox approval card
+
+- Precondition: An order awaiting approval for pull request #7.
+- Action: Open the owner's Inbox, open the pull request link, approve; repeat as Administrator and another employee; decline.
+- Expected result: The Inbox approval card shows "Merge pull request #7 into main" from Automatic order with the pull request, checks and model review; the link opens only a GitHub pull request URL. Approve asks to confirm a merge, records the owner and head, and queues the rule's job. Administrator and other people see no card. Decline stops the order and leaves the pull request open.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 the merge request reaches the rule owner on the existing Inbox approval card`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network. The card half renders FlowApprovals in linkedom.
+- Known gaps: The mobile Inbox does not show Flow approval cards yet.
+- Evidence: UNVERIFIED

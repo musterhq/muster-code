@@ -129,7 +129,9 @@ test('the sign-in screen offers a user-initiated reopen, shows the origin and ne
   for (const source of [main, session]) assert.doesNotMatch(source, /console\.|\blog\(/);
   assert.match(main, /op === 'reopen'/);
   assert.match(main, /pendingSignIn\(\)/);
-  assert.equal(main.match(/shell\.openExternal\(/g)?.length, 2);
+  // Sign-in, connect, and a merge approval card's pull request link, which opens only a plain GitHub pull request URL.
+  assert.equal(main.match(/shell\.openExternal\(/g)?.length, 3);
+  assert.match(main, /op === 'openPullRequest'[\s\S]{0,260}github\\\.com[\s\S]{0,120}\\\/pull\\\/\\d\{1,9\}\$\/\.test\(url\)\) throw/);
   assert.doesNotMatch(main, /setInterval|setTimeout\([^)]*openExternal/);
   assert.match(screen, /Open sign-in page again/);
   assert.match(screen, /onClick=\{\(\) => void reopen\(\)\}/);

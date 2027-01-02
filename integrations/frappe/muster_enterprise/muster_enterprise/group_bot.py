@@ -22,7 +22,7 @@ import time
 
 import frappe
 
-from muster_enterprise import agent, api, event_watch, policy, whatsapp_events as wa
+from muster_enterprise import agent, api, budget, event_watch, policy, whatsapp_events as wa
 
 CONFIG_KEY = "muster_whatsapp_group_bot"
 DOCTYPE = "Muster WhatsApp Group Member"
@@ -251,7 +251,8 @@ def _process(raw, timestamp, signature):
         return False
     try:
         untrusted = json.dumps({"source": "WhatsApp group mention", "untrusted_text": question})
-        answer, units, _ = agent.answer(user, row, PROMPT, conversation=None, attachments=untrusted)
+        answer, units, _ = agent.answer(user, row, PROMPT, conversation=None, attachments=untrusted,
+                                        lane=budget.BACKGROUND)
     except Exception:
         os.unlink(claim)
         raise
@@ -263,7 +264,7 @@ def _process(raw, timestamp, signature):
     current = found and _account(found[0], account_id)
     if not (current and current[0]["groups"].get(group) == workspace and frappe.session.user == user
             and _watch(user, workspace, group) == watch
-            and event_watch.eligible(user, workspace, watch, reader, max(units, event_watch.MIN_UNITS))
+            and event_watch.eligible(user, workspace, watch, reader, 0)
             and not frappe.db.exists("Muster Message", {"request_key": key})):
         _deny()
     from muster_enterprise.inbox import _sender

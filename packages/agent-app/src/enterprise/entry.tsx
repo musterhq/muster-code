@@ -81,6 +81,7 @@ import { Starters } from './Starters';
 import { attachment, canReadRecord, FileCard, DocumentPane, type Preview } from './Documents';
 import { Drafts, type DraftSession } from './Drafts';
 import { Inbox } from './Inbox';
+import { allowanceLine, allowanceSentence, allowanceSpent, allowanceUsage } from './allowance';
 import { Orders } from './Orders';
 import { ProjectBoard } from './ProjectBoard';
 import { WorkspaceRoom } from './WorkspaceRoom';
@@ -787,8 +788,8 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
   const [draft, setDraft] = useState('');
   const [allowance, setAllowance] = useState<{workspace: string; value: Result['budget']}>();
   const budget = active === 'Agent' && allowance?.workspace === space?.id ? allowance?.value : undefined;
-  const exhausted = !!budget && budget.used >= budget.limit;
-  const usage = budget ? Math.floor(100 * budget.used / budget.limit) : 0;
+  const exhausted = !!budget && allowanceSpent(budget);
+  const usage = budget ? allowanceUsage(budget) : 0;
   const [failed, setFailed] = useState<{
     scope: string; message: string; args: Record<string, string>; previous: string; posted?: boolean;
   }>();
@@ -1098,7 +1099,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
           ) {
             setAccount(fresh);
             const detail = reason instanceof Error ? reason.message : '';
-            const message = detail.includes('remaining daily model budget')
+            const message = /^(You've used|This workspace has used) /.test(detail)
+              ? detail + ' Ask your administrator if you need more.'
+              : detail.includes('remaining daily model budget')
               ? 'This request exceeds your remaining daily model budget. Try a smaller request, wait for the daily reset or ask your administrator to raise the workspace limit.'
               : detail.includes('model could not answer')
                 ? 'The assigned model could not answer. Try again or ask your administrator to check the model connection.'
@@ -2006,9 +2009,9 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
             )}
             {budget && usage >= 80 && !bridge && (
               <p className="budget-notice" role="status" aria-live="polite">
-                {Math.min(100,usage)}% of your daily model budget used in {space.name}.{' '}
-                {budget.used >= budget.limit ? 'Wait for the daily reset or ask your administrator for more.' :
-                  (budget.limit - budget.used).toLocaleString() + ' units left. Larger requests may need more.'}
+                {allowanceSentence(budget)} in {space.name}.{' '}
+                {exhausted ? 'Wait for the daily reset or ask your administrator for more.' :
+                  'Larger requests may need more.'}
               </p>
             )}
             {archivedChat&&<p className="budget-notice" role="status">Archived · Restore this chat from the sidebar to continue.</p>}
@@ -2202,7 +2205,7 @@ function Workspace({ home, origin, signOut }: { home: Home; origin: string; sign
                                   <p id="access-limit">Your administrator set Maximum chat access to {accessModes[maxMode]![1]} for {space.name}. Ask them to change it in Frappe under Workspace → Agent.</p>
                                 )}
                                 <p>ERP permissions and required approvals still apply.</p>
-                                {budget && <p>Daily model budget · {budget.used.toLocaleString()} of {budget.limit.toLocaleString()} units used</p>}
+                                {budget && <p>{allowanceLine(budget)}</p>}
                               </>
                             ) : popover === 'skills' ? (
                               <>

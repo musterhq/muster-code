@@ -86,7 +86,7 @@ def _rows(user, source, target):
             and not getattr(dst, "read_only", 0)
             and "Task" in set(records.allowed(dst)).intersection(records.KINDS)):
         return None
-    if (dst.daily_budget or 0) - agent.consumed_units(user, target) < MIN_UNITS:
+    if (dst.daily_budget or 0) - agent.consumed_units(user, target, "Background") < MIN_UNITS:
         return None
     return site, src, dst
 

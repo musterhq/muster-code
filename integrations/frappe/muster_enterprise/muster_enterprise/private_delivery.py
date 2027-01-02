@@ -17,7 +17,36 @@ def matches_repo(repo, full_name, expected_id):
 
 
 def approved(review, tests, success):
+    """The model review: the first gate only. A person's approval is the second (merge_permitted)."""
     return success is True and tests >= 4 and bool(re.match(r"^APPROVE\b", review.strip()))
+
+
+class AwaitingApproval(Exception):
+    """The pull request is open and waits for the rule owner's decision in the Inbox."""
+
+
+class CodeHostError(RuntimeError):
+    """The code host answered with an error. 429 and 5xx are temporary; other codes are refusals."""
+
+    def __init__(self, status, method):
+        super().__init__(f"Code host returned {status} for {method}")
+        self.status = status
+        self.transient = status == 429 or status >= 500
+
+
+def auto_merge(rule):
+    """An administrator listed this rule under "Merge without asking a person (not recommended)"."""
+    site = frappe.get_single("Muster Settings")
+    rows = getattr(site, "auto_merge_rules", None)
+    return any(getattr(row, "rule", None) == rule.name for row in (rows if isinstance(rows, (list, tuple)) else []))
+
+
+def merge_permitted(rule, state):
+    """The rule owner approved this exact head in the Inbox, or an administrator turned on auto-merge."""
+    decision = state.get("approval") or {}
+    person = (decision.get("decision") == "approved" and decision.get("by") == rule.employee
+              and bool(state.get("head")) and decision.get("head") == state.get("head"))
+    return person or auto_merge(rule)
 
 
 def source(text):
@@ -93,7 +122,7 @@ class Repository:
             except requests.ConnectionError:
                 if method!="GET" or attempt==4:raise ConnectionError("Check repository state")
         if not 200 <= response.status_code < 300:
-            raise RuntimeError(f"Code host returned {response.status_code} for {method}")
+            raise CodeHostError(response.status_code, method)
         return response.json() if response.content else {}
 
     def verify(self):
@@ -118,11 +147,10 @@ class Repository:
             raise frappe.PermissionError("Only a fresh private module repository is supported")
         return base,self.api("/git/commits/"+base)["tree"]["sha"]
 
-    def publish(self, state, save):
-        # Each network side effect can be reconciled from the exact branch, commit and tag.
+    def open_pull_request(self, state, save):
+        """Commit the tested files to a work branch and open (or find) its pull request. Never merges."""
         base=state["base"]
         branch="work/"+state["event"][:18]
-        tag=self.rule.version_tag
         files=state["files"]
         self.verify()
         if "head" not in state:
@@ -139,7 +167,8 @@ class Repository:
         if "pr" not in state:
             prs=self.api("/pulls?state=all&head="+self.name.split("/")[0]+":"+branch)
             pr=prs[0] if prs else self.api("/pulls","POST",title=state["title"],head=branch,base="main",
-                body=f'Isolated module with {state["tests"]} passing checks. Independent review passed.\n\nERP task {state["task"]}.')
+                body=f'Isolated module with {state["tests"]} passing checks. The model review passed; a person approves '
+                     f'the merge in Muster.\n\nERP task {state["task"]}.')
             if pr["head"]["sha"]!=head or pr["base"]["sha"]!=base:
                 raise frappe.PermissionError("Unexpected PR revisions")
             state.update(pr=pr["number"],pr_url=pr["html_url"]);save()
@@ -147,15 +176,31 @@ class Repository:
         pr=self.api(path)
         if pr["head"]["sha"]!=head or pr["base"]["ref"]!="main":
             raise frappe.PermissionError("Pull request changed")
-        if not pr["merged"]:
-            if not approved(state["review"],state["tests"],state["passed"]):
-                raise frappe.PermissionError("Review gate failed")
+        if not pr["merged"] and not state.get("status_posted"):
             for name,text in files.items():
                 item=self.api("/contents/"+name+"?ref="+head)
                 if base64.b64decode(item["content"])!=text.encode():
                     raise frappe.PermissionError("Content changed")
             self.api("/statuses/"+head,"POST",state="success",context="Muster / isolated Node tests",
                      description=f'{state["tests"]} passed; independent review accepted')
+            state.update(status_posted=True);save()
+        return pr
+
+    def publish(self, state, save):
+        # Each network side effect can be reconciled from the exact branch, commit and tag.
+        base,tag,files=state["base"],self.rule.version_tag,state["files"]
+        pr=self.open_pull_request(state,save)
+        head,path=state["head"],"/pulls/"+str(state['pr'])
+        if not pr["merged"]:
+            if not approved(state["review"],state["tests"],state["passed"]):
+                raise frappe.PermissionError("Review gate failed")
+            # Human approval before any merge to the default branch, unless an administrator opted out.
+            if not merge_permitted(self.rule,state):
+                raise AwaitingApproval()
+            for name,text in files.items():
+                item=self.api("/contents/"+name+"?ref="+head)
+                if base64.b64decode(item["content"])!=text.encode():
+                    raise frappe.PermissionError("Content changed")
             self.verify()
             if self.api("/git/ref/heads/main")["object"]["sha"]!=base:
                 raise frappe.PermissionError("Base changed")

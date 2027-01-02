@@ -476,14 +476,14 @@ def _chat_result(site, user, row, rows):
     """An optional display snapshot. Admission still checks the ledger under the turn lock."""
     result = dict(site_id=site.site_id, rows=rows)
     try:
-        from muster_enterprise.agent import consumed_units
-        day = frappe.utils.today()
-        limit = row.daily_budget
-        used = consumed_units(user, row.name)
+        from muster_enterprise import budget
+        shown = budget.status(user, row, budget.CHAT, site)
+        limit, used, day = shown["limit"], shown["used"], shown["day"]
         if (type(limit) is int and limit >= 0 and type(used) is int and used >= 0
                 and isinstance(day, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day)
                 and day == frappe.utils.today()):
-            result["budget"] = dict(used=used, limit=limit, day=day)
+            # Tokens always; the money pair only when an allowance is set and the site has a currency.
+            result["budget"] = shown
     except Exception:
         # The read may follow a committed post. Never turn an unavailable estimate into a failed send.
         pass
@@ -538,9 +538,9 @@ def post(workspace: str, visibility: str, body: str, request_id: str = "",
     if visibility == "Team" and getattr(row, "allow_agent", False) and (target := discussion.directed(row, body)):
         discussion.reply(site, user, row, body.strip(), key, target)
     elif visibility == "Agent":
-        from muster_enterprise import agent
-        lock = policy.request_key(site.site_id, user, workspace, visibility, "budget")
-        with frappe.cache.lock(lock, timeout=65, blocking_timeout=1):
+        from muster_enterprise import agent, budget
+        # The same key budget.reserve takes; re-entrant, so the turn's reservation runs inside it.
+        with budget.hold(site.site_id, user, workspace, timeout=65, blocking_timeout=1):
             # Start a fresh snapshot after waiting for any prior turn.
             frappe.db.rollback()
             current, account, row = access(workspace, visibility)

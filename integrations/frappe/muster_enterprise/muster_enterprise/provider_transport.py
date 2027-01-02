@@ -233,6 +233,8 @@ def complete(config, instructions, prompt, limit, *, tools=None, chat_usage=None
         if chat_usage is not None:
             chat_usage.update(_usage(route["api"], data, limit))
         return reply
-    except Exception:
-        # Never return an upstream body, request headers or transport exception to chat.
-        raise ValueError(UNAVAILABLE) from None
+    except Exception as exc:
+        # Never return an upstream body, request headers or transport exception to chat. Keep only the
+        # HTTP status or timeout, so background work can tell a temporary outage from a refusal.
+        from muster_enterprise.agent import provider_error
+        raise provider_error(exc, UNAVAILABLE) from None

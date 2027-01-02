@@ -6,6 +6,12 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as Obj
 from unittest.mock import MagicMock, patch
+# Bench-only libraries. The desktop CI runs this suite with a plain python3; every network call is patched.
+for _name in ("requests", "urllib3"):
+    try:
+        __import__(_name)
+    except ImportError:
+        sys.modules[_name] = MagicMock()
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 frappe = sys.modules["frappe"] = MagicMock()

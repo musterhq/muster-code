@@ -101,7 +101,7 @@ test('A rejected chat keeps the draft through refresh and explains the workspace
           await tick();document.querySelector('form').requestSubmit();await tick();
           const model=document.querySelector('.compose-actions [aria-label="Assigned model"]');
           const right=!!model&&model.innerText.includes('Executor')&&model.getBoundingClientRect().left>document.querySelector('[aria-label="Access"]').getBoundingClientRect().right&&model.nextElementSibling.getAttribute('aria-label')==='Send';
-          const warning=document.body.innerText.includes('81%');
+          const warning=document.body.innerText.includes("You've used 8,100 of your 10,000 daily chat tokens in Studio.");
           const click=async selector=>{document.querySelector(selector).click();await tick()};
           await click('[aria-label="Access"]');
           const explained=document.querySelector('.composer-menu').innerText.includes('Maximum chat access')&&document.querySelectorAll('[role="menuitemradio"]:disabled').length===2;

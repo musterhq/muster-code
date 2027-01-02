@@ -82,13 +82,22 @@ export function displayLabels(data:unknown):Record<string,string> {
     v.trim() && v===v.trim() && Array.from(v).length<=40 && !/[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(v)));
 }
 export type Home = { sync?: string; frontend?:{name:string;digest:string};can_review_flow?:boolean;labels?:Record<string,string>; team_widgets?:string[]; version?: string; site_id: string; user: string; name: string; workspaces: Space[] };
-type DailyBudget = { used: number; limit: number; day: string };
+type DailyBudget = { used: number; limit: number; day: string; spent?: number; allowance?: number; currency?: string };
 function readBudget(raw: unknown): DailyBudget | undefined {
   if (!raw || typeof raw !== 'object') return;
-  const {used, limit, day} = raw as DailyBudget;
+  const {used, limit, day, spent, allowance, currency} = raw as DailyBudget;
   if (!Number.isSafeInteger(used) || used < 0 || !Number.isSafeInteger(limit) || limit <= 0 ||
       typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
-  return {used, limit, day};
+  // Money only as a complete, finite pair in an ISO currency; otherwise the meter stays in tokens.
+  const money = typeof spent === 'number' && Number.isFinite(spent) && spent >= 0 && spent < 1e12 &&
+    typeof allowance === 'number' && Number.isFinite(allowance) && allowance > 0 && allowance < 1e12 &&
+    typeof currency === 'string' && /^[A-Z]{3}$/.test(currency);
+  return money ? {used, limit, day, spent, allowance, currency} : {used, limit, day};
+}
+/** The server's fixed allowance sentence, or undefined. Only its own shape crosses IPC, never a trace. */
+function allowanceRefusal(text: string) {
+  const found = /(You've used [^"\\\n]{1,32}? of your [^"\\\n]{1,32}? daily chat (?:allowance|tokens)\.|This workspace has used [^"\\\n]{1,32}? of its [^"\\\n]{1,32}? monthly allowance\.)/.exec(text);
+  return found?.[1];
 }
 export class ManagedChatError extends Error {}
 export type DeviceTool = {action: 'computer'|'search'|'read_page'|'open_url'; target:string; task:string};
@@ -535,6 +544,8 @@ export class ManagedSession {
       // Only a fixed local explanation can cross IPC. Never display provider traces or ERP records.
       if (method === 'tools/call' && (params as {arguments?: {method?: string}}).arguments?.method === 'muster_enterprise.api.post') {
         const message = JSON.stringify(result.content ?? '').slice(0, 20000);
+        const refusal = allowanceRefusal(message);
+        if (refusal) throw new ManagedChatError(refusal);
         if (message.includes('remaining daily model budget'))
           throw new ManagedChatError('This request exceeds your remaining daily model budget.');
         if (message.includes('model could not answer'))

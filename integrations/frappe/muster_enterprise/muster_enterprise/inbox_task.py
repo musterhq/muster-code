@@ -109,7 +109,7 @@ def _destination(site, user, target):
     if getattr(dest, "chat_access", None) == "read-only" or getattr(dest, "read_only", 0):
         api.deny()
     budget = dest.daily_budget or 0
-    if not api.agent_available(dest) or budget - agent.consumed_units(user, dest.name) < MIN_UNITS:
+    if not api.agent_available(dest) or budget - agent.consumed_units(user, dest.name, "Background") < MIN_UNITS:
         api.deny()
     match = assigned(dest)
     project = match.get("name") if isinstance(match, dict) else getattr(match, "name", None)

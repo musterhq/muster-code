@@ -18,7 +18,7 @@ import re
 
 import frappe
 
-from muster_enterprise import agent, api, mattermost, policy, providers
+from muster_enterprise import agent, api, budget, mattermost, policy, providers
 from muster_enterprise.inbox import MATTERMOST_MENTION, _sender
 
 DOCTYPE = "Muster Mattermost Mention"
@@ -62,7 +62,8 @@ def eligible(site, user, workspace, units=MIN_UNITS):
         return None
     if not frappe.db.get_value(DOCTYPE, {"employee": user, "workspace": workspace, "enabled": 1}, "name"):
         return None
-    if (row.daily_budget or 0) - agent.consumed_units(user, workspace) < units:
+    # Advisory only. budget.reserve decides under the budget lock before the model call.
+    if units and (row.daily_budget or 0) - agent.consumed_units(user, workspace, budget.BACKGROUND) < units:
         return None
     return row
 
@@ -320,7 +321,10 @@ def run(user, workspace):
                     continue
                 untrusted = json.dumps({"source": "Mattermost post", "untrusted_text": item["message"][:TEXT_LIMIT]})
                 try:
-                    body, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted)
+                    body, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted,
+                                                  lane=budget.BACKGROUND)
+                except budget.Exhausted:
+                    return stored
                 except Exception:
                     frappe.clear_last_message()
                     continue
@@ -333,11 +337,11 @@ def run(user, workspace):
                     frappe.clear_last_message()
                     return stored
                 site = frappe.get_single("Muster Settings")
-                fresh = eligible(site, user, workspace, max(units, MIN_UNITS) - units)
+                # The spend was reserved and settled under the budget lock; only access is checked again.
+                fresh = eligible(site, user, workspace, 0)
                 if (not fresh or channel not in mattermost.channels(site, fresh) or channel not in approved
                         or not reader.member(channel, me)
                         or not _valid(reader.posts(channel).get(post), post, channel, me, mention)
-                        or (fresh.daily_budget or 0) - agent.consumed_units(user, workspace) < units
                         or frappe.db.exists("Muster Message", {"request_key": key})):
                     return stored
                 api._insert(workspace, "Agent", body, key, _sender(sender), units, None, conversation=CONVERSATION)
@@ -360,7 +364,9 @@ def _route_one(site, user, workspace, row, reader, verify, approved, channel, po
     untrusted = json.dumps({"source": "Mattermost post routed to Muster",
                             "untrusted_text": item["message"][:TEXT_LIMIT]})
     try:
-        body, units, _ = agent.answer(user, row, ROUTE_PROMPT, attachments=untrusted)
+        body, units, _ = agent.answer(user, row, ROUTE_PROMPT, attachments=untrusted, lane=budget.BACKGROUND)
+    except budget.Exhausted:
+        return None
     except Exception:
         frappe.clear_last_message()
         return None
@@ -373,7 +379,7 @@ def _route_one(site, user, workspace, row, reader, verify, approved, channel, po
         _forget(site, user, workspace)
         return False
     site = frappe.get_single("Muster Settings")
-    fresh = eligible(site, user, workspace, max(units, MIN_UNITS) - units)
+    fresh = eligible(site, user, workspace, 0)
     if not fresh:
         _forget(site, user, workspace)
         return False
@@ -383,7 +389,6 @@ def _route_one(site, user, workspace, row, reader, verify, approved, channel, po
             or not reader.member(channel, me)
             or not _routed(reader.posts(channel).get(post), post, channel, me, current,
                            reader.account(item["user_id"]), mention)
-            or (fresh.daily_budget or 0) - agent.consumed_units(user, workspace) < units
             or frappe.db.exists("Muster Message", {"request_key": key})):
         return False
     api._insert(workspace, "Agent", body, key, _sender(account["username"]), units, None, conversation=CONVERSATION)

@@ -65,7 +65,7 @@ class WhatsAppReplyIntegration(unittest.TestCase):
                 "org": {"enabled": True, "bot_jid": BOT, "groups": {GROUP: WS}, "secret": "group-test-key-0123456"}}}}
         evidence.mapping.return_value = None
         event_watch.api = Mock(workspaces=lambda user: policy.effective(user, [data(**self.raw)], self.site, []))
-        event_watch.agent = Mock(profile=lambda row: {"kind": "x"}, consumed_units=lambda user, ws: 0)
+        event_watch.agent = Mock(profile=lambda row: {"kind": "x"}, consumed_units=lambda user, ws, *lane: 0)
 
     def rows(self, doctype, filters=None, **kw):
         source = {"Muster Restriction": self.rules, group_bot.DOCTYPE: self.members,

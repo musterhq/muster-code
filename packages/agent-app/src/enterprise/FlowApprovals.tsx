@@ -24,6 +24,10 @@ function preview(details: string, pending: boolean): [string,string][] {
   return pairs;
 }
 
+/** An automatic order's merge request: the same card, with merge wording and a link to the pull request. */
+export const MERGE_TOOL = 'muster__merge_pull_request';
+const pullRequest = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d{1,9}$/;
+
 const staleMessage = 'This request changed before your decision was saved. The list has been refreshed; review it again.';
 
 export function FlowApprovals({ workspace }: { workspace: string }) {
@@ -105,6 +109,7 @@ export function FlowApprovals({ workspace }: { workspace: string }) {
           const fields = preview(row.details, row.status === 'pending');
           const Icon = row.status === 'pending' ? ClipboardCheck : row.status === 'applied' ? CheckCircle2 : XCircle;
           const asking = confirm?.row.request_id === row.request_id ? confirm : null;
+          const merge = row.tool === MERGE_TOOL;
           return (
             <li key={row.request_id} className="flow-approval">
               <div className="flow-approval-head">
@@ -112,12 +117,15 @@ export function FlowApprovals({ workspace }: { workspace: string }) {
                 <span className={'flow-approval-status flow-approval-' + row.status}>{statusLabels[row.status]}</span>
               </div>
               <small className="flow-approval-meta">
-                Frappe Flow{row.created ? ' · ' + row.created.slice(0, 16).replace('T',' ') : ''}
+                {merge ? 'Automatic order' : 'Frappe Flow'}{row.created ? ' · ' + row.created.slice(0, 16).replace('T',' ') : ''}
               </small>
               {fields.length > 0 && (
                 <dl className="flow-approval-preview">
                   {fields.map(([key, value], index) => (
-                    <div key={index}><dt>{key}</dt><dd>{value}</dd></div>
+                    <div key={index}><dt>{key}</dt><dd>{merge && pullRequest.test(value)
+                      ? <button type="button" className="flow-approval-link"
+                          onClick={() => void window.entry.run('openPullRequest', {url: value})}>{value}</button>
+                      : value}</dd></div>
                   ))}
                 </dl>
               )}
@@ -134,16 +142,20 @@ export function FlowApprovals({ workspace }: { workspace: string }) {
               {asking && (
                 <div className="flow-approval-confirm" role="alertdialog" aria-labelledby={titleId} aria-describedby={bodyId}>
                   <p id={titleId}>
-                    <strong>{asking.decision === 'approve' ? 'Apply' : 'Decline'} “{row.title}”?</strong>
+                    <strong>{asking.decision === 'approve' ? (merge ? 'Approve' : 'Apply') : 'Decline'} “{row.title}”?</strong>
                   </p>
                   <p id={bodyId}>
-                    {asking.decision === 'approve'
-                      ? 'The proposed Flow changes will be applied to this workspace.'
-                      : 'The proposed Flow changes will be discarded.'}
+                    {merge
+                      ? asking.decision === 'approve'
+                        ? 'The pull request will be merged into main and released. The model review already passed.'
+                        : 'The pull request stays open and nothing is merged.'
+                      : asking.decision === 'approve'
+                        ? 'The proposed Flow changes will be applied to this workspace.'
+                        : 'The proposed Flow changes will be discarded.'}
                   </p>
                   <div className="flow-approval-actions">
                     <button type="button" disabled={busy} onClick={() => void decide(row, asking.decision)}>
-                      {asking.decision === 'approve' ? 'Apply changes' : 'Decline changes'}
+                      {asking.decision === 'approve' ? (merge ? 'Merge' : 'Apply changes') : (merge ? 'Decline merge' : 'Decline changes')}
                     </button>
                     <button type="button" autoFocus disabled={busy} onClick={() => setConfirm(null)}>
                       Cancel

@@ -192,6 +192,13 @@ export async function openEntry(userData: string, alongside = false): Promise<bo
         win.focus();
         return home;
       }
+      if (op === 'openPullRequest') {
+        // A merge approval card links to its pull request. Only a plain GitHub pull request URL opens.
+        const url = typeof args?.url === 'string' ? args.url : '';
+        if (!/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d{1,9}$/.test(url)) throw new Error('Unsupported link');
+        await shell.openExternal(url);
+        return;
+      }
       if (op === 'connect') {
         const result = await session.call('connect', args);
         await shell.openExternal(result.rows[0].url);

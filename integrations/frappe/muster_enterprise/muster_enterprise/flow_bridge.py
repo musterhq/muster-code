@@ -268,20 +268,27 @@ def _view(request_id, tool, status, details, created=""):
 
 
 def decisions(workspace, request_id=None, decision=None):
-    from muster_enterprise import flow_decisions
+    from muster_enterprise import flow_decisions, merge_approvals
     site, user = api.member()
     _desktop(site)
+    # Merge approvals for automatic orders share the Inbox approval card. They need no Flow binding.
+    merges = merge_approvals.approvals(user, workspace)
+    if request_id is not None and any(row["request_id"] == request_id for row in merges):
+        if decision not in ("approve", "deny"):
+            api.deny()
+        return dict(site_id=site.site_id,
+                    rows=[merge_approvals.decide(user, workspace, request_id, decision == "approve")])
     try:
         context = _scope(workspace)
     except frappe.PermissionError:
         if request_id is not None:
             raise
         frappe.clear_last_message()
-        return dict(site_id=site.site_id, rows=[])
+        return dict(site_id=site.site_id, rows=merges)
     if not context[2].allow_inbox:
         api.deny()
     if request_id is None:
-        rows = []
+        rows = list(merges)
         for item in flow_decisions.list_pending(user, workspace):
             if item["arguments"].get("project") != (_project(context[2]) or context[2].erp_project):
                 continue

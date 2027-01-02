@@ -3,7 +3,7 @@ import json
 
 import frappe
 
-from muster_enterprise import agent, api, discussion, policy, projects
+from muster_enterprise import agent, api, budget, discussion, policy, projects
 
 KIND = "Muster Project Message"
 
@@ -110,8 +110,7 @@ def _reply(site, user, workspace, project, body, prior, target, answer_key):
                      + " Send it again later to retry the reply.")
 
     try:
-        held = frappe.cache.lock(policy.request_key(site.site_id, user, workspace, "Agent", "budget"),
-                                 timeout=65, blocking_timeout=1)
+        held = budget.hold(site.site_id, user, workspace, timeout=65, blocking_timeout=1)
         if not held.acquire():
             raise RuntimeError()
     except Exception:
@@ -128,21 +127,23 @@ def _reply(site, user, workspace, project, body, prior, target, answer_key):
                         "tasks. Never claim to have performed actions.")
         prompt = json.dumps({"discussion": [{"speaker": m["author"] or "Member", "text": m["body"][:300]}
                                             for m in prior], "question": body}, ensure_ascii=False)
-        reserve = len(prompt.encode()) + len(instructions.encode()) + 128
-        limit = min(512, row.daily_budget - agent.consumed_units(user, workspace) - reserve)
-        if limit < 32:
-            fail("your remaining daily model budget is exhausted.")
+        try:
+            ticket = budget.reserve(user, row, budget.CHAT, config, budget.tokens(prompt, instructions), 512,
+                                    minimum=32, source="project discussion")
+        except budget.Exhausted as exc:
+            fail(exc.message)
         usage = {}
         try:
-            answer = agent.complete(config, instructions, prompt, limit, chat_usage=usage)
+            answer = agent.complete(config, instructions, prompt, ticket.limit, chat_usage=usage)
             if not isinstance(answer, str) or not answer.strip() or len(answer) > 4000:
                 raise ValueError()
-        except Exception:
+        except Exception as exc:
+            budget.settle(ticket, None, spent_call=not getattr(exc, "refused", False))
             fail("the agent could not answer.")
+        charge = budget.settle(ticket, usage)
         fresh, again = check()
         if again != config:
             api.deny()
-        charge = usage["total"] if usage and usage.get("prompt", reserve + 1) <= reserve else reserve + limit
         _insert(fresh, project, answer.strip(), answer_key, name, charge)
         frappe.db.commit()
     finally:

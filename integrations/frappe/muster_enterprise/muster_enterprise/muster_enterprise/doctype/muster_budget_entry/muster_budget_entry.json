@@ -1,0 +1,118 @@
+{
+  "doctype": "DocType",
+  "name": "Muster Budget Entry",
+  "module": "Muster Enterprise",
+  "autoname": "hash",
+  "description": "Model usage in tokens and money. Reserved before a call, settled to reported usage after.",
+  "field_order": [
+    "employee",
+    "workspace",
+    "lane",
+    "day",
+    "month",
+    "state",
+    "model",
+    "source",
+    "input_tokens",
+    "output_tokens",
+    "tokens",
+    "cost",
+    "priced"
+  ],
+  "fields": [
+    {
+      "fieldname": "employee",
+      "label": "Employee",
+      "fieldtype": "Link",
+      "options": "User",
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "workspace",
+      "label": "Workspace",
+      "fieldtype": "Data",
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "lane",
+      "label": "Allowance",
+      "fieldtype": "Select",
+      "options": "Chat\nBackground",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "day",
+      "label": "Budget day",
+      "fieldtype": "Date",
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "month",
+      "label": "Budget month",
+      "fieldtype": "Data",
+      "length": 7,
+      "reqd": 1,
+      "search_index": 1,
+      "set_only_once": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "State",
+      "fieldtype": "Select",
+      "options": "Reserved\nSettled\nReleased\nLegacy",
+      "reqd": 1
+    },
+    {
+      "fieldname": "model",
+      "label": "Model",
+      "fieldtype": "Data",
+      "length": 140
+    },
+    {
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "Data",
+      "length": 140
+    },
+    {
+      "fieldname": "input_tokens",
+      "label": "Input tokens",
+      "fieldtype": "Int",
+      "non_negative": 1
+    },
+    {
+      "fieldname": "output_tokens",
+      "label": "Output tokens",
+      "fieldtype": "Int",
+      "non_negative": 1
+    },
+    {
+      "fieldname": "tokens",
+      "label": "Tokens charged",
+      "fieldtype": "Int",
+      "non_negative": 1
+    },
+    {
+      "fieldname": "cost",
+      "label": "Cost",
+      "fieldtype": "Currency",
+      "non_negative": 1,
+      "precision": "6"
+    },
+    {
+      "fieldname": "priced",
+      "label": "Priced",
+      "fieldtype": "Check",
+      "description": "Off when the model had no price; the cost is unknown."
+    }
+  ],
+  "permissions": [],
+  "modified": "2027-01-02 12:00:00.000000"
+}

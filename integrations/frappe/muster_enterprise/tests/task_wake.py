@@ -50,7 +50,7 @@ class TaskWake(unittest.TestCase):
         self.records.get.side_effect = self.record
         self.agent = task_wake.agent = Mock()
         self.agent.profile.side_effect = lambda row: self.models.get(row.agent_profile) if row.agent_profile else {}
-        self.agent.consumed_units.side_effect = lambda user, workspace: self.consumed
+        self.agent.consumed_units.side_effect = lambda user, workspace, *lane: self.consumed
         self.agent.answer.side_effect = lambda user, row, text, **kw: ("T1 is open and due Friday.", 300, {})
 
     def value(self, dt, key, fields=None, as_dict=False, **kw):
@@ -165,7 +165,6 @@ class TaskWake(unittest.TestCase):
             "reassigned": lambda: self.todo.update(allocated_to="reviewer"),
             "re-linked": lambda: self.todo.update(reference_name="T2"),
             "model withdrawn": lambda: self.models.clear(),
-            "quota spent elsewhere": lambda: setattr(self, "consumed", 4000),
             "duplicate worker": lambda: self.keys.add(task_wake._key(self.site, "buyer", "north", self.todo)),
         }
         for label, change in cases.items():

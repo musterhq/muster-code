@@ -90,7 +90,7 @@ On a compatible Mac, compile the included model helper using `swiftc -parse-as-l
 }
 ```
 
-The gateway receives the submitted request, a short private history and permitted evidence. Configure one only if this transfer is authorised. Budget accounting reserves input bytes plus an envelope and the full completion allowance per completed turn. It is a conservative local limit per user per workspace, not a billing meter. Failed provider calls can still incur costs. The agent has no general shell, ERP write or mail-sending permission.
+The gateway receives the submitted request, a short private history and permitted evidence. Configure one only if this transfer is authorised. Budget accounting reserves an upper bound before each call (the input's UTF-8 bytes divided by 3, an envelope and the full completion allowance) and settles to the provider's reported usage afterwards. Each person has two daily token limits per workspace, one for chat and one for background work (24/7 agents, wakes, summaries, team turns and automatic orders). Add each model's input and output price per 1M tokens under **Muster Settings → Model prices** to track cost; you can then set a daily chat allowance, a daily background allowance per person and a monthly cap per workspace in the site currency. A model without a price counts tokens only and its cost shows as unknown. When background work runs out, it waits for the next day and the person gets an Inbox notice. Limits set before token budgets carry over one to one (one old unit became one token). Failed provider calls can still incur costs. The agent has no general shell, ERP write or mail-sending permission.
 
 ## Tested scope
 

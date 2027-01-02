@@ -10,7 +10,13 @@ frappe.PermissionError=PermissionError
 frappe.ValidationError=ValueError
 from muster_enterprise import project_worker as worker
 
+import budget_fixture
+
+
 class Worker(unittest.TestCase):
+    def setUp(self):
+        self.spend = budget_fixture.stub(self, worker.budget)
+
     def test_plans_are_data_not_tool_calls(self):
         people={'dev':'Engineering','qa':'QA'}
         self.assertEqual(worker.plan('{"dev":"Check the change","qa":"Check failures"}',people,2),
@@ -31,7 +37,7 @@ class Worker(unittest.TestCase):
         ctx=MagicMock()
         ctx.__enter__.side_effect=lambda: order.append("acquired")
         ctx.__exit__.side_effect=lambda *a: order.append("released")
-        with patch.object(worker.api,"settings",return_value=Row(site_id="QA")), patch.object(frappe.cache,"lock",return_value=ctx), patch.object(frappe.db,"rollback",side_effect=lambda:order.append("reset")):
+        with patch.object(worker.api,"settings",return_value=Row(site_id="QA")), patch.object(worker.budget,"_lock",return_value=ctx), patch.object(frappe.db,"rollback",side_effect=lambda:order.append("reset")):
             with worker.workspace_write("owner","room"):
                 order.append("write")
         self.assertEqual(order,["acquired","reset","write","reset","released"])
@@ -84,7 +90,7 @@ class Worker(unittest.TestCase):
 
     # Spec: MUS-SPEC-13-1214A
     def test_review_focus(self):
-        def model(config, instructions, prompt, limit):
+        def model(config, instructions, prompt, limit, **kw):
             focused = "only the verified finding" in instructions and "under 20 words" in instructions
             note = "The checked sum is 25." if focused else "Correct. No external actions or sign-off."
             return '{"verdict":"approve","note":"' + note + '"}'

@@ -10,6 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 frappe = sys.modules["frappe"] = MagicMock()
 frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.PermissionError = PermissionError
+try:
+    import requests  # noqa: F401  Ships with Frappe on a bench; a bare Python has none, and the calls are patched below.
+except ImportError:
+    sys.modules["requests"] = MagicMock()
 from muster_enterprise import agent, api, flow_chat
 
 USER = "staff@example.test"
@@ -38,7 +42,7 @@ class ChatBudget(unittest.TestCase):
         self.tools = stub(flow_chat, "tools_for", return_value=[{"type":"function", "function":{
             "name":"tasks", "description":"a" * 2400, "parameters":{"type":"object"}}}])
         self.used = 50
-        self.ledger = stub(agent, "consumed_units", side_effect=lambda user, workspace: self.used)
+        self.ledger = stub(agent, "consumed_units", side_effect=lambda user, workspace, *lane: self.used)
         self.post = stack.enter_context(patch("requests.Session")).return_value.__enter__.return_value.post
         self.post.return_value.status_code = 200
         self.reply = {"choices":[{"message":{"content":"Hello!"}, "finish_reason":"stop"}], "usage":USAGE}
@@ -70,7 +74,7 @@ class ChatBudget(unittest.TestCase):
             self.assertTrue(self.post.call_args.kwargs["json"]["tools"])
         self.post.reset_mock()
         self.used = self.row.daily_budget
-        with self.assertRaisesRegex(PermissionError, "budget"):
+        with self.assertRaisesRegex(PermissionError, "daily chat tokens"):
             self.chat("hello")
         self.post.assert_not_called()
         self.used = 0
@@ -90,20 +94,21 @@ class ChatBudget(unittest.TestCase):
         for raw in (None, [], {}, {"total_tokens":2}, dict(USAGE, total_tokens=151),
                     dict(USAGE, completion_tokens=True, total_tokens=143),
                     dict(USAGE, completion_tokens=513, total_tokens=655),
-                    dict(USAGE, prompt_tokens=full - 511, total_tokens=full - 503),
+                    dict(USAGE, prompt_tokens=3 * full, total_tokens=3 * full + 8),
                     dict(USAGE, prompt_tokens=0, total_tokens=8), dict(USAGE, prompt_tokens=142.0)):
             with self.subTest(usage=raw):
                 self.reply["usage"] = raw
                 self.assertEqual(charge(), full)
         self.reply["usage"] = USAGE
-        self.assertEqual(agent.answer(USER, self.row, "Status")[1], full)
+        # Every actor now settles to the provider report, not only direct chat (#1338).
+        self.assertEqual(agent.answer(USER, self.row, "Status")[1], 150)
         self.assertEqual(charge(), 150)
         self.used += 150
         self.row.daily_budget = self.used + full - 512 + 40
         self.assertEqual(charge(), 150)
         self.assertEqual(self.post.call_args.kwargs["json"]["max_tokens"], 40)
         self.used += 150
-        with self.assertRaisesRegex(PermissionError, "budget"):
+        with self.assertRaisesRegex(PermissionError, "You've used .* of your .* daily chat tokens"):
             charge()
 
     # Spec: MUS-SPEC-02-1162C (docs/spec/clauses/02-chat-budget.md#mus-spec-02-1162c)
@@ -111,7 +116,7 @@ class ChatBudget(unittest.TestCase):
         result = api.post("design", "Agent", "hello", request_id="first", conversation=THREAD)
         self.assertEqual(result["budget"], dict(used=200, limit=5000, day="2026-12-28"))
         self.assertEqual([r["body"] for r in result["rows"]], ["hello","Hello!"])
-        self.ledger.assert_called_with(USER, "design")
+        self.ledger.assert_called_with(USER, "design", "Chat")
         for self.used in (4800, 5000, 5200):
             for_chat = api.messages("design", "Agent", THREAD)
             self.assertEqual(for_chat["budget"], dict(used=self.used, limit=5000, day="2026-12-28"))

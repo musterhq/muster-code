@@ -116,7 +116,7 @@ class Delegation(unittest.TestCase):
         flow.api = MagicMock(workspaces=lambda user: [self.row], agent_available=lambda row: True)
         flow.records = MagicMock(KINDS=("Task", "Issue"), allowed=lambda row: ["Task"], get=lambda *a: True)
         flow.projects = MagicMock(assigned=lambda row: {"name": "P1"})
-        flow.agent = MagicMock(consumed_units=lambda user, workspace: self.used)
+        flow.agent = MagicMock(consumed_units=lambda user, workspace, *lane: self.used)
         project_room.api = MagicMock(AVATARS=api.AVATARS)
 
     def doc(self, data, name=None):

@@ -278,7 +278,8 @@ class GroupBot(unittest.TestCase):
         self.allowed = [True, False]
         self.refused()
         gb.agent.answer.assert_called_once()
-        self.assertEqual(gb.event_watch.eligible.call_args.args[4], 200)
+        # The spend was reserved and settled under the budget lock; the recheck is access only (#1338).
+        self.assertEqual(gb.event_watch.eligible.call_args.args[4], 0)
 
     def test_binding_or_watch_or_config_changed_during_model_call(self):
         def revoke(*a, **kw):
