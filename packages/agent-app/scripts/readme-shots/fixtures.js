@@ -16,7 +16,7 @@ const projects = [
 ];
 // `realisticModels` (model-picker shots): chats run on the Hybrow route's "advisor" agent.
 const REALISTIC = Boolean(window.__SHOT_OPTS && window.__SHOT_OPTS.realisticModels);
-const chat = (id, title, extra = {}) => ({id, title, pinned: false, archived: false, draft: '', status: 'completed', updatedAt: ago(extra.age ?? 30), model: REALISTIC ? 'advisor' : 'frontier-large', providerId: REALISTIC ? 'hybrow' : 'gateway', mode: 'agent', permissionMode: 'workspace', titleSource: 'generated', ...extra});
+const chat = (id, title, extra = {}) => ({id, title, pinned: false, archived: false, draft: '', status: 'completed', updatedAt: ago(extra.age ?? 30), model: REALISTIC ? ((window.__SHOT_OPTS && window.__SHOT_OPTS.designModel) || 'advisor') : 'frontier-large', providerId: REALISTIC ? 'hybrow' : 'gateway', mode: 'agent', permissionMode: 'workspace', titleSource: 'generated', ...extra});
 const chats = [
   chat('c-hero', 'Add due-date reminders to tasks', {folderId: 'f-taskboard', age: 2}),
   chat('c-flaky', 'Fix flaky session-expiry test', {folderId: 'f-taskboard', age: 45}),
@@ -309,6 +309,9 @@ const realisticProviders = [
       {id: 'claude-haiku-5', name: 'Claude Haiku 5', contextWindow: 200000, images: true},
     ]},
 ];
+// Design review (2027-01): a local server beside the routes, so every provider family shows.
+if (window.__SHOT_OPTS && window.__SHOT_OPTS.designLocal) realisticProviders.push({id: 'ollama', name: 'Local: Ollama', available: true, status: 'ready', identityMasked: 'localhost:11434', source: 'Detected', endpoint: 'http://localhost:11434/v1', checkedAt: ago(1),
+  models: [{id: 'qwen3-coder:30b', name: 'qwen3-coder:30b', contextWindow: 262144, toolSearch: false}, {id: 'gpt-oss:20b', name: 'gpt-oss:20b', efforts: ['low', 'medium', 'high'], contextWindow: 131072, toolSearch: false}]});
 const providers = REALISTIC ? realisticProviders : demoProviders;
 
 // ---- memory --------------------------------------------------------------------------------------

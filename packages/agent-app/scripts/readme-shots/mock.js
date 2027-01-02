@@ -138,8 +138,37 @@ const projectWork = (projectId) => ({
   dispatching: ['t2'],
   eventSeq: 12,
 });
+// ---- Design review (2027-01) fixtures ----
+if (OPTS.designStatuses || OPTS.designRunning || OPTS.designSubagents) {
+  const set = (id, extra) => { const c = FX.chats.find(x => x.id === id); if (c) Object.assign(c, extra); };
+  set('c-paginate', {status: 'running'}); set('c-a11y', {status: 'waiting'}); set('c-bucket', {status: 'failed'}); set('c-flaky', {unread: true});
+}
+if (OPTS.designRunning) {
+  const stamp = (s) => new Date(Date.now() - s * 1000).toISOString();
+  timelines['c-paginate'] = [
+    {id: 'dr-1', chatId: 'c-paginate', kind: 'user', text: 'Paginate GET /tasks with page tokens, 50 per page.', status: 'completed', createdAt: stamp(48)},
+    {id: 'dr-2', chatId: 'c-paginate', kind: 'reasoning', text: 'Looking at how GET /tasks builds its query, then where a cursor would fit.', status: 'completed', createdAt: stamp(44)},
+    {id: 'dr-3', chatId: 'c-paginate', kind: 'tool', text: '', status: 'completed', createdAt: stamp(40), data: {type: 'commandExecution', command: "sed -n '1,200p' src/api/tasks.ts", commandActions: [{type: 'read', path: 'src/api/tasks.ts', name: 'tasks.ts'}], exitCode: 0, durationMs: 80}},
+    {id: 'dr-4', chatId: 'c-paginate', kind: 'tool', text: '', status: 'running', createdAt: stamp(6), data: {type: 'commandExecution', command: 'npm test -- tasks.pagination', commandActions: [], exitCode: null}},
+  ];
+  if (OPTS.designRunning === 'thinking') timelines['c-paginate'] = [timelines['c-paginate'][0], {id: 'dr-t', chatId: 'c-paginate', kind: 'reasoning', text: '', status: 'running', createdAt: stamp(3)}];
+}
+if (OPTS.designSubagents) {
+  const stamp = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const running = OPTS.designSubagents !== 'done';
+  const hero = timelines['c-hero'];
+  hero.push(
+    {id: 'ds-u', chatId: 'c-hero', kind: 'user', text: 'Verify it with sub-agents: one writes tests for isDueSoon, one reviews the job, one lints.', status: 'completed', createdAt: stamp(40)},
+    {id: 'ds-1', chatId: 'c-hero', kind: 'tool', text: '', status: running ? 'running' : 'completed', createdAt: stamp(36), data: {type: 'collabAgentToolCall', tool: 'spawnAgent', senderThreadId: 't-parent', receiverThreadIds: ['t-tests'], agentNickname: 'Test writer', model: 'claude-sonnet-5-5', agentRole: 'worker', prompt: 'Write tests for isDueSoon covering the reminder window edges.', agentsStates: {'t-tests': {status: running ? 'running' : 'completed', message: running ? 'Running npm test -- task.test.ts' : '9 new tests, all passing.', startedAt: stamp(36), ...(running ? {} : {endedAt: stamp(8)})}}}},
+    {id: 'ds-2', chatId: 'c-hero', kind: 'tool', text: '', status: running ? 'running' : 'completed', createdAt: stamp(35), data: {type: 'collabAgentToolCall', tool: 'spawnAgent', senderThreadId: 't-parent', receiverThreadIds: ['t-review'], agentNickname: 'Job reviewer', model: 'gpt-6', agentRole: 'explorer', prompt: 'Review src/jobs/reminders.ts for double-sends.', agentsStates: {'t-review': {status: running ? 'running' : 'completed', message: running ? 'Reading src/jobs/reminders.ts' : 'No double-send path; remindedAt is written in the same transaction.', startedAt: stamp(35), ...(running ? {} : {endedAt: stamp(12)})}}}},
+    {id: 'ds-3', chatId: 'c-hero', kind: 'tool', text: '', status: 'failed', createdAt: stamp(34), data: {type: 'collabAgentToolCall', tool: 'spawnAgent', senderThreadId: 't-parent', receiverThreadIds: ['t-lint'], agentNickname: 'Linter', model: 'qwen3-coder:30b', agentRole: 'worker', prompt: 'Run the linter and fix warnings.', message: 'Sandbox denied network access', agentsStates: {'t-lint': {status: 'errored', message: 'Sandbox denied network access', startedAt: stamp(34), endedAt: stamp(30)}}}},
+  );
+  if (running) FX.chats.find(c => c.id === 'c-hero').status = 'running';
+}
 const computerStatus = (scope) => ({id: 'sbx-hero', scope: scope ?? {kind: 'chat', id: 'c-hero'}, label: 'Add due-date reminders to tasks', provider: 'local-docker', state: 'running', workspacePreserved: true, durability: 'scratch', image: 'muster/sandbox:24-bookworm', user: 'agent', limits: {network: 'none', memoryMiB: 1024, cpus: 2, processes: 256, maxRunning: 2, maxTimeoutMs: 30 * 60_000}, layers: [{id: 'skills', label: 'Your skills', version: '3f9a1c0d2b7e', target: '/opt/muster/skills'}], bootGeneration: 1});
 const handlers = {
+  'subagents.capabilities': () => ({stop: true, steer: true}),
+  'subagents.transcript': ({threadId}) => ({threadId, status: OPTS.designSubagents === 'done' ? 'completed' : (threadId === 't-lint' ? 'failed' : 'running'), items: [], source: 'provider'}),
   'app.snapshot': snapshot,
   'chat.timeline': ({id}) => ({items: timelines[id] ?? [], revision: 1}),
   // #1239: the runtime's reconnect replay (runtime/store.ts timelineSince) always answers an object; nothing changed here.
