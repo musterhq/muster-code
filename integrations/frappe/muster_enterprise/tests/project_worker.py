@@ -2,7 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace as Row
 from unittest.mock import MagicMock,patch
-import sys,unittest
+import datetime,sys,unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 frappe=sys.modules['frappe']=MagicMock()
 frappe.whitelist=lambda **kw:lambda f:f
@@ -39,7 +39,10 @@ class Worker(unittest.TestCase):
     def test_waiting_for_children(self):
         self.assertTrue(worker.waiting([dict(state="review")]))
         self.assertFalse(worker.waiting([dict(state="handed_back")]))
-        self.assertTrue(worker.waiting([dict(state="cancelled")]))
+        # Spec: MUS-SPEC-13-1338C
+        self.assertFalse(worker.waiting([dict(state="cancelled")]), "a cancelled part no longer holds its parent")
+        self.assertFalse(worker.waiting([dict(state="cancelled"), dict(state="handed_back")]))
+        self.assertTrue(worker.waiting([dict(state="cancelled"), dict(state="paused")]))
     def test_no_payload_in_queue(self):
         frappe.local.request=None;frappe.conf={'muster_project_delegation':dict(enabled=True,automatic=True)}
         frappe.enqueue.reset_mock()
@@ -54,7 +57,7 @@ class Worker(unittest.TestCase):
 
     def _review_env(self, reply, result="Tests pass on the branch.", said=False):
         doc=dict(name="C",employee="o",workspace="w",state="review",parent_work="P",verifier="",lease_no=2,
-                 assignee="dev",author="dev",manager="lead",body="Check",task="T",result=result)
+                 assignee="dev",author="dev",manager="lead",body="Check",task="T",result=result,project="P1")
         team={'dev':dict(id='dev',state='enabled',role='Dev',name='Dev',manager='lead'),
               'lead':dict(id='lead',state='enabled',role='Lead',name='Lead',manager='')}
         row=Row(name="w",daily_budget=10**6)
@@ -73,7 +76,7 @@ class Worker(unittest.TestCase):
                 patch.object(worker.work,"_team",return_value=team),patch.object(worker.work,"_policy",return_value=None),
                 patch.object(worker.work,"_revalidate"),patch.object(worker.work,"review"),patch.object(worker.work,"hand_back"),
                 patch.object(worker.agent,"consumed_units",return_value=0),patch.object(worker.agent,"profile",return_value={'model':'m'}),
-                patch.object(worker.agent,"complete",return_value=reply)]
+                patch.object(worker.agent,"complete",return_value=reply),patch.object(worker.work,"hold")]
 
     def _run_review(self, *args, **kw):
         from contextlib import ExitStack
@@ -91,7 +94,7 @@ class Worker(unittest.TestCase):
         from contextlib import ExitStack
         with ExitStack() as stack:
             mocks = [stack.enter_context(p) for p in self._review_env("", result="12 + 13 = 25")]
-            mocks[-1].side_effect = model
+            mocks[-2].side_effect = model
             self.assertEqual(worker.review("o", "w", "C"), "approve")
             mocks[12].assert_called_once_with("C", "dev")
         outcome, _, mocks = self._run_review('{"verdict":"approve","note":"Deploy now."}')
@@ -106,12 +109,15 @@ class Worker(unittest.TestCase):
         m[3].assert_called_once_with("P")
         self.assertIn("Approved: Evidence",m[2].call_args_list[-1].args[2])
 
+    # Spec: MUS-SPEC-13-1338D
     def test_hold_or_invalid_output_stays_in_review(self):
         for reply in ('{"verdict":"hold","note":"No test output shown."}','approve','{"verdict":"approve"}',
                       '{"verdict":"approve","note":"ok","extra":1}'):
             result,_,m=self._run_review(reply)
             self.assertEqual(result,"hold")
             m[11].assert_not_called();m[12].assert_not_called();m[3].assert_not_called()
+            # A held review is marked for a person with a fixed reason, never the model's note.
+            m[-1].assert_called_once_with("o","C","the reviewer held it")
 
     def test_external_actions_and_sign_off_are_never_approved(self):
         result,_,m=self._run_review('{"verdict":"approve","note":"Fine."}',result="Customer sign-off received; deploy now.")
@@ -156,4 +162,62 @@ class Worker(unittest.TestCase):
             m[10].side_effect=PermissionError("role off")
             self.assertIsNone(worker.review("o","w","C"))
             m[15].assert_not_called();m[11].assert_not_called()
+
+    # Spec: MUS-SPEC-13-1338B
+    def test_only_temporary_provider_errors_are_retried(self):
+        unavailable = worker.agent.ProviderUnavailable
+        for status in (408, 425, 429, 500, 502, 503, 504):
+            self.assertTrue(worker.temporary(unavailable(status)), status)
+        for status in (400, 401, 403, 404, None):
+            self.assertFalse(worker.temporary(unavailable(status)), status)
+        self.assertTrue(isinstance(unavailable(503), ValueError), "older callers still see a ValueError")
+        self.assertTrue(worker.temporary(type("ReadTimeout", (Exception,), {})()))
+        self.assertTrue(worker.temporary(TimeoutError()))
+        for error in (ValueError("Invalid plan"), PermissionError("Not permitted"), RuntimeError("boom")):
+            self.assertFalse(worker.temporary(error))
+        self.assertEqual(worker.problem(PermissionError("Insufficient workspace budget"), False), "Insufficient workspace budget")
+        self.assertEqual(worker.problem(ValueError("Reply from customer@acme.example"), False), "an unexpected problem")
+        self.assertEqual(worker.problem(RuntimeError("Traceback details"), False), "an unexpected problem")
+        self.assertEqual(worker.problem(unavailable(401), True), "the model provider refused the request")
+
+    def _turn_env(self, error):
+        doc=dict(name="C",employee="o",workspace="w",state="open",parent_work="",lease_no=0,assignee="dev",
+                 manager="lead",body="Check",task="T",project="P1",retry_at=None)
+        team={'dev':dict(id='dev',state='enabled',role='Dev',name='Dev',manager='lead')}
+        frappe.local.request=None
+        frappe.db.get_value.side_effect=lambda doctype,name,field: {"employee":"o","workspace":"w"}[field]
+        frappe.get_all.side_effect=None
+        frappe.get_all.return_value=[]
+        return [patch.object(worker,"enabled",return_value=True),patch.object(worker,"workspace_write",return_value=MagicMock()),
+                patch.object(worker.work,"_load",side_effect=lambda *a,**k:dict(doc)),
+                patch.object(worker.work,"_live",return_value=Row(name="w")),patch.object(worker.work,"_team",return_value=team),
+                patch.object(worker,"_turn",return_value=({'model':'m'},"i","p",1,{},1)),
+                patch.object(worker.work,"claim",return_value={"lease_no":"1"}),patch.object(worker,"_say"),
+                patch.object(worker.agent,"complete",side_effect=error),patch.object(worker.work,"stop")]
+
+    # Spec: MUS-SPEC-13-1338B
+    def test_failed_turn_retries_a_temporary_outage_and_pauses_anything_else(self):
+        from contextlib import ExitStack
+        for error, temporary, outcome, raises in ((worker.agent.ProviderUnavailable(503), True, "retry", False),
+                                                  (worker.agent.ProviderUnavailable(503), True, "paused", True),
+                                                  (worker.agent.ProviderUnavailable(401), False, "paused", True)):
+            with ExitStack() as stack:
+                mocks=[stack.enter_context(p) for p in self._turn_env(error)]
+                mocks[-1].return_value=outcome
+                if raises:
+                    with self.assertRaises(ValueError):
+                        worker._run("C")
+                else:
+                    self.assertIsNone(worker._run("C"), "a scheduled retry ends the job quietly")
+                call=mocks[-1].call_args.args
+                self.assertEqual(call[:5],("o","C","dev",1,temporary))
+        with ExitStack() as stack:
+            mocks=[stack.enter_context(p) for p in self._turn_env(None)]
+            frappe.utils.now_datetime.side_effect=None
+            frappe.utils.now_datetime.return_value=datetime.datetime(2027,1,2,9)
+            later=dict(name="C",employee="o",workspace="w",state="open",retry_at=datetime.datetime(2027,1,2,9,1))
+            mocks[2].side_effect=lambda *a,**k:dict(later)
+            worker._run("C")  # The backoff has not passed: no claim and no provider call.
+            mocks[6].assert_not_called()
+            mocks[8].assert_not_called()
 if __name__=='__main__':unittest.main()

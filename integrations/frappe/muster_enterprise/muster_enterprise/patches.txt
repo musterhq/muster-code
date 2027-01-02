@@ -2,3 +2,4 @@
 
 [post_model_sync]
 muster_enterprise.patches.work_guidance
+muster_enterprise.patches.delegation_waiting

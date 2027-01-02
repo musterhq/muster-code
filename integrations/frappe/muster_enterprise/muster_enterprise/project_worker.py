@@ -77,7 +77,31 @@ def parent_brief(doc):
 
 
 def waiting(children):
-    return any(row["state"] != "handed_back" for row in children)
+    """Handed-back and cancelled parts are settled; anything else still holds the parent."""
+    return not work.settled(children)
+
+
+TEMPORARY_STATUS = (408, 425, 429)
+TEMPORARY_ERRORS = ("Timeout", "ConnectTimeout", "ReadTimeout", "ConnectionError", "TimeoutExpired")
+
+
+def temporary(error):
+    """Timeouts, 429 and 5xx from the provider are worth an automatic retry; refusals are not."""
+    if isinstance(error, agent.ProviderUnavailable):
+        status = error.status
+        return status in TEMPORARY_STATUS or (isinstance(status, int) and 500 <= status < 600)
+    return isinstance(error, TimeoutError) or type(error).__name__ in TEMPORARY_ERRORS
+
+
+def problem(error, calling):
+    """A short plain cause for the manager. Only fixed system messages pass; anything else is generic."""
+    if calling:
+        return "the model provider refused the request"
+    message = error.args[0] if error.args and isinstance(error.args[0], str) else ""
+    if (isinstance(error, (frappe.PermissionError, frappe.ValidationError, ValueError)) and message
+            and len(message) <= 120 and not any(ch in message for ch in "\n\r@<>")):
+        return message.strip().rstrip(".")
+    return "an unexpected problem"
 
 
 def _conversation(doc):
@@ -128,7 +152,8 @@ def _turn(doc, team, children, row):
         guidance += " Report the evidence and gaps for a human reviewer in under 90 words."
     inputs = dict(request=doc["body"], task=doc["task"], subject=task.get("subject"), status=task.get("status"),
                   priority=task.get("priority"), eligible=reports,
-                  reports=[dict(owner=c["assignee"], evidence=c["result"][:900]) for c in children])
+                  reports=[dict(owner=c["assignee"], evidence=(c.get("result") or "")[:900]
+                                if c.get("state") != "cancelled" else "Cancelled by a person.") for c in children])
     if doc.get("parent_work"):
         inputs["source_context"] = parent_brief(doc)
     prompt = json.dumps(inputs, ensure_ascii=False, separators=(",",":"))
@@ -168,7 +193,7 @@ def _run(name):
     if not enabled() or getattr(frappe.local, "request", None):
         return
     previous = frappe.session.user
-    lease = None
+    lease, calling = None, False
     owner = frappe.db.get_value(work.WORK, name, "employee")
     if not owner or owner == "Guest":
         return
@@ -183,6 +208,8 @@ def _run(name):
                 return
             if doc["state"] == "claimed" and doc.get("lease_expires") and doc["lease_expires"] > work._now():
                 return
+            if doc["state"] != "claimed" and doc.get("retry_at") and doc["retry_at"] > work._now():
+                return  # An automatic retry is waiting for its backoff.
             children = frappe.get_all(work.WORK, filters=dict(employee=owner, parent_work=name),
                                       fields=["assignee", "state", "result"], order_by="creation asc")
             if waiting(children):
@@ -193,6 +220,7 @@ def _run(name):
             if doc["state"] == "claimed":
                 # The previous provider outcome is unknown. Require an explicit resume rather than spending twice.
                 work.pause(name, doc["manager"])
+                work.flag(work._load(owner, name), "stopped")
                 frappe.db.commit()
                 return
             conf, instruction, prompt, units, reports, cap = _turn(doc, team, children, row)
@@ -202,7 +230,9 @@ def _run(name):
             _say(doc, row, doc["body"], None, "request")
             _say(doc, row, "Started work on " + doc["task"] + " · " + conf["model"], team[ident]["name"], "start", units)
             frappe.db.commit()
+        calling = True
         reply = agent.complete(conf, instruction, prompt, 640 if reports else 384)
+        calling = False
         with workspace_write(owner, workspace):
             if not enabled():
                 raise frappe.PermissionError("Dispatch disabled")
@@ -218,23 +248,24 @@ def _run(name):
                     submit(child["name"])
                 _say(doc, row, "\n".join("@" + team[k]["name"] + " " + v for k, v in parts.items()),
                      team[ident]["name"], "plan")
-                # Waiting parents release capacity; they wake only after every return is reviewed.
-                fresh = work._load(owner, name)
-                work._update(fresh, state="open", lease_holder="", lease_expires=None)
+                # Waiting parents release capacity; they wake only after every part is settled.
+                work.wait(owner, name)
             else:
                 work.complete(name, ident, lease, reply)
                 _say(doc, row, reply, team[ident]["name"], "report")
             frappe.db.commit()
         if not reports and doc.get("parent_work"):
             review(owner, workspace, name)
-    except Exception:
+    except Exception as error:
         frappe.db.rollback()
         if lease is not None:
-            fresh = work._load(owner, name)
-            if fresh["state"] == "claimed" and fresh["lease_holder"] == ident and fresh["lease_no"] == lease:
-                work._update(fresh, state="paused", lease_holder="", lease_expires=None, lease_no=lease+1)
-                work._event(fresh, "paused", ident, body="The turn stopped. Check access and the provider before resuming.")
+            outcome = work.stop(owner, name, ident, lease, calling and temporary(error), problem(error, calling and not temporary(error)))
+            if outcome:
                 frappe.db.commit()
+                frappe.logger("muster_enterprise.delegation").info(
+                    dict(event="delegation.turn_failed", work=name, lease_no=lease, outcome=outcome))
+            if outcome == "retry":
+                return  # The reconcile tick picks it up after the backoff.
         raise
     finally:
         frappe.set_user(previous)
@@ -246,22 +277,50 @@ RISKY = re.compile(r"sign[- ]?off|customer (approval|acceptance)|deploy|publish|
 
 # Adapted from Microsoft Agensh core/board-service/verifier.py (MIT, LICENSE-Agensh.txt).
 # Text can disqualify a report, but never prove that a command actually ran.
-_PLACEHOLDER = re.compile(
-    r"^(?:tbd|pending|not verified|unverified|should work|should pass|looks right|looks correct|"
-    r"seems to work|to be verified|will verify|n/a|not tested|not run)(?![a-z])", re.I)
+# The same rules live in packages/agent-app/src/runtime/task-evidence.ts. Both must pass the shared cases in
+# tests/fixtures/evidence_vectors.json.
+PLACEHOLDERS = ("tbd", "pending", "not verified", "unverified", "should work", "should pass", "looks right",
+                "looks correct", "seems to work", "to be verified", "will verify", "n/a", "not tested", "not run")
+_NEGATED = re.compile(r"(?:\b(?:not|never|cannot|fail(?:s|ed)? to)|n't)(?: [\w-]+)? "
+                      r"(?:pass(?:ed|es)?|verified|confirmed|succeed(?:ed)?)\b", re.A)
+_ZERO = re.compile(r"\b(?:0|zero|no|none)(?: (?:tests?|cases?|checks?))? (?:pass(?:ed|es)?|ran|executed)\b", re.A)
+# "4 failed to arrive" is what a goods-in count found; "4 failed to compile" is a broken check.
+_FAILURE = re.compile(r"\b(?:[1-9]\d* (?:failed(?! to (?!(?:run|start|build|compile|load|execute|complete|finish)\b))"
+                      r"|failures?|errors?)|(?:tests?|checks?|suite) (?:failed|cancelled|canceled|timed out|aborted)"
+                      r"|exit(?: code| status)?[:= ]+[-+]?[1-9]\d*)\b", re.A)
+_FAILED_RUN = re.compile(r"^(?:failed|aborted|timed out|cancelled|canceled|skipped|error)\b", re.A)
+
+
+def _normal(text):
+    return " ".join((text or "").lower().replace("\u2019", "'").split())
+
+
+def _placeholder(text):
+    for word in PLACEHOLDERS:
+        after = text[len(word):len(word) + 1]
+        if text.startswith(word) and not ("a" <= after <= "z" and after):
+            return True
+    return False
+
+
+def unverified(report, tests=False):
+    """True when the text cannot count as evidence of a successful result."""
+    text = _normal(report)
+    if not text or _placeholder(text) or _NEGATED.search(text) or _ZERO.search(text) or _FAILURE.search(text):
+        return True
+    if tests and _FAILED_RUN.search(text):
+        return True
+    for line in (report or "").splitlines():
+        label, colon, value = line.partition(":")
+        if colon and label.strip(" -*#\t").lower() == "evidence":
+            value = _normal(value.strip(" *\t"))
+            if not value or _placeholder(value):
+                return True
+    return False
 
 
 def missing_evidence(report):
-    text = (report or "").strip()
-    if not text or _PLACEHOLDER.match(text):
-        return True
-    for line in text.splitlines():
-        label, colon, value = line.partition(":")
-        if colon and label.strip(" -*#\t").lower() == "evidence":
-            value = value.strip(" *\t")
-            if not value or _PLACEHOLDER.match(value):
-                return True
-    return False
+    return unverified(report)
 
 
 def verdict(text):
@@ -332,6 +391,7 @@ def review(owner, workspace, name):
             turn = _review_turn(owner, name)
             frappe.db.commit()
         if not turn:
+            _hold(owner, workspace, name, "")
             return None
         doc, reviewer, config, guidance, prompt = turn
         reply = agent.complete(config, guidance, prompt, 192)
@@ -346,10 +406,13 @@ def review(owner, workspace, name):
                 raise frappe.PermissionError("The provider changed")
             work._revalidate(owner, work._config(), fresh, reviewer["id"])
             decision, note = verdict(reply)
+            why = "the reviewer held it"
             if decision == "approve" and missing_evidence(fresh.get("result")):
                 decision, note = "hold", "Evidence is missing or still pending. Add the observed result before approval."
+                why = "the evidence is missing or pending"
             if decision == "approve" and RISKY.search((fresh.get("result") or "") + " " + note):
                 decision, note = "hold", "Needs a person: the report involves external actions or sign-off."
+                why = "the report involves outside actions or sign-off"
             body = ("Approved: " if decision == "approve" else "Held for a person: ") + (note or "The review was not clear.")
             _say(doc, row, body, reviewer["name"], "review")
             if decision == "approve":
@@ -362,9 +425,21 @@ def review(owner, workspace, name):
                 if not waiting(siblings):
                     submit(parent)
             else:
+                work.hold(owner, name, why)
                 frappe.db.commit()
             return decision
     except Exception:
         frappe.db.rollback()
         frappe.log_error(title="Muster team review held")
+        _hold(owner, workspace, name, "the automatic review stopped")
         return None
+
+
+def _hold(owner, workspace, name, why):
+    """Best effort: a review that no reviewer finished shows as waiting for a person."""
+    try:
+        with workspace_write(owner, workspace):
+            if work.hold(owner, name, why):
+                frappe.db.commit()
+    except Exception:
+        frappe.db.rollback()

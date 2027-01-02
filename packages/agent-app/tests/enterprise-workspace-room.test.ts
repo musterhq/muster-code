@@ -69,3 +69,28 @@ test('workspace room renders live conversation, team and tasks; clears on revoke
   });
   assert.equal(spawnSync(process.execPath, [outfile], { stdio: 'inherit', env: { ...process.env, ROOM_UUID: uuid } }).status, 0);
 });
+
+// Spec: MUS-SPEC-13-1338L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1338l)
+test('project_work sends only a well-formed work id and Retry, Cancel or Approve, and returns room rows with stuck work', async () => {
+  const sent: string[] = [];
+  const work = 'a'.repeat(64);
+  const session = new ManagedSession(async (url, init) => {
+    if (url.endsWith('.discover')) return { message: { version: 1, site_id: 'north', client_id: 'desktop' } };
+    if (url.endsWith('.get_token')) return { access_token: 'secret' };
+    if (url.endsWith('.home')) return { message: { site_id: 'north', user: 'u', workspaces: [] } };
+    sent.push(url + ' ' + String(init.body));
+    return { message: { site_id: 'north', rows: [{ kind: 'work', id: work, task: 'TASK-1', state: 'stuck', phase: 'Stuck', body: 'The model provider was unavailable' }] } };
+  });
+  const start = await session.begin('north.example');
+  await session.finish(new URL(start.url).searchParams.get('state')!, 'code');
+  const result = await session.call('project_work', { workspace: 'w1', work, action: 'retry', project: 'north', body: 'dropped' });
+  assert.match(sent.at(-1)!, /\.project_work /);
+  assert.deepEqual(JSON.parse(sent.at(-1)!.split(' ').slice(1).join(' ')), { workspace: 'w1', project: 'north', work, action: 'retry' });
+  assert.deepEqual([result.rows[0].kind, result.rows[0].state, result.rows[0].body], ['work', 'stuck', 'The model provider was unavailable']);
+  for (const bad of [{ work: 'A'.repeat(64), action: 'retry' }, { work: 'a'.repeat(63), action: 'retry' }, { work, action: 'delete' },
+    { work, action: 'return' }, { work }]) {
+    await assert.rejects(session.call('project_work', { workspace: 'w1', ...bad } as Record<string, string>));
+  }
+  const main = readFileSync(new URL('../src/main/enterprise/entry.ts', import.meta.url), 'utf8');
+  assert.match(main, /op === 'project_work' \|\|/);
+});

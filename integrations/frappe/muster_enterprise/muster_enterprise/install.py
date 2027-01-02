@@ -14,7 +14,15 @@ def _register(name, redirect):
     }).insert().name
 
 
+def _oversight_role():
+    """Desk access to the admin reports for project leads; rows are still limited to their workspaces."""
+    from muster_enterprise.oversight import LEAD_ROLE
+    if not frappe.db.exists("Role", LEAD_ROLE):
+        frappe.get_doc({"doctype": "Role", "role_name": LEAD_ROLE, "desk_access": 1}).insert(ignore_permissions=True)
+
+
 def setup():
+    _oversight_role()
     settings = frappe.get_single("Muster Settings")
     if settings.site_id and settings.oauth_client and settings.mobile_client:
         return

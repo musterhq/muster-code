@@ -1,0 +1,263 @@
+{
+ "description": "Shared cases for the evidence checker. A case is unverified when the text cannot count as evidence of a successful result. The Python (project_worker.missing_evidence) and TypeScript (task-evidence.ts) checkers must both give the expected answer for every case. tests=true means the text is the result of a test run.",
+ "cases": [
+  {
+   "text": "Tests pass on the branch.",
+   "tests": false,
+   "unverified": false,
+   "why": "a plain success"
+  },
+  {
+   "text": "12 + 13 = 25",
+   "tests": false,
+   "unverified": false,
+   "why": "an observed value"
+  },
+  {
+   "text": "Ran the suite: 42 passed, 0 failed",
+   "tests": false,
+   "unverified": false,
+   "why": "zero failures is success"
+  },
+  {
+   "text": "4 failed to arrive at the dock; 46 on the slip and 46 counted",
+   "tests": false,
+   "unverified": false,
+   "why": "a goods-in count, not a broken check"
+  },
+  {
+   "text": "Evidence: 46 on the slip and 46 counted",
+   "tests": false,
+   "unverified": false,
+   "why": "a labelled observation"
+  },
+  {
+   "text": "Not running into errors now, 12 passed",
+   "tests": false,
+   "unverified": false,
+   "why": "a placeholder must be a whole word"
+  },
+  {
+   "text": "exit code 0",
+   "tests": false,
+   "unverified": false,
+   "why": "a zero exit code"
+  },
+  {
+   "text": "Skipped the optional lint, 12 passed",
+   "tests": false,
+   "unverified": false,
+   "why": "a notes line, not a test result"
+  },
+  {
+   "text": "",
+   "tests": false,
+   "unverified": true,
+   "why": "empty"
+  },
+  {
+   "text": "   ",
+   "tests": false,
+   "unverified": true,
+   "why": "only spaces"
+  },
+  {
+   "text": "TBD",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "tbd.",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder with punctuation"
+  },
+  {
+   "text": "Pending",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "N/A",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "Not verified.",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "Unverified",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "Should pass once deployed",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "Looks right to me",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "seems to work",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder"
+  },
+  {
+   "text": "Not tested",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder both languages now share"
+  },
+  {
+   "text": "not run yet",
+   "tests": false,
+   "unverified": true,
+   "why": "placeholder both languages now share"
+  },
+  {
+   "text": "Tests did not pass",
+   "tests": false,
+   "unverified": true,
+   "why": "negated success"
+  },
+  {
+   "text": "It doesn't pass on CI",
+   "tests": false,
+   "unverified": true,
+   "why": "negated success"
+  },
+  {
+   "text": "It doesn’t pass on CI",
+   "tests": false,
+   "unverified": true,
+   "why": "negated success with a curly apostrophe"
+  },
+  {
+   "text": "Never verified against production",
+   "tests": false,
+   "unverified": true,
+   "why": "negated success"
+  },
+  {
+   "text": "The build failed to pass",
+   "tests": false,
+   "unverified": true,
+   "why": "negated success"
+  },
+  {
+   "text": "0 tests passed",
+   "tests": false,
+   "unverified": true,
+   "why": "zero count"
+  },
+  {
+   "text": "No checks ran",
+   "tests": false,
+   "unverified": true,
+   "why": "zero count"
+  },
+  {
+   "text": "none executed",
+   "tests": false,
+   "unverified": true,
+   "why": "zero count"
+  },
+  {
+   "text": "3 failed",
+   "tests": false,
+   "unverified": true,
+   "why": "failure count"
+  },
+  {
+   "text": "2 errors in the log",
+   "tests": false,
+   "unverified": true,
+   "why": "error count"
+  },
+  {
+   "text": "Test suite failed",
+   "tests": false,
+   "unverified": true,
+   "why": "failed suite"
+  },
+  {
+   "text": "checks timed out",
+   "tests": false,
+   "unverified": true,
+   "why": "timed out"
+  },
+  {
+   "text": "exit code 1",
+   "tests": false,
+   "unverified": true,
+   "why": "nonzero exit"
+  },
+  {
+   "text": "exit status: 2",
+   "tests": false,
+   "unverified": true,
+   "why": "nonzero exit"
+  },
+  {
+   "text": "4 failed to compile",
+   "tests": false,
+   "unverified": true,
+   "why": "a broken build, not a count"
+  },
+  {
+   "text": "Failed: see the log",
+   "tests": true,
+   "unverified": true,
+   "why": "a failed test run"
+  },
+  {
+   "text": "skipped",
+   "tests": true,
+   "unverified": true,
+   "why": "a skipped test run"
+  },
+  {
+   "text": "Skipped the optional lint, 12 passed",
+   "tests": true,
+   "unverified": true,
+   "why": "a test result that starts with skipped"
+  },
+  {
+   "text": "Summary: complete\nEvidence: should work",
+   "tests": false,
+   "unverified": true,
+   "why": "an evidence line that is a placeholder"
+  },
+  {
+   "text": "Summary: done\nEvidence:",
+   "tests": false,
+   "unverified": true,
+   "why": "an empty evidence line"
+  },
+  {
+   "text": "Summary: done\n- **Evidence**: pending",
+   "tests": false,
+   "unverified": true,
+   "why": "a formatted evidence line that is a placeholder"
+  },
+  {
+   "text": "Summary: done\nEvidence: photo of the new seal",
+   "tests": false,
+   "unverified": false,
+   "why": "a real evidence line"
+  }
+ ]
+}

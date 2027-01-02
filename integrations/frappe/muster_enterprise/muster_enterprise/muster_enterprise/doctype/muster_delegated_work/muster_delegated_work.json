@@ -98,13 +98,14 @@
     {
       "fieldname": "body",
       "fieldtype": "Long Text",
-      "label": "Body"
+      "label": "Body",
+      "permlevel": 1
     },
     {
       "fieldname": "state",
       "fieldtype": "Select",
       "label": "State",
-      "options": "open\nclaimed\npaused\nreview\nchanges_requested\ndone\ncancelled\nhanded_back",
+      "options": "open\nclaimed\npaused\nreview\nchanges_requested\ndone\ncancelled\nhanded_back\nwaiting",
       "reqd": 1,
       "default": "open",
       "in_list_view": 1
@@ -145,7 +146,8 @@
     {
       "fieldname": "result",
       "fieldtype": "Long Text",
-      "label": "Result"
+      "label": "Result",
+      "permlevel": 1
     },
     {
       "fieldname": "completion_key",
@@ -158,6 +160,33 @@
       "fieldtype": "Int",
       "label": "Events",
       "default": "0"
+    },
+    {
+      "fieldname": "attention",
+      "fieldtype": "Small Text",
+      "label": "Needs Attention Because"
+    },
+    {
+      "fieldname": "attention_kind",
+      "fieldtype": "Data",
+      "label": "Attention Kind",
+      "length": 16
+    },
+    {
+      "fieldname": "attention_since",
+      "fieldtype": "Datetime",
+      "label": "Attention Since"
+    },
+    {
+      "fieldname": "retries",
+      "fieldtype": "Int",
+      "label": "Automatic Retries",
+      "default": "0"
+    },
+    {
+      "fieldname": "retry_at",
+      "fieldtype": "Datetime",
+      "label": "Retry At"
     }
   ],
   "field_order": [
@@ -185,16 +214,24 @@
     "verifier",
     "result",
     "completion_key",
-    "events"
+    "events",
+    "attention",
+    "attention_kind",
+    "attention_since",
+    "retries",
+    "retry_at"
   ],
   "permissions": [
     {
       "role": "System Manager",
       "read": 1,
-      "write": 1,
-      "create": 1,
-      "delete": 1
+      "report": 1
+    },
+    {
+      "role": "Muster Project Lead",
+      "read": 1,
+      "report": 1
     }
   ],
-  "modified": "2026-12-27 10:00:00.000000"
+  "modified": "2027-01-02 12:00:00.000000"
 }
