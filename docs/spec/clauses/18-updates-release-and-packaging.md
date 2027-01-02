@@ -19,6 +19,7 @@ Boundaries:
 | [MUS-SPEC-18-89A](18-updates-release-and-packaging.md#mus-spec-18-89a) | No package in the dependency report has the license UNKNOWN, and the license bundle records buffers as MIT with its source and the MIT terms. | [`no bundled dependency has an unknown license`](../../../packages/agent-app/tests/dependency-discipline.test.ts) |
 | [MUS-SPEC-18-561A](18-updates-release-and-packaging.md#mus-spec-18-561a) | After a failed first read a 15-second retry is scheduled, and when it runs the update status appears. | [`the update status is read again after a failed first read`](../../../packages/agent-app/tests/update-status-retry-dom.tsx) |
 | [MUS-SPEC-18-899A](18-updates-release-and-packaging.md#mus-spec-18-899a) | Each new packaged profile counts once through updates and retries. | [`new profiles count once through retries and updates`](../../../packages/agent-app/tests/first-launch.test.cjs) |
+| [MUS-SPEC-18-1217A](18-updates-release-and-packaging.md#mus-spec-18-1217a) | At start, staged update folders for the running version or older (prereleases included) are removed; newer ones, non-version entries and the install script stay. Windows and Linux still clear the whole folder. | [`at start, staged updates for this version or older are removed, and newer ones and other files are kept`](../../../packages/agent-app/tests/app-updater.test.ts) |
 | [MUS-SPEC-18-1287A](18-updates-release-and-packaging.md#mus-spec-18-1287a) | Simulated: a newer release signed by the same publisher is verified, swapped in and reopened, with nothing left behind. | [`Simulated signed update: a newer release signed by the same publisher is verified, swapped in and the app is opened again, with nothing left behind`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 | [MUS-SPEC-18-1287B](18-updates-release-and-packaging.md#mus-spec-18-1287b) | Simulated: another publisher, a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched. | [`Simulated signed update: a release signed by another publisher, with a broken signature, a wrong checksum, another app or a wrong version is refused and the installed app is untouched`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
 | [MUS-SPEC-18-1287C](18-updates-release-and-packaging.md#mus-spec-18-1287c) | Simulated: an older or equal release is not offered, and an ad-hoc signed copy cannot verify updates. | [`Simulated signed update: an older or equal release is not offered, and a copy that is not properly signed cannot verify updates at all`](../../../packages/agent-app/tests/app-updater-signing-sim-1287.test.ts) |
@@ -90,6 +91,19 @@ Boundaries:
 - Environment: Local test harness with controlled inputs.
 - Known gaps: Live accounts and packaged releases require separate testing.
 - Evidence: UNVERIFIED
+
+### Staged updates do not pile up (#1217)
+
+<a id="mus-spec-18-1217a"></a>
+#### MUS-SPEC-18-1217A: At start, staged updates for this version or older are removed; newer ones stay
+
+- Precondition: A Mac install running 0.2.0 whose staging folder holds version folders 0.1.9, 0.2.0-beta.3, 0.2.0, 0.2.1-beta.1 and 0.3.0, plus `install.sh`, a `notes` folder and a `0.2` folder.
+- Action: Start the updater. Then start an updater that installs with the Windows installer on a staging folder with the same contents.
+- Expected result: On the Mac, 0.1.9, 0.2.0-beta.3 and 0.2.0 are removed. 0.2.1-beta.1, 0.3.0, `install.sh`, `notes` and `0.2` are left as they were. The Windows updater removes the whole staging folder, as before.
+- Test: `packages/agent-app/tests/app-updater.test.ts::at start, staged updates for this version or older are removed, and newer ones and other files are kept`
+- Environment: Node test runner, temporary folders, no network: the first check is stopped before it runs.
+- Known gaps: A version folder that cannot be removed (for example, a file in use) is left for the next start; nothing reports it.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/app-updater.test.ts; exit 0; 17 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
 
 ### Simulated signed update (no Developer ID, no real release feed)
 

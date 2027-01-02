@@ -42,6 +42,7 @@ import {allowMediaPermission,microphoneAccess} from './microphone.ts';
 import {NativePreviewController} from './native-preview.ts';
 import { buildMenuTemplate } from './menu.ts';
 import {AppUpdater,bundlePathOf,detectInstallMethod,plistString} from './app-updater.ts';
+import {applyBrowserCacheTrim,BROWSER_CACHE_LIMITS,startBrowserCacheUpkeep} from './browser-cache.ts';
 import {reportFirstLaunch} from './first-launch.ts';
 import {createUpdateGate,type UpdateGate} from './update-gate.ts';
 import type {UpdateStatus} from '../shared/update-protocol.ts';
@@ -70,6 +71,8 @@ import {isDeviceCommand,wireDevices} from './devices/index.ts';
 app.setName('Muster Agent');
 {const store=passwordStoreSwitch(process.env,process.argv);if(store)app.commandLine.appendSwitch('password-store',store);}
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') || path.join(app.getPath('appData'), 'Muster Agent'));
+// #1218: the HTTP cache of every session (the built-in browser's profiles above all) is kept under a limit as it is used.
+app.commandLine.appendSwitch('disk-cache-size', String(BROWSER_CACHE_LIMITS.httpBytes));
 // EXT-10: plugin UI gets its own standard origin (registered before ready), served only through PluginUiRegistry.
 protocol.registerSchemesAsPrivileged([
   {scheme:frontendScheme,privileges:{standard:true,secure:true,supportFetchAPI:false,corsEnabled:true}},
@@ -150,6 +153,8 @@ async function main(): Promise<void> {
     }
   });
 
+  // #1218: a browser cache marked as over its limit last time is moved aside now, before any session can open it.
+  try { applyBrowserCacheTrim(app.getPath('userData')); } catch { /* left for the next start */ }
   // Match the dark renderer with the dark native sidebar material until Settings > Appearance > Theme loads (UX-19).
   nativeTheme.themeSource = 'dark';
   await app.whenReady();
@@ -665,6 +670,7 @@ async function main(): Promise<void> {
   });
   updateGate=createUpdateGate({running:()=>runningChats,install:()=>updater.install(),notify:message=>{if(window&&!window.isDestroyed())window.webContents.send('muster:event',{type:'notice',message} satisfies AgentEvent);}});
   void updater.start();
+  startBrowserCacheUpkeep(userData);
   app.on('browser-window-focus', () => updater.checkIfStale());
 
   const isTrustedSender = (frame: Electron.WebFrameMain | null, senderId: number): boolean =>

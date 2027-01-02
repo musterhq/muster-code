@@ -53,6 +53,15 @@ Boundaries:
 | [MUS-SPEC-20-1262C](20-performance.md#mus-spec-20-1262c) | A streamed chunk in a chat with five long replies costs at most 2.5 times the time of a chunk in an empty chat, from the chunk to the end of its frame. | [`a streamed chunk in a long chat costs about what it costs in an empty chat`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
 | [MUS-SPEC-20-1262D](20-performance.md#mus-spec-20-1262d) | The reply stays at the bottom while it streams, and keeping it there reads the transcript height at most twice per chunk on average. | [`keeping a streaming reply in view reads the transcript height at most twice per chunk`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
 | [MUS-SPEC-20-1262E](20-performance.md#mus-spec-20-1262e) | Each streamed chunk renders at most one transcript row: the reply that grew. | [`a streamed chunk re-renders only the row that grew`](../../../packages/agent-app/tests/long-chat-layout-1262.browser.tsx) |
+| [MUS-SPEC-20-1216A](20-performance.md#mus-spec-20-1216a) | Each database is stored zstd-compressed with no uncompressed copy left; the manifest records the compression, the database bytes and sha256, and the stored bytes; files are 0600; the stored size is under a third of the database size. | [`a backup is stored compressed and its manifest records the database hash and both sizes`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216B](20-performance.md#mus-spec-20-1216b) | An old-format (uncompressed) and a new compressed backup both verify; each restores its own rows at the next start; a damaged compressed file is refused. | [`compressed and older uncompressed backups both verify, and a restore of either puts the same data back`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216C](20-performance.md#mus-spec-20-1216c) | A scheduled run with every database unchanged makes no backup and records the check; a change to any database, a missing stored file in the newest backup, or a manual run always makes a backup. | [`a scheduled backup is skipped when nothing changed, and a change or a manual backup always makes one`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216D](20-performance.md#mus-spec-20-1216d) | Old backups are compressed and verified before their originals go; a stop after any step leaves a backup that verifies and the next run finishes it with no stray files; a backup whose copy does not match is left alone. | [`older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216E](20-performance.md#mus-spec-20-1216e) | While a backup of a database of more than 10 MB runs, timers keep firing at least 5 times and no stall reaches 150 ms. | [`taking a backup keeps the event loop turning`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216F](20-performance.md#mus-spec-20-1216f) | An old backup is compressed only when the disk has at least 1 GiB plus a quarter of its uncompressed databases free; otherwise it is skipped for this run, left exactly as it was, and compressed by a later run once there is room. | [`an older backup is compressed only when there is enough free disk, and is left as it was otherwise`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1216G](20-performance.md#mus-spec-20-1216g) | Stopping the runtime while a scheduled backup runs resolves only after that backup has finished; retention queued behind it never starts; after that nothing in the data folder changes for 500 ms, no change is announced, no timer is armed, and a backup asked for is refused. | [`stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after`](../../../packages/agent-app/tests/backups-compress-1216.test.ts) |
+| [MUS-SPEC-20-1218A](20-performance.md#mus-spec-20-1218a) | Only `Cache` and `Code Cache` folders over their limit, in `muster-browser-*` partitions, are planned; anything at the limit, other partitions and other folders never are. | [`only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
+| [MUS-SPEC-20-1218B](20-performance.md#mus-spec-20-1218b) | Measuring marks over-limit caches; the next start moves just those folders away and the trash is emptied later; cookies, local storage, IndexedDB, service workers and other partitions are byte-identical; a forged mark is ignored. | [`a marked cache is moved away at the next start before any session opens, and cookies and storage stay`](../../../packages/agent-app/tests/browser-cache-1218.test.ts) |
 
 ### Startup size
 
@@ -504,3 +513,103 @@ The long chat has five replies of about 30 KB each (headings, paragraphs, lists,
 - Environment: Headless Chrome driven over CDP by `tests/run-long-chat-layout-1262.mjs`; the whole app (`App`) with its real stylesheet at 1320 by 800, dark theme, against a fake bridge with synthetic chats; no network.
 - Known gaps: Counts rows only; other parts of the chat screen that render on each chunk are not limited here.
 - Evidence: local; cd packages/agent-app && CHROME_PATH=google-chrome node tests/run-long-chat-layout-1262.mjs; exit 0; 5 passed, 0 failed, 0 skipped; commit 9c94cee06e3b32edcbc3ce00e072cfe65965cdfe
+### Backups and browser caches stay small (#1216, #1218)
+
+<a id="mus-spec-20-1216a"></a>
+#### MUS-SPEC-20-1216A: Backups take little disk: each database is stored compressed, and the manifest records both sizes
+
+- Precondition: A data folder with two databases (one in WAL mode) of compressible rows.
+- Action: Take a manual backup and read its folder and manifest.
+- Expected result: Each database is stored once, as `<name>.sqlite.zst` (0600), with no uncompressed copy. Each manifest entry has `compression: "zstd"`, `storedBytes` equal to the file size, and `bytes` and `sha256` of the database it decompresses to. The backup's stored size is under a third of its database size. The decompressed database opens and holds the live rows.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a backup is stored compressed and its manifest records the database hash and both sizes`
+- Environment: Node test runner, temporary data folder, small fixture databases.
+- Known gaps: Measured once by hand on a real 1.45 GB chat database (7.5x smaller); the test uses a small fixture.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216b"></a>
+#### MUS-SPEC-20-1216B: Compressed and older uncompressed backups both verify and restore
+
+- Precondition: An uncompressed backup in the old format, then a change, then a compressed backup, then another change.
+- Action: Verify both. Stage and apply the compressed one, then the old one. Then damage the compressed file and verify it again.
+- Expected result: Both verify. Each restore puts back exactly the rows that backup holds. The damaged compressed backup is refused as changed after it was made.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::compressed and older uncompressed backups both verify, and a restore of either puts the same data back`
+- Environment: Node test runner, temporary data folder; the restore is applied the way the app applies it at start.
+- Known gaps: A restore staged by an older version is applied from the backup folder; that path only reads uncompressed backups, which is what an older version could stage.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216c"></a>
+#### MUS-SPEC-20-1216C: A scheduled backup is skipped when nothing changed
+
+- Precondition: A data folder with two databases and one backup.
+- Action: Run scheduled backups with nothing changed, after a change to either database, and after the newest backup lost a file; run a manual backup with nothing changed; run the schedule through the backups domain.
+- Expected result: Nothing changed: no backup is made. A changed database, a lost stored file or a manual run: a backup is made. Through the domain, the skipped run sets `lastCheckedAt`, adds no backup, and the next run is one interval after the check.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::a scheduled backup is skipped when nothing changed, and a change or a manual backup always makes one`
+- Environment: Node test runner, temporary data folder, a fake clock for the domain timer.
+- Known gaps: The signal is the sha256 of a fresh snapshot, so an unchanged run still takes the snapshot and compresses it before throwing it away.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216d"></a>
+#### MUS-SPEC-20-1216D: Older backups are compressed in the background, safely
+
+- Precondition: Data folders with old-format uncompressed backups.
+- Action: Compress them, stopping once after each step (compressed copy written, copy checked and renamed, manifest written), then run again. Also run it on a backup whose original no longer matches its manifest, on one staged for a restore by an older version, and through the domain's delayed start.
+- Expected result: After every stop the backup verifies. The next run leaves only `manifest.json` and `.zst` files, all verifying, and smaller than before. A backup that does not match is left uncompressed. A backup staged by an older version is left alone. The domain compresses old backups after its start delay without a second schedule timer when there are none.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::older uncompressed backups are compressed in the background, and an interruption at any step keeps a backup that verifies`
+- Environment: Node test runner, temporary data folders; a stop is a thrown error between steps, with no clean-up code run.
+- Known gaps: A real power cut between writing a file and its rename is not simulated; the files are flushed with fsync before each rename.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216e"></a>
+#### MUS-SPEC-20-1216E: Taking a backup does not block the app
+
+- Precondition: A data folder with a database of more than 10 MB.
+- Action: Take a backup while a 1 ms timer counts its turns and the longest gap between them.
+- Expected result: The timer fires at least 5 times during the backup and the longest gap is under 150 ms. Before, the copy ran as one synchronous call and the timer could not fire at all.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::taking a backup keeps the event loop turning`
+- Environment: Node test runner on the machine that runs the suite; the timing bound is generous for shared CI machines.
+- Known gaps: Checking a backup before a restore still runs SQLite's integrity check on the main thread; that is a rare, user-started step.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216f"></a>
+#### MUS-SPEC-20-1216F: Older backups are compressed only with enough free disk
+
+- Precondition: A data folder with an old-format uncompressed backup.
+- Action: Compress older backups with a free-space reading below the floor (1 GiB plus a quarter of the backup's uncompressed databases, since every compressed copy is written before any original is removed), then with one above it, then with a free-space reading that fails.
+- Expected result: Below the floor the backup is reported as skipped, not failed, and its files and manifest are byte for byte as they were. Above the floor the same backup is compressed. A failed reading skips it too.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::an older backup is compressed only when there is enough free disk, and is left as it was otherwise`
+- Environment: Node test runner, temporary data folder; free space comes from an injected function, the app reads it with statfs on the backup folder.
+- Known gaps: Free space is read once per backup, before it is compressed; a disk filled by something else during that backup is not watched.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/backups-compress-1216.test.ts; exit 0; 6 passed, 0 failed, 0 skipped; commit 1df7206ef944417fed795c8b448db8c33b8c3261
+
+<a id="mus-spec-20-1216g"></a>
+#### MUS-SPEC-20-1216G: Stopping the runtime waits for a running backup and leaves the data folder alone
+
+- Precondition: A data folder with a database of more than 10 MB, so a backup takes a while. The backups domain runs on a fake clock.
+- Action: Let the scheduled backup start, queue a retention change behind it, then stop the domain and await its dispose.
+- Expected result: dispose returns a promise that resolves only once the running backup has finished. The queued retention never starts. After that, no file in the data folder is created, changed or removed for 500 ms, no change event is sent, no timer is armed, and a new backup is refused as stopping. The finished backup is kept and verifies, and the backup folder can be removed without retries.
+- Test: `packages/agent-app/tests/backups-compress-1216.test.ts::stopping the runtime waits for a running backup, starts no queued work, and nothing writes to the data folder after`
+- Environment: Node test runner, temporary data folder, fake backup clock.
+- Known gaps: A backup that hangs on I/O also holds up stopping; there is no time limit on that wait.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-20-1218a"></a>
+#### MUS-SPEC-20-1218A: Built-in browser caches are kept under a limit
+
+- Precondition: Measured sizes for built-in browser partitions and other partitions, some over and some at the limit.
+- Action: Plan which caches to clear.
+- Expected result: Only the HTTP cache (`Cache`) and code cache (`Code Cache`) of `muster-browser-*` partitions over their limit are planned. A cache exactly at its limit, every other partition, and every other folder (cookies, storage, IndexedDB, service workers) are never planned.
+- Test: `packages/agent-app/tests/browser-cache-1218.test.ts::only over-limit HTTP and code caches of built-in browser partitions are planned for clearing`
+- Environment: Node test runner; pure function, no Electron.
+- Known gaps: The HTTP cache is also capped live by Chromium through the disk cache size switch; the code cache has no live cap, so it can grow past its limit until the next start.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-cache-1218.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
+
+<a id="mus-spec-20-1218b"></a>
+#### MUS-SPEC-20-1218B: A cache over its limit is cleared at the next start, and nothing else is touched
+
+- Precondition: A user data folder with a built-in browser partition holding an over-limit HTTP cache and code cache, cookies, local storage, IndexedDB and service worker data, and another partition with a large cache.
+- Action: Measure and mark, then apply the mark as the app does at start, then empty the trash. Then apply a forged mark that names other folders and paths outside the partitions.
+- Expected result: Only the two cache folders of the built-in partition are moved away and then deleted. Everything else is byte-for-byte as it was. The mark is gone after it is applied. A forged mark moves nothing.
+- Test: `packages/agent-app/tests/browser-cache-1218.test.ts::a marked cache is moved away at the next start before any session opens, and cookies and storage stay`
+- Environment: Node test runner, temporary folders, small limits passed in; no Electron.
+- Known gaps: The trim runs at the next start, not while a session is open, so a cache can stay over its limit until then.
+- Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/browser-cache-1218.test.ts; exit 0; 2 passed, 0 failed, 0 skipped; commit ba0dac59534023113e97a1fe17f86b0cd2050a35
