@@ -34,7 +34,7 @@ import {filePresentation} from './components/filePresentation';
 import {cleanIpcError, isNotGitRepository} from './components/resourceErrors';
 import { BridgeError, getBridge, invoke, subscribe } from './bridge';
 import { refusalText } from './roleReasons';
-import { runtimeMessage } from './composerBridge';
+import { markAttachmentsSent, runtimeMessage } from './composerBridge';
 import { focusComposer } from './focus';
 import {newChatTarget,type ChatTarget} from './chatNavigation';
 import { killChatTerminals, requestTerminal } from './processSummary';
@@ -1098,6 +1098,7 @@ export async function sendMessage(id: string, text: string, skill?: string | Sen
     const payload = { id, text, requestId, ...(skillIds.length === 1 ? { skillId: skillIds[0] } : skillIds.length ? { skillIds } : {}), ...(pluginIds.length ? { pluginIds } : {}), ...(extras.effort ? { effort: extras.effort } : {}), ...(extras.fast !== undefined ? { fast: extras.fast } : {}), ...(attachmentIds.length ? { attachmentIds } : {}) };
     await invoke('chat.send', payload);
     delete pendingSends[id];
+    markAttachmentsSent(attachmentIds);
     const currentDraft = state.composerDrafts[id];
     if (currentDraft === submittedDraft || (submittedDraft && currentDraft?.revision === submittedDraft.revision)) {
       setComposerDraft(id, '');

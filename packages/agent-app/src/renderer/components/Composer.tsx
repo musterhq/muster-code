@@ -10,7 +10,7 @@ import { goalResumable } from '../../shared/domains/goals-protocol';
 import { invoke } from '../bridge';
 import { completedAnswer, forkChat } from '../messageActions';
 import { runMenuAction } from '../menuActions';
-import { discardAttachment, listAttachments, previewAttachment, readFileBase64, runtimeMessage, stageAttachment } from '../composerBridge';
+import { discardAttachment, listAttachments, onAttachmentsSent, previewAttachment, readFileBase64, runtimeMessage, stageAttachment, wasAttachmentSent } from '../composerBridge';
 import { ModelPicker } from './ModelPicker';
 import { useModelControlsVisible } from '../teamPolicy';
 import { creditsLine, useFast } from '../fastChoice';
@@ -528,7 +528,11 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   // Staged files survive reloads and chat switches in the runtime; restore them for this chat.
   useEffect(() => {
     let live = true;
-    void listAttachments(chat.id).then(refs => {
+    // #1369: a send from New chat can still be in flight when this composer mounts; its files are not restored, and
+    // they leave the strip as soon as that send is accepted.
+    const stopSent = onAttachmentsSent(ids => { if (live) dropSent(ids); });
+    void listAttachments(chat.id).then(listed => {
+      const refs = listed.filter(ref => !wasAttachmentSent(ref.id));
       if (!live || !refs.length) return;
       setAttachments(current => [...current, ...refs.filter(ref => !current.some(item => item.ref?.id === ref.id)).map(ref => ({ localId: ref.id, key: `ref:${ref.id}`, name: ref.name, mime: ref.mime, size: ref.size, kind: ref.kind, state: 'ready' as const, ref }))]);
       // Always fetch a durable data: preview for a restored image, even if some stale (or blob:) previewUrl is already
@@ -537,7 +541,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         if (live && value?.dataUrl) setAttachments(current => current.map(item => item.ref?.id === ref.id && !item.previewUrl?.startsWith('data:') ? { ...item, previewUrl: value.dataUrl } : item));
       }).catch(() => {});
     }).catch(() => { /* Runtimes without attachment staging have nothing to restore. */ });
-    return () => { live = false; };
+    return () => { live = false; stopSent(); };
   }, [chat.id]);
   // A layout effect, so the reset lands in the same commit as the new chat: as a passive effect it could still be
   // pending when the first click arrives, and React would flush it after that click and close the menu it opened (#802).

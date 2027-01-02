@@ -21,6 +21,22 @@ export const listAttachments = async (chatId: string): Promise<AttachmentRef[]> 
   const value = await call<unknown>('attachments.list', { chatId });
   return Array.isArray(value) ? value.filter((item): item is AttachmentRef => Boolean(item && typeof item === 'object' && typeof (item as AttachmentRef).id === 'string')) : [];
 };
+/**
+ * #1369: ids the runtime accepted in a send. A chat's composer can mount and restore its staged files while a send
+ * started elsewhere (New chat) is still in flight; it leaves these out and drops them when the send lands.
+ */
+const sentAttachmentIds = new Set<string>();
+const sentListeners = new Set<(ids: string[]) => void>();
+export function markAttachmentsSent(ids: readonly string[]): void {
+  if (!ids.length) return;
+  for (const id of ids) sentAttachmentIds.add(id);
+  for (const listener of sentListeners) listener([...ids]);
+}
+export const wasAttachmentSent = (id: string): boolean => sentAttachmentIds.has(id);
+export function onAttachmentsSent(listener: (ids: string[]) => void): () => void {
+  sentListeners.add(listener);
+  return () => { sentListeners.delete(listener); };
+}
 export const previewAttachment = (chatId: string, id: string) => call<{ dataUrl: string }>('attachments.preview', { chatId, id });
 export const queueAdd = (input: { id: string; text: string; requestId: string; attachmentIds?: string[] }) => call<QueuedMessage>('chat.queue.add', input);
 export const queueUpdate = (id: string, queueId: string, text: string) => call<unknown>('chat.queue.update', { id, queueId, text });
