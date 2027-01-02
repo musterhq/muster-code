@@ -1,5 +1,6 @@
 import {showsVisual,subagentContext,type SubagentRoster,type TranscriptEntry} from './activityGrouping.ts';
 import type {TimelineItem} from '../../shared/protocol';
+import {MUSTER_REPORT_ORIGIN,musterReport} from '../../shared/domains/waits-protocol.ts';
 
 export interface TurnSummary {id:string;rowIndex:number;prompt:string;response:string}
 export interface TranscriptMatch {rowIndex:number;offset:number;itemId:string;occurrence:number}
@@ -32,6 +33,8 @@ const preview=(text:string,limit:number)=>{
 /** #44: a child's report that woke the chat is labelled by what finished, not by the report's text. */
 function promptText(row:{text:string;data?:Record<string,unknown>}):string {
   const data=row.data;
+  // #1371: so is Muster's report of background work it waited on.
+  if(data?.origin===MUSTER_REPORT_ORIGIN)return musterReport(row.text).title;
   return data?.kind==='delegation-report'?`${String(data.title??'A started chat')} ${data.state==='failed'?'failed':'finished'}${typeof data.summary==='string'?` · ${data.summary}`:''}`:row.text;
 }
 export function summarizeTurns(rows:readonly TranscriptEntry[],previous:readonly TurnSummary[]=[]):readonly TurnSummary[] {

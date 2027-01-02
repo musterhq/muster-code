@@ -1,7 +1,7 @@
 import {spawnOwned} from '../owned-process.ts';
 import {permissionResult} from '../permission-result.ts';
 import {spawn as nodeSpawn, type ChildProcess} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join, resolve as resolvePath} from 'node:path';
@@ -11,7 +11,7 @@ import {killTree} from './cli-common.ts';
 import {launcherSpec} from '../launcher-script.ts';
 import {inlineMcpConfig} from '../remote/remote-agent.ts';
 import type {AdapterRunInput, AdapterRunResult, RunnableAdapter} from './types.ts';
-import {CLAUDE_CODE_ALIASES, CLAUDE_CODE_DEFAULT} from './claude-models.ts';
+import {CLAUDE_CODE_ALIASES, CLAUDE_CODE_DEFAULT, claudeCodeFamilyAlias, claudeCodeModelPins} from './claude-models.ts';
 import {shellAccountEnvironment} from '../git-shell-accounts.ts';
 
 export type Spawn = (command: string, args: string[], options: {cwd: string; env: NodeJS.ProcessEnv; stdio: ['pipe', 'pipe', 'pipe']; windowsHide?: boolean; detached?: boolean}) => ChildProcess;
@@ -181,6 +181,45 @@ export function claudeStdin(input: Pick<AdapterRunInput, 'prompt' | 'images'>): 
   return JSON.stringify({type: 'user', message: {role: 'user', content}}) + '\n';
 }
 
+/** #1362: Claude Code waits for every MCP server before a turn's first request, up to 30 s for one that never answers.
+ *  Muster caps that wait: long enough for Muster's own servers (they answer in well under a second), short enough that a
+ *  dead server cannot hold a first turn past a few seconds. Measured with Claude Code 2.1.358 and a stdio server that never
+ *  answers `initialize`: the first turn's `system/init` came at 30.2 s without a cap and at 0.3-5.4 s with one; a server
+ *  still starting at the cap is reported `pending` and keeps connecting in the background. */
+export const CLAUDE_MCP_STARTUP_WAIT_MS = 5000;
+/** #1362: the cap once a server has already timed out in this app session: later starts do not wait for it again. */
+export const CLAUDE_MCP_KNOWN_SLOW_WAIT_MS = 1000;
+/** #1362: how long one server may take to connect at all, the same 10 s Codex gets (`startup_timeout_sec`, domains/mcp.ts). */
+export const CLAUDE_MCP_CONNECT_TIMEOUT_MS = 10_000;
+/** #1362: MCP servers that were still pending (or had failed) when Claude Code started a turn, per Claude config folder, for
+ *  the life of the app. A server that later reports `connected` is forgotten. */
+const slowMcpServers = new Map<string, Set<string>>();
+const mcpConfigKey = (env: NodeJS.ProcessEnv) => env.CLAUDE_CONFIG_DIR ?? '';
+/** Forgets every remembered slow server (used by tests). */
+export function forgetClaudeMcpTimeouts(): void { slowMcpServers.clear(); }
+/** The MCP waits for the next start of Claude Code with this environment. A wait the user set (in their env) stays theirs. */
+export function claudeMcpStartupEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const slow = (slowMcpServers.get(mcpConfigKey(env))?.size ?? 0) > 0;
+  const waits: Record<string, string> = {CLAUDE_CODE_MCP_STARTUP_WAIT_MS: String(slow ? CLAUDE_MCP_KNOWN_SLOW_WAIT_MS : CLAUDE_MCP_STARTUP_WAIT_MS), MCP_TIMEOUT: String(CLAUDE_MCP_CONNECT_TIMEOUT_MS)};
+  return Object.fromEntries(Object.entries(waits).filter(([name]) => env[name] === undefined));
+}
+/** Records what a `system/init` says about each MCP server: pending or failed ones are remembered (and logged once), connected ones forgotten. */
+export function observeClaudeMcpStatus(env: NodeJS.ProcessEnv, servers: unknown): void {
+  if (!Array.isArray(servers)) return;
+  const key = mcpConfigKey(env);
+  const slow = slowMcpServers.get(key) ?? new Set<string>();
+  for (const server of servers.slice(0, 256)) {
+    if (!server || typeof server !== 'object') continue;
+    const {name, status} = server as {name?: unknown; status?: unknown};
+    if (typeof name !== 'string' || !name) continue;
+    if ((status === 'pending' || status === 'failed') && !slow.has(name) && slow.size < 256) {
+      slow.add(name);
+      console.warn(`[claude-code] MCP server ${JSON.stringify(name.slice(0, 64))} was ${status} at start-up; later Claude Code starts in this session wait at most ${CLAUDE_MCP_KNOWN_SLOW_WAIT_MS} ms for MCP servers.`);
+    } else if (status === 'connected') slow.delete(name);
+  }
+  if (slow.size) slowMcpServers.set(key, slow); else slowMcpServers.delete(key);
+}
+
 /** Headless Claude Code (`claude -p --output-format stream-json`) in the chat folder. */
 const STEER_GRACE_MS = 2500;
 /** #401: how long a settled turn's process may stay to deliver its suggestion before it is ended. */
@@ -189,7 +228,48 @@ export const SUGGESTION_WAIT_MS = 20_000;
 const lingering = new Map<string, ChildProcess>();
 /** #839: the turn ended and its session closed, but a background command keeps Claude Code running. */
 export const CLAUDE_BACKGROUND_REFUSAL = 'Claude Code finished this turn and is waiting for a background command, so it can’t take a message until that ends.';
-export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.ProcessEnv; spawn?: Spawn; killGraceMs?: number; steerGraceMs?: number}): RunnableAdapter {
+
+/** #1362: a started Claude Code process, whichever turn is listening to it now. Its output, errors and exit go to `on`,
+ *  which each turn replaces with its own handlers, so one process can serve several turns. */
+interface ClaudeProcess {
+  child: ChildProcess; sessionId: string; key: string | undefined; configDir: string | undefined; idle?: ReturnType<typeof setTimeout>;
+  on: {event(event: Record<string, unknown>): void; stderr(chunk: string): void; error(error: Error): void; exit(): void; close(code: number | null): void};
+}
+/** #1362: how long a kept Claude Code process may wait for the chat's next turn, and how many are kept at once (the oldest goes first). */
+export const CLAUDE_WARM_IDLE_MS = 10 * 60_000, CLAUDE_WARM_MAX = 4;
+/** #1362: Claude Code processes kept between turns, by session. Startup (MCP servers, settings, plugins) is paid once per chat. */
+const warm = new Map<string, ClaudeProcess>();
+const idle = (): ClaudeProcess['on'] => ({event() {}, stderr() {}, error() {}, exit() {}, close() {}});
+const cleanDir = (dir: string | undefined) => { if (dir) { try { rmSync(dir, {recursive: true, force: true}); } catch { /* best effort after process exit */ } } };
+function dropWarm(proc: ClaudeProcess): void {
+  if (warm.get(proc.sessionId) === proc) warm.delete(proc.sessionId);
+  clearTimeout(proc.idle); killTree(proc.child, 'SIGTERM');
+}
+/** Ends every kept Claude Code process (used by tests). A kept process also exits on its own when Muster quits, since its input closes. */
+export function closeWarmClaudeProcesses(): void { for (const proc of [...warm.values()]) dropWarm(proc); }
+function attachClaude(child: ChildProcess, sessionId: string, key: string | undefined, configDir: string | undefined): ClaudeProcess {
+  const proc: ClaudeProcess = {child, sessionId, key, configDir, on: idle()};
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => proc.on.stderr(chunk));
+  if (child.stdout) jsonLines(child.stdout, event => proc.on.event(event));
+  child.on('error', error => proc.on.error(error));
+  child.on('exit', () => proc.on.exit());
+  child.on('close', code => {
+    if (warm.get(sessionId) === proc) { warm.delete(sessionId); clearTimeout(proc.idle); }
+    cleanDir(configDir); proc.on.close(code);
+  });
+  child.stdin?.on('error', () => {});
+  return proc;
+}
+/** #1362: what a kept process was started with. A turn reuses it only when this matches: a different model, effort,
+ *  permission mode, sandbox, instructions, tool servers, folder or environment needs a new start (which resumes the session). */
+function warmKey(binary: string, input: AdapterRunInput, env: NodeJS.ProcessEnv): string {
+  const {ANTHROPIC_API_KEY: _key, ...rest} = env;
+  const args = claudeArgs({...input, resumeThreadId: undefined}, 'session', Object.keys(input.mcpServers ?? {}).length ? 'mcp-config' : undefined);
+  return createHash('sha256').update(JSON.stringify([binary, input.cwd, args, input.mcpServers ?? {}, Object.entries(rest).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)])).digest('hex');
+}
+
+export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.ProcessEnv; spawn?: Spawn; killGraceMs?: number; steerGraceMs?: number; keepWarm?: boolean}): RunnableAdapter {
   const spawn = options.spawn ?? (nodeSpawn as unknown as Spawn);
   return {kind: 'cli', run(input) {
     return new Promise<AdapterRunResult>(resolve => {
@@ -199,11 +279,26 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       if (earlier) { lingering.delete(sessionId); killTree(earlier, 'SIGTERM'); }
       // The subscription row must run on the Claude sign-in; an API key in the host env
       // would silently switch billing. That key has its own Anthropic API row.
-      const env = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})}; delete env.ANTHROPIC_API_KEY;
-      let child: ChildProcess;
+      const base = {...(options.env ?? process.env), ...(input.remote ? {} : shellAccountEnvironment(options.env ?? process.env)), ...(input.env ?? {})};
+      // #1362: a chosen model id also runs every sub-agent and side query; a pin already set (the router lane's, the user's) stays.
+      const chosen = input.model.replace(/^claude-code\//, '');
+      const pins = claudeCodeFamilyAlias(chosen) ? {} : Object.fromEntries(Object.entries(claudeCodeModelPins(chosen)).filter(([name]) => base[name] === undefined));
+      const env: NodeJS.ProcessEnv = {...base, ...pins, ...claudeMcpStartupEnv(base)}; delete env.ANTHROPIC_API_KEY;
+      // #1362: a later turn of the chat streams into the process its last turn left running, when nothing it was started
+      // with has changed. Otherwise (or when it has exited) the process goes and a new one resumes the session.
+      const key = options.keepWarm && !input.remote ? warmKey(options.binary, input, base) : undefined;
+      const kept = warm.get(sessionId);
+      let proc: ClaudeProcess | undefined;
+      if (kept) {
+        warm.delete(sessionId); clearTimeout(kept.idle);
+        const alive = kept.child.exitCode === null && kept.child.signalCode === null && kept.child.stdin?.writable === true;
+        if (input.resumeThreadId && key && kept.key === key && alive) proc = kept; else killTree(kept.child, 'SIGTERM');
+      }
       let configDir: string | undefined;
-      const cleanConfig = () => { if (configDir) { try { rmSync(configDir, {recursive: true, force: true}); } catch { /* best effort after process exit */ } } };
-      try {
+      /** The turn settled but its process stays for the next turn (#1362); it then owns the MCP config. */
+      let parked = false;
+      const cleanConfig = () => { if (!parked) cleanDir(configDir); };
+      if (!proc) try {
         // The config contains MCP environment secrets and per-chat tokens. Only its path belongs in argv.
         let configFile: string | undefined;
         // #147: on an SSH host the servers are the relay, given inline (no secret in them; see inlineMcpConfig).
@@ -215,9 +310,11 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           writeFileSync(configFile, JSON.stringify({mcpServers}), {mode: 0o600});
         }
         const launch = cliSpawn(input.remote?.command ?? options.binary, claudeArgs(input, sessionId, configFile), env);
-        child = spawnOwned(launch.command, launch.args, {cwd: input.cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe']}, spawn);
+        proc = attachClaude(spawnOwned(launch.command, launch.args, {cwd: input.cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe']}, spawn), sessionId, key, configDir);
       }
       catch (error) { cleanConfig(); resolve({status: 'failed', finalMessage: '', dispatchState: 'not-dispatched', errorMessage: `Claude Code could not start: ${error instanceof Error ? error.message : String(error)}`}); return; }
+      const claude = proc!, child = claude.child;
+      claude.on = idle();
       let parentText = false;
       let accepted = false, settled = false, final: {ok: boolean; text: string} | undefined, stderr = '', streamedText = false;
       /** #401: the turn settled at its result; the process stays (bounded) only to deliver its suggestion. */
@@ -296,7 +393,27 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           grace = setTimeout(() => { grace = undefined; maybeClose(); }, graceMs);
           return;
         }
-        closeInput();
+        if (key && final?.ok && !settled && !inputClosed && !input.signal.aborted && !backgroundShell) park(final.text);
+        else closeInput();
+      };
+      /** #1362: the turn is over at its result, and the process waits for the chat's next turn instead of exiting. Between
+       *  turns it may still deliver this turn's suggestion (#401); any other work of its own means it is no longer where
+       *  the next turn expects it, and it goes (that turn then resumes the session in a new process). */
+      const park = (finalText: string) => {
+        parked = true;
+        let offered = suggested;
+        claude.on = {...idle(), event(event) {
+          if (event.type === 'prompt_suggestion') {
+            const suggestion = text(event.suggestion).trim();
+            if (suggestion && !offered && input.onSuggestion) { offered = true; input.onSuggestion(suggestion); }
+            return;
+          }
+          if (!event.parent_tool_use_id && (event.type === 'assistant' || event.type === 'stream_event' || event.type === 'result' || (event.type === 'system' && event.subtype === 'init'))) dropWarm(claude);
+        }};
+        warm.set(sessionId, claude);
+        claude.idle = setTimeout(() => dropWarm(claude), CLAUDE_WARM_IDLE_MS); claude.idle.unref?.();
+        for (const oldest of warm.values()) { if (warm.size <= CLAUDE_WARM_MAX) break; dropWarm(oldest); }
+        finish({status: 'completed', finalMessage: finalText, dispatchState: 'dispatched', threadId: sessionId, turnId});
       };
       const emitAgent = (run: AgentRun) => input.onEvent(run.launched ? 'item/completed' : 'item/started', {threadId: sessionId, turnId, item: {...run.base, ...(run.background ? {background: true} : {}),
         agentsStates: {[run.childId]: {status: run.state, startedAt: new Date(run.startedAt).toISOString(), ...(run.endedAt ? {endedAt: new Date(run.endedAt).toISOString()} : {}), ...(run.message ? {message: run.message} : {})}},
@@ -316,7 +433,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
       // SIGINT lets the CLI stop its own work; then the whole process group goes, so a tool command it started (which still
       // holds stdout) cannot keep the run open after Stop.
       const abort = () => { killTree(child, 'SIGINT'); killer = setTimeout(() => killTree(child, 'SIGKILL'), options.killGraceMs ?? 3000); };
-      child.on('exit', () => { if (input.signal.aborted) killTree(child, 'SIGKILL'); });
+      claude.on.exit = () => { if (input.signal.aborted) killTree(child, 'SIGKILL'); };
       // #382: Claude Code asks before a tool it will not run on its own (`--permission-prompt-tool=stdio`). The ask goes through the
       // same Project rules, user-process guard and approval cards as every other route, and the answer returns on stdin.
       const reply = (requestId: string, body: Record<string, unknown>) => {
@@ -339,9 +456,8 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         reply(requestId, {subtype: 'success', response: allowed ? {behavior: 'allow', updatedInput: args} : {behavior: 'deny', message: 'The user declined this in Muster.'}});
       };
       if (input.signal.aborted) abort(); else input.signal.addEventListener('abort', abort, {once: true});
-      child.stderr?.setEncoding('utf8');
-      child.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-4096); });
-      jsonLines(child.stdout!, event => {
+      claude.on.stderr = chunk => { stderr = (stderr + chunk).slice(-4096); };
+      claude.on.event = event => {
         const type = event.type;
         // #401: it follows the result it belongs to. Only the last result's suggestion counts (a steer starts another turn).
         if (type === 'prompt_suggestion') {
@@ -365,7 +481,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
           }
           if (!pending) pending = 1;
         }
-        if (type === 'system' && event.subtype === 'init') { accept(); return; }
+        if (type === 'system' && event.subtype === 'init') { if (!event.parent_tool_use_id) observeClaudeMcpStatus(env, event.mcp_servers); accept(); return; }
         accept();
         if (type === 'control_request') { void askPermission(event); return; }
         // #729: Claude Code echoes the message it expanded as a command; nothing else in a replay is new.
@@ -499,9 +615,9 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
             }
           }
         }
-      });
-      child.on('error', error => finish({status: 'failed', finalMessage: '', dispatchState: accepted ? 'dispatched' : 'not-dispatched', ...(accepted ? {threadId: sessionId, turnId} : {}), errorMessage: `Claude Code could not start: ${error.message}`}));
-      child.on('close', code => {
+      };
+      claude.on.error = error => finish({status: 'failed', finalMessage: '', dispatchState: accepted ? 'dispatched' : 'not-dispatched', ...(accepted ? {threadId: sessionId, turnId} : {}), errorMessage: `Claude Code could not start: ${error.message}`});
+      claude.on.close = code => {
         if (lingering.get(sessionId) === child) lingering.delete(sessionId);
         if (lingerTimer) { clearTimeout(lingerTimer); lingerTimer = undefined; }
         // Settled early at its result (#401): what the process does afterwards is no longer the turn's.
@@ -514,8 +630,7 @@ export function claudeCodeAdapter(options: {binary: string; env?: NodeJS.Process
         if (final?.ok && code === 0) return finish({status: 'completed', finalMessage: final.text, dispatchState: 'dispatched', ...identity});
         const reason = (final && !final.ok ? final.text : '') || stderr.trim().split('\n').slice(-3).join(' ') || `Claude Code exited with code ${code}.`;
         finish({status: 'failed', finalMessage: '', dispatchState: accepted ? 'dispatched' : 'not-dispatched', ...identity, errorMessage: reason.replace(/[\x00-\x1f]+/g, ' ').slice(0, 400)});
-      });
-      child.stdin?.on('error', () => {});
+      };
       child.stdin?.write(claudeStdin(input));
       input.onSteerable?.(message => {
         if (inputClosed && !settled && !input.signal.aborted && backgroundShell) return {refused: CLAUDE_BACKGROUND_REFUSAL};

@@ -23,7 +23,7 @@ import type {AgentService} from '../src/main/service-loader.ts';
 
 /** One start of the fake Claude Code: its arguments, the environment a router turn depends on, its folder and the prompt it got. */
 interface Launch {argv: string[]; env: Record<string, string | null>; cwd: string; prompt: string; mcpConfig?: string}
-const ENV_KEYS = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'];
+const ENV_KEYS = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'];
 
 /** A stand-in for the `claude` CLI: records each start, reads the stream-json prompt and answers like Claude Code does. */
 function fakeClaude(log: string): string {
@@ -154,7 +154,7 @@ test('a Workspace router Claude turn with a user tool server runs through Claude
   assert.equal(run!.env.ANTHROPIC_BASE_URL, 'https://router.test', 'Claude Code talks to the router');
   assert.equal(run!.env.ANTHROPIC_AUTH_TOKEN, 'test-token', 'with the route token');
   assert.equal(run!.env.ANTHROPIC_API_KEY, null, 'the machine API key is not passed');
-  for (const key of ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) assert.equal(run!.env[key], 'cc/claude-opus-5-5', `${key} is pinned to the chosen model`);
+  for (const key of ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) assert.equal(run!.env[key], 'cc/claude-opus-5-5', `${key} is pinned to the chosen model`);
   assert.equal(flag(run!.argv, '--model'), 'cc/claude-opus-5-5');
   assert.equal(flag(run!.argv, '--permission-mode'), 'acceptEdits', 'Workspace access');
   assert.ok(Object.keys(JSON.parse(run!.mcpConfig!).mcpServers).includes('projectdb'), 'the user tool server is loaded');

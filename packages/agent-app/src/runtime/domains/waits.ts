@@ -7,12 +7,13 @@
  * - Commands, monitors and pull request watches are rows in `chat_waits`, so after a restart the chat still knows what it
  *   waited on. A command or monitor cannot outlive Muster (the process supervisor marks it lost), so the startup repair
  *   ends it as failed; a pull request watch resumes reading.
- * - `waits.list` reads a chat's list and `waitsChanged` events carry each change, for the future status line under the
- *   composer. The engine draws nothing.
+ * - `waits.list` reads a chat's list and `waitsChanged` events carry each change; the chat's working row shows them
+ *   (#1371). The engine draws nothing itself.
  * - Waking: an entry that finishes or fails, and a sub-agent that asks a question or waits for an approval, leaves a
  *   report. Reports that arrive close together are one wake message, delivered like a delegation's (#1266): steered into
  *   the chat's running turn when the provider takes it, otherwise joined to the wake still waiting in its queue, otherwise
- *   queued. The queue's own rules apply, so a wake waits while the queue is paused after a turn that did not finish. An
+ *   queued. The queue's own rules apply, so a wake waits while the queue is paused after a turn that did not finish. A
+ *   wake's transcript row carries `origin: 'muster-report'` (#1371): it reads as Muster's note and never names the chat. An
  *   approval is never the agent's to give: the wake says only the user can. A stopped entry never wakes the chat. A
  *   chat's sub-agents' results reach it through the delegation domain; command exits keep #472's rules (main decides).
  * - Working: a chat with a non-empty list is working (its snapshot carries `waits`), never idle or done. A command,
@@ -27,7 +28,7 @@
 import { createHash } from 'node:crypto';
 import type { Chat, ChatStatus, Folder } from '../../shared/protocol.ts';
 import {
-  WAIT_BATCH_MS, WAIT_MAX_PR_WATCHES, WAIT_PR_POLL_MS, WAIT_WAKE_BUDGET,
+  MUSTER_REPORT_ORIGIN, WAIT_AGENT_LINES, WAIT_BATCH_MS, WAIT_MAX_PR_WATCHES, WAIT_PR_POLL_MS, WAIT_WAKE_BUDGET,
   type ChatWaits, type WaitChecks, type WaitEntry, type WaitKind, type WaitPullRequest, type WaitState, type WaitsCommands,
 } from '../../shared/domains/waits-protocol.ts';
 import { getPullRequest, listChecks } from '../github.ts';
@@ -240,7 +241,7 @@ export function createWaits(ctx: DomainContext) {
     const head = asks === reports.length ? 'Muster: background work you are waiting on needs an answer. This is a report, not a message from the user.'
       : reports.length === 1 ? 'Muster: background work you were waiting on ended. This is its report, not a message from the user.'
       : `Muster: ${reports.length} things you were waiting on ended or need an answer. These are their reports, not a message from the user.`;
-    const left = list(chatId), tail = left.length ? `Still waiting on: ${left.slice(0, 8).map(entry => `${entry.name} (${entry.kind})`).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}. Muster wakes you again when they end.` : 'Nothing else is running for you.';
+    const left = list(chatId), tail = left.length ? `Still waiting on: ${left.slice(0, 8).map(entry => `${entry.name} (${entry.kind})`).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}. Muster wakes you again when they end.` : WAIT_AGENT_LINES.nothingElse;
     let budget = WAIT_WAKE_BUDGET - head.length - tail.length - 16;
     const parts = reports.map(r => { if (r.text.length <= budget) { budget -= r.text.length; return r.text; } const short = clip(r.text, Math.max(200, budget)); budget -= short.length; return short; });
     return clip([head, parts.join('\n\n'), tail].join('\n\n'), WAIT_WAKE_BUDGET);
@@ -305,6 +306,12 @@ export function createWaits(ctx: DomainContext) {
     if (delivered && status === 'completed') resumeCompleted(db, chatId);
   }
   const offSettled = ctx.hooks.onRunSettled(run => turnSettled(run.chat.id, run.runId, run.status));
+  /** #1371: a wake (and a process exit queued on its own, #472) is Muster's report: its transcript row says so, so it reads
+   *  as a note and never names the chat. */
+  const offSendData = ctx.hooks.addSendData?.((chatId, requestId) => {
+    const ours = requestId.startsWith('process-exit-') || (requestId.startsWith('waitwake-') && !!db.prepare('SELECT 1 AS hit FROM wait_wakes WHERE request_id = ? AND chat_id = ?').get(requestId, chatId));
+    return ours ? { origin: MUSTER_REPORT_ORIGIN } : undefined;
+  });
 
   /** A chat started with delegate_task opened an approval or a question: its parent's next turn hears of it. Only the user
    *  answers an approval; the parent is told so, never asked to grant it. */
@@ -317,8 +324,8 @@ export function createWaits(ctx: DomainContext) {
     const questions = Array.isArray(item.data?.questions) ? (item.data.questions as unknown[]).flatMap(q => isRecord(q) && text(q.question) ? [String(q.question)] : []) : [];
     const what = clip(oneLine(questions.length ? questions.join(' / ') : item.text || (item.kind === 'approval' ? 'an action' : 'a question')), 600);
     const body = item.kind === 'approval'
-      ? `Sub-agent "${r.title}" (${r.child_chat_id}) waits for the user's approval: ${what}. Only the user can approve it, from their Inbox or this chat; you cannot approve it for them. Carry on with other work, or tell the user what it needs.`
-      : `Sub-agent "${r.title}" (${r.child_chat_id}) asks: ${what}. It waits until the user answers in their Inbox or this chat. If you know the answer, tell the user; once it continues you can reach it with message_task.`;
+      ? `Sub-agent "${r.title}" (${r.child_chat_id}) waits for the user's approval: ${what}. ${WAIT_AGENT_LINES.approvalOnlyUser} ${WAIT_AGENT_LINES.approvalCarryOn}`
+      : `Sub-agent "${r.title}" (${r.child_chat_id}) asks: ${what}. It waits until the user answers in their Inbox or this chat. ${WAIT_AGENT_LINES.questionAnswer}`;
     report(r.parent_chat_id, `ask:${itemId}`, body);
     refreshSoon();
   }
@@ -352,7 +359,7 @@ export function createWaits(ctx: DomainContext) {
     const head = `Pull request #${number} "${clip(oneLine(pr.title), 120)}" (+${pr.additions} −${pr.deletions})`;
     if (pr.state !== 'open') { end(rowById(id)!, 'finished', `${head} was ${pr.state}.`); return; }
     if (pr.checks === 'passing') { end(rowById(id)!, 'finished', `${head}: its checks passed.`); return; }
-    if (pr.checks === 'failing') { end(rowById(id)!, 'failed', `${head}: its checks failed. Read the failing checks before you fix them.`); return; }
+    if (pr.checks === 'failing') { end(rowById(id)!, 'failed', `${head}: its checks failed. ${WAIT_AGENT_LINES.failingChecks}`); return; }
     changed(r.chat_id);
   }
   function startPolling(id: string) {
@@ -420,7 +427,7 @@ export function createWaits(ctx: DomainContext) {
       if (!ctx.store.chat(r.chat_id)) { db.prepare('DELETE FROM chat_waits WHERE chat_id = ?').run(r.chat_id); continue; }
       if (r.kind === 'pr-watch') startPolling(r.id);
       else if (r.kind === 'command' || r.kind === 'monitor')
-        end(r, 'failed', `${label(r)} stopped when Muster restarted; it was not started again. Start it again if it is still needed.`);
+        end(r, 'failed', `${label(r)} stopped when Muster restarted; it was not started again. ${WAIT_AGENT_LINES.startAgain}`);
     }
     // A wake dropped before it was sent is offered again; one whose turn a restart cut short reached the transcript.
     for (const wake of db.prepare("SELECT * FROM wait_wakes WHERE state IN ('queued', 'steered')").all() as unknown as Wake[]) {
@@ -477,7 +484,7 @@ export function createWaits(ctx: DomainContext) {
       'waits.watchPullRequest': input => watchPullRequest(input as WaitsCommands['waits.watchPullRequest']['input']),
     },
     dispose() {
-      disposed = true; offEvents?.(); offSettled(); offAttention?.();
+      disposed = true; offEvents?.(); offSettled(); offAttention?.(); offSendData?.();
       for (const timer of flushTimers.values()) clearTimeout(timer);
       flushTimers.clear();
       if (refreshTimer) clearTimeout(refreshTimer);

@@ -165,6 +165,10 @@ Boundaries:
 | [MUS-SPEC-14-1280D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280d) | waits.stop on the build command answers {stopped: 1} and emits waitStop for process:build-1; on the Lint sub-agent it answers {stopped: 1} and the provider was told to stop that child; the list then holds #7 Add search, Docs, Types and health watch; chat.stop on the idle parent stops the other two children and the monitor (waitStop for process:health-1) and empties the list; the parent gets no new turn. | [`#1280 stopping one entry leaves the chat waiting on the rest; Stop on the chat stops every entry and nothing wakes it`](../../../packages/agent-app/tests/waits-1280.test.ts) |
 | [MUS-SPEC-14-1280E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280e) | After its turn completes while a build command is registered, the parent's snapshot carries waits {count: 1, kinds: {command: 1}} and the settle tracker gives no "Finished" notice; when the build fails the parent wakes, its snapshot has no waits, and snapshot.attention lists one "Background work failed" request for it (questionCount 1) until the chat is selected. | [`#1280 a chat with a non-empty wait list is working, not done, and a failed entry reaches the Inbox until the chat is opened`](../../../packages/agent-app/tests/waits-1280.test.ts) |
 | [MUS-SPEC-14-1280F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1280f) | NO_PROMISE_RULE says to register what a turn waits on so Muster wakes it, names delegate_task, run_background (monitor: true) and watch_pull_request, says the next turn starts with the result, and keeps waiting inside the turn with a tool call for what cannot be registered; it no longer forbids ending a turn while waiting; it is in agent mode only; a turn that ends "I'll report back when it finishes" still classifies as advanced, not completed. | [`#1280 agent mode tells the agent to register what it waits on, or wait in the turn when it cannot; a promise nothing keeps is still not a finished run`](../../../packages/agent-app/tests/waits-1280.test.ts) |
+| [MUS-SPEC-14-1371A](14-agents-skills-plugins-and-automations.md#mus-spec-14-1371a) | A chat still named "New chat" is woken by a finished command: its transcript row carries origin muster-report and starts "Muster: background work you were waiting on ended."; the title stays "New chat" during and after the wake turn and titleSource stays default; the user's next message names the chat; a failed command steered into that running turn is also a muster-report row (origins read muster-report, user, muster-report) and the name is unchanged. | [`#1371 a wake is sent as Muster's report, queued or steered, and never names the chat`](../../../packages/agent-app/tests/waits-1371.test.ts) |
+| [MUS-SPEC-14-1371B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1371b) | With waits {count: 1} and waits.list giving "sleep 45" started 23 s ago, the chat's one working row reads "Waiting on sleep 45" and "· 0:23" (to 0:25), and the timer moves a second later; the chat's sidebar row has the running status dot labelled Working and data-running, a finished chat keeps completed and no data-running, and the chat header says Working. | [`#1371 after its turn, a chat waiting on a background command shows "Waiting on sleep 45" with a timer, the working spinner, and counts as working`](../../../packages/agent-app/tests/waits-1371-dom.tsx) |
+| [MUS-SPEC-14-1371C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1371c) | A user row with origin muster-report renders as a role=note row headed "Background work ended" (with no "Muster" prefix), outside any user row; its fenced output is a code block reading "done" with no literal fences; the "not a message from the user" line and the instructions for the agent ("Continue the task from here…", "Nothing else is running for you.") are not shown; only the exit line and the output label remain as text; the stored row and the agent's text keep every line; the only user bubble is the user's own message. | [`#1371 the wake report reads as Muster's note on the left with its markdown, never as the user's bubble`](../../../packages/agent-app/tests/waits-1371-dom.tsx) |
+| [MUS-SPEC-14-1371D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1371d) | Every instruction for the agent is dropped by its exact wording, and what ended, its exit code and its output stay. The output block is shown as printed. The text sent to the agent still tells it to continue. | [`#1371 the rendered note drops every line meant for the agent, and keeps what ended, its exit code and its output`](../../../packages/agent-app/tests/waits-1371.test.ts) |
 | [MUS-SPEC-14-147A](14-agents-skills-plugins-and-automations.md#mus-spec-14-147a) | Every server in the CLI’s config is the relay script in `~/.muster-remote` on the host with the forwarded port. | [`Muster’s tools reach the CLI on the host through the reverse-forwarded relay`](../../../packages/agent-app/tests/ssh-agents-147.test.ts) |
 | [MUS-SPEC-14-117A](14-agents-skills-plugins-and-automations.md#mus-spec-14-117a) | The provider receives the current bearer only in secret overrides. The grant stays out of settings and is removed on revoke. | [`HTTP MCP signs in with PKCE, renews while idle and revokes`](../../../packages/agent-app/tests/mcp-client.test.ts) |
 | [MUS-SPEC-14-117B](14-agents-skills-plugins-and-automations.md#mus-spec-14-117b) | Neither case opens the browser or accepts a grant. | [`MCP OAuth rejects mismatched metadata and insecure destinations before sign-in`](../../../packages/agent-app/tests/mcp-client.test.ts) |
@@ -228,6 +232,8 @@ Boundaries:
 | [MUS-SPEC-14-1338B](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338b) | 429, 5xx, timeouts and lost connections retry with a doubling backoff up to 8 attempts and log ids only; 401, 422, permission refusals and requested changes block; a spent allowance waits a day. | [`#1338 temporary provider and code host errors retry with backoff; only refusals block`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 | [MUS-SPEC-14-1338C](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338c) | No merge call without the owner's approval of the same head; the model review stays the first gate; only the admin opt-out merges without a person. | [`#1338 nothing merges to the default branch without a person unless an admin opts the rule out`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 | [MUS-SPEC-14-1338D](14-agents-skills-plugins-and-automations.md#mus-spec-14-1338d) | The owner's Inbox card shows the merge with the pull request link, checks and review; approve records owner and head and queues the job; others see nothing; decline stops without merging. | [`#1338 the merge request reaches the rule owner on the existing Inbox approval card`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-14-1362E](14-agents-skills-plugins-and-automations.md#mus-spec-14-1362e) | A sub-agent that names `fable` on a router chat does not fail, and every request the router gets is for the chat's model. | [`#1362 a sub-agent that names another model runs on the chat's router model`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
+| [MUS-SPEC-14-1362F](14-agents-skills-plugins-and-automations.md#mus-spec-14-1362f) | On the sign-in row with a model id chosen, the sub-agent runs on that id and every request uses it; on a family alias no other name is pinned. | [`#1362 on the Claude Code sign-in row, a chosen model id also runs sub-agents, and a family alias is left to Claude Code`](../../../packages/agent-app/tests/claude-mcp-startup-1362.test.ts) |
 
 <a id="mus-spec-14-1031a"></a>
 #### MUS-SPEC-14-1031A: host refusal returns an inbox event to pending for a later drain
@@ -1628,6 +1634,52 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Known gaps: Whether a given model follows the instruction is not measured here.
 - Evidence: UNVERIFIED
 
+### Background waits look busy and their reports read as Muster's (#1371)
+
+<a id="mus-spec-14-1371a"></a>
+#### MUS-SPEC-14-1371A: A wake is Muster's report and never names the chat
+
+- Precondition: A chat nobody renamed ("New chat") with a background command registered in its wait list, on a fake provider.
+- Action: The command finishes and wakes the chat; then the user sends a message, and a second command fails while that turn runs.
+- Expected result: The wake's transcript row carries `origin: 'muster-report'`. The chat keeps the name "New chat" while the wake's turn runs and after it, and can still be named by the user's first message. The user's message names the chat. The failed command's report is steered into the running turn and its row is also a muster-report row; the name does not change.
+- Test: `packages/agent-app/tests/waits-1371.test.ts::#1371 a wake is sent as Muster's report, queued or steered, and never names the chat`
+- Environment: Node test runner; the real agent service with a fake provider; a temporary data folder.
+- Known gaps: Main's process exit handler is stood in for by `waits.settle` calls with the same request ids main uses.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1371b"></a>
+#### MUS-SPEC-14-1371B: A chat waiting on background work shows what it waits on, with a timer and the working spinner
+
+- Precondition: A chat whose turn completed, whose snapshot carries waits for one command, and whose wait list holds "sleep 45" started 23 seconds ago; a second chat that finished.
+- Action: Open the waiting chat with the sidebar shown.
+- Expected result: The transcript's working row reads "Waiting on sleep 45 · 0:23" and the timer counts up. The sidebar row shows the working spinner (Working) and counts as working; the finished chat does not. The chat header says Working.
+- Test: `packages/agent-app/tests/waits-1371-dom.tsx::#1371 after its turn, a chat waiting on a background command shows "Waiting on sleep 45" with a timer, the working spinner, and counts as working`
+- Environment: Renderer DOM suite (linkedom) with the real Sidebar and ChatView and a stubbed bridge.
+- Known gaps: The shimmer animation and the spinner's motion are CSS and not checked here; the before and after screenshots show them.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1371c"></a>
+#### MUS-SPEC-14-1371C: A wake report reads as Muster's note with its markdown, not as the user's bubble
+
+- Precondition: A transcript with the user's message, a wake row with origin muster-report holding a fenced output block, and the agent's reply.
+- Action: Render the transcript.
+- Expected result: The wake is a note on the left headed "Background work ended" (with no "Muster" prefix), with its markdown rendered (the output is a code block, with no literal fences) and without any line meant for the agent: the line that says it is not the user's message, and every instruction ("Continue the task from here…", "Nothing else is running for you.", what it still waits on, how to follow up with a sub-agent or approval, reading failing checks, starting a lost command again). Only the heading, what ended, its exit code and its output stay. The stored transcript text and the text sent to the agent keep every line, and older rows render the same way. It is not a user bubble; the user's own message still is.
+- Test: `packages/agent-app/tests/waits-1371-dom.tsx::#1371 the wake report reads as Muster's note on the left with its markdown, never as the user's bubble`
+- Environment: Renderer DOM suite (linkedom) with the real Timeline.
+- Known gaps: The note's exact look is CSS; the before and after screenshots show it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1371d"></a>
+#### MUS-SPEC-14-1371D: A wake note drops every instruction meant for the agent, in every kind of report
+
+- Precondition: Reports as the runtime composes them: a process exit (its output containing a line that reads like an instruction), several waits with what the chat still waits on and a failed pull request watch, a sub-agent's approval and question, a command lost to a restart, and a delegated chat's report.
+- Action: Build the note's heading and body from each report.
+- Expected result: Every instruction for the agent is dropped by its exact wording, and what ended, its exit code and its output stay. The output block is shown as printed. The text sent to the agent still tells it to continue.
+- Test: `packages/agent-app/tests/waits-1371.test.ts::#1371 the rendered note drops every line meant for the agent, and keeps what ended, its exit code and its output`
+- Environment: Unit test of the shared note builder and the process exit text.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
+
 ### Muster tools for agents on an SSH host (#147)
 
 <a id="mus-spec-14-147a"></a>
@@ -2602,4 +2654,28 @@ An agent can hand a task to a child chat on any provider and model the user has 
 - Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 the merge request reaches the rule owner on the existing Inbox approval card`
 - Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/automatic_order_jobs.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network. The card half renders FlowApprovals in linkedom.
 - Known gaps: The mobile Inbox does not show Flow approval cards yet.
+- Evidence: UNVERIFIED
+
+### Sub-agents run on the chat's model (#1362)
+
+<a id="mus-spec-14-1362e"></a>
+#### MUS-SPEC-14-1362E: A sub-agent on a router chat uses the chat's model
+
+- Precondition: A chat on a router model through Claude Code. The router refuses any other model with a 400.
+- Action: The model starts a sub-agent with the Agent tool and names the `fable` model for it.
+- Expected result: The sub-agent does not fail, and every request the router gets is for the chat's model. Before, the sub-agent asked for a Claude id the router does not have and failed with a 400.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 a sub-agent that names another model runs on the chat's router model`
+- Environment: Node test runner; real Claude Code adapter with the router lane's environment; a stand-in `claude` that resolves a sub-agent's model the way Claude Code 2.1.358 does; a fake router on 127.0.0.1. `MUSTER_TEST_CLAUDE_BIN` runs it against the real Claude Code CLI.
+- Known gaps: Claude Code still logs `unrecognized_model` for the session title request; that request goes to the chat's model and succeeds. Web search's own model is not pinned. The test drives the adapter, not the whole agent service.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-14-1362f"></a>
+#### MUS-SPEC-14-1362F: On the Claude Code sign-in row, a chosen model id also runs sub-agents
+
+- Precondition: The Claude Code sign-in row, with the user's environment pointing Claude Code at a gateway that has only the chosen model id.
+- Action: Start a sub-agent that names `fable`. Then send a turn on the `opus` family alias.
+- Expected result: With the model id chosen, the sub-agent does not fail and every request is for that id. On the alias, Claude Code gets `--model opus` and no other model name is pinned, so it resolves the alias itself.
+- Test: `packages/agent-app/tests/claude-mcp-startup-1362.test.ts::#1362 on the Claude Code sign-in row, a chosen model id also runs sub-agents, and a family alias is left to Claude Code`
+- Environment: Node test runner; as for MUS-SPEC-14-1362E, without the router lane's environment.
+- Known gaps: A pin the user set in their own environment is kept. On a family alias, a sub-agent can still ask for a model the account does not have.
 - Evidence: UNVERIFIED

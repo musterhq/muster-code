@@ -1,0 +1,4 @@
+/* #1371: a note from Muster in the transcript (a background result): left-aligned, at a notice's weight. */
+.muster-report { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.muster-report-head { display: flex; align-items: center; gap: 6px; text-align: left; }
+.muster-report-body { color: var(--text-dim); font-size: var(--fs-13); }

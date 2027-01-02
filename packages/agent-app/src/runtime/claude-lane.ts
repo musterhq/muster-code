@@ -22,6 +22,7 @@ import {DEVICE_MCP, DEVICE_NOTE} from '../shared/device-protocol.ts';
 import {ClaudeConversationMemory, claudeMessagesAdapter} from './adapters/claude-messages.ts';
 import {sseEvents} from './adapters/shared.ts';
 import type {RunnableAdapter} from './adapters/types.ts';
+import {claudeCodeModelPins} from './adapters/claude-models.ts';
 
 export const CLAUDE_MODEL_ID = /^(?:cc\/claude-|claude\/claude-|claude-)/;
 const GPT_MODEL_ID = /^(?:gpt-|chatgpt-|o[1-9]|codex\/|openai\/)/i;
@@ -101,7 +102,8 @@ export function claudeCodeRouterEnv(endpoint: string, headers: Record<string, st
     else if (!/[\r\n]/.test(name + value)) extra.push(`${name}: ${value}`);
   }
   if (extra.length) env.ANTHROPIC_CUSTOM_HEADERS = extra.join('\n');
-  for (const key of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) env[key] = model;
+  // #1362: every alias, sub-agent and side query runs on the chosen model.
+  Object.assign(env, claudeCodeModelPins(model));
   if (window !== undefined && Number.isFinite(window) && window > 0 && !claudeCodeKnowsModel(model)) {
     const tokens = Math.floor(window), compact = Math.min(tokens, CLAUDE_CODE_COMPACT_WINDOW_CAP);
     env.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(tokens);
