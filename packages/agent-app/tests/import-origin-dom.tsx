@@ -1,4 +1,4 @@
-/** Imported-chat note (#95): the session's own model and provider are shown as plain text. Run with scripts/test-renderer.mjs. */
+/** Imported-chat header chip (#95, #1358): short visible text; the session's own model and provider are in its tooltip. Run with scripts/test-renderer.mjs. */
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -19,12 +19,14 @@ const note=()=>document.querySelector('[data-testid="import-origin"]');
 await check('the imported chat note shows the session model and provider read-only',async()=>{
   root.render(<ImportOrigin data={{kind:'imported',source:'codex',importedAt:new Date().toISOString(),model:'gpt-6-codex',provider:'openai'}}/>);await delay(20);
   assert.ok(note(),'the note renders');
-  const text=note()!.textContent??'';
-  assert.ok(text.includes('gpt-6-codex'),'the session model is named');
-  assert.ok(text.includes('openai'),'the session provider is named');
+  const details=note()!.getAttribute('aria-label')??'';
+  assert.equal(note()!.getAttribute('title'),details,'the tooltip holds the same details');
+  assert.ok(details.includes('gpt-6-codex'),'the session model is named');
+  assert.ok(details.includes('openai'),'the session provider is named');
+  assert.equal((note()!.textContent??'').trim(),'From Codex','the header chip itself stays short (#1358)');
   assert.equal(note()!.querySelectorAll('button,input,select,textarea,[role="combobox"],[role="menu"],[role="button"]').length,0,'nothing in the note changes the model');
   root.render(<ImportOrigin data={{kind:'imported',source:'chatgpt',importedAt:new Date().toISOString()}}/>);await delay(20);
   assert.ok(note(),'a note without a model still renders');
-  assert.ok(!/gpt|openai|model/i.test((note()!.textContent??'').replace(/ChatGPT/g,'')),'no model text when the session named none');
+  assert.ok(!/gpt|openai|\bran\b/i.test((note()!.getAttribute('aria-label')??'').replace(/ChatGPT/g,'')),'no model text when the session named none');
 });
 root.unmount();assert.deepEqual(errors,[]);

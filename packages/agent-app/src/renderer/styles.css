@@ -986,6 +986,7 @@ textarea:focus-visible {
 .chat-head-title { font-weight: 600; font-size: var(--fs-14); letter-spacing: -.01em; color: var(--text-strong); flex: 1; }
 .chat-head > .status-dot:is(.status-idle, .status-completed) { display: none; }
 .chat-head .chat-head-folder { margin-left: 3px; color: var(--text-dim); }
+.chat-head .chat-head-origin { display:inline-flex; align-items:center; gap:5px; min-width:0; flex:0 1 auto; max-width:24%; color:var(--text-faint); font-size:var(--font-caption); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .chat-head-meta { display: flex; max-width: 34%; margin-left: 8px; font-size: var(--fs-11); }
 .chat-head-meta .chat-folder-context { overflow: hidden; text-overflow: ellipsis; }
 .timeline { padding-top: 12px; }
