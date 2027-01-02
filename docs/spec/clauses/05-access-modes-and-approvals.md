@@ -43,6 +43,10 @@ Boundaries:
 | [MUS-SPEC-05-1275A](05-access-modes-and-approvals.md#mus-spec-05-1275a) | After Full access is narrowed to Read only mid-turn, the next write_file and run_command are refused with a tool error saying access was narrowed and nothing is written or run; reads still work; narrowed to Workspace, an edit is admitted and a command is refused. | [`HTTP tools: a turn dispatched with Full access loses writes and commands at its next call once access is narrowed`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275C](05-access-modes-and-approvals.md#mus-spec-05-1275c) | A Full access turn accepts a command; after narrowing to Read only its next command and file change are declined; after narrowing to Workspace the next command shows an approval card instead of being accepted. | [`approval gate: narrowing Full access mid-turn declines the next command, and narrowing to Workspace routes it to a card`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
 | [MUS-SPEC-05-1275E](05-access-modes-and-approvals.md#mus-spec-05-1275e) | Changing access three times during a run with background work never stops the run or releases the provider session, and the run completes. | [`changing access mid-turn never ends the turn or its background work`](../../../packages/agent-app/tests/access-narrowing-h5.test.ts) |
+| [MUS-SPEC-05-1366A](05-access-modes-and-approvals.md#mus-spec-05-1366a) | After a quit and a start, approving the restored card continues the chat; the agent's identical re-ask is answered from the grant, the command runs once, the chat keeps one card (approved), and a later identical request raises a new card. | [`#1366 approving a restored card runs the command once, with no second card`](../../../packages/agent-app/tests/restored-approval-grant-1366.test.ts) |
+| [MUS-SPEC-05-1366B](05-access-modes-and-approvals.md#mus-spec-05-1366b) | After a quit and a start, the restored card's chat shows Needs input (the header and sidebar status), has no error banner and no notice, its tool row is still running and blocked on the card, one live request counts; once the card is answered the old row stops running. | [`#1366 while a restored card waits, the chat reads only as needing the person`](../../../packages/agent-app/tests/restored-approval-grant-1366.test.ts) |
+| [MUS-SPEC-05-1366C](05-access-modes-and-approvals.md#mus-spec-05-1366c) | While the carry-on turn after the approval runs, and after it, the chat keeps the title from the person's own message. | [`#1366 the carry-on message after a restored approval does not rename the chat`](../../../packages/agent-app/tests/restored-approval-grant-1366.test.ts) |
+| [MUS-SPEC-05-1366D](05-access-modes-and-approvals.md#mus-spec-05-1366d) | After a crash and a start, the chat shows Needs input with no banner or notice and the row waits on the card; approving it runs the command once with no second card. | [`#1366 after a crash, a restored card also reads only as needing the person, and approving it runs the command once`](../../../packages/agent-app/tests/restored-approval-grant-1366.test.ts) |
 | [MUS-SPEC-05-1316A](05-access-modes-and-approvals.md#mus-spec-05-1316a) | The card keeps its request, the run that asked and its deadline. After the restart it is pending on the same deadline and counts as one live request, and nothing ran meanwhile. Approving it continues the chat once with a message naming the approved command; no second card is raised, the same answer again is applied once and a different one is refused, and a second restart continues nothing. | [`a chat approval pending at a quit is the same live card after the start, and approving it continues the chat once`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 | [MUS-SPEC-05-1316B](05-access-modes-and-approvals.md#mus-spec-05-1316b) | After a crash (nothing disposed) the card is pending and live. Denying it sends the agent one message saying the named command was declined; because the unconfirmed attempt was the one waiting on this card, the chat continues and says so. The crashed provider request is never answered as approved. | [`after a crash mid-approval the card is restored, and denying it tells the agent it was declined`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
 | [MUS-SPEC-05-1316C](05-access-modes-and-approvals.md#mus-spec-05-1316c) | A restored card past its deadline expires: a late approve is refused, no turn starts and it is no longer a live request. The next message the person sends carries one note naming the expired command as not approved and not done; the message after it does not repeat it. A card that lapsed while Muster was closed comes back expired at the start and is told the same way. | [`a restored card lapses as expired, nothing is approved or re-asked, and the agent is told with the next message`](../../../packages/agent-app/tests/durable-approvals-1316.test.ts) |
@@ -407,6 +411,52 @@ When the user changes access mid-turn, the new access applies from the turn's ne
 - Environment: Local test harness: the real service on a scratch data directory, closed (or abandoned, for a crash) and opened again on the same directory; a scripted provider; no accounts, network or model.
 - Known gaps: The records are seeded directly in the store rather than raised by a live delegated run. A provider background sub-agent that asks after its turn ended is restored the same way (it is marked `background`), but that path was not exercised here.
 - Evidence: local; cd packages/agent-app && node --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/durable-approvals-1316.test.ts; exit 0; 4 passed, 0 failed, 0 skipped; commit ebe1033e4ae018127a98044886a45a10f5a8027b
+
+### A restored approval grants its one request (#1366)
+
+<a id="mus-spec-05-1366a"></a>
+#### MUS-SPEC-05-1366A: Approving a card restored after a restart runs the command once, with no second card
+
+- Precondition: A chat on a CLI route waits on a card to run `python3 -m pytest -q`. Muster quits and starts again; the card is raised again.
+- Action: Approve the restored card. The chat continues, and the agent asks to run the same command again (its old request ended with the old process). Later, the person asks for it once more.
+- Expected result: The re-ask, same kind, same command and same folder, is answered at once from the approval, so the command runs once and the chat has one card, approved. The grant is used up: the later identical request raises a new card and waits for the person.
+- Test: `packages/agent-app/tests/restored-approval-grant-1366.test.ts::#1366 approving a restored card runs the command once, with no second card`
+- Environment: Node test runner; the real agent service on a scratch data directory, closed (or dropped, for a crash) and opened again; a scripted provider on an in-process CLI route that asks again when its chat continues, as a CLI agent does. No model or provider CLI is called.
+- Known gaps: The grant lives in memory for the approval window (ATTENTION_WINDOW_MS). If Muster restarts again before the agent asks, the re-ask raises a new card.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1366b"></a>
+#### MUS-SPEC-05-1366B: While a restored card waits, the chat reads only as needing the person
+
+- Precondition: As in MUS-SPEC-05-1366A, after the quit and the start, with the card not yet answered.
+- Action: Read the chat, its status as the header and sidebar show it, and its timeline. Then decline the card.
+- Expected result: The status is Needs input, not Interrupted. There is no "Muster quit" or "Muster closed" banner or notice. The tool row is still waiting on the card, not Stopped. One live request counts, for Needs you. Once the card is answered, the old row no longer runs.
+- Test: `packages/agent-app/tests/restored-approval-grant-1366.test.ts::#1366 while a restored card waits, the chat reads only as needing the person`
+- Environment: Node test runner; the real agent service on a scratch data directory, closed (or dropped, for a crash) and opened again; a scripted provider on an in-process CLI route that asks again when its chat continues, as a CLI agent does. No model or provider CLI is called.
+- Known gaps: The status is read through the same displayStatus function the header and sidebar use, not from a rendered screen.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1366d"></a>
+#### MUS-SPEC-05-1366D: After a crash, a restored card reads the same way and its approval runs the command once
+
+- Precondition: As in MUS-SPEC-05-1366A, but Muster is killed instead of quitting.
+- Action: Start again, read the chat, then approve the card.
+- Expected result: As in MUS-SPEC-05-1366B: Needs input, no banner or notice, and the row waits on the card. Approving it runs the command once, with no second card.
+- Test: `packages/agent-app/tests/restored-approval-grant-1366.test.ts::#1366 after a crash, a restored card also reads only as needing the person, and approving it runs the command once`
+- Environment: Node test runner; the real agent service on a scratch data directory, closed (or dropped, for a crash) and opened again; a scripted provider on an in-process CLI route that asks again when its chat continues, as a CLI agent does. No model or provider CLI is called.
+- Known gaps: As in MUS-SPEC-05-1366B.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-05-1366c"></a>
+#### MUS-SPEC-05-1366C: The carry-on message after a restored approval does not rename the chat
+
+- Precondition: As in MUS-SPEC-05-1366A, in a chat whose first turn never finished, so it still has its provisional title from the person's message.
+- Action: Approve the restored card, and read the title while the carry-on turn runs and after it.
+- Expected result: The title stays the one from the person's own message. It is never taken from Muster's carry-on message ("Muster restarted while you were waiting for approval of …").
+- Test: `packages/agent-app/tests/restored-approval-grant-1366.test.ts::#1366 the carry-on message after a restored approval does not rename the chat`
+- Environment: Node test runner; the real agent service on a scratch data directory, closed (or dropped, for a crash) and opened again; a scripted provider on an in-process CLI route that asks again when its chat continues, as a CLI agent does. No model or provider CLI is called.
+- Known gaps: None known.
+- Evidence: UNVERIFIED
 
 ### Widening access mid-turn (#1318)
 

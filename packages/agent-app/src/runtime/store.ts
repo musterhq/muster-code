@@ -981,8 +981,8 @@ export class AgentStore {
       options.within?.();
       const sets: Record<string, unknown> = { status: 'running', ...(options.preserveDraft ? {} : {draft:''}), error: null, providerTurnId: null, recovery: null };
       // Provisional name while the first turn runs; settleTitle() makes it final. Renamed chats keep their name, even 'New chat'.
-      // #1371: Muster's own report (a wake) never names the chat.
-      if (chat.titleSource === 'default' && !isMusterReport(options.userData)) { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
+      // #1366, #1371: Muster's own messages (a carry-on after a restored approval, a wake report) are not the person's words, so they never name the chat.
+      if (chat.titleSource === 'default' && !options.userData?.approvalAnswer && !isMusterReport(options.userData)) { const title = generateChatTitle(redactKnownSecrets(text)); if (title) sets.title = title; }
       this.updateChatRaw(chatId, sets);
       this.bumpVersion();
       return { runId, replay: false };
@@ -1136,12 +1136,16 @@ export class AgentStore {
   /** Crash recovery: any chat still running/stopping was orphaned by a dead process.
    *  `isLocalRoute` names routes that run inside Muster (their work died with the process): those are plainly interrupted,
    *  never "recovery needed", because there is nothing at a provider to ask. */
-  recoverOrphanedRuns(isLocalRoute: (chat: Chat) => boolean = () => false): string[] {
+  /** `waitsOnCard` (#1366): the chat's run was waiting on an approval that is raised again after this start. A local run in that
+   *  state did nothing more, so its chat is not told it was cut off: the card is what it waits on. */
+  recoverOrphanedRuns(isLocalRoute: (chat: Chat) => boolean = () => false, waitsOnCard: (chatId: string) => boolean = () => false): string[] {
     return this.tx(() => {
       const rows = this.db.prepare("SELECT id FROM chats WHERE status IN ('running', 'stopping')").all() as unknown as { id: string }[];
       for (const { id } of rows) {
         const chat = this.chat(id);
-        if (chat && isLocalRoute(chat)) {
+        if (chat && isLocalRoute(chat) && waitsOnCard(id)) {
+          this.updateChatRaw(id, { status: 'interrupted', error: null, recovery: null });
+        } else if (chat && isLocalRoute(chat)) {
           const reason = 'Muster closed while this was running. Nothing is still running; check the folder for partial changes, then send a new message.';
           this.updateChatRaw(id, { status: 'interrupted', error: reason, recovery: null });
           this.appendItem(id, 'notice', reason, 'interrupted', {kind: 'local-interrupted'});
