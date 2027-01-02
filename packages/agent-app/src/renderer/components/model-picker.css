@@ -58,3 +58,43 @@
 @media (prefers-reduced-motion: reduce) { .model-picker-routes > svg, .model-picker-switch, .model-picker-switch span { transition: none; } }
 
 .model-picker-limit { color: var(--warn); }
+
+/* ---- Design 2027-01: logos per row, hint line, router treatments, effort column ---- */
+.model-picker-section { display: flex; align-items: center; gap: 6px; padding: 10px 14px 4px; color: var(--text-faint); font-size: var(--fs-11); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.model-picker-section > svg, .model-picker-section > .plugin-icon { flex: none; opacity: .8; }
+.model-picker-section-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.model-picker-router-tag { flex: none; margin-left: auto; padding: 1px 6px; border-radius: var(--radius-full); background: var(--bg-hover); color: var(--text-dim); font-size: var(--fs-11); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.model-picker-row > button[role='option'] { gap: 10px; height: 32px; padding: 0 10px; }
+.model-picker-row > button[role='option'].has-via { height: 40px; }
+.model-picker-row > button[role='option'][aria-selected='true'] { background: var(--menu-hover); }
+.model-picker-label { display: flex; flex: 1 1 auto; align-items: baseline; gap: 8px; min-width: 0; }
+.has-via .model-picker-label { flex-direction: column; align-items: flex-start; gap: 1px; }
+.model-picker-name { flex: 0 1 auto; font-weight: 500; }
+.model-picker-hint, .model-picker-via { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-faint); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-via { font-size: var(--fs-11); }
+.model-picker-check { width: 16px; color: var(--accent); }
+.model-mark { position: relative; display: inline-grid; flex: none; place-items: center; color: var(--text-dim); }
+.model-mark.is-claude { color: var(--brand-claude); }
+.model-mark.is-openai { color: var(--text); }
+.model-mark.is-gemini { color: var(--brand-gemini); }
+.model-mark.is-deepseek { color: var(--brand-deepseek); }
+.model-mark-badge { position: absolute; right: -4px; bottom: -3px; display: inline-grid; place-items: center; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 1.5px var(--bg-raised, var(--bg)); }
+/* Effort: its own column, like T3, but with bars and a one-line hint per level. */
+.model-picker.has-effort .model-picker-pane { border-right: 1px solid var(--hairline); }
+.model-picker-effort { display: flex; flex: none; flex-direction: column; width: 184px; padding: 0; border-top: 0; }
+.model-picker-effort-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--hairline); }
+.model-picker-effort-title { margin: 0; color: var(--text-faint); font-size: var(--fs-12); }
+.model-picker-effort-model { overflow: hidden; color: var(--text-dim); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-levels { display: grid; gap: 2px; padding: 6px; }
+.model-picker-levels button { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: var(--radius-8); color: var(--text-dim); text-align: left; }
+.model-picker-levels button:hover { background: var(--menu-hover); color: var(--text); }
+.model-picker-levels button[aria-checked='true'] { background: var(--menu-hover); color: var(--text); }
+.model-picker-levels button > svg:last-child { margin-left: auto; color: var(--accent); }
+.model-picker-level-text { display: grid; gap: 1px; font-size: var(--fs-13); line-height: 1.2; }
+.model-picker-level-text small { color: var(--text-faint); font-size: var(--fs-11); }
+.model-picker-effort-keys { margin: auto 12px 10px; color: var(--text-faint); font-size: var(--fs-11); }
+.model-picker-effort-keys kbd { display: inline-grid; place-items: center; min-width: 16px; height: 16px; margin-right: 2px; padding: 0 3px; border-radius: var(--radius-4); background: var(--bg-hover); font: inherit; font-size: var(--fs-10); }
+.effort-bars rect { fill: currentColor; opacity: .28; }
+.effort-bars rect.is-lit { opacity: 1; }
+.model-picker-levels button[aria-checked='true'] .effort-bars { color: var(--accent); }
+.model-mark.is-router-own { color: var(--text-faint); }

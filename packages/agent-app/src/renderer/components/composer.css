@@ -217,7 +217,7 @@ div.composer .composer-send:not(:disabled):active,div.composer .composer-stop:no
 .composer-access-scope { margin: -6px 0 16px; color: var(--text-dim); font-size: var(--fs-12); line-height: 1.45; }
 
 /* Model picker (B5). */
-.composer-model-popover { right: -1px; display: flex; width: min(360px, 100cqw); max-height: min(420px, 60vh); padding: 0; overflow: hidden; }
+.composer-model-popover { right: -1px; display: flex; width: min(560px, 100cqw); max-height: min(420px, 60vh); padding: 0; overflow: hidden; }
 /* With a provider rail the height stays put across tabs, so the search box never jumps under the pointer. */
 .composer-model-popover:has(.model-picker.has-rail) { height: min(420px, 60vh); }
 /* #920: the Fast row adds about 90px, so the model list keeps its room. */
@@ -410,3 +410,9 @@ div.composer .composer-error { padding: 0 16px 10px; color: var(--danger); font-
 .steer-notice span { min-width:0; flex:1 1 180px; overflow-wrap:anywhere; }
 .steer-notice button { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 9px; color:var(--text); background:var(--menu-bg); border-radius: var(--radius-full); }
 .steer-notice button:hover { background:var(--menu-hover); }
+
+/* Design 2027-01: the closed chip — vendor mark, name, effort bars. */
+.composer-model-button { gap: 6px; padding: 0 8px; }
+.composer-model-button .model-mark { width: 14px; height: 14px; }
+.composer-model-button .effort-bars { flex: none; color: var(--text-dim); }
+.composer-model-button .composer-effort-label { color: var(--text-faint); font-size: var(--fs-13); }

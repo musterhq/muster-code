@@ -89,6 +89,8 @@
   --violet: #a8abea;
   --pink: #df8fc1;
   --media-bg: #0b0c0c;
+  /* Design 2027-01: vendor marks in the model picker and sub-agent rows keep their brand hue in every theme. */
+  --brand-claude: #d97757; --brand-gemini: #8ab4f8; --brand-deepseek: #6f8cff;
   /* #363 device frames: physical device finishes, the same in every theme (a device does not change colour with the app). */
   --device-body: var(--text-faint);
   --device-frame-dark: #1c1d20;

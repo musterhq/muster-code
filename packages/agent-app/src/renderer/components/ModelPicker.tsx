@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, Cpu, Image as ImageIcon, Search, Star } from 'lucide-react';
+import { Check, ChevronRight, Cpu, Search, Star } from 'lucide-react';
 import type { ProviderInfo, ReasoningEffort } from '../../shared/protocol';
 import { applyVisibility } from '../../shared/model-catalog';
-import { ALL_TAB, FAVORITES_TAB, favoriteKey, initialPickerTab, pickerBadges, pickerModels, pickerSections, type PickerModel, type PickerSelection } from '../../shared/model-picker';
+import { ALL_TAB, FAVORITES_TAB, favoriteKey, initialPickerTab, pickerModels, pickerSections, type PickerModel, type PickerSelection } from '../../shared/model-picker';
 import { useModelPolicy } from '../modelPolicy';
 import { EFFORT_LABELS } from './composerMenus';
 import { ProviderLogo } from './ProviderLogo';
+import { cleanProviderName, EffortBars, EFFORT_HINTS, isRouterProvider, ModelMark, modelVendor } from './modelVendor';
 import { Tip } from './Tooltip';
 import './model-picker.css';
 import {exhaustedUsage, reportsUsage, useSharedProviderUsage} from './ProviderUsage';
@@ -94,6 +95,16 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
   // A tab whose provider went away (or favorites emptied) falls back to All instead of an empty list.
   const activeTab = !showRail ? ALL_TAB : tab === FAVORITES_TAB ? (favoriteCount ? tab : ALL_TAB) : tab === ALL_TAB || railProviders.some(provider => provider.id === tab) ? tab : ALL_TAB;
   const sections = useMemo(() => pickerSections(shown, providers, { tab: activeTab, query, favorites, selected }), [shown, providers, activeTab, query, favorites, selected?.providerId, selected?.model]);
+  const routerStyle = (typeof window !== 'undefined' && window.localStorage.getItem('muster.design.router-style')) || 'c';
+  const providerById = useMemo(() => new Map(providers.map(provider => [provider.id, provider])), [providers]);
+  const routers = useMemo(() => new Set(providers.filter(isRouterProvider).map(provider => provider.id)), [providers]);
+  const hintOf = (model: PickerModel): string => {
+    const own = routers.has(model.providerId) && !model.id.includes('/') || /^auto\//i.test(model.id);
+    const parts = [own ? (/^auto/i.test(model.id) ? 'Auto route' : 'Router agent') : ''];
+    if (typeof model.contextWindow === 'number' && model.contextWindow > 0) parts.push(`${model.contextWindow >= 1e6 ? `${model.contextWindow / 1e6}M` : `${Math.round(model.contextWindow / 1000)}K`} context`);
+    if (model.images) parts.push('images');
+    return parts.filter(Boolean).join(' · ');
+  };
   const options = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]:not(:disabled)') ?? []);
 
   // Open: the current choice is scrolled into view (and focused, for roving-focus hosts); otherwise the search box is.
@@ -128,21 +139,23 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
   const row = (model: PickerModel) => {
     const key = favoriteKey(model), favorite = favorites.includes(key);
     const isSelected = Boolean(selected && selected.providerId === model.providerId && selected.model === model.id);
-    const badges = pickerBadges(model);
+    const provider = providerById.get(model.providerId) ?? { id: model.providerId, name: model.provider };
+    const viaRouter = routers.has(model.providerId);
+    const hint = hintOf(model);
+    const via = viaRouter && routerStyle === 'b' ? `via ${cleanProviderName(model.provider)}` : '';
     return <div className="model-picker-row" key={key}>
       <button type="button" role="option" aria-selected={isSelected} tabIndex={-1} data-model={model.id} disabled={optionDisabled?.(model) ?? false}
-        title={optionTitle?.(model) ?? `${model.provider} · ${model.id}`} onClick={() => onSelect(model)}>
-        <span className="model-picker-name">{model.name}</span>
-        {badges.length > 0 && <span className="model-picker-badges" aria-hidden="true">{badges.map(badge => <span key={badge.id} className={`model-picker-badge is-${badge.id}`} title={badge.title}>
-          {badge.id === 'images' ? <ImageIcon size={12} aria-label={badge.label} /> : badge.label}</span>)}</span>}
-        <span className="model-picker-check">{isSelected && <Check size={13} aria-hidden="true" />}</span>
+        title={optionTitle?.(model) ?? `${model.provider} · ${model.id}`} onClick={() => onSelect(model)} className={via ? 'has-via' : undefined}>
+        <ModelMark model={model} provider={provider} size={16} routerBadge={viaRouter && routerStyle === 'a' && model.id.includes('/') && !/^auto\//i.test(model.id)} />
+        <span className="model-picker-label"><span className="model-picker-name">{model.name}</span>{via ? <span className="model-picker-via">{via}{hint ? ` · ${hint}` : ''}</span> : hint && <span className="model-picker-hint">{hint}</span>}</span>
+        <span className="model-picker-check">{isSelected && <Check size={14} aria-hidden="true" />}</span>
       </button>
       <Tip label={favorite ? 'Remove favorite' : 'Add favorite'}><button type="button" className="model-picker-favorite" tabIndex={-1} aria-label={`${favorite ? 'Remove' : 'Add'} ${model.name} ${model.provider} ${favorite ? 'from' : 'to'} favorites`} aria-pressed={favorite} onClick={() => toggleFavorite(key)}><Star size={12} fill={favorite ? 'currentColor' : 'none'} /></button></Tip>
     </div>;
   };
 
   const loading = (phase === 'loading' || phase === 'idle') && !all.length;
-  return <div ref={root} className={`model-picker${showRail ? ' has-rail' : ''}`} onKeyDown={onKeyDown}>
+  return <div ref={root} className={`model-picker${showRail ? ' has-rail' : ''}${efforts.length > 0 && onEffort ? ' has-effort' : ''}`} data-router-style={routerStyle} onKeyDown={onKeyDown}>
     {showRail && <div className="model-picker-rail" role="tablist" aria-label="Providers" aria-orientation="vertical">
       <Tip label="All providers"><button type="button" role="tab" aria-selected={activeTab === ALL_TAB && !query} aria-label="All providers" onClick={() => chooseTab(ALL_TAB)}><Cpu size={14} /></button></Tip>
       {favoriteCount > 0 && <Tip label="Favorites"><button type="button" role="tab" aria-selected={activeTab === FAVORITES_TAB && !query} aria-label="Favorites" onClick={() => chooseTab(FAVORITES_TAB)}><Star size={14} /></button></Tip>}
@@ -161,7 +174,10 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
                 : sections.map(section => {
                   const open = openRoutes.includes(section.providerId);
                   return <div key={section.providerId} className="model-picker-group" role="group" aria-label={section.title}>
-                    <div className="model-picker-section" role="presentation">{section.title}{exhausted.has(section.providerId) && <span className="model-picker-limit"> · Limit reached</span>}</div>
+                    <div className={`model-picker-section${routers.has(section.providerId) ? ' is-router' : ''}`} role="presentation">
+                      {(() => { const provider = providerById.get(section.providerId); return provider ? <ProviderLogo id={provider.id} name={provider.name} endpoint={provider.endpoint} size={12} /> : null; })()}
+                      <span className="model-picker-section-name">{cleanProviderName(section.title)}</span>
+                      {routers.has(section.providerId) && routerStyle === 'c' && <span className="model-picker-router-tag">Router · {new Set(section.models.map(model => modelVendor(model)).filter(Boolean)).size} vendors</span>}{exhausted.has(section.providerId) && <span className="model-picker-limit"> · Limit reached</span>}</div>
                     {section.models.map(row)}
                     {section.routes.length > 0 && <>
                       <button type="button" className="model-picker-routes" tabIndex={-1} aria-expanded={open} onClick={() => toggleRoutes(section.providerId)}>
@@ -183,12 +199,14 @@ export function ModelPicker(props: ModelPickerProps): React.ReactElement {
         {fast.fallback && <p className="model-picker-fast-fallback" role="status" data-testid="model-picker-fast-fallback">{fast.fallback}</p>}
         {fast.error && <p className="model-picker-fast-fallback is-error" role="alert">{fast.error}</p>}
       </div>}
-      {efforts.length > 0 && onEffort && <div className="model-picker-effort">
-        <span className="model-picker-effort-title">Reasoning</span>
-        <div className="model-picker-segments" role="radiogroup" aria-label={effortLabel}>
-          {efforts.map(value => <button key={value} type="button" role="radio" aria-checked={effort === value} onClick={() => onEffort(value)}>{EFFORT_LABELS[value]}</button>)}
-        </div>
-      </div>}
     </div>
+    {efforts.length > 0 && onEffort && <div className="model-picker-effort">
+      <div className="model-picker-effort-head"><span className="model-picker-effort-title">Reasoning</span><span className="model-picker-effort-model">{(selected && all.find(model => model.providerId === selected.providerId && model.id === selected.model)?.name) ?? ''}</span></div>
+      <div className="model-picker-levels" role="radiogroup" aria-label={effortLabel}>
+        {efforts.map(value => <button key={value} type="button" role="radio" aria-checked={effort === value} onClick={() => onEffort(value)}>
+          <EffortBars effort={value} size={12} /><span className="model-picker-level-text"><span>{EFFORT_LABELS[value]}</span><small>{EFFORT_HINTS[value]}</small></span>{effort === value && <Check size={14} aria-hidden="true" />}</button>)}
+      </div>
+      <p className="model-picker-effort-keys"><kbd>⌥</kbd><kbd>E</kbd> cycles</p>
+    </div>}
   </div>;
 }

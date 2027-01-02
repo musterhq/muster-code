@@ -58,6 +58,8 @@ import {noProviderPromptShown} from '../setupFlow';
 import { device } from '../../shared/device-noun.ts';
 import { sandboxRouteSupported } from '../../shared/sandbox-routes.ts';
 import { sandboxRouteWarning, useChatEnvironment } from './EnvironmentFooter';
+import { EffortBars, isRouterProvider, ModelMark, modelVendor } from './modelVendor';
+import { Loader } from './TurnStatus';
 
 const COMMAND_ICONS: Record<ComposerCommandId, LucideIcon> = {plan:Lightbulb,goal:Goal,project:FolderKanban,sketch:PenLine,terminal:SquareTerminal,model:Cpu,reasoning:Brain,access:CircleAlert,new:SquarePen,browser:Globe,stop:Square,compact:Shrink,fork:GitBranch,rename:Pencil,status:Gauge,mcp:Server,init:FilePlus,review:GitCompare};
 /** A terminal whose recent output can be attached: an owned command, or an interactive shell read through its replay ring. */
@@ -389,6 +391,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
   const toolAlternative = toolBlind ? toolCapableAlternative(providers, chat.providerId, chat.model) : null;
   const sandboxBlind = inSandbox && !sandboxRouteSupported(state.providers.value, chat.providerId);
   const selectedModel = modelOptions.find(model => model.id === chat.model && model.providerId === chat.providerId);
+  const chatProvider = (state.providers.value ?? []).find(provider => provider.id === chat.providerId);
   const modelEfforts = selectedModel?.efforts ?? REASONING_EFFORTS;
   const storedEffort = efforts[chat.id];
   const effort: ReasoningEffort = storedEffort && modelEfforts.includes(storedEffort) ? storedEffort : selectedModel?.defaultEffort ?? 'medium';
@@ -1467,12 +1470,12 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
         <MemoryRecallChip chatId={chat.id} text={text} />
       </div>
       <div className="composer-toolbar-right">
-        {running && <LoaderCircle size={14} className="composer-run-spinner composer-spin" aria-label="Working" />}
+        {running && <span role="img" aria-label="Working" className="composer-run-spinner"><Loader kind="tool" size={14}/></span>}
         {modelControls && <div className="composer-model-picker">
           <ProviderUsageHover providerId={chat.providerId || undefined}>
           <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={[`Model: ${modelName}`, speedLabel].filter(Boolean).join(', ')} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
             title={[modelTitle, speedLabel].filter(Boolean).join(' · ')} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
-            <span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <span className="composer-effort-label">{EFFORT_LABELS[effort]}</span>}{speedLabel && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{speedLabel}</span>}<ChevronDown size={12} aria-hidden="true" />
+            {selectedModel && chatProvider && <ModelMark model={selectedModel} provider={chatProvider} size={14} routerBadge={isRouterProvider(chatProvider) && Boolean(modelVendor(selectedModel))} />}<span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <><EffortBars effort={effort} size={12} /><span className="composer-effort-label">{EFFORT_LABELS[effort]}</span></>}{speedLabel && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{speedLabel}</span>}<ChevronDown size={12} aria-hidden="true" />
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}
