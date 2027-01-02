@@ -89,6 +89,492 @@
       "label": "Allow private document notes"
     },
     {
+      "fieldname": "integrations_tab",
+      "fieldtype": "Tab Break",
+      "label": "Integrations"
+    },
+    {
+      "fieldname": "setup_intro",
+      "fieldtype": "Section Break",
+      "label": "Before you start"
+    },
+    {
+      "fieldname": "basics_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "site_address",
+      "fieldtype": "Data",
+      "label": "This site's web address",
+      "description": "The address people type to open this site, for example https://erp.example.com. Use https and put nothing after the name. Sign-in pages send people back here.",
+      "length": 500
+    },
+    {
+      "fieldname": "setup_intro_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "connections_switch",
+      "fieldtype": "Select",
+      "label": "Let employees connect GitHub, Jira, Confluence, Autodesk and Mattermost",
+      "options": "\nOn\nOff",
+      "description": "On turns these sign-ins on for the whole site. Each workspace still chooses which ones it offers. Off turns them off everywhere. Leave empty to keep what the server settings file says."
+    },
+    {
+      "fieldname": "google_section",
+      "fieldtype": "Section Break",
+      "label": "Google: Gmail, Drive and Chat"
+    },
+    {
+      "fieldname": "google_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "google_switch",
+      "fieldtype": "Select",
+      "label": "Let employees connect Google",
+      "options": "\nOn\nOff",
+      "description": "On lets employees connect their own Gmail, Drive or Google Chat. Off turns Google off everywhere. Leave empty to keep what the server settings file says."
+    },
+    {
+      "fieldname": "google_gmail_client_id",
+      "fieldtype": "Data",
+      "label": "Gmail sign-in: client ID",
+      "description": "From Google Cloud Console → APIs & Services → Credentials → your Gmail web client → Client ID. It ends in .apps.googleusercontent.com. Add https://YOUR-SITE/api/method/muster_enterprise.google.callback as an authorised redirect URI there.",
+      "length": 500
+    },
+    {
+      "fieldname": "google_gmail_client_secret",
+      "fieldtype": "Password",
+      "label": "Gmail sign-in: client secret",
+      "description": "From the same Google page → Client secret. Stored encrypted.",
+      "length": 4096
+    },
+    {
+      "fieldname": "google_drive_client_id",
+      "fieldtype": "Data",
+      "label": "Drive sign-in: client ID",
+      "description": "From Google Cloud Console → APIs & Services → Credentials → your Drive web client → Client ID. Google suggests a separate project for Drive.",
+      "length": 500
+    },
+    {
+      "fieldname": "google_drive_client_secret",
+      "fieldtype": "Password",
+      "label": "Drive sign-in: client secret",
+      "description": "From the same Google page → Client secret. Stored encrypted.",
+      "length": 4096
+    },
+    {
+      "fieldname": "google_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "google_gchat_client_id",
+      "fieldtype": "Data",
+      "label": "Google Chat sign-in: client ID",
+      "description": "From Google Cloud Console → APIs & Services → Credentials → your Google Chat web client → Client ID. Leave empty if you don't offer Google Chat.",
+      "length": 500
+    },
+    {
+      "fieldname": "google_gchat_client_secret",
+      "fieldtype": "Password",
+      "label": "Google Chat sign-in: client secret",
+      "description": "From the same Google page → Client secret. Stored encrypted.",
+      "length": 4096
+    },
+    {
+      "fieldname": "mattermost_section",
+      "fieldtype": "Section Break",
+      "label": "Mattermost"
+    },
+    {
+      "fieldname": "mattermost_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "mattermost_address",
+      "fieldtype": "Data",
+      "label": "Mattermost address",
+      "description": "Your Mattermost server, for example https://chat.example.com. Use https and put nothing after the name.",
+      "length": 500
+    },
+    {
+      "fieldname": "mattermost_client_id",
+      "fieldtype": "Data",
+      "label": "Mattermost app ID",
+      "description": "In Mattermost: Product menu → Integrations → OAuth 2.0 Applications → your Muster app → Client ID. Use https://YOUR-SITE/api/method/muster_enterprise.providers.callback as its callback URL.",
+      "length": 500
+    },
+    {
+      "fieldname": "mattermost_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "mattermost_client_secret",
+      "fieldtype": "Password",
+      "label": "Mattermost app secret",
+      "description": "From the same Mattermost page → Client Secret. Stored encrypted. Choose the channels people may use in the Connections tab.",
+      "length": 4096
+    },
+    {
+      "fieldname": "outlook_section",
+      "fieldtype": "Section Break",
+      "label": "Work email and Outlook"
+    },
+    {
+      "fieldname": "outlook_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "whatsapp_section",
+      "fieldtype": "Section Break",
+      "label": "WhatsApp"
+    },
+    {
+      "fieldname": "whatsapp_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "whatsapp_events",
+      "fieldtype": "Code",
+      "label": "Message gateway rules",
+      "options": "JSON",
+      "description": "Paste the rules your WhatsApp gateway gave you, as JSON. Any secret in them is encrypted when you save."
+    },
+    {
+      "fieldname": "whatsapp_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "whatsapp_group_bot",
+      "fieldtype": "Code",
+      "label": "Group assistant rules",
+      "options": "JSON",
+      "description": "Optional. Rules for answering questions asked in WhatsApp groups, as JSON. Secrets in them are encrypted when you save."
+    },
+    {
+      "fieldname": "atlassian_section",
+      "fieldtype": "Section Break",
+      "label": "Jira and Confluence"
+    },
+    {
+      "fieldname": "atlassian_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "atlassian_client_id",
+      "fieldtype": "Data",
+      "label": "Atlassian app ID",
+      "description": "From developer.atlassian.com → My apps → your Muster app → Settings → Client ID. Use https://YOUR-SITE/api/method/muster_enterprise.providers.callback as its callback URL.",
+      "length": 500
+    },
+    {
+      "fieldname": "atlassian_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "atlassian_client_secret",
+      "fieldtype": "Password",
+      "label": "Atlassian app secret",
+      "description": "From the same Atlassian page → Secret. Stored encrypted.",
+      "length": 4096
+    },
+    {
+      "fieldname": "github_section",
+      "fieldtype": "Section Break",
+      "label": "GitHub"
+    },
+    {
+      "fieldname": "github_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "github_client_id",
+      "fieldtype": "Data",
+      "label": "GitHub app client ID",
+      "description": "From GitHub → Settings → Developer settings → GitHub Apps → your Muster app → Client ID. Use https://YOUR-SITE/api/method/muster_enterprise.providers.callback as its callback URL.",
+      "length": 500
+    },
+    {
+      "fieldname": "github_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "github_client_secret",
+      "fieldtype": "Password",
+      "label": "GitHub app client secret",
+      "description": "On the same GitHub page, choose Generate a new client secret and paste it here. Stored encrypted.",
+      "length": 4096
+    },
+    {
+      "fieldname": "autodesk_section",
+      "fieldtype": "Section Break",
+      "label": "Autodesk Docs"
+    },
+    {
+      "fieldname": "autodesk_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "autodesk_client_id",
+      "fieldtype": "Data",
+      "label": "Autodesk app client ID",
+      "description": "From aps.autodesk.com → My apps → your Muster app → Client ID. Choose a public (PKCE) app: no secret is needed. Use https://YOUR-SITE/api/method/muster_enterprise.providers.callback as its callback URL.",
+      "length": 500
+    },
+    {
+      "fieldname": "hindsight_section",
+      "fieldtype": "Section Break",
+      "label": "Shared memory (Hindsight)"
+    },
+    {
+      "fieldname": "hindsight_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "hindsight_address",
+      "fieldtype": "Data",
+      "label": "Hindsight address",
+      "description": "Your Hindsight service, for example https://memory.example.com. Use https and put nothing after the name.",
+      "length": 500
+    },
+    {
+      "fieldname": "hindsight_key",
+      "fieldtype": "Password",
+      "label": "Hindsight key",
+      "description": "From your Hindsight service → API keys. Stored encrypted. Then choose Site default under Agents & memory.",
+      "length": 4096
+    },
+    {
+      "fieldname": "hindsight_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "hindsight_destinations",
+      "fieldtype": "Code",
+      "label": "More Hindsight destinations",
+      "options": "JSON",
+      "description": "Optional. Named destinations as JSON, each with a url and a key. Keys are encrypted when you save."
+    },
+    {
+      "fieldname": "hindsight_state_folder",
+      "fieldtype": "Data",
+      "label": "Withdrawal records folder",
+      "description": "A folder on the server where Muster notes withdrawn memories, for example /home/frappe/hindsight-state. On a hosted site, ask your host for one.",
+      "length": 500
+    },
+    {
+      "fieldname": "models_section",
+      "fieldtype": "Section Break",
+      "label": "Models"
+    },
+    {
+      "fieldname": "models_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "models",
+      "fieldtype": "Table",
+      "label": "Models people can choose",
+      "options": "Muster Model",
+      "description": "One row per model. Choose a model for a workspace in Muster Workspace → Agent. A row's Test button sends one tiny message."
+    },
+    {
+      "fieldname": "router_section",
+      "fieldtype": "Section Break",
+      "label": "Add models from a router or gateway"
+    },
+    {
+      "fieldname": "router_address",
+      "fieldtype": "Data",
+      "label": "Router or gateway address",
+      "description": "The router's API address, for example https://router.example.com/v1. Use https, or http://127.0.0.1 for a server on this computer.",
+      "length": 500
+    },
+    {
+      "fieldname": "router_key",
+      "fieldtype": "Password",
+      "label": "Router or gateway API key",
+      "description": "From the router's dashboard → API keys. Stored encrypted and copied into each model you add.",
+      "length": 4096
+    },
+    {
+      "fieldname": "router_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "router_fetch",
+      "fieldtype": "Button",
+      "label": "Fetch models",
+      "description": "Save first. Lists the router's chat models so you can tick the ones to offer."
+    },
+    {
+      "fieldname": "flow_section",
+      "fieldtype": "Section Break",
+      "label": "Also offer Flow models"
+    },
+    {
+      "fieldname": "offer_flow_models",
+      "fieldtype": "Check",
+      "label": "Also offer Flow models",
+      "default": "1",
+      "description": "Flow is installed on this site. On lists its enabled models next to the ones above. Off hides them and stops workspaces using them."
+    },
+    {
+      "fieldname": "orders_section",
+      "fieldtype": "Section Break",
+      "label": "Automatic orders"
+    },
+    {
+      "fieldname": "orders_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "automatic_orders_switch",
+      "fieldtype": "Select",
+      "label": "Run automatic orders",
+      "options": "\nOn\nOff",
+      "description": "On runs the work rules you set up in Muster Work Rule every five minutes. Off stops them. Leave empty to keep what the server settings file says."
+    },
+    {
+      "fieldname": "orders_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "self_gateway",
+      "fieldtype": "Code",
+      "label": "Self-chat gateway folder",
+      "options": "JSON",
+      "description": "Optional. Where the WhatsApp self-chat gateway keeps its messages, as JSON with a directory."
+    },
+    {
+      "fieldname": "private_delivery",
+      "fieldtype": "Code",
+      "label": "Private code delivery",
+      "options": "JSON",
+      "description": "Optional. The one repository that automatic orders may publish to, as JSON."
+    },
+    {
+      "fieldname": "always_on_section",
+      "fieldtype": "Section Break",
+      "label": "24/7 agents"
+    },
+    {
+      "fieldname": "always_on_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "advanced_section",
+      "fieldtype": "Section Break",
+      "label": "Advanced: pilot features",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "advanced_status",
+      "fieldtype": "HTML",
+      "label": "Status"
+    },
+    {
+      "fieldname": "mattermost_routing",
+      "fieldtype": "Code",
+      "label": "Mattermost channel routing",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "mattermost_threads",
+      "fieldtype": "Code",
+      "label": "Mattermost thread replies",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support. A bot_token in it is encrypted when you save."
+    },
+    {
+      "fieldname": "mattermost_mcp_workspaces",
+      "fieldtype": "Code",
+      "label": "Workspaces that read Mattermost through MCP",
+      "options": "JSON",
+      "description": "Only for pilots. A JSON list of workspace names."
+    },
+    {
+      "fieldname": "thread_tools",
+      "fieldtype": "Code",
+      "label": "Thread tools",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "thread_projects",
+      "fieldtype": "Code",
+      "label": "Thread projects",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "advanced_col",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "thread_flow",
+      "fieldtype": "Code",
+      "label": "Thread flow",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "task_transitions",
+      "fieldtype": "Code",
+      "label": "Task status changes",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "project_delegation",
+      "fieldtype": "Code",
+      "label": "Project delegation",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "project_teams",
+      "fieldtype": "Code",
+      "label": "Project teams",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "inbox_task_execution",
+      "fieldtype": "Code",
+      "label": "Inbox task execution",
+      "options": "JSON",
+      "description": "Only for pilots. JSON from Muster support."
+    },
+    {
+      "fieldname": "node_path",
+      "fieldtype": "Data",
+      "label": "Node.js program",
+      "description": "Self-hosted only. Full path to node on the server, if it isn't found by itself.",
+      "length": 500
+    },
+    {
+      "fieldname": "soffice_path",
+      "fieldtype": "Data",
+      "label": "LibreOffice program",
+      "description": "Self-hosted only. Full path to soffice on the server, if it isn't found by itself.",
+      "length": 500
+    },
+    {
       "fieldname": "agents_tab",
       "fieldtype": "Tab Break",
       "label": "Agents & memory"
@@ -745,7 +1231,7 @@
       "delete": 1
     }
   ],
-  "modified": "2026-12-28 18:48:00.000000",
+  "modified": "2027-01-02 12:00:00.000000",
   "field_order": [
     "overview_tab",
     "start",
@@ -764,6 +1250,88 @@
     "allow_records",
     "allow_documents",
     "allow_annotations",
+    "integrations_tab",
+    "setup_intro",
+    "basics_status",
+    "site_address",
+    "setup_intro_col",
+    "connections_switch",
+    "google_section",
+    "google_status",
+    "google_switch",
+    "google_gmail_client_id",
+    "google_gmail_client_secret",
+    "google_drive_client_id",
+    "google_drive_client_secret",
+    "google_col",
+    "google_gchat_client_id",
+    "google_gchat_client_secret",
+    "mattermost_section",
+    "mattermost_status",
+    "mattermost_address",
+    "mattermost_client_id",
+    "mattermost_col",
+    "mattermost_client_secret",
+    "outlook_section",
+    "outlook_status",
+    "whatsapp_section",
+    "whatsapp_status",
+    "whatsapp_events",
+    "whatsapp_col",
+    "whatsapp_group_bot",
+    "atlassian_section",
+    "atlassian_status",
+    "atlassian_client_id",
+    "atlassian_col",
+    "atlassian_client_secret",
+    "github_section",
+    "github_status",
+    "github_client_id",
+    "github_col",
+    "github_client_secret",
+    "autodesk_section",
+    "autodesk_status",
+    "autodesk_client_id",
+    "hindsight_section",
+    "hindsight_status",
+    "hindsight_address",
+    "hindsight_key",
+    "hindsight_col",
+    "hindsight_destinations",
+    "hindsight_state_folder",
+    "models_section",
+    "models_status",
+    "models",
+    "router_section",
+    "router_address",
+    "router_key",
+    "router_col",
+    "router_fetch",
+    "flow_section",
+    "offer_flow_models",
+    "orders_section",
+    "orders_status",
+    "automatic_orders_switch",
+    "orders_col",
+    "self_gateway",
+    "private_delivery",
+    "always_on_section",
+    "always_on_status",
+    "advanced_section",
+    "advanced_status",
+    "mattermost_routing",
+    "mattermost_threads",
+    "mattermost_mcp_workspaces",
+    "thread_tools",
+    "thread_projects",
+    "advanced_col",
+    "thread_flow",
+    "task_transitions",
+    "project_delegation",
+    "project_teams",
+    "inbox_task_execution",
+    "node_path",
+    "soffice_path",
     "agents_tab",
     "section_2",
     "allow_agents",

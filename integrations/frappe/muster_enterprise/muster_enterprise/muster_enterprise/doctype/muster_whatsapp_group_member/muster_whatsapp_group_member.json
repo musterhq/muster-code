@@ -42,7 +42,7 @@
    "label": "Organisation Account",
    "reqd": 1,
    "length": 64,
-   "description": "Account id from muster_whatsapp_group_bot in site_config.json."
+   "description": "Account id from the group assistant rules in Muster Settings › Integrations › WhatsApp."
   },
   {
    "fieldname": "group_jid",

@@ -8,18 +8,19 @@ import json
 import re
 import uuid
 import frappe
+from muster_enterprise.config import get as setting, has as has_setting
 from muster_enterprise import agent, api, policy, project_delegation as work, records
 
 RUN = "muster_enterprise.project_worker.run"
 
 
 def enabled():
-    return work.enabled() and (frappe.conf.get(work.CONFIG) or {"automatic": True}).get("automatic") is True
+    return work.enabled() and (setting(work.CONFIG) or {"automatic": True}).get("automatic") is True
 
 
 def submit(name):
     if enabled() and isinstance(name, str) and re.fullmatch("[0-9a-f]{64}", name):
-        frappe.enqueue(RUN, queue=(frappe.conf.get(work.CONFIG) or {}).get("queue", "default"), name=name, job_id="muster-room-" + name, deduplicate=True,
+        frappe.enqueue(RUN, queue=(setting(work.CONFIG) or {}).get("queue", "default"), name=name, job_id="muster-room-" + name, deduplicate=True,
                        enqueue_after_commit=True, timeout=180)
 
 
@@ -29,7 +30,7 @@ def dispatch():
         return
     if not enabled():
         from muster_enterprise import implementation_room as impl
-        if work.CONFIG in (frappe.conf or {}):
+        if has_setting(work.CONFIG):
             return
         for workspace in frappe.get_all("Muster Workspace",filters={"enabled":1,"team_background":1},pluck="name"):
             with impl.selected(workspace):

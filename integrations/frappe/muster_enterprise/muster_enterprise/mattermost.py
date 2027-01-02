@@ -2,7 +2,7 @@
 import re
 from urllib.parse import urlsplit
 
-import frappe
+from muster_enterprise.config import get as setting
 from muster_enterprise import providers
 from muster_enterprise.google import _require
 
@@ -12,8 +12,8 @@ PAGE = 30
 
 
 def origin():
-    url = frappe.conf.get("muster_mattermost_origin") or ""
-    if url == "http://localhost:18065" and providers._local("mattermost") and frappe.conf.get("muster_mattermost_private_pilot") is True:
+    url = setting("muster_mattermost_origin") or ""
+    if url == "http://localhost:18065" and providers._local("mattermost") and setting("muster_mattermost_private_pilot") is True:
         return url
     if not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]{1,5})?", url):
         return ""
@@ -121,7 +121,7 @@ def request(workspace, channel="", root="", body=None, before="", nonce=""):
         return dict(site_id=site.site_id, rows=[dict(id=posted["id"])])
 
     page = "/channels/" + channel + "/posts?per_page=" + str(PAGE) + ("&before=" + before if before else "")
-    mcp_workspaces = frappe.conf.get("muster_mattermost_mcp_workspaces") or []
+    mcp_workspaces = setting("muster_mattermost_mcp_workspaces") or []
     if isinstance(mcp_workspaces,list) and workspace in mcp_workspaces:
         verify()
         result = _mcp_read(host,headers,channel,root,before)

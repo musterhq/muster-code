@@ -1,7 +1,12 @@
-"""The workspace stores a name. Only an authorized server-side turn resolves a Flow key."""
+"""The workspace stores a name. Only an authorized server-side turn resolves a key.
+
+Sources, in order: Muster Settings models, site_config muster_models, then Flow models when Flow is
+installed and offered. No module-level Flow import: Frappe v15 has no Flow.
+"""
 import re
 
 import frappe
+from muster_enterprise.config import get as setting
 
 PREFIX = "Flow · "
 
@@ -43,8 +48,31 @@ def _model(name):
     return config
 
 
+def flow_installed():
+    """True only when the Flow app's doctypes exist. Frappe v15 has no Flow."""
+    try:
+        return bool(frappe.db.exists("DocType", "Flow Model"))
+    except Exception:
+        return False
+
+
+def flow_offered():
+    """Flow models are an optional extra: listed when Flow is installed and the site still offers them."""
+    if not flow_installed():
+        return False
+    try:
+        value = frappe.db.get_single_value("Muster Settings", "offer_flow_models")
+    except Exception:
+        return True
+    return value is None or str(value) not in ("0", "")
+
+
 def resolve(label,workspace=None):
-    profiles = frappe.conf.get("muster_models") or {}
+    # Muster Settings models first, then site_config muster_models, then Flow (when installed and offered).
+    from muster_enterprise import settings_models
+    if settings_models.find(label=label):
+        return settings_models.resolve(label)
+    profiles = setting("muster_models") or {}
     if label in profiles:
         return profiles[label]
     if workspace and label and not label.startswith(PREFIX) and "/" in label:
@@ -53,7 +81,7 @@ def resolve(label,workspace=None):
             return route(label,workspace)
         except Exception:
             return None
-    if not label or not label.startswith(PREFIX):
+    if not label or not label.startswith(PREFIX) or not flow_offered():
         return None
     try:
         return _model(label[len(PREFIX):])
@@ -63,9 +91,13 @@ def resolve(label,workspace=None):
 
 
 def available(workspace=None):
-    labels = set((frappe.conf.get("muster_models") or {}).keys())
+    from muster_enterprise import settings_models
+    labels = set(settings_models.labels())
+    labels.update(label for label in (setting("muster_models") or {}) if not settings_models.find(label=label))
+    names = []
     try:
-        names = []
+        if not flow_offered():
+            raise LookupError("Flow is not installed or not offered")
         while True:
             page=frappe.get_list("Flow Model",filters={"enabled":1,"embedding":0},pluck="name",
                                  order_by="name asc",start=len(names),limit_page_length=500)
@@ -84,7 +116,10 @@ def available(workspace=None):
             labels.add(label)
     if workspace:
         from muster_enterprise.workspace_catalog import choices
-        labels.update(choices(workspace))
+        try:
+            labels.update(choices(workspace))
+        except Exception:
+            pass  # A Flow-sourced catalog on a site without Flow offers nothing.
     return sorted(labels)
 
 

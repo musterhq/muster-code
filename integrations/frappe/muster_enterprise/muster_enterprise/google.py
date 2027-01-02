@@ -9,6 +9,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 import frappe
+from muster_enterprise.config import get as setting, require, secret
 
 from muster_enterprise import api
 
@@ -39,17 +40,17 @@ def _require(value):
 
 def _client(service):
     prefix = "muster_google_" + service + "_client_"
-    return frappe.conf.get(prefix + "id"), frappe.conf.get(prefix + "secret")
+    return setting(prefix + "id"), secret(prefix + "secret")
 
 
 def _local():
-    return frappe.conf.get("muster_google_local_consent") is True and frappe.conf.get("muster_google_origin") == LOCAL_ORIGIN
+    return setting("muster_google_local_consent") is True and setting("muster_google_origin") == LOCAL_ORIGIN
 
 
 def configured(service=None):
-    origin = frappe.conf.get("muster_google_origin") or ""
+    origin = setting("muster_google_origin") or ""
     parts = urlsplit(origin)
-    if frappe.conf.get("muster_google_enabled") != 1:
+    if setting("muster_google_enabled") != 1:
         return False
     if not _local() and (not isinstance(origin, str) or parts.scheme != "https" or not parts.hostname
                          or parts.username or parts.password or parts.path or parts.query or parts.fragment):
@@ -110,7 +111,7 @@ def status(user, row):
 
 
 def _redirect():
-    return frappe.conf["muster_google_origin"] + CALLBACK
+    return require("muster_google_origin") + CALLBACK
 
 
 def _delete(name):

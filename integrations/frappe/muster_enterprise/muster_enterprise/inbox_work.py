@@ -10,6 +10,7 @@ import re
 import unicodedata
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import agent, api, inbox_task, policy, records
 
@@ -28,7 +29,7 @@ HEADING = re.compile(r"Agensh · (%s) · (%s)" % ("|".join(ACTORS), "|".join(PHA
 
 
 def _enabled():
-    conf = (frappe.conf or {}).get("muster_inbox_task_execution")
+    conf = setting("muster_inbox_task_execution")
     return isinstance(conf, dict) and conf.get("enabled") is True
 
 

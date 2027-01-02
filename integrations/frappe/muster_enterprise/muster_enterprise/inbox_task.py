@@ -11,6 +11,7 @@ import re
 import uuid
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import api, inbox, records as panels
 
@@ -30,12 +31,12 @@ ROUTE_BLOCKED = "This inbox item is not approved for task creation in that works
 
 
 def enabled():
-    conf = frappe.conf.get("muster_inbox_task_execution") or {}
+    conf = setting("muster_inbox_task_execution") or {}
     return isinstance(conf, dict) and conf.get("enabled") is True
 
 
 def _routed(user, workspace, item, target):
-    conf = frappe.conf.get("muster_inbox_task_execution") or {}
+    conf = setting("muster_inbox_task_execution") or {}
     if not isinstance(conf, dict) or "routes" not in conf:
         return True
     routes = conf["routes"]

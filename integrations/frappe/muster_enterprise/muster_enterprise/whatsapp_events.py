@@ -14,6 +14,7 @@ import re
 import time
 
 import frappe
+from muster_enterprise.config import get as setting
 
 CONFIG_KEY = "muster_whatsapp_events"
 SERVICE = "whatsapp"
@@ -38,7 +39,7 @@ def _deny():
 
 
 def _config():
-    conf = (getattr(frappe, "conf", None) or {}).get(CONFIG_KEY)
+    conf = setting(CONFIG_KEY)
     if not isinstance(conf, dict) or conf.get("enabled") is not True:
         return None
     secret = _secret(conf)

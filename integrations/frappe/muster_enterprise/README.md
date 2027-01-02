@@ -2,7 +2,7 @@
 
 This Frappe v16 app gives employees assigned workspaces, private agent conversations, team chat, notes, personal connections and reviewed guidance. On an ERPNext site it can also list purchase orders for a single project. It never imports the desktop profile. Messages stay in the site's database. Notes are filtered by author in Muster. Like any site record, they remain subject to server operator and backup access.
 
-[Roll out Muster to your organisation](ROLLOUT.md) · [Desktop and mobile releases](https://github.com/musterhq/muster-code/releases)
+[Set up Muster (administrators)](ADMIN_SETUP.md) · [Roll out Muster to your organisation](ROLLOUT.md) · [Desktop and mobile releases](https://github.com/musterhq/muster-code/releases)
 
 ## Choose a database
 
@@ -68,18 +68,18 @@ The employee signs in with a domain. Muster obtains group membership and workspa
 1. Open **Muster Settings**. Set the name and industry, the site-wide budget ceiling, model visibility and which services may be used. Grant only the capabilities you need per workspace. Disabling the site blocks managed data requests.
 2. Open **Groups** to create a team. Under **Active workspaces**, select its group, the allowed tools, ERP project, agent and review group. Members receive that workspace on their next refresh. Use **Check access** to preview an employee's desktop capabilities without opening their conversations. ERPNext still controls individual documents.
 3. Use **Individual limits** to disable access, deny tools or reduce a person's model budget. These rules cannot add a capability the group lacks.
-4. Use a separately approved deployment profile per site. The site operator provisions executable paths, model gateways and secrets outside employee-accessible records. Frappe administrators assign models by name. An empty profile can run the enabled order and approved memory lookups without a language model.
+4. Add models in **Muster Settings → Integrations → Models** (see [Set up Muster](ADMIN_SETUP.md#10-models-adding-models-without-flow)). Keys are stored in encrypted Password fields, outside employee-accessible records. Frappe administrators assign models by name. An empty profile can run the enabled order and approved memory lookups without a language model.
 5. For independent review and private index configuration, follow the [Hindsight guide](https://github.com/musterhq/muster-code/blob/agent-v0.3.22/integrations/frappe/hindsight/README.md). Enable the site scheduler and a worker. Pending or rejected lessons are excluded. Only approved revisions with an index receipt are eligible. Memory review and retrieval are currently bounded to one workspace.
 6. For private Gmail and Drive search, follow [Google setup](GOOGLE.md). Both the site and the workspace must allow each service. Access also requires the employee's consent. A manager does not inherit these grants.
 
 ## Model profiles
 
-To use an existing OmniRoute connection, open **Muster Settings → Flow providers**. Check the enabled provider uses Chat Completions over HTTPS. In **Flow models**, select its non-embedding model, check the permitted roles and use **Test Connection**. The upstream model name is the part after the provider prefix. For example, a model ID of `main/executor` on provider `main` sends `executor`.
+The usual way to add a model, on any Frappe version, is the **Models** table in **Muster Settings → Integrations**: type in a provider's address, model ID and key, or fetch the list from a router. See [Set up Muster](ADMIN_SETUP.md#10-models-adding-models-without-flow). On a v16 site with Flow, you can also use an existing OmniRoute connection: open **Muster Settings → Flow providers**. Check the enabled provider uses Chat Completions over HTTPS. In **Flow models**, select its non-embedding model, check the permitted roles and use **Test Connection**. The upstream model name is the part after the provider prefix. For example, a model ID of `main/executor` on provider `main` sends `executor`.
 
 In **Muster Settings → Agents & memory**, allow workspace agents. Set a positive site ceiling. Under **Workspaces → Agent**, offer a private agent conversation, choose **Agent setup → Choose model**, select the entry beginning with **Flow ·** and set a positive daily budget within that ceiling. Save and check access for the intended employee. The workspace stores the model name. Flow checks the signed-in employee’s access before resolving its provider credential. This does not grant record access or enable Flow tools. Disable the model or provider to revoke route access.
 
 
-On a compatible Mac, compile the included model helper using `swiftc -parse-as-library LocalModel.swift -o /absolute/trusted/path/muster-model`. Keep the executable writable only by the operator. The worker account needs access to the on-device model. Another option is an operator-approved chat-completions endpoint. Configure only approved destinations under the site's protected configuration. Example values below are placeholders.
+On a compatible Mac, compile the included model helper using `swiftc -parse-as-library LocalModel.swift -o /absolute/trusted/path/muster-model`. Keep the executable writable only by the operator. The worker account needs access to the on-device model. Older sites may also keep model profiles in site_config.json, as below. They keep working. On upgrade, chat profiles are copied into the Models table with the same name and their keys move into the encrypted field. On-device profiles stay in the file. Example values below are placeholders.
 
 ```json
 {
@@ -120,7 +120,7 @@ Muster is a Frappe app. The signed-in site owns the records below. There is no s
 
 | Frappe DocType | What it controls |
 | --- | --- |
-| Muster Settings (Single) | Organisation identity and default industry, site-wide feature switches, maximum model budget, sign-in clients and memory mode |
+| Muster Settings (Single) | Organisation identity and default industry, site-wide feature switches, maximum model budget, sign-in clients, memory mode, every integration's settings and secrets, and the models people can choose |
 | User, Role, User Permission, User Group | Employee identity, ERP access and membership |
 | Muster Workspace | Group assignment, linked company and project, visible record types, agent icon and instructions, allowed sources and reviewer group |
 | Muster Restriction | Per-employee blocks and lower limits within a workspace |
@@ -132,7 +132,7 @@ Muster is a Frappe app. The signed-in site owns the records below. There is no s
 
 Save the change in Desk. The next request checks the saved site and workspace settings and current user rights. The UI refreshes on focus, on manual refresh and roughly every 30 seconds while active. It is not a live push. If someone uses a stale screen during this interval, the server still checks their permissions. Service operators and database administrators are part of the trust boundary.
 
-In **Agents & memory**, select Review only to keep decisions in Frappe without publishing new data, Publish approved lessons to index without recall, or Publish and recall approved lessons to permit retrieval. A workspace also needs a reviewer group and explicit recall enabled. The Test connection button checks an authenticated request. Configuration for a protected endpoint and service key stays with the site operator. The optional site configuration map `muster_hindsight_profiles` maps approved destination names to objects with `url` and `key`. Never point two independent tenants at one credential. After publication history exists, migrating to another destination is an operator action.
+In **Agents & memory**, select Review only to keep decisions in Frappe without publishing new data, Publish approved lessons to index without recall, or Publish and recall approved lessons to permit retrieval. A workspace also needs a reviewer group and explicit recall enabled. The Test connection button checks an authenticated request. Enter the Hindsight address and key in **Muster Settings → Integrations → Shared memory**. **More Hindsight destinations** maps approved destination names to objects with `url` and `key`; keys are encrypted on save. Never point two independent tenants at one credential. After publication history exists, migrating to another destination is an operator action.
 
 See [GitHub and Autodesk Docs](PROVIDERS.md) for scoped repositories and drawing folders. Provider setup, permissions in the external service, an assigned resource and individual consent are separate requirements. An employee's display preferences cannot grant any of them.
 
@@ -152,7 +152,7 @@ Enable Mattermost mention summaries for the site and workspace (both also need M
 
 ## Working drafts and office tools
 
-Install the JavaScript document dependencies with `npm ci --omit=dev --ignore-scripts` in this app's root. Make Node and LibreOffice available to workers or configure absolute operator-owned executables in `muster_node_path` and `muster_soffice_path`. Build the Frappe assets for this app and restart web and queue workers. LibreOffice runs with a unique temporary profile for each conversion. Only application-generated documents are passed to it. No customer Office uploads or macros are executed.
+Install the JavaScript document dependencies with `npm ci --omit=dev --ignore-scripts` in this app's root. Make Node and LibreOffice available to workers or enter absolute operator-owned executables in **Muster Settings → Integrations → Advanced** (Node.js program, LibreOffice program). Build the Frappe assets for this app and restart web and queue workers. LibreOffice runs with a unique temporary profile for each conversion. Only application-generated documents are passed to it. No customer Office uploads or macros are executed.
 
 Grant private drafts in both Muster Settings and Muster Workspace. An employee can start a letter, report, meeting record, unsent email, workbook or presentation. Saving appends a revision. Restoring a previous version creates another revision. A stale editor must reopen or save a copy. Private remarks never appear in the exported document. The phone supports text editing and export. Spreadsheet and presentation editing is desktop-only.
 

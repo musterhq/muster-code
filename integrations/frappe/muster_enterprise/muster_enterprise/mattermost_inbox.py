@@ -17,6 +17,7 @@ import json
 import re
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import agent, api, mattermost, policy, providers
 from muster_enterprise.inbox import MATTERMOST_MENTION, _sender
@@ -159,7 +160,7 @@ def _entry(entry):
 
 def _routes(site):
     """Admin routing for this site, by workspace. Any invalid or ambiguous entry disables all routing."""
-    conf = frappe.conf.get(ROUTING)
+    conf = setting(ROUTING)
     if not (isinstance(conf, dict) and set(conf) == {"site_id", "workspaces"} and conf["site_id"] == site.site_id
             and isinstance(conf["workspaces"], dict)):
         return {}

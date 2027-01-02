@@ -1,4 +1,8 @@
-"""Workspace-local gateway profiles. No global Flow registrations or credentials are created."""
+"""Workspace-local gateway profiles. No global Flow registrations or credentials are created.
+
+The source is a Muster Settings model on the router (any Frappe version), or a Flow model linked to a
+gateway (sites with Flow). No module-level Flow import.
+"""
 import hashlib
 import json
 import re
@@ -50,8 +54,20 @@ def stored(workspace):
     return data
 
 
+def _settings(data):
+    return data.get("source_type") == "settings"
+
+
 def _source(data):
     if not data:
+        return None
+    if _settings(data):
+        from muster_enterprise import settings_models
+        model=settings_models.resolve(data["source"])
+        if not model or model["url"]!=settings_models.chat_url(data["base"]) or data["provider"]!=settings_models.ROUTER:
+            return None
+        return model
+    if not assigned_models.flow_offered():
         return None
     model=assigned_models._model(data["source"])
     if not model or any(data[k]!=model[k] for k in ("provider","base","api")):
@@ -64,7 +80,7 @@ def choices(workspace):
     base=_source(data)
     if not base:
         return []
-    occupied=registered(data["provider"])
+    occupied=set() if _settings(data) else registered(data["provider"])
     prefix=data["provider"]+"/"
     return [prefix+item for item in data["chat"] if prefix+item not in occupied and len(prefix+item)<=140]
 
@@ -72,10 +88,10 @@ def choices(workspace):
 def route(label, workspace):
     data=stored(workspace)
     base=_source(data)
-    if not base or not label.startswith(base["provider"]+"/"):
+    if not base or not label.startswith(data["provider"]+"/"):
         return None
     model=label.partition("/")[2]
-    if model not in data["chat"] or frappe.db.exists("Flow Model",{"model_id":label}):
+    if model not in data["chat"] or (not _settings(data) and frappe.db.exists("Flow Model",{"model_id":label})):
         return None
     return dict(base,model=model,workspace=workspace,selection=label)
 
@@ -92,16 +108,27 @@ def check(config):
         raise ValueError("Model assignment or workspace access changed.")
 
 
-@frappe.whitelist(methods=["POST"])
-def sync(workspace: str):
-    """Approve a snapshot of the saved gateway, never IDs or an endpoint supplied by a client."""
-    frappe.only_for("System Manager")
-    row=frappe.get_doc(WORKSPACE,workspace)
-    row.check_permission("write")
-    if not row.enabled or not row.allow_agent:
-        frappe.throw("Enable agent chat in this workspace first.")
-    label=row.agent_profile or ""
-    prior=stored(workspace)
+def _settings_catalog(source):
+    """A router catalog whose source is a Muster Settings model. Works without Flow."""
+    from muster_enterprise import settings_models, setup
+    base=settings_models.resolve(source)
+    row=settings_models.find(label=source)
+    if not base or not row:
+        frappe.throw("Choose an enabled model from Muster Settings › Models first.")
+    try:
+        ids=settings_models.fetch_ids(row["base_url"],settings_models._key(row["name"]))
+    except (setup.Unreachable, ValueError):
+        frappe.throw("Could not refresh the router. Previous choices are unchanged.")
+    if not ids or base["model"] not in ids:
+        frappe.throw("The router's list did not include the assigned model. No changes saved.")
+    data=prepare(dict(name=source,provider=settings_models.ROUTER,base=row["base_url"],api="chat_completions"),ids)
+    data["source_type"]="settings"
+    return data,base
+
+
+def _flow_catalog(label, prior):
+    if not assigned_models.flow_offered():
+        frappe.throw("Choose a model from Muster Settings › Models first.")
     name=label.removeprefix(assigned_models.PREFIX) if label.startswith(assigned_models.PREFIX) else prior.get("source")
     base=assigned_models._model(name)
     if not base or base["custom"] not in ("chat_completions","responses"):
@@ -117,7 +144,26 @@ def sync(workspace: str):
         frappe.throw("Could not refresh the provider. Previous choices are unchanged.")
     if not ids or base["model"] not in ids:
         frappe.throw("The catalog did not include the assigned model. No changes saved.")
-    data=prepare(base,ids)
+    return prepare(base,ids),base
+
+
+@frappe.whitelist(methods=["POST"])
+def sync(workspace: str):
+    """Approve a snapshot of the saved gateway, never IDs or an endpoint supplied by a client."""
+    frappe.only_for("System Manager")
+    row=frappe.get_doc(WORKSPACE,workspace)
+    row.check_permission("write")
+    if not row.enabled or not row.allow_agent:
+        frappe.throw("Enable agent chat in this workspace first.")
+    label=row.agent_profile or ""
+    prior=stored(workspace)
+    from muster_enterprise import settings_models
+    source=label if settings_models.find(label=label) else (
+        prior.get("source") if _settings(prior) and not label.startswith(assigned_models.PREFIX) else None)
+    if source:
+        data,base=_settings_catalog(source)
+    else:
+        data,base=_flow_catalog(label, prior)
     data.update(workspace=workspace,group=row.user_group,site=frappe.local.site)
     before=row.modified
     current=frappe.get_doc(WORKSPACE,workspace,for_update=True)
@@ -127,12 +173,12 @@ def sync(workspace: str):
     text=json.dumps(data,separators=(",",":"))
     if len(text)>1000000:
         frappe.throw("Catalog too large. No changes saved.")
-    if current.agent_profile and not current.agent_profile.startswith(assigned_models.PREFIX) and current.agent_profile not in {base["provider"]+"/"+i for i in data["chat"]}:
+    if current.agent_profile and not current.agent_profile.startswith(assigned_models.PREFIX) and current.agent_profile not in {data["provider"]+"/"+i for i in data["chat"]}:
         frappe.throw("Choose a registered model before replacing the current catalog.")
     current.db_set("model_catalog",text)
     from muster_enterprise import policy
     policy.invalidate(current)
-    return dict(provider=data["provider"],total=len(ids),chat=len(data["chat"]),other=len(data["other"]))
+    return dict(provider=data["provider"],total=len(data["chat"])+len(data["other"]),chat=len(data["chat"]),other=len(data["other"]))
 
 
 @frappe.whitelist(methods=["POST"])

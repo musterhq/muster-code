@@ -22,8 +22,9 @@ class Patches(unittest.TestCase):
         parser.optionxform = str
         parser.read(PATCHES)
         self.assertEqual(parser.sections(), ["pre_model_sync", "post_model_sync"])
-        self.assertEqual(upstream_patches(PATCHES), ["muster_enterprise.patches.work_guidance"])
-        self.assertEqual(list(parser["post_model_sync"]), ["muster_enterprise.patches.work_guidance"])
+        expected = ["muster_enterprise.patches.work_guidance", "muster_enterprise.patches.settings_from_site_config"]
+        self.assertEqual(upstream_patches(PATCHES), expected)
+        self.assertEqual(list(parser["post_model_sync"]), expected)
 
 
 if __name__ == "__main__":

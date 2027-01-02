@@ -25,6 +25,7 @@ import re
 import unicodedata
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import agent, api, projects, records
 
@@ -59,7 +60,7 @@ def _invalid(message):
 
 
 def _config():
-    conf = (frappe.conf or {}).get(CONFIG)
+    conf = setting(CONFIG)
     if conf is None:
         from muster_enterprise.implementation_room import configuration
         conf = configuration()

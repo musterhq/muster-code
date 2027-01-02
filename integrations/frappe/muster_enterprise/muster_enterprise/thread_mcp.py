@@ -13,6 +13,7 @@ import secrets
 from urllib.parse import urlsplit
 
 import frappe
+from muster_enterprise.config import get as setting
 import requests
 
 from muster_enterprise import api
@@ -48,7 +49,7 @@ def _origin(data):
     if not isinstance(origin, str):
         return None
     if origin == LOOPBACK:
-        return origin if frappe.conf.get(PILOT_KEY) is True else None
+        return origin if setting(PILOT_KEY) is True else None
     url = urlsplit(origin)
     if (url.scheme != "https" or url.username or url.password or url.path or url.query or url.fragment
             or "@" in origin):
@@ -148,7 +149,7 @@ def call(user, workspace, method, fields):
         _deny()
     if not frappe.db.get_value("User", user, "enabled"):
         _deny()
-    data = frappe.conf.get(CONFIG_KEY)
+    data = setting(CONFIG_KEY)
     if not (isinstance(data, dict) and data.get("enabled") is True):
         _deny()
     origin, binding = _origin(data), _binding(data, user, workspace)

@@ -131,8 +131,10 @@ function AppRow({app,space,usable,report,loading,reload}:{app:App;space:Space;us
   }
   const status=managed&&connected?'Managed by your organisation':denied?'Needs admin setup':loading?'Checking…':phase==='opening'?'Opening sign-in…':phase==='checking'?'Checking connection…'
     :phase==='removing'?'Disconnecting…':connected?'Connected':expired?'Access expired':phase==='waiting'?'Waiting for approval':'Not connected';
+  // Say which integration is missing: not allowed in this workspace, or not set up for the site yet.
+  const setup=app==='email'?'work email':app==='outlook'?'Outlook':app==='atlassian'?'Jira and Confluence':provider;
   const message=denied
-    ?`Ask your administrator to enable ${name} for this workspace.`
+    ?(usable?`Your administrator needs to finish ${setup} setup in Muster Settings.`:`Ask your administrator to enable ${name} for this workspace.`)
     :problem==='cancelled'?'Sign-in was cancelled. Connect again when you’re ready.'
     :expired?`Your ${provider} access expired. Connect again to keep using ${name}.`
     :problem==='pending'?`Finish signing in with ${provider}. This screen will update automatically.`

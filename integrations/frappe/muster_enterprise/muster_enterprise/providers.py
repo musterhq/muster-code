@@ -8,6 +8,7 @@ from datetime import timedelta
 from urllib.parse import quote, urlencode, urlsplit
 
 import frappe
+from muster_enterprise.config import get as setting, is_set, require, require_secret
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from muster_enterprise import api
@@ -30,12 +31,12 @@ LOCAL_ORIGIN = "http://127.0.0.1:18278"
 
 
 def _client(service):
-    return frappe.conf.get(f"muster_{service}_client_id")
+    return setting(f"muster_{service}_client_id")
 
 
 def _local(service):
-    return (service == "mattermost" and frappe.conf.get("muster_mattermost_local_consent") is True
-            and frappe.conf.get("muster_providers_origin") == LOCAL_ORIGIN)
+    return (service == "mattermost" and setting("muster_mattermost_local_consent") is True
+            and setting("muster_providers_origin") == LOCAL_ORIGIN)
 
 
 def _same_origin(service):
@@ -51,16 +52,16 @@ def _same_origin(service):
 
 def configured(service):
     service = service.lower()
-    origin = urlsplit(frappe.conf.get("muster_providers_origin") or "")
+    origin = urlsplit(setting("muster_providers_origin") or "")
     if service == "mattermost":
         from muster_enterprise import mattermost
-        if not mattermost.origin() or not frappe.conf.get("muster_mattermost_client_secret"):
+        if not mattermost.origin() or not is_set("muster_mattermost_client_secret"):
             return False
-    return bool(service in AUTH and frappe.conf.get("muster_providers_enabled") == 1
+    return bool(service in AUTH and setting("muster_providers_enabled") == 1
                 and (_local(service) or origin.scheme == "https" and origin.hostname and not origin.path
                 and not origin.query and not origin.fragment and not origin.username and not origin.password)
                 and _client(service) and (service not in ("github", "atlassian")
-                                          or frappe.conf.get(f"muster_{service}_client_secret")))
+                                          or is_set(f"muster_{service}_client_secret")))
 
 
 def _target(row, service):
@@ -118,7 +119,7 @@ def status(user, row):
 
 
 def _redirect():
-    return frappe.conf["muster_providers_origin"] + CALLBACK
+    return require("muster_providers_origin") + CALLBACK
 
 
 def connect(workspace, service):
@@ -180,13 +181,13 @@ def _exchange(service, **fields):
         from muster_enterprise import mattermost
         endpoint = mattermost.origin() + "/oauth/access_token"
         fields.setdefault("grant_type", "authorization_code")
-        fields["client_secret"] = frappe.conf["muster_mattermost_client_secret"]
+        fields["client_secret"] = require_secret("muster_mattermost_client_secret")
     elif service == "github":
-        fields["client_secret"] = frappe.conf["muster_github_client_secret"]
+        fields["client_secret"] = require_secret("muster_github_client_secret")
     elif service == "atlassian":
         fields.pop("code_verifier", None)
         fields.setdefault("grant_type", "authorization_code")
-        fields["client_secret"] = frappe.conf["muster_atlassian_client_secret"]
+        fields["client_secret"] = require_secret("muster_atlassian_client_secret")
     elif "refresh_token" in fields:
         fields["scope"] = SCOPE[service]
     else:
@@ -284,7 +285,7 @@ def disconnect(workspace, service):
                     revoked = False
                 elif service == "github":
                     _http("DELETE", GITHUB + "/applications/" + quote(record.client_id, safe="") + "/token",
-                          auth=(record.client_id, frappe.conf["muster_github_client_secret"]),
+                          auth=(record.client_id, require_secret("muster_github_client_secret")),
                           json={"access_token": token})
                 else:
                     _http("POST", APS + "/authentication/v2/revoke",

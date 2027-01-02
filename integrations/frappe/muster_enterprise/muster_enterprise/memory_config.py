@@ -1,5 +1,6 @@
 """Frappe administrators select an approved destination. Workers own secrets."""
 import frappe
+from muster_enterprise.config import get as setting, secret
 
 PUBLISH = "Publish approved lessons"
 RECALL = "Publish and recall approved lessons"
@@ -7,10 +8,10 @@ DEFAULT = "Site default"
 
 
 def profiles():
-    options = dict(frappe.conf.get("muster_hindsight_profiles") or {})
-    if frappe.conf.get("muster_hindsight_url"):
-        options[DEFAULT] = {"url": frappe.conf.get("muster_hindsight_url"),
-                            "key": frappe.conf.get("muster_hindsight_key")}
+    options = dict(setting("muster_hindsight_profiles") or {})
+    if setting("muster_hindsight_url"):
+        options[DEFAULT] = {"url": setting("muster_hindsight_url"),
+                            "key": secret("muster_hindsight_key")}
     return options
 
 

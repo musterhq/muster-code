@@ -145,10 +145,10 @@ test('Workspace denial, expired access, shared workspaces and missing props neve
     root.unmount();document.body.innerHTML='';
     mount({space:space({gmail:false}),user:'ana@example.test'});
     await tick();await tick();
-    const adminOnly=text('Gmail').includes('Needs admin setup')&&text('Gmail').includes('administrator')&&!app('Gmail').querySelector('button');
+    const adminOnly=text('Gmail').includes('Needs admin setup')&&text('Gmail').includes('Ask your administrator to enable Gmail for this workspace.')&&!app('Gmail').querySelector('button');
     const expired=text('Google Drive').includes('Access expired')&&!!document.querySelector('button[aria-label="Reconnect Google Drive"]');
     await press('Reconnect Google Drive');
-    const denied=text('Google Drive').includes('Needs admin setup')&&!app('Google Drive').querySelector('button');
+    const denied=text('Google Drive').includes('Needs admin setup')&&text('Google Drive').includes('Your administrator needs to finish Google setup in Muster Settings.')&&!app('Google Drive').querySelector('button');
     document.body.innerHTML='';
     const before=calls.filter(c=>c.startsWith('connect:')).length;
     mount({space:space({private:false}),user:'ana@example.test'});

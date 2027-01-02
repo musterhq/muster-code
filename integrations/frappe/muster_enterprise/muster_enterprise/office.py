@@ -9,12 +9,13 @@ import subprocess
 import tempfile
 
 import frappe
+from muster_enterprise.config import get as setting
 
 MAX_FILE = 9 * 1024 * 1024
 
 
 def _binary(key, executable):
-    binary = frappe.conf.get(key) or shutil.which(executable)
+    binary = setting(key) or shutil.which(executable)
     if not binary or not Path(binary).is_absolute() or not Path(binary).is_file():
         frappe.throw(f"Ask the site operator to enable {executable} for document rendering.")
     return binary

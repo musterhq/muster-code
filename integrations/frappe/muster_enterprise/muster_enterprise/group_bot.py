@@ -21,6 +21,7 @@ import re
 import time
 
 import frappe
+from muster_enterprise.config import get as setting
 
 from muster_enterprise import agent, api, event_watch, policy, whatsapp_events as wa
 
@@ -77,7 +78,7 @@ def _plain_secret(value, encrypted):
 
 def _config():
     """(conf, window) only when the bot is enabled and explicitly live on this site, else None."""
-    conf = (getattr(frappe, "conf", None) or {}).get(CONFIG_KEY)
+    conf = setting(CONFIG_KEY)
     if not (isinstance(conf, dict) and conf.get("enabled") is True and conf.get("live") is True):
         return None
     accounts = conf.get("accounts")
@@ -88,7 +89,7 @@ def _config():
 
 
 def _events_secret():
-    conf = (getattr(frappe, "conf", None) or {}).get(wa.CONFIG_KEY)
+    conf = setting(wa.CONFIG_KEY)
     return _plain_secret(conf.get("secret"), conf.get("secret_encrypted")) if isinstance(conf, dict) else None
 
 

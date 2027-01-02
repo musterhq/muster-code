@@ -6,7 +6,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 frappe=sys.modules["frappe"]=MagicMock()
 frappe.whitelist=lambda **kw:lambda f:f
 frappe.conf={}
-frappe.db.exists.return_value=False
+# Flow is installed on this site: only its DocType exists, no Flow Model matches a label.
+frappe.db.exists.side_effect=lambda dt,name=None,*a,**kw: dt=="DocType" and name=="Flow Model"
 frappe.session.user="user"
 frappe.PermissionError=PermissionError
 from muster_enterprise import assigned_models as models

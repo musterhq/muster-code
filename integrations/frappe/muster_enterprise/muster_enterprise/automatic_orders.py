@@ -9,6 +9,7 @@ import time
 import uuid
 
 import frappe
+from muster_enterprise.config import get as setting
 from muster_enterprise import (agent, api, flow_bridge, order_channels as channels, policy, private_delivery,
                                 project_room, projects, records, team_config)
 
@@ -260,7 +261,7 @@ class Work:
             self.save()
         files=self.state['files']
         if 'pr' not in self.state:
-            rules=frappe.conf.muster_private_delivery
+            rules=setting("muster_private_delivery")
             for i in range(3):
                 self.guard()
                 ok,n,log=private_delivery.check(files,rules['image'])
@@ -365,7 +366,7 @@ def process(name):
 
 
 def tick():
-    if getattr(frappe.local,'request',None) or not frappe.conf.get('muster_automatic_orders'):return
+    if getattr(frappe.local,'request',None) or not setting('muster_automatic_orders'):return
     now=frappe.utils.now_datetime()
     for name in frappe.get_all(RULE,filters={'enabled':1,'begins':['<=',now],'ends':['>',now]},pluck='name'):
         try:process(name)

@@ -5,6 +5,7 @@ All notable changes to Muster Agent. Each `## <version>` section becomes the not
 
 ## Unreleased
 
+- Organisations: administrators set up every integration and model in Muster Settings on the Frappe site, with a Test connection button, on their own server or on Frappe Cloud. When an app needs setup, the Apps list now says which one, for example "Your administrator needs to finish Google setup in Muster Settings."
 - Pull requests: the Code tab shows all changes or one commit, lets you tick files Viewed (a file changed by a newer commit says so), and gathers line comments and line ranges into one review you send with Comment, Approve or Request changes. Ticks and pending comments are kept by Muster, so they survive a reload; a push blocks the review until you load the new commits (#1331).
 - Typing and streaming stay fast in long chats: a key no longer restyles the whole conversation, and a streamed reply no longer re-measures or redraws the rows above it.
 - Big edits spread through a file now show in full in the inline diff and the editor review (Keep/Undo), up to 40,000 changed lines, and diffing them no longer freezes the window.
