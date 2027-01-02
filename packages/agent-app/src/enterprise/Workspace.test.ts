@@ -227,14 +227,16 @@ test('Use only approved workspace skills and keep attachments in the signed-in c
           set(document.querySelector('textarea'),'Review this file','input'); await tick();
           const file=document.querySelector('input[type="file"]');
           const transfer=new DataTransfer();transfer.items.add(new File(['Hello'],'memo.txt',{type:'text/plain'}));
-          file.files=transfer.files;file.dispatchEvent(new Event('change',{bubbles:true}));await tick();
+          file.files=transfer.files;file.dispatchEvent(new Event('change',{bubbles:true}));
+          // FileReader finishes on real time, not the page's virtual clock: wait for the chip instead of one fixed tick.
+          for(let i=0;i<20&&!document.body.innerText.includes('memo.txt');i++)await tick();
           const attached=document.body.innerText.includes('memo.txt');
           document.body.textContent=JSON.stringify({files,approval,draft,sent,attached});
         })();
       `}});
     const page=join(dir,'test.html');
     await writeFile(page,'<!doctype html><link rel="stylesheet" href="app.css"><div id="root"></div><script src="app.js"></script>');
-    const dom=execFileSync(chrome,['--headless','--disable-gpu','--window-size=1280,820','--virtual-time-budget=2600','--user-data-dir='+join(dir,'profile'),'--dump-dom',pathToFileURL(page).href],
+    const dom=execFileSync(chrome,['--headless','--disable-gpu','--window-size=1280,820','--virtual-time-budget=4200','--user-data-dir='+join(dir,'profile'),'--dump-dom',pathToFileURL(page).href],
       {encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']});
     const result=dom.match(/<body>(\{.*?\})<\/body>/)?.[1];
     assert.ok(result,'browser completed the signed-in workspace workflow');
