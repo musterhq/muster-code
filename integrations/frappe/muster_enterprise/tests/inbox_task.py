@@ -41,7 +41,7 @@ class InboxTask(unittest.TestCase):
         flow.panels.allowed.return_value = ["Task"]
         self.project = {"name": "P1"}
         sys.modules["muster_enterprise.projects"] = MagicMock(assigned=lambda row: self.project)
-        sys.modules["muster_enterprise.agent"] = MagicMock(consumed_units=lambda user, ws: self.used)
+        sys.modules["muster_enterprise.agent"] = MagicMock(consumed_units=lambda user, ws, *lane: self.used)
         import muster_enterprise
         muster_enterprise.agent = sys.modules["muster_enterprise.agent"]
         sys.modules["muster_enterprise.google_events"] = self.google = MagicMock()

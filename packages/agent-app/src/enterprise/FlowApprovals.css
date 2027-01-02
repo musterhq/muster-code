@@ -10,7 +10,7 @@
 .flow-approval-meta { display:block; color:var(--dim); margin:3px 0 0 29px; font-size:12px; }
 .flow-approval-preview { margin:18px 0 4px; display:grid; gap:8px; line-height:1.5; font-size:14px; }
 .flow-approval-preview div { display:grid; grid-template-columns:minmax(90px,23%) minmax(0,1fr); gap:12px; }
-.flow-approval-preview dt { color:var(--dim); }
+.flow-approval-preview dt { margin:0; color:var(--dim); }
 .flow-approval-preview dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .flow-approval-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; }
 .flow-approvals .flow-approval-actions button { border-radius:20px; padding:8px 16px; font-weight:550; font-size:14px; }
@@ -19,3 +19,4 @@
 .flow-approval-confirm p { margin:0 0 5px; }
 .inbox-list:has(.flow-approval) > .empty { display:none; }
 @media (max-width:560px) { .flow-approval-preview div { grid-template-columns:1fr; gap:0; } }
+.flow-approval-preview .flow-approval-link { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; text-decoration:underline; overflow-wrap:anywhere; cursor:pointer; }

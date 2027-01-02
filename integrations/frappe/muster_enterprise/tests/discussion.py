@@ -11,6 +11,9 @@ frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.throw.side_effect = ValueError
 frappe.PermissionError = PermissionError
 from muster_enterprise import api, agent
+from muster_enterprise import budget
+import budget_fixture
+
 
 
 class Delivery(unittest.TestCase):
@@ -32,6 +35,7 @@ class Delivery(unittest.TestCase):
 
 class Discussion(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         self.row = Row(name="demo", agent_name="Mira", allow_agent=True, agent_profile="model", daily_budget=6000)
         self.scope = (Row(site_id="site"), "employee", self.row)
         for module, name, value in [(api, "access", self.scope), (api, "_thread", ""),
@@ -91,7 +95,7 @@ class Discussion(unittest.TestCase):
         agent.complete.assert_not_called()
         self.assertEqual(api._insert.call_args.args[:3], ("demo","Team","@Mira check"))
         api._insert.assert_called_once()
-        self.assertIn("budget", frappe.throw.call_args.args[0])
+        self.assertIn("daily chat tokens", frappe.throw.call_args.args[0])
 
     def test_model_failure_keeps_message_and_retry_replies_once(self):
         agent.complete.side_effect = RuntimeError("quota")

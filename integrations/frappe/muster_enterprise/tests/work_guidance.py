@@ -12,6 +12,9 @@ frappe.PermissionError = PermissionError
 frappe.throw.side_effect = PermissionError("Denied")
 frappe.whitelist = lambda **kw: lambda fn: fn
 from muster_enterprise import agent, guidance, policy
+from muster_enterprise import budget
+import budget_fixture
+
 
 LEGACY = ("Help the site team with quantities, materials, delivery, handover and project progress."
           " Distinguish ordered from received quantities and planned work from completed work."
@@ -44,6 +47,7 @@ def companies(domain, readable=True):
 
 class WorkGuidance(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         frappe.reset_mock()
         frappe.has_permission.side_effect = None
         frappe.get_list.side_effect = None
@@ -59,7 +63,7 @@ class WorkGuidance(unittest.TestCase):
         modules = {"muster_enterprise.learning": learning, "muster_enterprise.api": api}
         with patch.dict(sys.modules, modules), patch.object(agent, "profile", return_value={"kind": "test"}), \
                 patch.object(agent, "consumed_units", return_value=0), \
-                patch.object(agent, "complete", side_effect=lambda c, i, p, l: captured.update(i=i, p=p) or "ok"):
+                patch.object(agent, "complete", side_effect=lambda c, i, p, l, **k: captured.update(i=i, p=p) or "ok"):
             import muster_enterprise
             muster_enterprise.learning, muster_enterprise.api = learning, api
             agent.answer("employee@example.test", row, text)

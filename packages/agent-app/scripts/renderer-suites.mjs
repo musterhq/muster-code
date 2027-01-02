@@ -101,6 +101,7 @@ export const excluded = {
   'enterprise-receipts-drawings-dom': 'built and run by tests/enterprise-receipts-drawings.test.ts under npm test',
   'enterprise-kanban-dom': 'built and run by tests/enterprise-kanban.test.ts under npm test',
   'enterprise-inbox-task-dom': 'built and run by tests/enterprise-inbox-task.test.ts under npm test',
+  'enterprise-merge-approval-1338-dom': 'built and run by tests/enterprise-budgets-1338.test.ts under npm test',
   'enterprise-project-run-dom': 'built and run by tests/enterprise-project-run.test.ts under npm test',
   'enterprise-workspace-room-dom': 'built and run by tests/enterprise-workspace-room.test.ts under npm test',
   'terminal-load-retry-dom': 'built and run by tests/terminal-load-retry.test.ts, which the node test job already runs',

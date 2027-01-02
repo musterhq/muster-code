@@ -56,7 +56,7 @@ class EventWatch(unittest.TestCase):
         self.api._insert.side_effect = self.insert
         self.agent = event_watch.agent = Mock()
         self.agent.profile.side_effect = lambda row: {"kind": "x"} if row.agent_profile else {}
-        self.agent.consumed_units.side_effect = lambda user, workspace: self.consumed
+        self.agent.consumed_units.side_effect = lambda user, workspace, *lane: self.consumed
         self.agent.answer.side_effect = lambda user, row, text, **kw: ("A supplier asks you to confirm the date.", 200, {})
         self.events = [self.event("e1", OPTED + 5, INJECTION)]
         self.reader = types.ModuleType("muster_enterprise.google_events")
@@ -148,7 +148,7 @@ class EventWatch(unittest.TestCase):
 
     def test_revocation_during_model_call_discards_summary(self):
         for revoke in (lambda: self.space.update(allow_event_watch=0), lambda: self.watches["W1"].update(enabled=0),
-                       lambda: self.watches["W1"].update(scope="label:all"), lambda: setattr(self, "consumed", 3900),
+                       lambda: self.watches["W1"].update(scope="label:all"),
                        lambda: self.reader.eligible.side_effect.__self__ if False else self.reader.eligible.configure_mock(side_effect=lambda *a: False)):
             self.setUp()
             self.agent.answer.side_effect = lambda *a, revoke=revoke, **kw: (revoke(), ("Summary", 200, {}))[1]

@@ -4,7 +4,7 @@ from datetime import timedelta
 import json
 
 import frappe
-from muster_enterprise import agent, api, policy
+from muster_enterprise import agent, api, budget, policy
 
 AGENT = "Muster Resident Agent"
 TURN = "Muster Resident Turn"
@@ -172,8 +172,7 @@ def _scheduled_access(site, user, workspace):
 def _execute(site, user, workspace, name, *, body=None, nonce=None, due=None):
     access = _scheduled_access if due is not None else _fresh
     # Same lock as ordinary chats. Hold it through the commit, not just model inference.
-    budget = policy.request_key(site.site_id, user, workspace, "Agent", "budget")
-    with frappe.cache.lock(budget, timeout=65, blocking_timeout=1):
+    with budget.hold(site.site_id, user, workspace, timeout=65, blocking_timeout=1):
         frappe.db.rollback()
         site, user, row = access(site, user, workspace)
         job = _owned(site, user, row, name, running=True)
@@ -195,13 +194,15 @@ def _execute(site, user, workspace, name, *, body=None, nonce=None, due=None):
         if user == "Administrator":
             context = copy(row)
             context.order_skill = context.allow_learning = context.recall_lessons = False
-        answer, units, sources = agent.answer(user, context, prompt, conversation=None)
+        # A person's own message is chat; a scheduled check is background work with its own allowance.
+        lane = budget.BACKGROUND if due is not None else budget.CHAT
+        answer, units, sources = agent.answer(user, context, prompt, conversation=None, lane=lane)
         frappe.db.rollback()
         current, _, fresh = access(site, user, workspace)
         final = _owned(current, user, fresh, name, running=True, lock=True)
+        # The call was admitted and settled under this lock, so no second budget check is needed.
         if (fresh != row or final.modified != job.modified or final.next_check != job.next_check
-                or not _visible(fresh, sources, {}) or not 0 <= units
-                or units and agent.consumed_units(user, workspace) + units > int(fresh.daily_budget or 0)):
+                or not _visible(fresh, sources, {}) or not 0 <= units):
             api.deny()
         day = frappe.utils.today()
         if body is not None:
@@ -216,6 +217,19 @@ def _execute(site, user, workspace, name, *, body=None, nonce=None, due=None):
             frappe.db.set_value(AGENT, name, {"next_check": frappe.utils.now_datetime()
                                              + timedelta(hours=int(final.interval_hours))})
         frappe.db.commit()
+
+
+def _defer(ref, name, exc):
+    """A spent background allowance moves the next check to the next budget day and tells the owner once."""
+    when = budget.next_day() if exc.scope != "month" else frappe.utils.get_datetime(
+        frappe.utils.get_first_day(frappe.utils.add_months(budget.today(), 1)))
+    frappe.db.set_value(AGENT, dict(name=name, owner=ref.owner, workspace=ref.workspace, site_id=ref.site_id,
+                                    next_check=ref.next_check, deleted=0), {"next_check": when})
+    key = policy.request_key(ref.site_id, ref.owner, ref.workspace, "Resident", [name, "budget", budget.today()])
+    if not frappe.db.exists("Muster Message", {"request_key": key}):
+        who = frappe.db.get_value(AGENT, name, "agent_name") or "Your 24/7 agent"
+        api._insert(ref.workspace, "Agent", who + " · " + exc.message, key, who, 0, conversation="resident-notice")
+    frappe.db.commit()
 
 
 def send(workspace, agent, body, request_id):
@@ -245,6 +259,9 @@ def run(name):
     try:
         frappe.set_user(ref.owner)
         _execute(ref, ref.owner, ref.workspace, name, due=ref.next_check)
+    except budget.Exhausted as exc:
+        frappe.db.rollback()
+        _defer(ref, name, exc)
     except frappe.PermissionError:
         frappe.db.rollback()
         # A withdrawn grant must not leave a hot loop in the site scheduler.

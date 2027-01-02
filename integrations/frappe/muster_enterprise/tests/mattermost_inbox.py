@@ -56,7 +56,7 @@ class MattermostInbox(unittest.TestCase):
         self.api.access.side_effect = lambda ws, mode: (self.site, frappe.session.user, Row(self.space))
         self.agent = mattermost_inbox.agent = Mock()
         self.agent.profile.side_effect = lambda row: self.models.get(row.agent_profile) if row.agent_profile else {}
-        self.agent.consumed_units.side_effect = lambda user, workspace: self.consumed
+        self.agent.consumed_units.side_effect = lambda user, workspace, *lane: self.consumed
         self.agent.answer.side_effect = lambda user, row, text, **kw: ("They ask you to check the pump drawing.", 300, {})
         self.verify = Mock(side_effect=self.check_grant)
         self.providers = mattermost_inbox.providers = Mock()
@@ -225,7 +225,6 @@ class MattermostInbox(unittest.TestCase):
             "restriction added": lambda: self.space.update(allow_mattermost_mentions=0),
             "mattermost revoked": lambda: self.space.update(allow_mattermost=0),
             "model withdrawn": lambda: self.models.clear(),
-            "quota spent elsewhere": lambda: setattr(self, "consumed", 3900),
             "channel deselected": lambda: self.space.update(mattermost_channels=PRIV),
             "grant revoked or expired": lambda: setattr(self, "revoked", True),
             "left channel": lambda: self.joined.discard(CHAN),

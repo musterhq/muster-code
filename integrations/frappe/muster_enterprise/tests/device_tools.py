@@ -9,6 +9,9 @@ import unittest
 
 import enterprise_skills as fixture
 from muster_enterprise import agent, api, policy
+from muster_enterprise import budget
+import budget_fixture
+
 
 frappe = fixture.frappe
 ROOT = Path(__file__).resolve().parents[1] / "muster_enterprise"
@@ -19,6 +22,7 @@ DEVICE = dict(action="computer",target="Notes",task="Review the sample label")
 
 class DeviceTools(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         self.scope = fixture.EnterpriseSkills()
         self.scope.setUp()
         self.scope.workspace.update(chat_access="full",workspace_title="Studio",industry="General",
@@ -63,7 +67,7 @@ class DeviceTools(unittest.TestCase):
         patch.object(api,"_bridge_chats",return_value=[]).start()
         patch.object(api,"_touch_chat").start()
         patch.object(api,"_agent_messages",side_effect=lambda *args:self.history[::-1]).start()
-        self.consumed=patch.object(agent,"consumed_units",side_effect=lambda user,workspace:self.used).start()
+        self.consumed=patch.object(agent,"consumed_units",side_effect=lambda user,workspace,*lane:self.used).start()
         self.original=agent.complete
         self.model=patch.object(agent,"complete",side_effect=self.choose).start()
         self.choice=DEVICE
@@ -155,7 +159,7 @@ class DeviceTools(unittest.TestCase):
         with self.assertRaises(PermissionError): self.step()
         self.assertEqual(self.model.call_count,2)
         self.assertNotIn("tools",self.model.call_args.kwargs)
-        self.assertEqual(frappe.cache.lock.call_args.args[0],policy.request_key("studio","maya","north","Agent","budget"))
+        self.assertIn(policy.request_key("studio","maya","north","Agent","budget"),self.spend.locks)
 
     # Spec: MUS-SPEC-02-1162V
     def test_actual_tool_choice_and_no_implicit_device(self):

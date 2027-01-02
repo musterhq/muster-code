@@ -11,6 +11,9 @@ frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.throw.side_effect = ValueError
 frappe.PermissionError = PermissionError
 from muster_enterprise import api, agent, projects
+from muster_enterprise import budget
+import budget_fixture
+
 
 KIND = "Muster Project Message"
 CATALOG = [dict(id="P1", title="Alpha"), dict(id="P2", title="Beta")]
@@ -48,6 +51,7 @@ class Store:
 
 class ProjectMessages(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         frappe.reset_mock()
         frappe.throw.side_effect = ValueError
         self.store = Store()
@@ -176,8 +180,10 @@ class ProjectMessages(unittest.TestCase):
 
     # Spec: MUS-SPEC-13-1207F
     def test_budget_ledger_counts_project_replies_and_no_tools_or_tasks(self):
-        source = (Path(__file__).resolve().parents[1] / "muster_enterprise" / "agent.py").read_text()
-        self.assertIn('"Muster Project Message"', source)
+        # Project replies reserve and settle on the shared token ledger (#1338).
+        source = (Path(__file__).resolve().parents[1] / "muster_enterprise" / "project_messages.py").read_text()
+        self.assertIn("budget.reserve(user, row, budget.CHAT", source)
+        self.assertIn("budget.settle(ticket, usage)", source)
         api.project_message("w", "P1", "@Mira create a task", "t1")
         self.assertEqual(agent.complete.call_args.args[3] <= 512, True)
         self.assertNotIn("tools", agent.complete.call_args.kwargs)

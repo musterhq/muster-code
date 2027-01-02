@@ -14,7 +14,7 @@ import time
 
 import frappe
 
-from muster_enterprise import agent, api, policy
+from muster_enterprise import agent, api, budget, policy
 
 DOCTYPE = "Muster Event Watch"
 MENTIONS = "Muster Mattermost Mention"
@@ -177,7 +177,8 @@ def eligible(user, workspace, watch, reader, units=MIN_UNITS):
         return None
     if (row.chat_access or "workspace") not in MODES:
         return None
-    if (row.daily_budget or 0) - agent.consumed_units(user, workspace) < units:
+    # Advisory only. budget.reserve decides under the budget lock before the model call.
+    if units and (row.daily_budget or 0) - agent.consumed_units(user, workspace, budget.BACKGROUND) < units:
         return None
     if not _current(watch, user, workspace) or reader.eligible(user, workspace, service) is not True:
         return None
@@ -232,11 +233,15 @@ def _watch(watch, user, workspace, limit):
             if not row:
                 break
             untrusted = json.dumps({"source": SERVICES[watch.service][1], "untrusted_text": event["text"][:TEXT_LIMIT]})
-            body, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted)
+            try:
+                body, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted, lane=budget.BACKGROUND)
+            except budget.Exhausted:
+                break  # The cursor stays put; the backlog waits for the next budget day.
             units = int(units or 0)
             frappe.db.rollback()
+            # Reserved and settled under the budget lock; only access is checked again here.
             if (not isinstance(body, str) or not body.strip()
-                    or not eligible(user, workspace, watch, reader, max(units, MIN_UNITS))
+                    or not eligible(user, workspace, watch, reader, 0)
                     or frappe.db.exists("Muster Message", {"request_key": key})):
                 break
             api._insert(workspace, "Agent", body, key, _sender(CONTROL.sub("", event["sender"])), units, None,

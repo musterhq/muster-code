@@ -9,11 +9,17 @@ import time
 import uuid
 
 import frappe
-from muster_enterprise import (agent, api, flow_bridge, order_channels as channels, policy, private_delivery,
-                                project_room, projects, records, team_config)
+from muster_enterprise import (agent, api, budget, flow_bridge, order_channels as channels, policy,
+                                private_delivery, project_room, projects, records, team_config)
 
 RULE="Muster Work Rule"
 ORDER="Muster Work Order"
+# One job per rule on the long queue. The rule lock outlives the job timeout by a minute at most.
+RULE_TIMEOUT=1500
+RETRY_BASE=60
+RETRY_MAX=3600
+RETRY_LIMIT=8
+AWAITING="Awaiting approval"
 
 
 def order_key(site,user,channel,source):
@@ -166,19 +172,24 @@ class Work:
         settings=frappe.get_doc('Muster Workspace',self.row.name)
         notes=next((p.instructions for p in settings.team_agents if p.member_id==actor["id"]),None)
         system=f"{role}. "+(notes or "")[:260]+" "+instruction
-        cost=len(system.encode())+len(prompt.encode())+len(json.dumps(tools or [],ensure_ascii=False).encode())+limit+100
-        lock=policy.request_key(api.settings().site_id,self.rule.employee,self.row.name,'Agent','budget')
-        with frappe.cache.lock(lock,timeout=35,blocking_timeout=12):
+        estimate=budget.tokens(system,prompt,json.dumps(tools or [],ensure_ascii=False))
+        with budget.hold(api.settings().site_id,self.rule.employee,self.row.name,timeout=35,blocking_timeout=12):
             self.guard()
-            if agent.consumed_units(self.rule.employee,self.row.name)+cost>self.row.daily_budget:
-                raise frappe.PermissionError('Insufficient daily allowance')
             model=agent.profile(self.row)
             if not model or not model.get('model'):api.deny()
+            # Automatic orders are background work: reserve under the lock, settle after the call.
+            spend=budget.reserve(self.rule.employee,self.row,budget.BACKGROUND,model,estimate,limit,
+                                 source='automatic order')
             self.state["turns"]=self.state.get("turns",0)+1
             _post(self.order,self.row,actor['name']+" · "+model["model"]+" · "+key.replace('_',' '),
-                  actor['name'],'turn-'+str(self.state["turns"]),cost)
+                  actor['name'],'turn-'+str(self.state["turns"]),spend.reserved)
             self.save(phase='Working')
-        value=agent.complete(model,system,prompt,limit,tools=tools)
+        usage={}
+        try:value=agent.complete(model,system,prompt,limit,tools=tools,chat_usage=usage)
+        except Exception as exc:
+            budget.settle(spend,None,spent_call=not getattr(exc,'refused',False))
+            raise
+        budget.settle(spend,usage)
         self.guard()
         if model!=agent.profile(self.row):api.deny()
         if not value:raise ValueError('Empty model response')
@@ -287,9 +298,24 @@ class Work:
             if not private_delivery.approved(review,n,ok):raise ValueError('Independent review requested changes')
             self.state['review']=review
             self.event('Approved',review,'Reviewer','Lead')
+        # The model review is the first gate. A person approves the merge unless an admin opted this rule out.
+        repo.open_pull_request(self.state,self.save)
+        if not private_delivery.merge_permitted(self.rule,self.state):
+            self.request_approval()
         repo.publish(self.state,self.save)
         return (f"{self.state['tests']} tests passed. Reviewed and merged PR #{self.state['pr']} at "
             f"{self.state['merged'][:10]}. Private release {self.state['tag']}.\n{self.state['pr_url']}\n{self.state['release']}")
+
+    def request_approval(self):
+        """Ask the rule owner through the Inbox approval card, once per pull request head. Never merges."""
+        ask=self.state.get("approval") or {}
+        if ask.get("head")!=self.state["head"] or ask.get("decision")!="pending":
+            self.state["approval"]=dict(id=str(uuid.uuid4()),head=self.state["head"],decision="pending",
+                                        requested=str(frappe.utils.now_datetime()))
+            self.event(AWAITING,f"Pull request #{self.state['pr']} is ready to merge into main. It waits for your "
+                       f"approval in the Inbox.\n{self.state['pr_url']}")
+        else:self.save(phase=AWAITING)
+        raise private_delivery.AwaitingApproval()
 
     def finish(self):
         if not self.order.result:
@@ -322,11 +348,48 @@ class Work:
         else:self.event(final,self.order.result)
 
 
+def _delay(attempt):
+    return min(RETRY_MAX,RETRY_BASE*2**max(0,attempt-1))
+
+
+def terminal(exc):
+    """Only a real refusal blocks an order for good. Rate limits, 5xx, timeouts and lost connections retry."""
+    for kind in (agent.ProviderError,private_delivery.CodeHostError):
+        if isinstance(exc,kind):return not exc.transient
+    if isinstance(exc,(frappe.PermissionError,ValueError)):return True
+    return False
+
+
+def _log(title,**ids):
+    # Ids only: no request text, model output or exception message.
+    frappe.log_error(title=title,message=json.dumps(ids,default=str,sort_keys=True),
+                     reference_doctype=ORDER if ids.get("order") else RULE,
+                     reference_name=ids.get("order") or ids.get("rule"))
+
+
+def _failed(doc,exc,now):
+    if isinstance(exc,budget.Exhausted):
+        # Background allowance spent: wait for the next budget day without using up a retry.
+        _store(doc,phase="Retrying",next_try=budget.next_day())
+        frappe.db.commit()
+        _log("Muster automatic order waits for budget",rule=doc.rule,order=doc.name)
+        return
+    attempt=int(doc.attempts or 0)+1
+    final=terminal(exc) or attempt>=RETRY_LIMIT
+    _store(doc,phase="Blocked" if final else "Retrying",attempts=attempt,
+           next_try=now+datetime.timedelta(seconds=_delay(attempt)))
+    frappe.db.commit()
+    _log("Muster automatic order blocked" if final else "Muster automatic order will retry",rule=doc.rule,
+         order=doc.name,error=type(exc).__name__,status=getattr(exc,"status",None),attempt=attempt)
+
+
 def process(name):
+    """One rule's background job. Records its own outcome; never raises into the queue."""
     if getattr(frappe.local,'request',None):api.deny()
     previous=frappe.session.user
+    key=None
     try:
-        with frappe.cache.lock('muster:work-rule:'+name,timeout=1200,blocking_timeout=1):
+        with frappe.cache.lock('muster:work-rule:'+name,timeout=RULE_TIMEOUT+60,blocking_timeout=1):
             rule=frappe.get_doc(RULE,name)
             now=frappe.utils.now_datetime()
             if not (rule.enabled and rule.begins<=now<rule.ends):return
@@ -341,7 +404,8 @@ def process(name):
                         break
             if not key:return
             doc=frappe.get_doc(ORDER,key)
-            if doc.phase in ('Completed','For review','Stopped') or (doc.next_try and doc.next_try>now):return
+            if (doc.phase in ('Completed','For review','Stopped',AWAITING)
+                    or (doc.next_try and doc.next_try>now)):return
             if doc.phase=="Blocked":
                 state=json.loads(doc.journal or "{}")
                 if rule.operation!="Deliver module" or not private_delivery.repairable(state):
@@ -351,40 +415,46 @@ def process(name):
                 frappe.db.commit()
             try:
                 Work(doc,rule).finish()
+            except private_delivery.AwaitingApproval:
+                frappe.db.commit()
             except Exception as exc:
                 frappe.db.rollback()
-                attempt=int(doc.attempts or 0)+1
-                terminal=isinstance(exc,(frappe.PermissionError,ValueError)) or attempt>=4
-                _store(doc,phase="Blocked" if terminal else "Retrying",attempts=attempt,
-                       next_try=now+datetime.timedelta(seconds=min(60,5*attempt)))
-                frappe.db.commit()
-                raise
+                _failed(doc,exc,now)
+    except Exception as exc:
+        frappe.db.rollback()
+        _log("Muster work rule needs attention",rule=name,order=key,error=type(exc).__name__)
     finally:
         frappe.db.rollback()
         frappe.set_user(previous)
 
 
-def tick():
-    if getattr(frappe.local,'request',None) or not frappe.conf.get('muster_automatic_orders'):return
+def _due():
     now=frappe.utils.now_datetime()
-    for name in frappe.get_all(RULE,filters={'enabled':1,'begins':['<=',now],'ends':['>',now]},pluck='name'):
-        try:process(name)
-        except Exception as exc:
-            frappe.db.rollback()
-            print('Work rule',name,'needs attention',type(exc).__name__,flush=True)
+    return frappe.get_all(RULE,filters={'enabled':1,'begins':['<=',now],'ends':['>',now]},pluck='name')
+
+
+def tick():
+    """Scheduler entry: enqueue one deduplicated job per live rule, so one slow rule never blocks another."""
+    if getattr(frappe.local,'request',None) or not frappe.conf.get('muster_automatic_orders'):return
+    for name in _due():
+        enqueue(name)
+
+
+def enqueue(name):
+    frappe.enqueue("muster_enterprise.automatic_orders.process",name=name,queue="long",timeout=RULE_TIMEOUT,
+                   job_id="muster-work-rule-"+name,deduplicate=True)
 
 
 def serve(site):
-    """Foreground service for sites using a dedicated local worker."""
+    """Foreground service for sites using a dedicated local worker: the same rules, run in this process."""
     while True:
         frappe.init(site)
         frappe.connect()
-        try:tick()
+        try:
+            if frappe.conf.get('muster_automatic_orders'):
+                for name in _due():process(name)
         finally:frappe.destroy()
         time.sleep(6)
-
-
-
 
 
 def project_result(user, workspace, task):

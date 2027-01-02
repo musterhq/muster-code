@@ -8,7 +8,7 @@ import json
 import re
 import uuid
 import frappe
-from muster_enterprise import agent, api, policy, project_delegation as work, records
+from muster_enterprise import agent, api, budget, policy, project_delegation as work, records
 
 RUN = "muster_enterprise.project_worker.run"
 
@@ -132,20 +132,22 @@ def _turn(doc, team, children, row):
     if doc.get("parent_work"):
         inputs["source_context"] = parent_brief(doc)
     prompt = json.dumps(inputs, ensure_ascii=False, separators=(",",":"))
-    units = len(guidance.encode()) + len(prompt.encode()) + (768 if reports else 512)
-    if agent.consumed_units(doc["employee"], row.name) + units >= row.daily_budget:
-        raise frappe.PermissionError("Insufficient workspace budget")
     config = agent.profile(row)
     if not config or not config.get("model"):
         raise frappe.PermissionError("No model assigned")
-    return config, guidance, prompt, units, reports, cap
+    # Team turns are background work. Reserve the bound under the budget lock the caller holds.
+    try:
+        spend = budget.reserve(doc["employee"], row, budget.BACKGROUND, config, budget.tokens(guidance, prompt),
+                               640 if reports else 384, source="team turn")
+    except budget.Exhausted:
+        raise frappe.PermissionError("Insufficient workspace budget") from None
+    return config, guidance, prompt, spend, reports, cap
 
 
 @contextmanager
 def workspace_write(owner, workspace):
     """Keep parallel specialist calls independent, serializing just their chat and usage writes."""
-    lock = policy.request_key(api.settings().site_id, owner, workspace, "Agent", "budget")
-    with frappe.cache.lock(lock, timeout=65, blocking_timeout=15):
+    with budget.hold(api.settings().site_id, owner, workspace, timeout=65, blocking_timeout=15):
         # A PostgreSQL snapshot taken before waiting can conflict with a sibling's chat update.
         frappe.db.rollback()
         try:
@@ -168,7 +170,7 @@ def _run(name):
     if not enabled() or getattr(frappe.local, "request", None):
         return
     previous = frappe.session.user
-    lease = None
+    lease = spend = None
     owner = frappe.db.get_value(work.WORK, name, "employee")
     if not owner or owner == "Guest":
         return
@@ -195,14 +197,23 @@ def _run(name):
                 work.pause(name, doc["manager"])
                 frappe.db.commit()
                 return
-            conf, instruction, prompt, units, reports, cap = _turn(doc, team, children, row)
+            conf, instruction, prompt, spend, reports, cap = _turn(doc, team, children, row)
             claim = work.claim(name, ident)
             lease = int(claim["lease_no"])
             doc["lease_no"] = lease
             _say(doc, row, doc["body"], None, "request")
-            _say(doc, row, "Started work on " + doc["task"] + " · " + conf["model"], team[ident]["name"], "start", units)
+            _say(doc, row, "Started work on " + doc["task"] + " · " + conf["model"], team[ident]["name"], "start",
+                 spend.reserved)
             frappe.db.commit()
-        reply = agent.complete(conf, instruction, prompt, 640 if reports else 384)
+        usage = {}
+        try:
+            reply = agent.complete(conf, instruction, prompt, spend.limit, chat_usage=usage)
+        except Exception as exc:
+            budget.settle(spend, None, spent_call=not getattr(exc, "refused", False))
+            spend = None
+            raise
+        budget.settle(spend, usage)
+        spend = None
         with workspace_write(owner, workspace):
             if not enabled():
                 raise frappe.PermissionError("Dispatch disabled")
@@ -229,6 +240,8 @@ def _run(name):
             review(owner, workspace, name)
     except Exception:
         frappe.db.rollback()
+        if spend is not None:
+            budget.settle(spend, None, spent_call=False)  # Reserved, but no provider call was made.
         if lease is not None:
             fresh = work._load(owner, name)
             if fresh["state"] == "claimed" and fresh["lease_holder"] == ident and fresh["lease_no"] == lease:
@@ -315,14 +328,16 @@ def _review_turn(owner, name):
                 "On hold identify the gap or risk. Return only JSON {\"verdict\":\"approve\"|\"hold\",\"note\":\"under 20 words\"}.")
     prompt = json.dumps(dict(request=doc["body"], task=doc["task"], evidence=(doc.get("result") or "")[:1500]),
                         ensure_ascii=False, separators=(",", ":"))
-    units = len(guidance.encode()) + len(prompt.encode()) + 256
-    if agent.consumed_units(owner, row.name) + units >= row.daily_budget:
-        return None
     config = agent.profile(row)
     if not config or not config.get("model"):
         return None
-    _say(doc, row, "Review started by " + reviewer["name"], reviewer["name"], "review-start", units)
-    return doc, reviewer, config, guidance, prompt
+    try:
+        spend = budget.reserve(owner, row, budget.BACKGROUND, config, budget.tokens(guidance, prompt), 192,
+                               source="team review")
+    except budget.Exhausted:
+        return None
+    _say(doc, row, "Review started by " + reviewer["name"], reviewer["name"], "review-start", spend.reserved)
+    return doc, reviewer, config, guidance, prompt, spend
 
 
 def review(owner, workspace, name):
@@ -333,8 +348,14 @@ def review(owner, workspace, name):
             frappe.db.commit()
         if not turn:
             return None
-        doc, reviewer, config, guidance, prompt = turn
-        reply = agent.complete(config, guidance, prompt, 192)
+        doc, reviewer, config, guidance, prompt, spend = turn
+        usage = {}
+        try:
+            reply = agent.complete(config, guidance, prompt, spend.limit, chat_usage=usage)
+        except Exception as exc:
+            budget.settle(spend, None, spent_call=not getattr(exc, "refused", False))
+            raise
+        budget.settle(spend, usage)
         with workspace_write(owner, workspace):
             if not enabled():
                 return None

@@ -1,6 +1,7 @@
 {
   "repository": "https://github.com/musterhq/muster_enterprise",
   "commit": "9810886ef67b380b28c324138f7f93dc544162ee",
-  "tree": "690fa491984efd60c4abbf4137c8ee54a486487b",
-  "refresh": "rm -rf integrations/frappe/muster_enterprise && mkdir integrations/frappe/muster_enterprise && git -C <muster_enterprise checkout> archive <commit> | tar -x -C integrations/frappe/muster_enterprise, then set commit and tree (git -C <checkout> rev-parse <commit>^{tree}) here"
+  "tree": "993362cb84bb6a364b3cd1de76fbd6756c64cb43",
+  "refresh": "rm -rf integrations/frappe/muster_enterprise && mkdir integrations/frappe/muster_enterprise && git -C <muster_enterprise checkout> archive <commit> | tar -x -C integrations/frappe/muster_enterprise, then set commit and tree (git -C <checkout> rev-parse <commit>^{tree}) here",
+  "local_changes": "#1338 token and cost budgets, automatic order jobs and merge approval, on top of the commit above; send the same patch to muster_enterprise and re-pin"
 }

@@ -236,10 +236,10 @@
     },
     {
       "fieldname": "daily_budget",
-      "label": "Daily model budget",
+      "label": "Daily token limit",
       "fieldtype": "Int",
       "default": "4000",
-      "description": "Daily model budget per person. The organisation ceiling always applies.",
+      "description": "Tokens per person per day, for chat and again for background work. The organisation limit always applies.",
       "depends_on": "eval:doc.allow_agent"
     },
     {
@@ -600,7 +600,7 @@
       "default": "2048",
       "permlevel": 1,
       "depends_on": "eval:doc.flow_native",
-      "description": "Reserved against the employee’s daily budget when a turn starts."
+      "description": "Reserved against the employee’s daily chat tokens when a turn starts."
     },
     {
       "fieldname": "flow_secret_fields",
@@ -724,7 +724,7 @@
       "write": 1
     }
   ],
-  "modified": "2026-12-28 20:16:00.000000",
+  "modified": "2027-01-02 12:00:00.000000",
   "autoname": "hash",
   "title_field": "workspace_title",
   "field_order": [

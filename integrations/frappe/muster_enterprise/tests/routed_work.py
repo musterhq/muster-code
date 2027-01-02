@@ -55,7 +55,7 @@ class Routed(unittest.TestCase):
         api.access = lambda workspace, kind: (Row(site_id="site"), "staff", self.row)
         api.deny = MagicMock(side_effect=PermissionError)
         api.agent_available = lambda row: True
-        work.agent.consumed_units = lambda user, workspace: 0
+        work.agent.consumed_units = lambda user, workspace, *lane: 0
 
     def test_selected_projects_route_to_their_own_tasks(self):
         for project in ("A", "MINE"):

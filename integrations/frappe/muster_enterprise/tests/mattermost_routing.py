@@ -184,7 +184,6 @@ class Routing(unittest.TestCase):
             "post deleted": lambda: self.posts[CHAN][P2].update(delete_at=1),
             "employee opted out": lambda: self.opted.clear(),
             "channel deselected": lambda: self.space.update(mattermost_channels=PRIV),
-            "budget spent": lambda: setattr(self, "consumed", 3990),
         }
         for label, change in cases.items():
             with self.subTest(label):

@@ -18,7 +18,7 @@ import re
 
 import frappe
 
-from muster_enterprise import agent, api, event_watch, policy, whatsapp_events as wa
+from muster_enterprise import agent, api, budget, event_watch, policy, whatsapp_events as wa
 
 SCOPE = "self"
 # "@Muster" in any letter case; event_watch never summarises the "self" watch, so a summary cannot race a reply.
@@ -134,7 +134,8 @@ def _answer(account_id, event_id):
         return None
     try:
         untrusted = json.dumps({"source": "WhatsApp note to self", "untrusted_text": question})
-        body, units, _ = agent.answer(user, row, PROMPT, conversation=None, attachments=untrusted)
+        body, units, _ = agent.answer(user, row, PROMPT, conversation=None, attachments=untrusted,
+                                      lane=budget.BACKGROUND)
     except Exception:
         os.unlink(claim)
         raise
@@ -143,7 +144,7 @@ def _answer(account_id, event_id):
     if not isinstance(body, str) or not body.strip():
         return None
     if not (_account(account_id) and _watch(user, workspace) == watch
-            and _row(user, workspace, watch, max(units, event_watch.MIN_UNITS))
+            and _row(user, workspace, watch, 0)
             and not frappe.db.exists("Muster Message", {"request_key": key})):
         return None
     from muster_enterprise.inbox import _sender

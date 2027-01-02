@@ -19,7 +19,7 @@ import time
 
 import frappe
 
-from muster_enterprise import agent, mattermost, mattermost_inbox, policy, providers
+from muster_enterprise import agent, budget, mattermost, mattermost_inbox, policy, providers
 from muster_enterprise.inbox import _sender
 
 CONFIG_KEY = "muster_mattermost_threads"
@@ -285,7 +285,7 @@ def _one(site, user, workspace, data, route, me, channel, approved, reader, bot,
             return acted
     untrusted = json.dumps({"source": "Mattermost thread post", "untrusted_text": item["message"][:TEXT_LIMIT]})
     try:
-        reply, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted)
+        reply, units, _ = agent.answer(user, row, PROMPT, attachments=untrusted, lane=budget.BACKGROUND)
     except Exception:
         frappe.db.rollback()
         frappe.clear_last_message()
@@ -301,13 +301,12 @@ def _one(site, user, workspace, data, route, me, channel, approved, reader, bot,
         _record(claim, sender, "no reply; the Mattermost connection changed.", units)
         return None
     site = frappe.get_single("Muster Settings")
-    fresh = _checks(site, user, workspace, max(units, MIN_UNITS) - units, data, route, me, channel, approved,
-                    reader, bot)
+    # The spend was reserved and settled under the budget lock; only access is checked again.
+    fresh = _checks(site, user, workspace, 0, data, route, me, channel, approved, reader, bot)
     current = reader.post(key)
     if (not fresh or not reply or _fingerprint(current) != snapshot
             or not _request(current, key, channel, me, route, data["bot_id"], _now_ms())
-            or _thread_root(reader, current, channel) != root
-            or (fresh.daily_budget or 0) - agent.consumed_units(user, workspace) < units):
+            or _thread_root(reader, current, channel) != root):
         _record(claim, sender, "no reply; access, budget or the post changed before sending.", units)
         return None
     _record(claim, sender, "sending reply in the thread.", units, reply)

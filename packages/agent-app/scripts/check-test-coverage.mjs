@@ -37,6 +37,7 @@ const support = {
   'tests/enterprise-kanban-dom.tsx': 'driven by tests/enterprise-kanban.test.ts',
   'tests/enterprise-inbox-sender-1227-dom.tsx': 'driven by tests/enterprise-inbox-sender-1227.test.ts',
   'tests/enterprise-inbox-task-dom.tsx': 'driven by tests/enterprise-inbox-task.test.ts',
+  'tests/enterprise-merge-approval-1338-dom.tsx': 'driven by tests/enterprise-budgets-1338.test.ts',
   'tests/enterprise-project-run-dom.tsx': 'driven by tests/enterprise-project-run.test.ts',
   'tests/enterprise-workspace-room-dom.tsx': 'driven by tests/enterprise-workspace-room.test.ts',
   'tests/dom-check.ts': 'assertion helper used by renderer suites',

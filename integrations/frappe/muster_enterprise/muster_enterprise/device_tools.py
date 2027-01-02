@@ -7,7 +7,7 @@ import re
 
 import frappe
 
-from muster_enterprise import agent, api, flow_bridge, policy, skills
+from muster_enterprise import agent, api, budget, flow_bridge, policy, skills
 
 LEDGER = "Muster Computer Usage"
 REQUEST = re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
@@ -169,10 +169,9 @@ def step(workspace, prompt, screen, request_id, conversation):
         api.deny()
     site,user = api.member()
     flow_bridge._desktop(site)
-    lock = policy.request_key(site.site_id,user,workspace,"Agent","budget")
     payload = json.dumps(dict(task=prompt,screen=screen), ensure_ascii=False)
-    reserved = len(INSTRUCTIONS.encode()) + len(payload.encode()) + 128
-    with frappe.cache.lock(lock,timeout=65,blocking_timeout=1):
+    reserved = budget.tokens(INSTRUCTIONS, payload)
+    with budget.hold(site.site_id,user,workspace,timeout=65,blocking_timeout=1):
         frappe.db.rollback()
         current, actor, row, _, config = authorize(workspace,"computer","full")
         if site.site_id != current.site_id or user != actor:
@@ -184,22 +183,28 @@ def step(workspace, prompt, screen, request_id, conversation):
                 or str(ticket.sent_day)!=frappe.utils.today()
                 or frappe.utils.now_datetime()-ticket.creation > timedelta(minutes=5)):
             api.deny()
-        limit = min(512, row.daily_budget-agent.consumed_units(user,workspace)-reserved)
-        if limit < 32:
-            frappe.throw("This request exceeds your remaining daily model budget.")
+        try:
+            spend = budget.reserve(user,row,budget.CHAT,config,reserved,512,minimum=32,source="computer use")
+        except budget.Exhausted as exc:
+            frappe.throw(exc.message)
+        limit = spend.limit
         # Consume the capability before the provider call. Failures cannot replay the action.
-        frappe.db.set_value(LEDGER,key,"units",reserved+limit,update_modified=False)
+        frappe.db.set_value(LEDGER,key,"units",spend.reserved,update_modified=False)
         frappe.db.commit()
     usage = {}
     try:
         raw = agent.complete(config,INSTRUCTIONS,payload,limit,chat_usage=usage)
-    except Exception:
+    except Exception as exc:
         raw = None
+        budget.settle(spend, None, spent_call=not getattr(exc, "refused", False))
+        spend = None
+    if spend is not None:
+        charged = budget.settle(spend, usage)
+        frappe.db.set_value(LEDGER,key,"units",charged,update_modified=False)
+        frappe.db.commit()
     frappe.db.rollback()
     current, actor, fresh, _, profile = authorize(workspace,"computer","full")
     if current.site_id!=site.site_id or actor!=user or row!=fresh or profile!=config:
         api.deny()
     result = _proposal(raw,elements)
-    if usage and usage["prompt"]<=reserved:
-        frappe.db.set_value(LEDGER,key,"units",usage["total"],update_modified=False)
     return dict(site_id=site.site_id,**result)

@@ -19,6 +19,9 @@ password = sys.modules["frappe.utils.password"] = Mock()
 for name in ("agent", "api", "policy", "inbox", "providers", "mattermost", "mattermost_inbox"):
     sys.modules["muster_enterprise." + name] = Mock()
 from muster_enterprise import mattermost_threads as mt
+from muster_enterprise import budget
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+import budget_fixture
 
 HOST = "https://chat.test.invalid"
 BOT, ME, OTHER = "b" * 26, "m" * 26, "o" * 26
@@ -91,6 +94,7 @@ class Server:
 
 class Threads(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         frappe.reset_mock()
         frappe.conf = {mt.CONFIG_KEY: config()}
         frappe.session.user = "Guest"
@@ -141,7 +145,7 @@ class Threads(unittest.TestCase):
             return None
         return self.row if frappe.session.user == user == "me@test.invalid" and workspace == "WS" else None
 
-    def answer(self, user, row, text, conversation=None, attachments=""):
+    def answer(self, user, row, text, conversation=None, attachments="", lane=None):
         self.prompts.append((user, row, text, conversation, attachments, frappe.session.user))
         return "Here is a polite reminder.", 200, {}
 
@@ -310,11 +314,8 @@ class Threads(unittest.TestCase):
             self.allowed[:] = [False]
             return "reply", 200, {}
 
-        def overspent(*a, **k):
-            mt.agent.consumed_units.return_value = 9900
-            return "reply", 200, {}
-
-        for effect in (edited, left, optout, overspent):
+        # A concurrent spend no longer discards a reply that was already admitted and settled (#1338).
+        for effect in (edited, left, optout):
             with self.subTest(effect=effect.__name__):
                 self.setUp()
                 self.server.add()

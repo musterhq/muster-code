@@ -7,7 +7,7 @@ the model call, and one summary at most is stored for each assignment and worksp
 """
 import frappe
 
-from muster_enterprise import agent, api, policy, records
+from muster_enterprise import agent, api, budget, policy, records
 
 DOCTYPE = "Muster Task Wake"
 CONVERSATION = "task-wake"
@@ -57,7 +57,8 @@ def eligible(site, user, workspace, units=MIN_UNITS):
         return None
     if not frappe.db.get_value(DOCTYPE, {"employee": user, "workspace": workspace, "enabled": 1}, "name"):
         return None
-    if (row.daily_budget or 0) - agent.consumed_units(user, workspace) < units:
+    # Advisory only. budget.reserve decides under the budget lock before the model call.
+    if units and (row.daily_budget or 0) - agent.consumed_units(user, workspace, budget.BACKGROUND) < units:
         return None
     return row
 
@@ -95,18 +96,21 @@ def run(todo, user):
             if frappe.db.exists("Muster Message", {"request_key": key}):
                 continue
             try:
-                body, units, _ = agent.answer(user, row, PROMPT, attachments=api._record_excerpt(row, kind, name))
+                body, units, _ = agent.answer(user, row, PROMPT, attachments=api._record_excerpt(row, kind, name),
+                                              lane=budget.BACKGROUND)
+            except budget.Exhausted:
+                continue
             except Exception:
                 frappe.clear_last_message()
                 continue
-            # End the snapshot taken before the model call, then repeat every check.
+            # End the snapshot taken before the model call, then repeat every access check. The spend was
+            # reserved and settled under the budget lock, so it is not checked a second time here.
             frappe.db.rollback()
             site = frappe.get_single("Muster Settings")
             if _todo(todo, user) != before:
                 return
-            fresh = eligible(site, user, workspace, max(int(units or 0), MIN_UNITS) - int(units or 0))
+            fresh = eligible(site, user, workspace, 0)
             if (not fresh or not _readable(fresh, kind, name)
-                    or (fresh.daily_budget or 0) - agent.consumed_units(user, workspace) < int(units or 0)
                     or frappe.db.exists("Muster Message", {"request_key": key})):
                 continue
             api._insert(workspace, "Agent", body, key, fresh.agent_name or "Agent", units,

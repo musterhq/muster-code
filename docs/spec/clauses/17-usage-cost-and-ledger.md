@@ -43,6 +43,13 @@ Boundaries:
 | [MUS-SPEC-17-1293A](17-usage-cost-and-ledger.md#mus-spec-17-1293a) | A three-round OpenAI-compatible turn sends three usage reports, and its ledger receipt records 6,000 input, 4,200 cached and 60 output tokens (the sum of the rounds, not the last round's 3,000 input); the context meter still shows the latest request's 3,030 tokens. | [`#1293 a three-round HTTP turn records the input, cached input and output of every round in the ledger`](../../../packages/agent-app/tests/http-usage-retry-cap-1293.test.ts) |
 | [MUS-SPEC-17-1297A](17-usage-cost-and-ledger.md#mus-spec-17-1297a) | A three-round Anthropic Messages turn sends one usage report per round; the Receipt records 5,600 input, 3,500 cached, 700 cache-write and 60 output tokens, the usage table counts 3 requests, and the context meter reads 2,130. | [`#1297 a three-round Messages turn records every round in the ledger and the meter shows the third round`](../../../packages/agent-app/tests/claude-messages-usage-1297.test.ts) |
 | [MUS-SPEC-17-1297B](17-usage-cost-and-ledger.md#mus-spec-17-1297b) | A Messages turn that fails on its third request still records the two rounds before it: 2,200 input, 1,000 cached and 30 output tokens. | [`#1297 the rounds of a Messages turn that later fails are still billed`](../../../packages/agent-app/tests/claude-messages-usage-1297.test.ts) |
+| [MUS-SPEC-17-1338A](17-usage-cost-and-ledger.md#mus-spec-17-1338a) | A 300-byte prompt with 512 output reserves 660 tokens and settles to the reported 170; missing or implausible usage keeps 660; an HTTP refusal releases to 0; 429, 5xx and timeouts count as temporary. | [`#1338 a model call reserves a token bound and settles to the reported usage`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338B](17-usage-cost-and-ledger.md#mus-spec-17-1338b) | The chat pool shrinks a completion, then refuses with the plain token sentence; background work keeps its own pool and pauses with "Background work paused until tomorrow: today's allowance is used." | [`#1338 chat and background work have separate daily allowances`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338C](17-usage-cost-and-ledger.md#mus-spec-17-1338c) | Cost is priced per model per 1M tokens; with ₹420 of ₹500 spent the refusal names both amounts; money left shrinks the completion; the monthly workspace cap refuses; unpriced models count tokens only. | [`#1338 cost comes from the per-model price table, with money allowances and a monthly workspace cap`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338D](17-usage-cost-and-ledger.md#mus-spec-17-1338d) | The check runs under the budget, person and month locks; a held lock is not taken twice; a serialised second job sees the first reservation; the meter adds money only with an allowance. | [`#1338 every budget check runs inside the budget lock and the meter shows tokens or money`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338E](17-usage-cost-and-ledger.md#mus-spec-17-1338e) | A due 24/7 agent out of background allowance moves to the next budget day, is not paused, and gets one Inbox notice a day. | [`#1338 a 24/7 agent out of background allowance waits for the next day and tells its owner`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338F](17-usage-cost-and-ledger.md#mus-spec-17-1338f) | Old rows are never rewritten; today's legacy units become Legacy Chat entries at one unit per token; a second run adds nothing. | [`#1338 byte-based rows stay readable and today carries over at one unit per token`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
+| [MUS-SPEC-17-1338G](17-usage-cost-and-ledger.md#mus-spec-17-1338g) | A complete money pair reaches the desktop meter, a broken one falls back to tokens, and the server's allowance sentence reaches the composer without its trace. | [`#1338 the desktop keeps a complete money pair and passes the plain allowance sentence through`](../../../packages/agent-app/tests/enterprise-budgets-1338.test.ts) |
 
 ### Files in a Receipt
 
@@ -357,4 +364,83 @@ Boundaries:
 - Test: `packages/agent-app/tests/claude-messages-usage-1297.test.ts::#1297 the rounds of a Messages turn that later fails are still billed`
 - Environment: Node test runner with a fake fetch, a temp folder for the directory tool and an in-memory ledger database; mock model, no provider or network.
 - Known gaps: Covers a failure between rounds, not a stream cut off partway through a reply.
+- Evidence: UNVERIFIED
+
+### Frappe budgets in tokens and money, with a background allowance (#1338)
+
+<a id="mus-spec-17-1338a"></a>
+#### MUS-SPEC-17-1338A: a model call reserves a token bound and settles to the reported usage
+
+- Precondition: A Frappe workspace row with a 10,000-token daily limit and no spend today.
+- Action: Reserve a call whose prompt is 300 UTF-8 bytes with a 512-token output allowance, then settle it with a provider report of 120 prompt and 170 total tokens; repeat with missing, malformed and implausible reports and with an HTTP refusal.
+- Expected result: The reservation is ceil(bytes / 3) + 48 + 512 = 660 tokens, recorded in Muster Budget Entry as Reserved. The report settles it to 170 tokens. A missing or implausible report keeps 660; an HTTP refusal releases it to 0. Before #1338 only direct chat settled, in provider tokens, while every other path charged bytes, and the two were added together. 429, 5xx and timeouts are sorted as temporary; 400, 401 and 403 are refusals.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 a model call reserves a token bound and settles to the reported usage`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: Real database concurrency is not exercised; a bench test belongs to the Frappe CI work in #1338.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338b"></a>
+#### MUS-SPEC-17-1338B: chat and background work have separate daily allowances
+
+- Precondition: A workspace row with a 1,000-token daily limit.
+- Action: Spend the chat allowance, then reserve background work; spend that too.
+- Expected result: A second chat call shrinks its completion to what is left, then the next is refused with "You've used 1,000 of your 1,000 daily chat tokens." Background work still runs from its own pool; when that is spent the refusal reads "Background work paused until tomorrow: today's allowance is used." Before #1338 task wakes, summaries, 24/7 agents and team turns spent the person's chat allowance.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 chat and background work have separate daily allowances`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: Each lane gets the full token limit, so the worst-case token spend per person doubles; the money allowances bound it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338c"></a>
+#### MUS-SPEC-17-1338C: cost comes from the per-model price table, with money allowances and a monthly workspace cap
+
+- Precondition: Muster Settings lists model m-large at ₹100 input and ₹400 output per 1M tokens, a ₹500 daily chat allowance and a ₹10,000 monthly workspace cap.
+- Action: Reserve and settle priced calls; reserve with ₹420 already spent; reserve with ₹9,999.99 spent this month; reserve on an unpriced model.
+- Expected result: Cost is (input × input price + output × output price) / 1M, reserved and then settled. With ₹420 spent the refusal reads "You've used ₹420 of your ₹500 daily chat allowance." Money left buys a shorter completion instead of a refusal. The monthly cap refuses with the workspace's total. An unpriced model counts tokens only and is marked cost unknown. A profile price (muster_models or Flow) is the fallback.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 cost comes from the per-model price table, with money allowances and a monthly workspace cap`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: The Models table shares its column names with the settings work in #1338 and keeps one definition when both land.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338d"></a>
+#### MUS-SPEC-17-1338D: every budget check runs inside the budget lock and the meter shows tokens or money
+
+- Precondition: A turn that already holds the person's budget lock, and one that does not.
+- Action: Reserve from both; reserve twice more against a limit that fits three reservations; read the chat meter with and without a money allowance.
+- Expected result: The check runs after the person's budget lock, the person-wide lock and the workspace-month lock are taken, and the held lock is not taken twice. The next job sees the previous reservation and is refused. Before #1338 task_wake.py:108-113 and event_watch.py:235-242 checked after the call outside the lock. The meter payload keeps used/limit/day in tokens and adds spent/allowance/currency only when a money allowance is set; the existing meter reads "You've used ₹420 of your ₹500 daily chat allowance" or "You've used 8,100 of your 10,000 daily chat tokens".
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 every budget check runs inside the budget lock and the meter shows tokens or money`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: Mobile has no Frappe budget meter today, so only the desktop wording changes.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338e"></a>
+#### MUS-SPEC-17-1338E: a 24/7 agent out of background allowance waits for the next day and tells its owner
+
+- Precondition: A scheduled 24/7 agent due at 16:00 whose background allowance is spent.
+- Action: The scheduler runs it twice that day.
+- Expected result: Its next check moves to the start of the next budget day, paused stays 0, and one Inbox notice reads "Scout · Background work paused until tomorrow: today's allowance is used." The second run writes no second notice. Before #1338 the agent was set paused=1 silently until someone pressed Resume.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 a 24/7 agent out of background allowance waits for the next day and tells its owner`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: Provider-outage backoff for residents belongs to the wake work in #1338.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338f"></a>
+#### MUS-SPEC-17-1338F: byte-based rows stay readable and today carries over at one unit per token
+
+- Precondition: Today's Muster Message, Resident Turn and Native Run rows hold 1,500, 500 and 2,048 legacy units for two people.
+- Action: Run the token_budgets patch, then run it again.
+- Expected result: No old row is rewritten. Today's charges become one Legacy Chat entry per person and workspace (2,000 and 2,048 tokens), so the upgrade day keeps its spend. The documented ratio is one legacy unit per token, because a token is at least one byte: no limit shrinks and no past charge is undercounted. A second run adds nothing.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 byte-based rows stay readable and today carries over at one unit per token`
+- Environment: Node test runner; the Node test runs the offline Python suite `integrations/frappe/muster_enterprise/tests/token_budgets.py` against a Frappe module stub and an in-memory budget ledger (`tests/budget_fixture.py`); no bench, database, provider or network.
+- Known gaps: Legacy entries carry no cost, so the first month's money totals start at the upgrade.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-17-1338g"></a>
+#### MUS-SPEC-17-1338G: the desktop keeps a complete money pair and passes the plain allowance sentence through
+
+- Precondition: A desktop signed in to a Frappe site that sends the chat meter with and without a money allowance, and refuses chats with its allowance sentences.
+- Action: Read the Agent chat meter with a complete money pair and with broken ones (no currency, zero allowance, negative spend, a non-ISO currency); post chats the server refuses.
+- Expected result: A complete pair reaches the meter; a broken one falls back to the token meter. The refusal "You've used ₹420 of your ₹500 daily chat allowance.", its token form and the monthly workspace sentence reach the composer exactly, and the private trace after them never does.
+- Test: `packages/agent-app/tests/enterprise-budgets-1338.test.ts::#1338 the desktop keeps a complete money pair and passes the plain allowance sentence through`
+- Environment: Node test runner with a scripted ManagedSession fetch over MCP; no site, provider or network.
+- Known gaps: Mobile has no Frappe budget meter today, so only the desktop wording changes.
 - Evidence: UNVERIFIED

@@ -15,7 +15,7 @@
 #### MUS-SPEC-02-1162B: charge verified usage only for the completed private turn
 - Precondition: Earlier work has consumed part of a daily allowance.
 - Action: Send two private requests, try malformed usage reports and run a scheduled task.
-- Expected result: A completed chat can release unused units. Missing or invalid usage and scheduled work keep the full reservation. The next call cannot exceed the remaining budget or 512 output tokens.
+- Expected result: A completed chat can release unused tokens. Missing or invalid usage keeps the full reservation. Since #1338 scheduled work also settles to its verified usage, on its own background allowance. The next call cannot exceed the remaining budget or 512 output tokens.
 - Test: tests/chat_budget.py::test_settlement_and_fallback
 - Environment: Isolated synthetic workspace and scripted provider.
 - Known gaps: A provider may omit usage.

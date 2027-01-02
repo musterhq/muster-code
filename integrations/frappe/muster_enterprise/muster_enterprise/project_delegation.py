@@ -173,7 +173,7 @@ def _live(user, workspace, project=""):
             and "Task" in set(records.allowed(row)).intersection(records.KINDS)
             and projects.assigned(row)):
         _refuse()
-    if (row.daily_budget or 0) - agent.consumed_units(user, workspace) < MIN_UNITS:
+    if (row.daily_budget or 0) - agent.consumed_units(user, workspace, "Background") < MIN_UNITS:
         _refuse("The daily budget for this workspace is used up.")
     return row
 

@@ -193,8 +193,8 @@ def _create(workspace, user, prompt, request_id):
         api.deny()
     site = api.settings()
     key = policy.request_key(site.site_id, user, workspace, "NativeFlow", request_id)
-    lock = policy.request_key(site.site_id, user, workspace, "Agent", "budget")
-    with frappe.cache.lock(lock, timeout=65, blocking_timeout=2):
+    from muster_enterprise import budget
+    with budget.hold(site.site_id, user, workspace, timeout=65, blocking_timeout=2):
         frappe.db.rollback()
         row, linked, allowed, _, fingerprint = _scope(workspace, user)
         prior = frappe.db.get_value(RUN, key, "flow_session")
@@ -206,8 +206,15 @@ def _create(workspace, user, prompt, request_id):
         if not frappe.has_permission("Flow Session", "create"):
             api.deny()
         limit = int(frappe.db.get_value("Muster Workspace", workspace, "flow_native_budget") or 0)
-        if not 0 < limit <= row.daily_budget - agent.consumed_units(user, workspace):
+        if limit <= 0:
             return None
+        try:
+            # The daemon reports no usage back, so the whole turn allowance stays charged.
+            spend = budget.reserve(user, row, budget.CHAT, {"model": linked.model}, 0, limit,
+                                   source="native flow")
+        except budget.Exhausted:
+            return None
+        budget.settle(spend, None)
         session = frappe.get_doc(
             dict(
                 doctype="Flow Session",

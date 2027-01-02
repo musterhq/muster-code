@@ -13,6 +13,9 @@ frappe = sys.modules["frappe"] = MagicMock()
 frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.PermissionError = PermissionError
 from muster_enterprise import always_on as resident
+from muster_enterprise import budget
+import budget_fixture
+
 
 
 class Row(dict):
@@ -22,6 +25,7 @@ class Row(dict):
 
 class ResidentCase(unittest.TestCase):
     def setUp(self):
+        self.spend = budget_fixture.stub(self, budget)
         self.now = datetime(2026, 12, 28, 9)
         self.site = Row(site_id="tenant", enabled=1, oauth_client="client", allow_agents=1, resident_limit=2)
         self.workspaces = {name: Row(name=name, resident_limit=2, allow_agent=1, daily_budget=100,
@@ -54,10 +58,10 @@ class ResidentCase(unittest.TestCase):
         api.live_revisions.return_value = set()
         resident.agent = MagicMock()
         resident.agent.answer.side_effect = self.answer
-        resident.agent.consumed_units.side_effect = lambda user, workspace: self.used + sum(
+        resident.agent.consumed_units.side_effect = lambda user, workspace, *lane: self.used + sum(
             row.units for row in self.db[resident.TURN] if row.owner == user and row.workspace == workspace)
 
-    def answer(self, user, row, text, conversation=None):
+    def answer(self, user, row, text, conversation=None, lane=None):
         self.requests.append((frappe.session.user, user, text, conversation))
         return "PO-1 is awaiting delivery.", 20, {"orders_used": '["PO-1"]'}
 
@@ -185,9 +189,8 @@ class ResidentCase(unittest.TestCase):
         self.workspaces["east"].allow_orders = 0
         self.assertNotIn("PO-1", str(resident.turns("east", "id-0")))
         self.workspaces["east"].allow_orders = 1
+        # Over-budget refusal now happens inside agent.answer under the lock (tests/token_budgets.py).
         self.used = 80
-        with self.assertRaises(PermissionError):
-            resident.send("east", "id-0", "Any more?", "second")
         resident.change("east", "id-0", "delete")
         self.assertEqual(resident.agent.consumed_units("employee", "east"), 100)
         self.assertNotIn("Which orders?", str(self.db[resident.TURN]))
