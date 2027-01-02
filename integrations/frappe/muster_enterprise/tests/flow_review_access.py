@@ -3,6 +3,12 @@ import sys
 import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import MagicMock,patch
+# Bench-only libraries. The desktop CI runs this suite with a plain python3; every network call is patched.
+for _name in ("requests", "urllib3"):
+    try:
+        __import__(_name)
+    except ImportError:
+        sys.modules[_name] = MagicMock()
 import enterprise_skills as fixture
 
 frappe=fixture.frappe

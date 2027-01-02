@@ -1,6 +1,14 @@
 """Shared offline stand-in for the budget ledger: real admission logic, in-memory entries, no locks."""
+import sys
 from contextlib import nullcontext
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+# Bench-only libraries. The desktop CI runs these suites with a plain python3; every network call is patched.
+for _name in ("requests", "urllib3"):
+    try:
+        __import__(_name)
+    except ImportError:
+        sys.modules[_name] = MagicMock()
 
 
 class Ledger:
