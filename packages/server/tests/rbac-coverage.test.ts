@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { COMMAND_NAMES } from '../../agent-app/src/main/commands.ts';
 import type { Snapshot } from '../../agent-app/src/shared/protocol.ts';
-import { accessView, authorizeResource, filterEvent } from '../src/access.ts';
+import { accessView, authorizeResource, filterEvent, filterOutput } from '../src/access.ts';
 import { AuditLog } from '../src/audit.ts';
 import { authorizeCommand, classifyCommand, PolicyError, type CommandClass } from '../src/policy.ts';
 import { dispatch, type RpcContext } from '../src/rpc.ts';
@@ -93,6 +93,17 @@ test('resource ids under any field name are checked: another project or person i
   must('mailbox.send', { to: { kind: 'project', id: 'p-view' }, body: 'x' });
   may('mailbox.send', { to: { kind: 'chat', id: 'c-shared' }, body: 'x' });
   may('mailbox.send', { to: { kind: 'user', id: 'someone' }, body: 'x' });
+  // Chat links (#1331): reading needs sight of the chat, changing them needs write access, and the old-link import checks every chat it names.
+  must('chat.links.list', { chatId: 'c-secret' });
+  may('chat.links.list', { chatId: 'c-view' });
+  must('chat.links.add', { chatId: 'c-view', url: 'https://github.com/acme/widgets/pull/1' });
+  may('chat.links.add', { chatId: 'c-shared', url: 'https://github.com/acme/widgets/pull/1' });
+  must('chat.links.remove', { chatId: 'c-secret', target: { kind: 'pr', host: 'github.com', repo: 'acme/widgets', number: 1 } });
+  must('chat.links.migrate', { entries: [{ chatId: 'c-shared', url: 'https://github.com/acme/widgets/pull/1' }, { chatId: 'c-secret', url: 'https://github.com/acme/widgets/pull/2' }] });
+  may('chat.links.migrate', { entries: [{ chatId: 'c-shared', url: 'https://github.com/acme/widgets/pull/1' }] });
+  const linked = ['c-shared', 'c-secret', 'c-other'].map(chatId => ({ chatId, title: chatId, source: 'user', addedAt: '' }));
+  assert.deepEqual((filterOutput(v, 'chat.links.byTarget', linked, snapshot) as Array<{ chatId: string }>).map(c => c.chatId), ['c-shared'], 'the reverse lookup names only chats this person can see');
+  assert.equal(filterEvent(v, { type: 'chatLinksChanged', chatId: 'c-secret', links: [] }, snapshot), null, 'link changes of a hidden chat are not sent');
   // Existing field names keep working.
   must('chat.timeline', { id: 'c-secret' });
   must('chat.send', { id: 'c-view', text: 't', requestId: 'r' });

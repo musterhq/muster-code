@@ -78,7 +78,7 @@ const called=(command:string)=>calls.filter(c=>c.command===command);
 const pr1={kind:'pr' as const,host:'github.com',repo:'acme/widgets',number:1};
 const root=createRoot(host);
 
-// Spec: MUS-SPEC-08-1331G (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331g)
+// Spec: MUS-SPEC-08-1333G (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333g)
 await check('#1331 Link to chat searches chats, links the pull request, and the header chip then says Linked from 1 chat',async()=>{
   function Header(){const [open,setOpen]=React.useState(false);return <header><links.LinkedChatsChip target={pr1}/><button type="button" onClick={()=>setOpen(true)}>Link to chat</button><links.LinkToChatPalette target={pr1} open={open} onOpenChange={setOpen}/></header>;}
   await act(async()=>{root.render(<Header/>);});
@@ -110,7 +110,7 @@ await check('#1331 Link to chat searches chats, links the pull request, and the 
   await act(async()=>{root.render(<></>);});
 });
 
-// Spec: MUS-SPEC-08-1331H (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331h)
+// Spec: MUS-SPEC-08-1333H (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333h)
 await check('#1331 Linked items lists the linked issue and pull request with their state, and Unlink removes each',async()=>{
   await act(async()=>{await (window as any).muster.invoke('chat.links.add',{chatId:'review',url:'https://github.com/acme/widgets/issues/11',source:'agent'});});
   await act(async()=>{root.render(<links.LinkedItemsPanel chatId="review"/>);});
@@ -134,7 +134,7 @@ await check('#1331 Linked items lists the linked issue and pull request with the
   assert.match(text(host),/No linked pull requests.*Pull requests the agent opens from this chat land here.*Link pull request/);
 });
 
-// Spec: MUS-SPEC-08-1331I (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331i)
+// Spec: MUS-SPEC-08-1333I (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333i)
 await check('#1331 Link pull request validates the input, previews who wants to merge into what, and links once',async()=>{
   await act(async()=>{root.render(<><links.LinkedItemsPanel chatId="review"/><links.LinkPullRequestDialogHost/></>);});
   await click([...host.querySelectorAll('button')].find(b=>text(b)==='Link pull request'),'Link pull request');
@@ -163,7 +163,7 @@ await check('#1331 Link pull request validates the input, previews who wants to 
   await act(async()=>{root.render(<></>);});
 });
 
-// Spec: MUS-SPEC-08-1331J (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331j)
+// Spec: MUS-SPEC-08-1333J (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333j)
 await check('#1331 the sidebar badges show the PR count and the issue number and follow chatLinksChanged',async()=>{
   function Row({id}:{id:string}){const value=useStoreSelector(state=>state.snapshot?.chats.find(c=>c.id===id));return value?<div data-row={id}><links.ChatLinkBadges chat={value} interactive={id==='docs'}/></div>:null;}
   await act(async()=>{root.render(<><Row id="docs"/><Row id="review"/></>);});

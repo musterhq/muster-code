@@ -90,7 +90,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
   'attachments.asset', 'attachments.document', 'attachments.workbook', 'files.list', 'files.search', 'files.read', 'files.asset', 'files.document',
   'files.workbook', 'files.annotations.list', 'files.runActions.list', 'files.external.inspect', 'extensions.sources.list', 'extensions.catalog',
   'extensions.inventory', 'extensions.review', 'extensions.installed', 'extensions.enablement.list', 'extensions.skills.read', 'ci.repair.list',
-  'github.repo', 'github.repo.labels', 'github.repo.authors', 'github.pr.search', 'github.pr.get', 'github.pr.checks', 'github.pr.files', 'github.pr.threads', 'github.pr.conversation', 'subagents.transcript',
+  'github.repo', 'github.repo.labels', 'github.repo.authors', 'github.pr.search', 'github.pr.get', 'github.issue.summary', 'chat.links.list', 'chat.links.byTarget', 'github.pr.checks', 'github.pr.files', 'github.pr.threads', 'github.pr.conversation', 'subagents.transcript',
   'subagents.capabilities', 'review.baselines', 'review.changes', 'review.fileDiff', 'review.recordedFile', 'review.marks', 'chat.search', 'chat.export', 'chat.select',
   'chat.contextTelemetry', 'chat.editOptions', 'chat.editRestorePreview', 'paperclip.config.get', 'paperclip.signin.status', 'paperclip.snapshot', 'paperclip.list', 'paperclip.badge',
   'paperclip.ledger', 'paperclip.dashboard', 'paperclip.memory', 'paperclip.task', 'paperclip.inbox.dismissed', 'paperclip.import.plan', 'project.list',
@@ -102,7 +102,7 @@ const READ_EXACT = new Set(['org.imports.pending', 'services.previews', 'search.
 ]);
 
 /** Writes whose last word looks like a read (a status is set, not read). */
-const WRITE_EXACT = new Set(['work.outputs.status', 'project.templates.save', 'project.templates.delete']);
+const WRITE_EXACT = new Set(['chat.links.add', 'chat.links.remove', 'chat.links.migrate', 'work.outputs.status', 'project.templates.save', 'project.templates.delete']);
 
 export function classifyCommand(command: string): CommandClass | null {
   if (command.startsWith('server.')) return null; // server.* is dispatched by the server itself, never the runtime

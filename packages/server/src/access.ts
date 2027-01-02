@@ -204,6 +204,8 @@ export function authorizeResource(v: AccessView, command: string, cls: CommandCl
   }
   if (CHAT_ID_COMMANDS.test(command) && command !== 'chat.create') checkChat(i.id);
   if (command === 'chat.create') checkChat(i.inheritFrom, false);
+  // #1331: the old local links name one chat each; importing them writes every one of those chats.
+  if (command === 'chat.links.migrate' && Array.isArray(i.entries)) for (const entry of i.entries) { const id = (entry as { chatId?: unknown } | null)?.chatId; if (typeof id !== 'string') deny('chat'); checkChat(id, true); }
   if (command === 'chat.reorderPins' && Array.isArray(i.chatIds)) {
     const allowed = new Set(snapshot.chats.filter(c => canWriteChat(v, c)).map(c => c.id));
     if (i.chatIds.some(id => !allowed.has(id))) deny('chat');
@@ -340,7 +342,8 @@ const hidePaths = (entry: unknown) => { const { path: _p, readme: _r, readError:
 /** Narrows results that list chats or projects. */
 export function filterOutput(v: AccessView, command: string, output: unknown, snapshot: Snapshot): unknown {
   if (command === 'app.snapshot') return filterSnapshot(v, output as Snapshot);
-  if ((command === 'chat.search' || command === 'chat.editOwners') && Array.isArray(output)) {
+  // chat.links.byTarget names the chats linking to a pull request or issue: only the ones this person can see.
+  if ((command === 'chat.search' || command === 'chat.editOwners' || command === 'chat.links.byTarget') && Array.isArray(output)) {
     const visible = new Set(snapshot.chats.filter(c => canSeeChat(v, c)).map(c => c.id));
     return output.filter(r => visible.has(r.chatId));
   }

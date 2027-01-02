@@ -41,6 +41,17 @@ window.muster = {
       case 'project.tasks.edit': reviewWrites.push('assign:'+input.patch.owner.id); return reviewRecord={...reviewRecord,owner:input.patch.owner,revision:8};
       case 'paperclip.task.start': reviewWrites.push('start:'+input.reviewedRevision);return {chatId:'run-1',branch:'muster/ops-42'};
       case 'github.pr.get': return {number:42,url:'https://github.com/example/studio/pull/42',state:pullState,draft:false};
+      // #1331: the runtime keeps a chat's links and announces them (chat.links.add → chatLinksChanged); rows read the PR through the folder whose repository matches.
+      case 'github.repo': return {nameWithOwner:'example/studio',url:'https://github.com/example/studio',defaultBranch:'main',mergeMethods:['merge'],viewerCanPush:true};
+      case 'chat.links.add': {
+        const target=input.target??{kind:'pr',host:'github.com',repo:'example/studio',number:Number(String(input.url).split('/').pop())};
+        const owner=chats.find(item=>item.id===input.chatId) as any;
+        const link={...target,source:input.source??'user',addedAt:new Date().toISOString()};
+        owner.links=[...(owner.links??[]),link];
+        for(const listener of listeners)listener({type:'chatLinksChanged',chatId:input.chatId,links:owner.links});
+        return {link,added:true};
+      }
+      case 'chat.links.migrate': return {added:0};
       case 'automations.list': return [{id:'daily',name:'Daily report',target:{kind:'chat',chatId:'chat-1'},paused:false}];
       case 'chat.contextMenu': contextMenuChat=input.id; return null;
       case 'app.snapshot': return {version:1,chats,folders:[folder],projects:[],activeChatId:chat.id};

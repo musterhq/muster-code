@@ -24,7 +24,7 @@ const pr = (number: number, repo = 'acme/widgets') => ({kind: 'pr' as const, hos
 const issue = (number: number, repo = 'acme/widgets') => ({kind: 'issue' as const, host: 'github.com', repo, number});
 function start(dataDir: string, events: AgentEvent[] = []) { return createAgentService({dataDir, provider, onEvent: event => events.push(event)}); }
 
-// Spec: MUS-SPEC-08-1331A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331a)
+// Spec: MUS-SPEC-08-1333A (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333a)
 test('#1331 a chat keeps many links: add once, dedupe case-insensitively, remove, and emit chatLinksChanged', async t => {
   const events: AgentEvent[] = [];
   const service = start(await directory(t), events); t.after(() => service.dispose());
@@ -50,7 +50,7 @@ test('#1331 a chat keeps many links: add once, dedupe case-insensitively, remove
   await assert.rejects(service.invoke('chat.links.add', {chatId: 'missing', url: 'https://github.com/acme/widgets/pull/1'}), /Chat does not exist/);
 });
 
-// Spec: MUS-SPEC-08-1331B (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331b)
+// Spec: MUS-SPEC-08-1333B (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333b)
 test('#1331 the reverse lookup names every unarchived chat linking to a pull request or issue', async t => {
   const service = start(await directory(t)); t.after(() => service.dispose());
   const one = await service.invoke('chat.create', {}), two = await service.invoke('chat.create', {}), three = await service.invoke('chat.create', {});
@@ -69,7 +69,7 @@ test('#1331 the reverse lookup names every unarchived chat linking to a pull req
   assert.deepEqual((await service.invoke('chat.links.byTarget', pr(7))).map(chat => chat.chatId), [two.id], 'deleting a chat removes its links');
 });
 
-// Spec: MUS-SPEC-08-1331C (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331c)
+// Spec: MUS-SPEC-08-1333C (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333c)
 test('#1331 links persist across a runtime restart', async t => {
   const dataDir = await directory(t);
   const first = start(dataDir);
@@ -84,7 +84,7 @@ test('#1331 links persist across a runtime restart', async t => {
   assert.deepEqual((await second.invoke('chat.links.byTarget', pr(7))).map(item => item.chatId), [chat.id]);
 });
 
-// Spec: MUS-SPEC-08-1331D (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331d)
+// Spec: MUS-SPEC-08-1333D (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333d)
 test('#1331 the old muster.chatPulls.v1 entries are imported once, deduped, and forgotten by the renderer', async t => {
   const events: AgentEvent[] = [];
   const service = start(await directory(t), events); t.after(() => service.dispose());
@@ -111,7 +111,7 @@ test('#1331 the old muster.chatPulls.v1 entries are imported once, deduped, and 
   assert.equal(events.filter(event => event.type === 'chatLinksChanged').length, 2, 'one for the direct add, one for the import');
 });
 
-// Spec: MUS-SPEC-08-1331E (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331e)
+// Spec: MUS-SPEC-08-1333E (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333e)
 test('#1331 each entry point records its source: created from the form, opened by the person, followed from the agent’s reply', async t => {
   const service = start(await directory(t)); t.after(() => service.dispose());
   const chat = await service.invoke('chat.create', {});
@@ -142,7 +142,7 @@ test('#1331 each entry point records its source: created from the form, opened b
   assert.ok(repoCalls.length >= 1);
 });
 
-// Spec: MUS-SPEC-08-1331F (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1331f)
+// Spec: MUS-SPEC-08-1333F (docs/spec/clauses/08-git-changes-and-review.md#mus-spec-08-1333f)
 test('#1331 link input, issue rows and the Linked items sorts', () => {
   const project = {host: 'github.com', repo: 'acme/widgets'};
   const has = (target: {host: string; repo: string}) => target.repo.toLowerCase() === 'acme/widgets';

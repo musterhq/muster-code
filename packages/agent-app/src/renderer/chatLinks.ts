@@ -111,7 +111,7 @@ export function readLinkedItem(target: ChatLinkTarget, folderIds: readonly strin
       if (target.kind === 'pr') {
         const pr = await invoke('github.pr.get', {folderId, number: target.number, refresh});
         let checks = previous?.checks;
-        if (pr.state === 'open') checks = await invoke('github.pr.checks', {folderId, number: target.number, refresh}).then(value => value.summary, () => previous?.checks);
+        if (pr.state === 'open') checks = await invoke('github.pr.checks', {folderId, number: target.number, refresh}).then(value => value?.summary ?? previous?.checks, () => previous?.checks);
         publish(key, {phase: 'ready', folderId, pr, ...(checks ? {checks} : {}), syncedAt: new Date().toISOString()});
       } else {
         const issue = await invoke('github.issue.summary', {folderId, number: target.number, refresh});
