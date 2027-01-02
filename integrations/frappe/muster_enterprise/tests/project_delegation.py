@@ -446,7 +446,7 @@ class Delegation(unittest.TestCase):
         self.assertNotIn("project_delegation", Path(api.__file__).read_text())
         self.assertFalse(any("@" in str(e["body"]) for e in self.store.events()))
 
-    # Spec: MUS-SPEC-13-1504H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504h)
+    # Spec: MUS-SPEC-13-1346H (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346h)
     def test_a_report_that_quotes_an_address_is_accepted_but_a_leading_tag_is_not(self):
         root = self.leased_root()
         child = flow.claim(self.child(root["name"], "@ravi Part A")["name"], "ravi")
@@ -459,7 +459,7 @@ class Delegation(unittest.TestCase):
                 flow.complete(other["name"], "meera", 1, routed)
         self.assertEqual(self.store.work(other["name"])["state"], "claimed")
 
-    # Spec: MUS-SPEC-13-1504I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504i)
+    # Spec: MUS-SPEC-13-1346I (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346i)
     def test_feed_keeps_the_newest_events_when_over_the_limit(self):
         root = self.leased_root()
         self.child(root["name"], "@ravi Part A")

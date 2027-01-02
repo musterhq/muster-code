@@ -204,7 +204,7 @@ class EventWatch(unittest.TestCase):
         self.assertEqual(event_watch.wake("event", "buyer", "north"), 0)
         self.reader.poll.assert_not_called()
 
-    # Spec: MUS-SPEC-13-1504M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504m)
+    # Spec: MUS-SPEC-13-1346M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346m)
     def test_a_wake_left_started_by_a_dead_worker_is_released_and_requeued(self):
         import datetime
         now = datetime.datetime.now(datetime.timezone.utc)

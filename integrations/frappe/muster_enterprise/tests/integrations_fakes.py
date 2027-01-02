@@ -223,7 +223,7 @@ class Bench(unittest.TestCase):
 
 
 class WakeLoop(Bench):
-    # Spec: MUS-SPEC-13-1504A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504a)
+    # Spec: MUS-SPEC-13-1346A (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346a)
     def test_new_gmail_message_wakes_the_agent_into_the_private_inbox(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         self.watch("W1", "emp1@acme.test", "gmail", "label:INBOX")
@@ -243,7 +243,7 @@ class WakeLoop(Bench):
         self.assertEqual(call["tools"], [])
         self.assertEqual(frappe.session.user, "worker")
 
-    # Spec: MUS-SPEC-13-1504B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504b)
+    # Spec: MUS-SPEC-13-1346B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346b)
     def test_a_burst_of_mail_is_read_oldest_first_with_no_gaps_and_no_duplicates(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         self.watch("W1", "emp1@acme.test", "gmail", "label:INBOX")
@@ -259,7 +259,7 @@ class WakeLoop(Bench):
         self.assertEqual(runs, 60 // event_watch.MAX_PER_RUN, "each run stores at most MAX_PER_RUN")
         self.assertEqual(len(STATE.model_calls), 60, "no message costs a second model call")
 
-    # Spec: MUS-SPEC-13-1504B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504b)
+    # Spec: MUS-SPEC-13-1346B (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346b)
     def test_a_burst_of_google_chat_messages_is_read_oldest_first(self):
         self.connect("emp1@acme.test", "gchat", "emp1@acme.test", "chat-client")
         self.watch("W2", "emp1@acme.test", "gchat", "spaces/AcmeOps")
@@ -270,7 +270,7 @@ class WakeLoop(Bench):
             pass
         self.assertEqual([m["body"] for m in self.messages], ["Summary: Update %02d" % i for i in range(30)])
 
-    # Spec: MUS-SPEC-13-1504C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504c)
+    # Spec: MUS-SPEC-13-1346C (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346c)
     def test_a_revoked_grant_backs_off_logs_once_for_the_admin_and_does_not_storm(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         self.watch("W1", "emp1@acme.test", "gmail", "label:INBOX")
@@ -300,7 +300,7 @@ class WakeLoop(Bench):
         self.assertEqual(state["failures"], 2)
         self.assertGreater(state["until"], time.time() + 9 * 60)
 
-    # Spec: MUS-SPEC-13-1504D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504d)
+    # Spec: MUS-SPEC-13-1346D (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346d)
     def test_one_dead_grant_does_not_delay_the_employees_other_watches(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         chat = self.connect("emp1@acme.test", "gchat", "emp1@acme.test", "chat-client")
@@ -318,7 +318,7 @@ class WakeLoop(Bench):
 
 
 class UntrustedContent(Bench):
-    # Spec: MUS-SPEC-13-1504E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504e)
+    # Spec: MUS-SPEC-13-1346E (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346e)
     def test_prompt_injection_in_mail_reaches_no_tool_and_sends_nothing(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         self.watch("W1", "emp1@acme.test", "gmail", "label:INBOX")
@@ -341,7 +341,7 @@ class UntrustedContent(Bench):
 
 
 class Isolation(Bench):
-    # Spec: MUS-SPEC-13-1504F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504f)
+    # Spec: MUS-SPEC-13-1346F (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346f)
     def test_employee_a_mail_never_reaches_employee_b_or_b_agent(self):
         self.connect("emp1@acme.test", "gmail", "emp1@acme.test", "gmail-client")
         self.connect("emp2@acme.test", "gmail", "emp2@acme.test", "gmail-client")
@@ -385,7 +385,7 @@ class MattermostStorm(Bench):
         for n in range(10):
             STATE.mm_post(self.channel, ids["vera"], "@eli please check pour %d" % n)
 
-    # Spec: MUS-SPEC-13-1504G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504g)
+    # Spec: MUS-SPEC-13-1346G (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346g)
     def test_model_outage_costs_one_call_and_backs_the_job_off(self):
         STATE.model_script.extend(["fail"] * 50)
         frappe.get_all.side_effect = lambda doctype, **kw: [Row(employee="emp1@acme.test", workspace="ops", enabled=1)] \

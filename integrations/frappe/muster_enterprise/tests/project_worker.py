@@ -106,7 +106,7 @@ class Worker(unittest.TestCase):
         m[3].assert_called_once_with("P")
         self.assertIn("Approved: Evidence",m[2].call_args_list[-1].args[2])
 
-    # Spec: MUS-SPEC-13-1504K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504k)
+    # Spec: MUS-SPEC-13-1346K (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346k)
     def test_parent_wake_is_queued_before_the_commit_so_the_closing_rollback_cannot_drop_it(self):
         # Frappe 16 rollback() resets after-commit callbacks (frappe/database/database.py), and
         # workspace_write always ends with a rollback, so submit() must be registered before the commit.

@@ -128,7 +128,7 @@ class ResidentCase(unittest.TestCase):
     def create(self, workspace="east"):
         return resident.create(workspace, "Mira", "panda", "Check purchase orders", "2")
 
-    # Spec: MUS-SPEC-13-1504J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504j)
+    # Spec: MUS-SPEC-13-1346J (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346j)
     def test_provider_outage_backs_off_and_a_budget_pause_is_logged(self):
         cache = {}
         frappe.cache.get_value.side_effect = lambda key, **kw: cache.get(key)

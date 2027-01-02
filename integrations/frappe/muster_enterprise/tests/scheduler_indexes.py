@@ -15,7 +15,7 @@ DOCTYPES = ROOT / "muster_enterprise" / "muster_enterprise" / "doctype"
 
 
 class SchedulerIndexes(unittest.TestCase):
-    # Spec: MUS-SPEC-13-1504L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504l)
+    # Spec: MUS-SPEC-13-1346L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346l)
     def test_dispatch_capacity_and_budget_queries_have_composite_indexes(self):
         frappe.reset_mock()
         frappe.db.table_exists.side_effect = lambda doctype: doctype != "Muster Computer Usage"
@@ -36,7 +36,7 @@ class SchedulerIndexes(unittest.TestCase):
             names = {f["fieldname"] for f in json.loads((DOCTYPES / folder / (folder + ".json")).read_text())["fields"]}
             self.assertLessEqual(set(fields) - {"owner", "modified", "creation"}, names, doctype)
 
-    # Spec: MUS-SPEC-13-1504L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1504l)
+    # Spec: MUS-SPEC-13-1346L (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346l)
     def test_indexes_are_ensured_on_every_migrate_even_when_setup_is_done(self):
         frappe.reset_mock()
         frappe.db.table_exists.side_effect = lambda doctype: True
