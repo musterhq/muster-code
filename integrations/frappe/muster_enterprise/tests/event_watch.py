@@ -206,21 +206,24 @@ class EventWatch(unittest.TestCase):
 
     # Spec: MUS-SPEC-13-1346M (docs/spec/clauses/13-muster-server.md#mus-spec-13-1346m)
     def test_a_wake_left_started_by_a_dead_worker_is_released_and_requeued(self):
-        import datetime
-        now = datetime.datetime.now(datetime.timezone.utc)
-        alive = Mock(last_heartbeat=now)
-        alive.name = "worker-alive"
-        gone = Mock(last_heartbeat=now - datetime.timedelta(minutes=10))
-        gone.name = "worker-killed"
+        import os as _os
+        import socket as _socket
+        alive = Mock(hostname=_socket.gethostname(), pid=_os.getpid())
+        alive.name = "worker-alive"  # its process exists, even if busy with a long job
+        elsewhere = Mock(hostname="another-host", pid=1)
+        elsewhere.name = "worker-on-another-host"  # cannot be checked here: trust the registration
+        killed = Mock(hostname=_socket.gethostname(), pid=2 ** 22 + 7)
+        killed.name = "worker-killed"  # still registered, but its process is gone
         rq_worker = types.ModuleType("rq.worker")
-        rq_worker.Worker = Mock(all=Mock(return_value=[alive, gone]))
+        rq_worker.Worker = Mock(all=Mock(return_value=[alive, elsewhere, killed]))
         sys.modules["rq"], sys.modules["rq.worker"] = types.ModuleType("rq"), rq_worker
         sys.modules["frappe.utils"], sys.modules["frappe.utils.background_jobs"] = frappe.utils, frappe.utils.background_jobs
         jobs = {}
         frappe.utils.background_jobs.get_job.side_effect = lambda job_id: jobs.get(job_id)
         try:
             job_id = event_watch._id("event", "buyer", "north")
-            for worker, released in (("worker-killed", True), ("worker-alive", False), ("", True)):
+            for worker, released in (("worker-killed", True), ("worker-unregistered", True), ("worker-alive", False),
+                                     ("worker-on-another-host", False), ("", True)):
                 stale = jobs[job_id] = Mock(worker_name=worker)
                 stale.get_status.return_value = "started"
                 frappe.enqueue.reset_mock()

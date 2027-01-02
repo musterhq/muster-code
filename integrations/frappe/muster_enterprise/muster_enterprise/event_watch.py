@@ -9,7 +9,9 @@ provider, and no event content is logged.
 import hashlib
 import importlib
 import json
+import os
 import re
+import socket
 import time
 
 import frappe
@@ -79,24 +81,40 @@ def _fail(job, what=None):
     return failures
 
 
-HEARTBEAT_GRACE = 120  # seconds; RQ workers heartbeat about every 30 s while a job runs
+def _alive(worker, host):
+    """A worker on this host is alive only if its process is; elsewhere, trust its RQ registration."""
+    if worker.hostname != host or not isinstance(worker.pid, int) or worker.pid <= 0:
+        return True
+    try:
+        os.kill(worker.pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    try:  # an unreaped (zombie) process still answers kill(0); on Linux its state is "Z"
+        with open("/proc/%d/stat" % worker.pid) as stat:
+            return stat.read().rsplit(")", 1)[-1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
 
 
 def _live_workers():
+    """Names of RQ workers that can still finish a job. A killed worker stays registered for up to its job timeout,
+    so on the dispatching host its process is checked directly."""
     try:
         from frappe.utils.background_jobs import get_redis_conn
         from rq.worker import Worker
-        now = time.time()
-        return {w.name for w in Worker.all(connection=get_redis_conn())
-                if w.last_heartbeat and now - w.last_heartbeat.timestamp() < HEARTBEAT_GRACE}
+        host = socket.gethostname()
+        return {w.name for w in Worker.all(connection=get_redis_conn()) if _alive(w, host)}
     except Exception:
         return None
 
 
 def _release_orphan(job_id, live):
     """A wake left "started" by a worker that died (killed, out of memory, redeployed) makes deduplicate=True skip
-    every later enqueue until RQ times it out (600 s plus cleanup). Drop it once its worker is gone; the event
-    request key still stops a second summary. Returns True when a stale job was released."""
+    every later enqueue until RQ times it out (600 s plus cleanup). Drop it once its worker is gone (its process on
+    this host has exited, or it is no longer registered); the event request key still stops a second summary.
+    Returns True when a stale job was released."""
     if live is None:
         return False
     try:

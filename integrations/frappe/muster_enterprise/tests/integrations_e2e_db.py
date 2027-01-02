@@ -443,6 +443,7 @@ def restart():
     frappe = fresh()
     from muster_enterprise import event_watch
     job = event_watch._id("event", EMP1, ws)
+    frappe.cache.delete_keys("muster:wake-backoff:")  # start from a clean backoff state
     tag = "Restart" + secrets.token_hex(2)
     control("model_script", replies=[{"delay": 45}])
     control("mail", account=EMP1, sender="Restart Test <r@supplier.acme.test>", subject=tag, body="Survive.")

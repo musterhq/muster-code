@@ -18,7 +18,7 @@ new provider events. Nothing is sent, replied to, approved or changed in any pro
 ## Acceptance cases
 1. The scheduler runs `event_watch.dispatch` every 5 minutes. It queues no more than `MAX_JOBS`. Job IDs are
    unique for each kind, employee and workspace, and are deduplicated. A job left `started` by a worker that died
-   (no heartbeat for 120 seconds) is released and queued again, so a killed or restarted worker does not hold the
+   (its process on the dispatching host has exited, or it is no longer registered with RQ) is released and queued again, so a killed or restarted worker does not hold the
    employee's wake until RQ's own 600-second timeout.
    Note: Frappe's scheduler wakes every 4 minutes by default (`scheduler_tick_interval`), so a `*/5` job runs 4 to 8
    minutes apart. Set `scheduler_tick_interval` to 60 in common_site_config for a steady 5-minute cadence.
