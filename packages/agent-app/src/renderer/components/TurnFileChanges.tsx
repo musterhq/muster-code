@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {ChevronRight,FilePlus2,FileMinus2,PencilLine} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
-import {FileChangeView,useFileReview,useTurnReviewCounts} from './FileDiffEditor';
+import {FileChangeView,useFileReview,useTurnReviewCounts,type FilePatchView} from './FileDiffEditor';
 import {DiffStat,GeneratedChanges,formatCount} from './DiffStat';
 import {splitChangeTotals} from '../changeCounts';
 import {useDisclosure} from './useDisclosure';
@@ -24,13 +24,13 @@ const VERB={add:'Created',delete:'Deleted',update:'Edited'} as const;
 const GLYPH={add:FilePlus2,delete:FileMinus2,update:PencilLine} as const;
 
 /** The patches to show for one file: the net diff when the provider gave full texts, else each edit in order. */
-function filePatches(entry:FileChangeEntry):{label?:string;diff:string;adds:number;dels:number}[] {
+function filePatches(entry:FileChangeEntry):FilePatchView[] {
   const first=entry.patches[0],last=entry.patches.at(-1);
   if(entry.patches.length>1&&typeof first?.before==='string'&&typeof last?.after==='string'){
     const net=normalizeChange({path:entry.path,before:first.before,after:last.after});
-    if(net?.patch)return [{diff:net.patch,adds:net.adds,dels:net.dels}];
+    if(net?.patch)return [{diff:net.patch,adds:net.adds,dels:net.dels,before:first.before,after:last.after}];
   }
-  return entry.patches.map((patch,index)=>({...(entry.patches.length>1?{label:`Edit ${index+1} of ${entry.patches.length}`}:{}),diff:patch.diff,adds:patch.adds,dels:patch.dels}));
+  return entry.patches.map((patch,index)=>({...(entry.patches.length>1?{label:`Edit ${index+1} of ${entry.patches.length}`}:{}),diff:patch.diff,adds:patch.adds,dels:patch.dels,...(typeof patch.before==='string'&&typeof patch.after==='string'?{before:patch.before,after:patch.after}:{})}));
 }
 
 /**

@@ -155,6 +155,6 @@ function PreviewFile({entry,chatId,folder,relative,history,onReview}:{entry:Entr
  const target=folder&&path!==undefined?{folderId:folder.id,path}:undefined;
  const here=folder&&nowPath!==undefined&&now!==own?{folderId:folder.id,path:nowPath}:target;
  const reviewed=useFileReview({chatId,folderId:target?.folderId,path:target?.path,enabled:!!target,running:entry.status==='running'});
- const patches=useMemo(()=>entry.patches.map(patch=>({diff:patch.diff,adds:patch.adds,dels:patch.dels})),[entry]);
+ const patches=useMemo(()=>entry.patches.map(patch=>({diff:patch.diff,adds:patch.adds,dels:patch.dels,...(typeof patch.before==='string'&&typeof patch.after==='string'?{before:patch.before,after:patch.after}:{})})),[entry]);
  return <FileChangeView path={own} kind={entry.kind} target={here} edit={last?{chatId,itemId:last.itemId,readPath:now}:undefined} later={after?.patches} patches={patches} reviewed={reviewed} truncated={entry.patches.some(patch=>patch.truncated)} onReview={onReview} maxHeight={null}/>;
 }

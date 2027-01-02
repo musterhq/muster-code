@@ -42,6 +42,10 @@ Boundaries:
 | [MUS-SPEC-08-1331M](08-git-changes-and-review.md#mus-spec-08-1331m) | The screen, the folder it opens on and the unchanged tabs. | [`#1331 the Git tab’s Pull requests button opens the Pull requests screen on that folder`](../../../packages/agent-app/tests/resource-pane-components.tsx) |
 | [MUS-SPEC-08-1368A](08-git-changes-and-review.md#mus-spec-08-1368a) | With one folder deleted on disk, the pull request search returns the other folder's pull request, one error for the deleted folder only, in plain words with no ENOENT or realpath, and `forgeFor` on the deleted path does not throw. | [`#1368 the Pull requests search lists the other folders when one folder path is gone, and names the missing folder`](../../../packages/agent-app/tests/forge-missing-folder-1368.test.ts) |
 | [MUS-SPEC-08-1368B](08-git-changes-and-review.md#mus-spec-08-1368b) | With one folder deleted on disk, the issue search returns the other folder's issue and one error for the deleted folder only, and the label list still answers. | [`#1368 the Issues search lists the other folders when one folder path is gone, and names the missing folder`](../../../packages/agent-app/tests/forge-missing-folder-1368.test.ts) |
+| [MUS-SPEC-08-1367A](08-git-changes-and-review.md#mus-spec-08-1367a) | A stored Write to an existing file reads as an edit (update) with +2 −2 and keeps the file's before and after texts; a Write whose result names no type still reads as an edit; a new file is still Created, with an empty before. | [`#1367 a Write to an existing file is an edit with the applied counts and its before and after texts`](../../../packages/agent-app/tests/diff-card-kind-1367.test.ts) |
+| [MUS-SPEC-08-1367B](08-git-changes-and-review.md#mus-spec-08-1367b) | With two edit results in one message, the file the result names gets the applied patch and its after text, and the other file keeps its own patch. | [`#1367 parallel edit results in one message each keep their own patch`](../../../packages/agent-app/tests/diff-card-kind-1367.test.ts) |
+| [MUS-SPEC-08-1367C](08-git-changes-and-review.md#mus-spec-08-1367c) | With the file reset on disk, a card with the edit's stored texts shows the whole file with both removed and both added lines, no fallback note, and reads no file. | [`an old edit card draws its stored before and after, not the file as it is today`](../../../packages/agent-app/tests/diff-card-history-1367-dom.tsx) |
+| [MUS-SPEC-08-1367D](08-git-changes-and-review.md#mus-spec-08-1367d) | When the latest turn's review finds the file back at its baseline, the card shows the edit's two removed and two added lines and no Keep all / Undo all. | [`after the files are reset, the latest turn card shows the edit it made, not today’s file with no change`](../../../packages/agent-app/tests/diff-card-history-1367-dom.tsx) |
 | [MUS-SPEC-08-1340A](08-git-changes-and-review.md#mus-spec-08-1340a) | Every state and involvement gives its terms, labels and assignee are quoted, and scope qualifiers are dropped. | [`#1331 the issue search query names the repository, the state, the involvement, labels, assignee and order, and drops scope qualifiers`](../../../packages/agent-app/tests/github-issues.test.ts) |
 | [MUS-SPEC-08-1340B](08-git-changes-and-review.md#mus-spec-08-1340b) | Every field and every close reason, and the dropped pull request. | [`#1331 an issue row maps its state and close reason, author, assignees, labels and comment count; a pull request node is dropped`](../../../packages/agent-app/tests/github-issues.test.ts) |
 | [MUS-SPEC-08-1340C](08-git-changes-and-review.md#mus-spec-08-1340c) | The request count and aliases, the per-repository error, the tracker and the Load more variables. | [`#1331 two repositories share one request with an alias each; a failing alias leaves the other; Load more follows its cursor`](../../../packages/agent-app/tests/github-issues.test.ts) |
@@ -2050,6 +2054,52 @@ Boundaries:
 - Test: `packages/agent-app/tests/forge-missing-folder-1368.test.ts::#1368 the Issues search lists the other folders when one folder path is gone, and names the missing folder`
 - Environment: As in MUS-SPEC-08-1368A.
 - Known gaps: As in MUS-SPEC-08-1368A.
+- Evidence: UNVERIFIED
+
+### Edit cards: what happened to the file, and the edit as recorded (#1367)
+
+<a id="mus-spec-08-1367a"></a>
+#### MUS-SPEC-08-1367A: A Write to an existing file reads as Edited, with the applied counts
+
+- Precondition: A chat on Claude Code in a folder that holds `pricing.py`.
+- Action: The agent rewrites `pricing.py` with the Write tool; its result says `update` and carries the old file and the applied patch. Then a Write whose result names no type, and a Write of a new file.
+- Expected result: The stored edit is an update (the card says Edited, not Created) with +2 −2, and it keeps the file's text before and after the edit. The untyped Write of a file that was there also reads as an edit. The new file is still Created, with an empty before.
+- Test: `packages/agent-app/tests/diff-card-kind-1367.test.ts::#1367 a Write to an existing file is an edit with the applied counts and its before and after texts`
+- Environment: Node test runner; the real agent service with the Claude Code adapter and a fake `claude` process speaking stream-json, in a temp folder. No model or CLI is called.
+- Known gaps: The result shape is the one Claude Code 2.1 writes; a route that reports no old file keeps reading today's file for its card.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1367b"></a>
+#### MUS-SPEC-08-1367B: Parallel edit results keep their own patches
+
+- Precondition: As in MUS-SPEC-08-1367A, with `a.py` and `b.py`.
+- Action: The agent edits both in one message. Both results come back in one message, whose result details name `b.py`.
+- Expected result: `b.py`'s edit gets the applied patch, with real line numbers, and its after text. `a.py`'s edit keeps its own patch and never takes `b.py`'s.
+- Test: `packages/agent-app/tests/diff-card-kind-1367.test.ts::#1367 parallel edit results in one message each keep their own patch`
+- Environment: Node test runner; the real agent service with the Claude Code adapter and a fake `claude` process speaking stream-json, in a temp folder. No model or CLI is called.
+- Known gaps: `a.py` keeps the patch from the tool call (no applied line numbers), since that message has no result details for it.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1367c"></a>
+#### MUS-SPEC-08-1367C: An old edit card keeps its diff after the files are reset
+
+- Precondition: An edit card whose edit carries the file's before and after texts. The file on disk has since been reset to how it was before the edit.
+- Action: Open the card.
+- Expected result: The card shows the whole file as the edit left it, with both removed and both added lines woven in. It shows no "could not be verified" note and does not read the file on disk.
+- Test: `packages/agent-app/tests/diff-card-history-1367-dom.tsx::an old edit card draws its stored before and after, not the file as it is today`
+- Environment: Node script with a fake DOM (linkedom) and the real inline diff editor; a stub bridge plays the files and the review host after a reset.
+- Known gaps: An edit without stored texts (routes that do not report them, older rows) still reads today's file and falls back to its recorded patch when that no longer fits.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-08-1367d"></a>
+#### MUS-SPEC-08-1367D: The latest turn's card shows its edit once nothing of it is left on disk
+
+- Precondition: The latest turn edited `pricing.py`; then the files were reset, so the review host finds the file the same as at the turn's start.
+- Action: Open the turn's card for the file.
+- Expected result: The card shows the edit (two removed, two added lines), not today's file with no change, and offers no Keep all or Undo all for a change that is no longer there.
+- Test: `packages/agent-app/tests/diff-card-history-1367-dom.tsx::after the files are reset, the latest turn card shows the edit it made, not today’s file with no change`
+- Environment: Node script with a fake DOM (linkedom) and the real inline diff editor; a stub bridge plays the files and the review host after a reset.
+- Known gaps: A file whose every hunk was undone from the review also shows the edit as recorded from then on.
 - Evidence: UNVERIFIED
 
 ### Pull request Code tab: commit scope, Viewed files and a pending review (#1331 part 6)

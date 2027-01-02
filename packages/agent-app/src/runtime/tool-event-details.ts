@@ -97,13 +97,15 @@ export function toolEventDetails(item: Record<string, unknown>): Record<string, 
 }
 /** Per-change and per-item patch budgets: whole-file adds are routine, so 32 KB was far too small. */
 export const MAX_CHANGE_DIFF = 512 * 1024, MAX_CHANGES_DIFF = 2 * 1024 * 1024;
+/** #1367: an edit's before and after texts, kept whole (never cut) when both fit, so an old card draws the edit as it was. */
+export const MAX_CHANGE_TEXT = 512 * 1024, MAX_CHANGES_TEXT = 2 * 1024 * 1024;
 /**
  * File changes keep their full patch up to a budget and say when it was cut. Codex reports `kind` as
  * `{type:'add'|'delete'|'update', move_path}`: the type is kept as a string (an add's `diff` is the whole
  * new file, so the renderer must know) and a rename keeps its destination.
  */
 export function fileChanges(changes: unknown[]): Record<string, unknown>[] {
-  let budget = MAX_CHANGES_DIFF;
+  let budget = MAX_CHANGES_DIFF, texts = MAX_CHANGES_TEXT;
   return changes.slice(0,256).filter(isObject).map(change => {
     const out: Record<string, unknown> = pick(change, ['path','kind']);
     const kind = isObject(change.kind) ? change.kind : undefined;
@@ -116,6 +118,10 @@ export function fileChanges(changes: unknown[]): Record<string, unknown>[] {
       const cut = change.diff.length > limit ? change.diff.slice(0, Math.max(0, change.diff.lastIndexOf('\n', limit))) : change.diff;
       out.diff = cut; budget -= cut.length;
       if (cut.length < change.diff.length) out.diffTruncated = true;
+    }
+    if (typeof change.before === 'string' && typeof change.after === 'string' && !out.diffTruncated) {
+      const size = change.before.length + change.after.length;
+      if (change.before.length <= MAX_CHANGE_TEXT && change.after.length <= MAX_CHANGE_TEXT && size <= texts) { out.before = change.before; out.after = change.after; texts -= size; }
     }
     return out;
   });

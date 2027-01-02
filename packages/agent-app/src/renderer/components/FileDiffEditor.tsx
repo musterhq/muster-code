@@ -122,7 +122,8 @@ export function patchEditorModel(text:string,path:string,kind?:string):EditorMod
 /**
  * The latest turn's review for one file, when the folder has an agent-turn baseline:
  * cumulative hunks between the baseline and the file on disk, with Keep/Undo wired
- * to review.keep / review.undoHunk / review.undoFile. Undefined otherwise.
+ * to review.keep / review.undoHunk / review.undoFile. Undefined otherwise, and when
+ * the file on disk no longer differs from the baseline at all.
  */
 export function useFileReview({chatId,folderId,path,enabled,running}:{chatId:string;folderId?:string;path?:string;enabled:boolean;running:boolean}):{model:EditorModel;review:EditorReview;diff:ReviewFileDiff}|undefined {
   const turns=useChatBaselines(enabled&&folderId?chatId:undefined,running?'running':'settled');
@@ -147,6 +148,9 @@ export function useFileReview({chatId,folderId,path,enabled,running}:{chatId:str
     return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
   },[hunks.value,kept]);
   if(!turn||!folderId||!path||!diff||!diffable||!model)return undefined;
+  // #1367: nothing of the turn is left in this file on disk (undone, or reset outside Muster): there is nothing to review,
+  // and the card shows the edit as it was recorded instead of today's file with no change.
+  if(diffable.before===diffable.after)return undefined;
   const baseline={runId:turn.runId};
   const guarded=async(action:()=>Promise<void>)=>{setBusy(true);try{await action();}catch(cause){setNotice(cause instanceof Error?cause.message:String(cause));}finally{setBusy(false);setReload(value=>value+1);void refreshRunMarks(turn.runId);void refreshReviewChanges(folderId,baseline);}};
   const settle=(result:{stale?:boolean})=>setNotice(result.stale?'This file changed after the review was read, so nothing was undone. It has been refreshed.':undefined);
@@ -206,7 +210,25 @@ export function DiffEditorActions({review}:{review:EditorReview}):React.ReactEle
   </div>;
 }
 
-export interface FilePatchView {label?:string;diff:string;adds:number;dels:number}
+export interface FilePatchView {label?:string;diff:string;adds:number;dels:number;/** #1367: the file before and after this edit, when the provider reported them. */before?:string;after?:string}
+
+/**
+ * #1367: the edit as recorded, when every patch carries the file's before and after texts: the first patch's before
+ * against the last one's after, diffed like a review. It never reads the disk, so a card keeps its diff after the
+ * files change or are reset. Undefined when any patch lacks its texts.
+ */
+export function useStoredEdit(patches:readonly FilePatchView[],enabled:boolean):{model?:EditorModel;stored:boolean;loading:boolean} {
+  const first=patches[0],last=patches.at(-1);
+  const stored=enabled&&patches.length>0&&patches.every(patch=>typeof patch.before==='string'&&typeof patch.after==='string');
+  const hunks=useReviewHunks(stored?first!.before:undefined,stored?last!.after:undefined);
+  const model=useMemo(()=>{
+    if(!stored||!hunks.value||hunks.value.before!==first!.before||hunks.value.after!==last!.after)return undefined;
+    const cumulative=cumulativeFromHunks(hunks.value.after,hunks.value.hunks);
+    return cumulative.state==='unavailable'?undefined:editorFromFile(cumulative.rows);
+  },[stored,hunks.value,first?.before,last?.after]);
+  const current=!!hunks.value&&hunks.value.before===first?.before&&hunks.value.after===last?.after;
+  return {model,stored,loading:stored&&!current};
+}
 /**
  * One file's change as an editor: the live review when given; otherwise the whole
  * file as this edit left it, read from disk with the chat's later edits undone and
@@ -216,9 +238,13 @@ export function FileChangeView({path,kind,target,edit,patches,later,reviewed,tru
   const diffs=useMemo(()=>patches.map(patch=>normalizeChange({path:path||'file',diff:patch.diff,...(kind?{kind}:{})})?.patch??patch.diff),[patches,path,kind]);
   const laterDiffs=useMemo(()=>(later??[]).map(diff=>normalizeChange({path:path||'file',diff})?.patch??diff),[later,path]);
   const request=edit?{chatId:edit.chatId,itemId:edit.itemId}:undefined;
-  const file=useFileWithEdits({folderId:target?.folderId,path:target?.path??edit?.readPath??path,edit:request,patches:diffs,later:laterDiffs,deleted:kind==='delete',created:kind==='add',enabled:!reviewed&&!!(target||edit)&&!truncated});
+  // #1367: an edit with its own before and after texts is drawn from them; only an edit without them reads today's file.
+  const recorded=useStoredEdit(patches,!reviewed&&!truncated);
+  const file=useFileWithEdits({folderId:target?.folderId,path:target?.path??edit?.readPath??path,edit:request,patches:diffs,later:laterDiffs,deleted:kind==='delete',created:kind==='add',enabled:!reviewed&&!recorded.stored&&!!(target||edit)&&!truncated});
   const name=path.split('/').filter(Boolean).at(-1)??path;
   if(reviewed)return <div className="fde-card">{reviewed.model.hunks.length>0&&<DiffEditorActions review={reviewed.review}/>}<DiffEditorView model={reviewed.model} path={path} folderId={target?.folderId} review={reviewed.review} maxHeight={maxHeight}/></div>;
+  if(recorded.model)return <DiffEditorView model={recorded.model} path={path} folderId={target?.folderId} maxHeight={maxHeight}/>;
+  if(recorded.loading)return <div className="fde-loading" role="status">Reading {name}…</div>;
   if(file.model)return <DiffEditorView model={file.model} path={path} folderId={target?.folderId} maxHeight={maxHeight}/>;
   if(file.loading)return <div className="fde-loading" role="status">Reading {name}…</div>;
   if(!patches.length)return <p className="fde-note" role="status">The provider did not include a patch for this file.{onReview&&<> <button type="button" className="fde-link" onClick={onReview}>Open the Diff tab</button></>}</p>;
