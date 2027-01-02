@@ -72,6 +72,7 @@ Boundaries:
 | [MUS-SPEC-01-1318A](01-chat-and-composer.md#mus-spec-01-1318a) | The no-provider prompt is hidden while the chat works and for five minutes after its provider answered, and shown otherwise when nothing is ready. | [`the composer never asks to enable a provider while the chat runs or right after its provider answered`](../../../packages/agent-app/tests/provider-live-1318.test.ts) |
 | [MUS-SPEC-01-1357A](01-chat-and-composer.md#mus-spec-01-1357a) | A new chat opens on the last model and effort picked, until the Settings default changes. | [`a new chat opens on the model and effort last picked, until the Settings default changes`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
 | [MUS-SPEC-01-1357B](01-chat-and-composer.md#mus-spec-01-1357b) | A folder default wins over the last pick in its folder. | [`a folder default still wins over the last pick in its folder`](../../../packages/agent-app/tests/new-chat-last-model-1357-dom.tsx) |
+| [MUS-SPEC-01-1356A](01-chat-and-composer.md#mus-spec-01-1356a) | Memory a turn used is one row of its work log, never a caption above the reply. | [`memory use sits in the turn’s work log as one row, never as a caption above the reply`](../../../packages/agent-app/tests/memory-context-row-1356-dom.tsx) |
 
 ### Imported chats keep their own model
 
@@ -726,4 +727,15 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 - Test: `packages/agent-app/tests/new-chat-last-model-1357-dom.tsx::a folder default still wins over the last pick in its folder`
 - Environment: linkedom DOM with the real New chat draft and renderer store; the bridge is faked.
 - Known gaps: Project defaults follow the same rule and are covered by the unit test only.
+- Evidence: UNVERIFIED
+
+<a id="mus-spec-01-1356a"></a>
+#### MUS-SPEC-01-1356A: Memory a turn used sits in its work log, not above the reply
+
+- Precondition: A chat has a prose-only turn and a turn that ran a command, and recalled notes joined both runs ("Context from Memory (5)").
+- Action: Open the chat, then fold and reopen the latest turn's work log.
+- Expected result: No "Context from Memory" caption shows above either reply. The prose-only turn shows no work log for it. The open work log lists one "Context from Memory (5)" row, naming the recalled notes on hover, and folding hides it.
+- Test: `packages/agent-app/tests/memory-context-row-1356-dom.tsx::memory use sits in the turn’s work log as one row, never as a caption above the reply`
+- Environment: linkedom DOM with the real transcript and runtime store rows; the bridge is faked.
+- Known gaps: No layout: row heights are fixed by the test.
 - Evidence: UNVERIFIED
