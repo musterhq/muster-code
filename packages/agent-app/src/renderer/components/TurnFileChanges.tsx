@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {FileContextMenu,fileActions} from './FileContextMenu';
+import {FileContextMenu,fileLinkHandlers} from './FileContextMenu';
+import {FileTypeIcon} from './FileTypeIcon';
 import {ChevronRight,FilePlus2,FileMinus2,PencilLine} from 'lucide-react';
 import type {TimelineItem} from '../../shared/protocol';
 import {FileChangeView,useFileReview,useTurnReviewCounts} from './FileDiffEditor';
@@ -10,7 +11,7 @@ import {basename,resolveToolPath,uniqueFileLabels} from './toolPresentation';
 import {normalizeChange} from '../patchModel';
 import {collectFileChanges,LaterEditsContext,laterEditsKey,mergeReviewFiles,type FileChangeEntry} from '../turnFileChanges';
 import {useTurnCountsVersion} from '../turnCountsBackground';
-import {getState,openChangesTab,openDiff,openFile} from '../store';
+import {getState,openChangesTab,openDiff} from '../store';
 import {useStoreSelector} from '../useStore';
 import {useLatestTurnFiles} from '../reviewState';
 import {Collapsible} from '@base-ui/react/collapsible';
@@ -44,12 +45,11 @@ export function EditedFileRow({entry,chatId,scope,defaultOpen=false,inline=true,
   useEffect(()=>{if(bulk&&inline)setOpen(bulk.open);},[bulk?.n]);
   const to=target(chatId,entry.movePath??entry.path);
   const Icon=GLYPH[entry.kind];
-  const openSource=()=>{if(!to)return;if(entry.kind==='delete')void openDiff(to.folderId,to.path);else void openFile(to.folderId,to.path);};
   const openReview=()=>{if(to)void openDiff(to.folderId,to.path);};
   const displayName=label??basename(entry.path);
   const name=<>{to&&entry.kind!=='delete'
-    ?<FileContextMenu folderId={to.folderId} path={to.path}><button type="button" className="tool-file-link" title={`${entry.path} — Click to preview, double-click to open`} onClick={event=>{event.stopPropagation();fileActions.preview(to.folderId,to.path);}} onDoubleClick={event=>{event.stopPropagation();openSource();}}>{displayName}</button></FileContextMenu>
-    :<span className="tool-file-name" title={entry.path}>{displayName}</span>}
+    ?<FileContextMenu folderId={to.folderId} path={to.path}><button type="button" className="tool-file-link" title={`${entry.path} — Click to preview, double-click to open`} {...fileLinkHandlers(to.folderId,to.path)}><FileTypeIcon path={entry.path} className="tool-file-type"/>{displayName}</button></FileContextMenu>
+    :<span className="tool-file-name" title={entry.path}><FileTypeIcon path={entry.path} className="tool-file-type"/>{displayName}</span>}
     {entry.movePath&&<><span className="tool-row-sep"> → </span><span className="tool-file-name" title={entry.movePath}>{basename(entry.movePath)}</span></>}</>;
   const running=entry.status==='running';
   const head=<>

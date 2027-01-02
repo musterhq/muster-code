@@ -48,3 +48,49 @@
 .turn-navigation-actions { opacity:0; visibility:hidden; transition:opacity 120ms ease, visibility 0s linear 120ms; }
 .turn-navigation:is(:hover,:focus-within) .turn-navigation-actions { opacity:1; visibility:visible; transition-delay:0s; }
 @media (hover:none) { .turn-navigation-actions { opacity:1; visibility:visible; } }
+
+/* Round 2 (item 10): the rail, after the reference app's minimap (TimelineMinimap.tsx, MIT): 2px strips on an 8px pitch,
+   drawn from the left edge, short at rest; the strips near the pointer lengthen (fisheye: 100%, 67%, 42%), the current
+   turn is lit in the accent, and the preview sits beside the strip under the pointer. Muster's own tick styles:
+   a turn (your message) is the long strip, the agent's reply a short one, failed work a short red one and a sub-agent
+   run a small dot. Everything stays at low contrast until you reach for it. */
+.turn-navigation { left: 6px; align-items: flex-start; }
+.turn-navigation .turn-rail { align-items: flex-start; padding: 6px 0; max-height: calc(100% - 236px); min-height: 0; }
+.turn-navigation .turn-tick, .turn-navigation .turn-mark { appearance: none; display: flex; align-items: center; justify-content: flex-start; flex-shrink: 0; width: 30px; height: 8px; padding: 0 0 0 4px; border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 0; }
+.turn-navigation .turn-mark { height: 6px; }
+.turn-navigation .turn-tick span, .turn-navigation .turn-mark span {
+  --s: .5; display: block; width: 24px; height: 2px; border-radius: var(--radius-full); opacity: 1;
+  background: rgb(var(--fg-rgb) / 30%); transform: scaleX(var(--s)); transform-origin: left center;
+  transition: transform 150ms cubic-bezier(.2,.8,.2,1), background-color 150ms ease;
+}
+.turn-navigation .turn-mark[data-kind='reply'] span { --s: .28; background: rgb(var(--fg-rgb) / 17%); }
+.turn-navigation .turn-mark[data-kind='failed'] span { --s: .28; background: color-mix(in srgb, var(--danger) 62%, transparent); }
+.turn-navigation .turn-mark[data-kind='subagents'] span { width: 4px; height: 4px; margin-left: 1px; transform: none; background: color-mix(in srgb, var(--violet, var(--accent)) 65%, transparent); }
+/* The turn you are reading: its strip in the accent, its marks a step brighter. */
+.turn-navigation .turn-tick.is-current span { --s: .75; height: 2px; background: var(--accent); }
+.turn-navigation .turn-mark.is-in-turn[data-kind='reply'] span { background: rgb(var(--fg-rgb) / 34%); }
+/* Fisheye around the pointer (turn strips and marks alike). */
+.turn-navigation .turn-tick[data-distance='0'] span { --s: 1; background: rgb(var(--fg-rgb) / 70%); }
+.turn-navigation .turn-tick[data-distance='1'] span { --s: .667; background: rgb(var(--fg-rgb) / 42%); }
+.turn-navigation .turn-tick[data-distance='2'] span { --s: .5; }
+.turn-navigation .turn-tick.is-current[data-distance] span { background: var(--accent); }
+.turn-navigation .turn-mark[data-kind='reply'][data-distance='0'] span { --s: .6; background: rgb(var(--fg-rgb) / 55%); }
+.turn-navigation .turn-mark[data-kind='reply'][data-distance='1'] span { --s: .42; }
+.turn-navigation .turn-mark[data-kind='failed'][data-distance='0'] span { --s: .6; background: var(--danger); }
+.turn-navigation .turn-mark[data-kind='failed'][data-distance='1'] span { --s: .42; }
+.turn-navigation .turn-mark[data-kind='subagents'][data-distance='0'] span { background: var(--violet, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--violet, var(--accent)) 25%, transparent); }
+.turn-navigation .turn-tick:focus-visible, .turn-navigation .turn-mark:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.turn-navigation .turn-tick:hover span, .turn-navigation .turn-tick:focus-visible span { width: 24px; opacity: 1; }
+/* The rail's buttons (find, back, latest) wait until you reach for the rail. */
+.turn-navigation .turn-navigation-actions { opacity: 0; transition: opacity 150ms ease; margin-left: 4px; }
+.turn-navigation:hover .turn-navigation-actions, .turn-navigation:focus-within .turn-navigation-actions { opacity: 1; }
+/* The preview: a glass card beside the strip under the pointer. */
+.turn-navigation .turn-preview { left: 40px; width: min(320px, calc(100vw - 110px)); padding: 12px; border-radius: var(--radius-12); color: var(--text-dim); font-size: var(--fs-13); line-height: 1.45; }
+.turn-navigation .turn-preview .turn-preview-user { color: var(--text); font-weight: 500; -webkit-line-clamp: 1; margin: 4px 0 2px; }
+.turn-navigation .turn-preview p { -webkit-line-clamp: 3; margin: 2px 0; }
+.turn-preview-mark.is-failed { color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
+.turn-preview-mark.is-subagents { color: color-mix(in srgb, var(--violet, var(--accent)) 80%, var(--text)); }
+.turn-navigation .turn-preview > span { display: block; margin-top: 6px; font-size: var(--fs-11); color: var(--text-faint); }
+@media (prefers-reduced-motion: reduce) { .turn-navigation .turn-tick span, .turn-navigation .turn-mark span { transition: none; } }
+/* The rail sits inside the masked transcript, where backdrop blur cannot reach: the preview is an opaque menu surface. */
+.turn-navigation .turn-preview { background: var(--bg-menu); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: color-mix(in srgb, var(--text) 10%, transparent); }

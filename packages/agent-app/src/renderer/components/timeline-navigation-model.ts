@@ -124,3 +124,36 @@ export function railWindow(length:number,index:number):{start:number;end:number}
   const start=Math.max(0,Math.min(Math.max(0,length-MAX_RAIL_TURNS),index-Math.floor(MAX_RAIL_TURNS/2)));
   return {start,end:Math.min(length,start+MAX_RAIL_TURNS)};
 }
+
+/** Round 2 (item 10): what else a turn holds, for the rail. The reference app's minimap marks only user turns; Muster
+ *  also marks, inside each turn, the agent's reply, work that failed and sub-agent runs, each with its own tick style,
+ *  so you can see where the trouble was before you jump. Keyed by the turn's user row id, in transcript order. */
+export type RailMarkKind='reply'|'failed'|'subagents';
+export interface RailMark {id:string;kind:RailMarkKind;text:string}
+const NO_MARKS:readonly RailMark[]=[];
+export function summarizeRailMarks(rows:readonly TranscriptEntry[],previous?:ReadonlyMap<string,readonly RailMark[]>):ReadonlyMap<string,readonly RailMark[]> {
+  const out=new Map<string,RailMark[]>();let turn:string|undefined,last:TranscriptEntry|undefined;
+  for(const row of rows){
+    if(row.kind==='user'){turn=row.id;last=row;continue;}
+    if(!turn){last=row;continue;}
+    const list=out.get(turn)??[];
+    if(row.kind==='assistant'){
+      // Consecutive replies read as one answer (#442): one mark for the run.
+      if(last?.kind!=='assistant'&&row.text.trim())list.push({id:row.id,kind:'reply',text:preview(row.text,240)});
+    } else if(row.kind==='activity'){
+      const unique=[...new Map(row.items.map(item=>[item.id,item])).values()];
+      const agents=unique.filter(item=>item.data?.type==='collabAgentToolCall').length;
+      const failed=unique.filter(item=>item.status==='failed').length;
+      if(agents)list.push({id:row.id,kind:'subagents',text:`Sub-agents · ${agents} ${agents===1?'update':'updates'}`});
+      if(failed)list.push({id:`${row.id}:failed`,kind:'failed',text:`${failed} ${failed===1?'step':'steps'} failed`});
+    }
+    if(list.length)out.set(turn,list);
+    last=row;
+  }
+  // Keep each turn's array when nothing in it changed, so a streamed token re-renders only the live turn's marks.
+  if(previous)for(const [id,list] of out){const old=previous.get(id);if(old&&old.length===list.length&&old.every((mark,i)=>mark.id===list[i].id&&mark.kind===list[i].kind&&mark.text===list[i].text))out.set(id,old as RailMark[]);}
+  return out;
+}
+export const railMarksOf=(marks:ReadonlyMap<string,readonly RailMark[]>|undefined,turnId:string):readonly RailMark[]=>marks?.get(turnId)??NO_MARKS;
+/** A failed mark's id carries a suffix; the row it jumps to is the activity row. */
+export const railMarkRow=(mark:RailMark):string=>mark.kind==='failed'?mark.id.slice(0,-':failed'.length):mark.id;

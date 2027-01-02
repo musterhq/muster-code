@@ -1,8 +1,8 @@
 import React from 'react';
-import {AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, Image, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, Link2, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
+import {Settings2, Database, AppWindow, Box, ChartColumn, Smartphone, Workflow, Inbox, MessagesSquare, NotebookPen, Bot, Braces, File, FileArchive, FileAudio, FileCode, FileImage, Image, FileLock, FileSpreadsheet, FileText, FileType, FileVideo, Files, Folder, FolderOpen, GitBranch, GitCompare, GitMerge, GitPullRequest, Globe, Link2, History, Monitor, PictureInPicture2, Presentation, SquareTerminal, type LucideIcon} from 'lucide-react';
 import type {WorkspaceTab} from '../store';
 import type {RichKind} from '../../shared/rich-fence';
-import {fileIcon, type FileIconKind} from './filePresentation';
+import {fileFamily, fileIcon, type FileFamily, type FileIconKind} from './filePresentation';
 import './file-type-icon.css';
 
 const GLYPHS: Record<FileIconKind, LucideIcon> = {
@@ -11,6 +11,9 @@ const GLYPHS: Record<FileIconKind, LucideIcon> = {
   lock: FileLock, audio: FileAudio, video: FileVideo, model: Box, code: FileCode, text: FileText, file: File,
 };
 
+/** Round 2: the glyph says what a file is for; the muted hue (file-type-icon.css, by family) says which language. */
+const FAMILY_GLYPHS: Partial<Record<FileFamily, LucideIcon>> = {shell: SquareTerminal, config: Settings2, data: Database, lock: FileLock, archive: FileArchive, json: Braces};
+
 /** Per-type file glyph with a quiet tone, shared by the tree, search results and resource tabs. */
 export function FileTypeIcon({path, directory = false, open = false, size = 13, className = ''}: {path: string; directory?: boolean; open?: boolean; size?: number; className?: string}): React.ReactElement {
   if (directory) {
@@ -18,8 +21,9 @@ export function FileTypeIcon({path, directory = false, open = false, size = 13, 
     return <Glyph size={size} aria-hidden="true" className={`file-type-icon ${className}`} data-tone="folder"/>;
   }
   const {kind, tone} = fileIcon(path);
-  const Glyph = GLYPHS[kind];
-  return <Glyph size={size} aria-hidden="true" className={`file-type-icon ${className}`} data-kind={kind} data-tone={tone}/>;
+  const family = fileFamily(path);
+  const Glyph = FAMILY_GLYPHS[family] ?? GLYPHS[kind];
+  return <Glyph size={size} aria-hidden="true" className={`file-type-icon ${className}`} data-kind={kind} data-tone={tone} data-family={family}/>;
 }
 
 const KIND_GLYPHS: Record<Exclude<WorkspaceTab['kind'], 'file' | 'attachment'>, LucideIcon> = {

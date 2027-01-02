@@ -1,3 +1,4 @@
+import {FileTypeIcon} from './FileTypeIcon';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDownUp, ChevronsUpDown, FileText, MessageSquarePlus, Minus, Plus, TriangleAlert, Undo2, SlidersHorizontal } from 'lucide-react';
 import {computeDiffModelChunked, expandFolds, hashRevision, layerSpans, mergeExpansion, EXPAND_STEP, LINE_LIMIT, WORD_PAIR_BUDGET, type DiffModel, type DiffRow, type FoldExpansion, type FoldRow, type Token} from '../diffModel';
@@ -309,7 +310,7 @@ export const DiffView = React.memo(function DiffView({tab,review}:{tab:Workspace
         <Tip label="Previous changed file (Alt+↑ or [)"><button className="icon-button" disabled={fileIndex<=0} aria-label="Previous file" onClick={()=>goFile(-1)}><ChevronLeft size={14}/></button></Tip>
         <Tip label="Next changed file (Alt+↓ or ])"><button className="icon-button" disabled={fileIndex<0||fileIndex>=siblings.length-1} aria-label="Next file" onClick={()=>goFile(1)}><ChevronRight size={14}/></button></Tip>
       </div>
-      <span className="file-path" title={reviewed?.previousPath?`${reviewed.previousPath} → ${path}`:path}>{reviewed?.previousPath&&<><span className="diff-previous-path">{reviewed.previousPath}</span><ArrowRight size={11} aria-label="renamed to" className="diff-rename-arrow"/></>}{path}</span>
+      <span className="file-path" title={reviewed?.previousPath?`${reviewed.previousPath} → ${path}`:path}>{reviewed?.previousPath&&<><span className="diff-previous-path">{reviewed.previousPath}</span><ArrowRight size={11} aria-label="renamed to" className="diff-rename-arrow"/></>}<FileTypeIcon path={path} size={13} className="file-type-inline"/>{path}</span>
       {reviewed?.mode&&<span className="diff-mode" title="File mode change">{MODE_LABEL[reviewed.mode.old??'']??reviewed.mode.old??'none'} → {MODE_LABEL[reviewed.mode.new??'']??reviewed.mode.new??'none'}</span>}
       {fileStatus&&<GitStatusBadge status={fileStatus}/>}
       {model&&!reviewed?.binary&&<span className="diff-stats"><span className="diff-stat-add git-add">+{model.stats.adds}</span><span className="diff-stat-del git-del">−{model.stats.dels}</span></span>}

@@ -6,7 +6,7 @@ import {classifyTool} from './toolPresentation';
 import type {SubagentActivity,SubagentLifecycleEvent} from '../subagentActivity';
 import {groupIconName,liveStepLabel,summarizeToolGroup} from './workLogModel';
 import {WorkSpinner} from './WorkGlyph';
-import {activityApp,activityKind,segmentActivity,subagentRowLabel,subagentRowReason,activitySummary,viewedImages,type ActivitySegment} from './activityGrouping';
+import {activityApp,activityKind,collapseSubagentRows,segmentActivity,subagentRowLabel,subagentRowReason,activitySummary,viewedImages,type ActivitySegment} from './activityGrouping';
 import {selectSubagent} from '../subagentActivity';
 import {getState,openSubagentsTab} from '../store';
 import './activity-group.css';
@@ -61,7 +61,7 @@ function SubagentAgentRow({agent,chatId,now,event}:{agent:SubagentRowAgent;chatI
 /** `reveal` names an item holding the active find match: its group, page and card open.
  * `live`: this activity is still the tail of a running turn, so it stays open between tool calls. */
 export function ActivityGroup({items,reveal,live=false,prior,agents}:{items:TimelineItem[];reveal?:string;live?:boolean;prior?:ReadonlyMap<string,SubagentLifecycleEvent>;agents?:readonly SubagentActivity[]}) {
-  const segments=useMemo(()=>segmentActivity(items,prior,agents),[items,items.length,prior,agents]);
+  const segments=useMemo(()=>collapseSubagentRows(segmentActivity(items,prior,agents),prior,agents),[items,items.length,prior,agents]);
   if(segments.length===1&&segments[0].kind==='tools')return <ToolGroup items={segments[0].items} reveal={reveal} live={live}/>;
   return <>{segments.map((segment,index)=>segment.kind==='tools'?<ToolGroup key={segment.id} items={segment.items} reveal={reveal} live={live&&index===segments.length-1}/>:<SubagentRow key={segment.id} row={segment}/>)}</>;
 }

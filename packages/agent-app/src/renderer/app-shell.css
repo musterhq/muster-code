@@ -82,3 +82,24 @@
   .app:not([data-nav-hidden='true']) > .center { margin-top: 8px; border: solid rgb(var(--fg-rgb) / 7%); border-width: 1px 0 0 1px; border-top-left-radius: var(--radius-12); overflow: hidden; }
   .app:not([data-nav-hidden='true']) > .center .chat-head { height: 36px; min-height: 36px; }
 }
+
+/* Round 2 (item 2): no divider under the chat header. The header is the canvas colour, and the transcript fades out over
+   the 24px above its top edge, so messages sink into the header as they scroll instead of meeting a line. Ported from
+   the reference app's `topbar-scroll-fade` (the same seven-stop curve; MIT, see THIRD_PARTY_NOTICES.md). The
+   transcript's own 24px top padding keeps the first message clear of the fade at rest. */
+.chat-head { border-bottom: 0 !important; background: var(--bg); }
+.timeline-shell > .timeline {
+  --head-fade: 24px;
+  padding-top: var(--head-fade);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 10%) 10%, rgb(0 0 0 / 30%) 24%, rgb(0 0 0 / 58%) 42%, rgb(0 0 0 / 82%) 62%, rgb(0 0 0 / 96%) 82%, black 100%), linear-gradient(black, black);
+  -webkit-mask-position: top, bottom;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 100% calc(var(--head-fade) + 1px), 100% calc(100% - var(--head-fade));
+  mask-image: linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 10%) 10%, rgb(0 0 0 / 30%) 24%, rgb(0 0 0 / 58%) 42%, rgb(0 0 0 / 82%) 62%, rgb(0 0 0 / 96%) 82%, black 100%), linear-gradient(black, black);
+  mask-position: top, bottom;
+  mask-repeat: no-repeat;
+  mask-size: 100% calc(var(--head-fade) + 1px), 100% calc(100% - var(--head-fade));
+}
+.usage-placeholder { display: grid; place-content: center; justify-items: center; gap: 8px; height: 100%; color: var(--text-dim); text-align: center; }
+.usage-placeholder h1 { margin: 0; color: var(--text); font-size: var(--fs-16); font-weight: 600; }
+.usage-placeholder p { margin: 0 0 6px; font-size: var(--fs-13); }

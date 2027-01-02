@@ -95,6 +95,47 @@ export function fileIcon(path: string): {kind: FileIconKind; tone: FileIconTone}
   return {kind: 'file', tone: 'dim'};
 }
 
+/** Round 2 (item 9): the type family a file name belongs to, which picks its icon's muted hue. Code is split by
+ *  language, the rest by what the file is for. Adapted from the reference app's file-tree icon mapping (its extension and
+ *  file-name tables, MIT), folded into families Muster colours with its own tokens. */
+export type FileFamily = 'ts' | 'js' | 'py' | 'rs' | 'go' | 'java' | 'ruby' | 'c' | 'swift' | 'php' | 'web' | 'style' | 'code'
+  | 'config' | 'json' | 'docs' | 'image' | 'data' | 'shell' | 'lock' | 'archive' | 'pdf' | 'office' | 'media' | 'plain';
+const FAMILIES: Array<[FileFamily, Set<string>]> = [
+  ['ts', set('ts tsx mts cts')],
+  ['js', set('js jsx mjs cjs')],
+  ['py', set('py pyi pyw pyx ipynb')],
+  ['rs', set('rs')],
+  ['go', set('go')],
+  ['java', set('java kt kts scala groovy gradle clj')],
+  ['ruby', set('rb erb rake gemspec ex exs erl')],
+  ['c', set('c h cc cpp cxx hpp hh m mm cs zig')],
+  ['swift', set('swift dart lua')],
+  ['php', set('php hs ml elm r jl')],
+  ['web', set('html htm xml svelte vue astro')],
+  ['style', set('css scss sass less styl')],
+  ['json', set('json jsonc json5 geojson')],
+  ['config', set('yaml yml toml ini cfg conf env properties tf tfvars hcl plist editorconfig')],
+  ['docs', set('md mdx markdown rst txt adoc org tex')],
+  ['image', set('png jpg jpeg gif webp svg bmp avif heic heif tif tiff ico icns')],
+  ['data', set('csv tsv sql parquet jsonl ndjson sqlite sqlite3 db xls xlsx xlsm ods numbers')],
+  ['shell', set('sh bash zsh fish ps1 bat cmd')],
+  ['archive', set('zip gz tgz bz2 xz 7z rar tar dmg iso pkg jar war whl')],
+  ['pdf', set('pdf')],
+  ['office', set('doc docx odt rtf pages ppt pptx odp key')],
+  ['media', set('mp3 m4a aac wav ogg oga opus flac mp4 m4v mov webm ogv glb gltf obj stl')],
+  ['code', set('graphql gql proto wasm vim nix')],
+];
+const FAMILY_NAMES: Record<string, FileFamily> = {dockerfile: 'config', makefile: 'shell', justfile: 'shell', procfile: 'config', gemfile: 'ruby', rakefile: 'ruby', '.gitignore': 'config', '.gitattributes': 'config', '.npmrc': 'config', '.nvmrc': 'config', '.env': 'config', 'license': 'docs', 'readme': 'docs', 'changelog': 'docs'};
+export function fileFamily(path: string): FileFamily {
+  const name = (path.split('/').pop() ?? '').toLowerCase();
+  if (LOCK_FILES.has(name) || name.endsWith('.lock')) return 'lock';
+  if (FAMILY_NAMES[name]) return FAMILY_NAMES[name]!;
+  if (name.startsWith('.env') || name.startsWith('dockerfile')) return 'config';
+  const extension = extensionOf(name);
+  for (const [family, extensions] of FAMILIES) if (extensions.has(extension)) return family;
+  return 'plain';
+}
+
 /** Git reports numstat '-' for binary content; review.ts folds that to 0/0. Mark known binary types with no line counts. */
 export function isBinaryChange(change: {path: string; adds?: number; dels?: number; binary?: boolean}): boolean {
   if (change.binary !== undefined) return change.binary;

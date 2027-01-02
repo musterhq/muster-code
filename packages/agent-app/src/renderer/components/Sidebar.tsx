@@ -1,11 +1,12 @@
 import {AssistantHome} from './AssistantHome';
 import {observeChatLinks} from '../chatLinks';
 import {ChatLinkBadges} from './links/ChatLinkBadges';
+import {ChatProviderMark,ChatSubagentBadge,useRunningSubagents} from './ChatRowMeta';
 import {chatFolderIds} from './links/linkShared';
 import {Clock3, CirclePause} from 'lucide-react';
 import {loadAutomations} from '../store';
 import {openAttention} from './PendingAttention';
-import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace, type HubPage } from '../hubStore';
+import { openHub, useHubRoute, useInboxBadge, useInboxDismissals, useWorkspace } from '../hubStore';
 import {CompareRowAction} from './CompareChip';
 import {imeComposing} from '../ime';
 import { OrgSidebar } from './OrgSidebar';
@@ -44,7 +45,6 @@ import {
   PinOff,
   Plus,
   Search,
-  CircleUserRound,
   SlidersHorizontal,
   SquarePen,
   Trash2,
@@ -53,6 +53,7 @@ import {
   Inbox as InboxIcon,
   ReceiptText as LedgerIcon,
   Check as CheckIcon,
+  ChartColumn,
 } from 'lucide-react';
 import {installLabel,installsInPlace,installUpdate,updateSummary,useUpdateStatus} from '../updates';
 import { requestNewProject } from '../projectIntent';
@@ -67,7 +68,6 @@ import {
   activeChat,
   defaultNewChatTarget,
   openFilesTab,
-  openProvidersTab,
   openAppSettings,
   openPluginsScreen,
   openProjectsScreen,
@@ -75,6 +75,7 @@ import {
   openAutomationsScreen,
   openPullsScreen,
   openIssuesScreen,
+  openUsageScreen,
   selectChat,
   updateChat,
   notifyError,
@@ -129,12 +130,12 @@ import { device } from '../../shared/device-noun.ts';
 const snapshotChats=(snapshot:AppState['snapshot']):Chat[]=>snapshot?.chats.filter(chat=>!chat.archived)??[];
 const IS_MAC=typeof navigator!=='undefined'&&/mac/i.test(navigator.platform||navigator.userAgent||'');
 
-type RowProps = { chat: Chat; titleHint: string; now: number; tabbable: boolean; onFocusRow: (id: string) => void; selected: boolean; selectionMode: boolean; onRowClick: (id: string, event: React.MouseEvent) => void; drag?: ItemDragProps };
+type RowProps = { chat: Chat; titleHint: string; showFolder?: boolean; now: number; tabbable: boolean; onFocusRow: (id: string) => void; selected: boolean; selectionMode: boolean; onRowClick: (id: string, event: React.MouseEvent) => void; drag?: ItemDragProps };
 
 const sameDrag=(a?:ItemDragProps,b?:ItemDragProps)=>a===b||(!!a&&!!b&&a.draggable===b.draggable&&a['data-drop']===b['data-drop']&&a['data-dragging']===b['data-dragging']&&a['aria-roledescription']===b['aria-roledescription']);
 /** Rows re-render only when their own chat object, selection or position changes; callbacks are stable (see Sidebar). */
-const ChatRow=React.memo(ChatRowImpl,(a,b)=>a.chat===b.chat&&a.titleHint===b.titleHint&&a.now===b.now&&a.tabbable===b.tabbable&&a.selected===b.selected&&a.selectionMode===b.selectionMode&&a.onFocusRow===b.onFocusRow&&a.onRowClick===b.onRowClick&&sameDrag(a.drag,b.drag));
-function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, selectionMode, onRowClick, drag }: RowProps): React.ReactElement {
+const ChatRow=React.memo(ChatRowImpl,(a,b)=>a.chat===b.chat&&a.titleHint===b.titleHint&&a.showFolder===b.showFolder&&a.now===b.now&&a.tabbable===b.tabbable&&a.selected===b.selected&&a.selectionMode===b.selectionMode&&a.onFocusRow===b.onFocusRow&&a.onRowClick===b.onRowClick&&sameDrag(a.drag,b.drag));
+function ChatRowImpl({ chat, titleHint, showFolder=false, now, tabbable, onFocusRow, selected, selectionMode, onRowClick, drag }: RowProps): React.ReactElement {
   const {summary: processSummary} = useProcessSummary();
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(chat.title);
@@ -156,6 +157,10 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
   const rowStatus = useStoreSelector(state => { const items = state.timelines[chat.id]?.value; return items ? displayStatus(chat, items) : chat.autoResume ? displayStatus(chat, []) : chat.status; });
   const automation=useStoreSelector(state=>state.automations.value?.find(a=>a.activeRun?.chatId===chat.id ||
     (a.target.kind==='chat' && a.target.chatId===chat.id) || a.lastRun?.chatId===chat.id));
+  // Round 2: settled and read (or stopped by you) reads as calm; the provider's mark takes the status slot.
+  const runningSubagents=useRunningSubagents(chat.id);
+  const calm=!chat.unread&&(rowStatus==='idle'||rowStatus==='completed'||rowStatus==='interrupted');
+  const provider=useStoreSelector(state=>Boolean(chat.providerId&&state.providers.value?.some(item=>item.id===chat.providerId)));
   const schedule=automation && automation.name+' · '+(automation.activeRun?.status ?? (automation.paused?'Paused':automation.nextRunAt?exactTime(automation.nextRunAt):'Scheduled'));
   const age=compactAge(chat.updatedAt,now),exact=exactTime(chat.updatedAt),updated=relativeLabel(chat.updatedAt,now);
   const togglePin=()=>void updateChat(chat.id,{pinned:!chat.pinned});
@@ -214,6 +219,7 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
           render={<button/>}
           type="button"
           className="chat-row-main"
+          data-calm={calm&&provider||undefined}
           delay={520}
           closeDelay={80}
           tabIndex={tab}
@@ -227,10 +233,13 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
           onClick={event => { if(event.metaKey||event.ctrlKey||event.shiftKey){event.preventDefault();onRowClick(chat.id,event);return;} onRowClick(chat.id,event); closeNewChat(); if(requests?.[0]?.sourceLabel==='Terminal')void openAttention(chat.id,requests[0]);else if(pendingAttention||getState().activeChatId!==chat.id||getState().screen!=='work')void selectChat(chat.id,requests?.[0]?.itemId); }}
           onDoubleClick={event=>{event.preventDefault();beginRename();}}
         >
-          <StatusDot status={rowStatus} unread={chat.unread} />
+          {/* Round 2: the leading slot shows the chat's state when it has one worth seeing (working, waiting, failed, finished
+              and unread); a calm chat shows its provider's mark there instead, so the row stays one line. */}
+          {calm&&provider&&<ChatProviderMark chat={chat}/>}<StatusDot status={rowStatus} unread={chat.unread} />
           <span className="chat-title" dir="auto" title={chat.title}>
             {chat.title}
           </span>
+          {showFolder&&folder&&<span className="chat-row-folder" title={folder.path}>{folder.name}</span>}
           {titleHint&&<span className="chat-title-hint" title={titleHint}>{titleHint}</span>}
           {(activeProcesses > 0 || pendingAttention > 0) && <span className="chat-row-status" aria-label={[activeProcesses ? `${plural(activeProcesses, 'local command')} running` : '', pendingAttention ? `Needs you: ${plural(pendingAttention, 'request')}` : ''].filter(Boolean).join(', ')} title={[activeProcesses ? `${activeProcesses} running` : '', pendingAttention ? `${pendingAttention} need input` : ''].filter(Boolean).join(' · ')}>
             {activeProcesses > 0 && <span className="chat-running-badge" aria-hidden="true">{activeProcesses}</span>}
@@ -243,8 +252,9 @@ function ChatRowImpl({ chat, titleHint, now, tabbable, onFocusRow, selected, sel
       {!renaming&&<span className="chat-row-trail">
         {snoozed
           ? <span className="chat-row-wake" title={wakes}><AlarmClock size={11} aria-hidden="true"/> {chat.snoozedUntil?compactAge(chat.snoozedUntil,now)||'soon':'activity'}</span>
-          : chat.links?.length || schedule ? <span className="chat-row-age chat-work-signals">
+          : chat.links?.length || schedule || runningSubagents ? <span className="chat-row-age chat-work-signals">
             {automation && <span role="img" aria-label={schedule} title={schedule}>{automation.paused?<CirclePause size={14}/>:<Clock3 size={14}/>}</span>}
+            <ChatSubagentBadge chatId={chat.id}/>
             <ChatLinkBadges chat={chat}/>
           </span>
           : age&&<time className="chat-row-age" dateTime={chat.updatedAt} title={exact}>{age}</time>}
@@ -317,7 +327,8 @@ function FolderRename({folder,done}:{folder:Folder;done:()=>void}):React.ReactEl
 }
 
 type RowContext = { titleHints: ReadonlyMap<string,string>; now: number; stop: string | null; onFocusRow: (id: string) => void; selection: MultiSelectState; selectionMode: boolean; onRowClick: (id: string, event: React.MouseEvent) => void };
-const rows=(chats:Chat[],context:RowContext,drag?:(id:string)=>ItemDragProps)=>chats.map(chat=><ChatRow key={chat.id} chat={chat} titleHint={context.titleHints.get(chat.id)??''} now={context.now} tabbable={context.stop===chat.id} onFocusRow={context.onFocusRow} selected={isSelected(context.selection,chat.id)} selectionMode={context.selectionMode} onRowClick={context.onRowClick} drag={drag?.(chat.id)}/>);
+/** `showFolder`: a list that mixes folders (Pinned, Snoozed, Archived) names each chat's folder. */
+const rows=(chats:Chat[],context:RowContext,drag?:(id:string)=>ItemDragProps,showFolder=false)=>chats.map(chat=><ChatRow key={chat.id} chat={chat} titleHint={context.titleHints.get(chat.id)??''} showFolder={showFolder} now={context.now} tabbable={context.stop===chat.id} onFocusRow={context.onFocusRow} selected={isSelected(context.selection,chat.id)} selectionMode={context.selectionMode} onRowClick={context.onRowClick} drag={drag?.(chat.id)}/>);
 
 /** Re-render row ages once a minute without touching the store. */
 function useMinuteClock():number {
@@ -601,8 +612,6 @@ export function Sidebar(): React.ReactElement {
         <button type="button" className={`tool-button${state.screen==='memory'?' is-active':''}`} aria-current={state.screen==='memory'?'page':undefined} title="Memory for the current folder" onClick={() => openMemoryScreen(activeChat()?.folderId)}><BookOpen size={15}/><span>Memory</span></button>
         <button type="button" className={`tool-button${state.screen==='automations'?' is-active':''}`} title="Scheduled and file-triggered agent runs" aria-current={state.screen==='automations'?'page':undefined} onClick={openAutomationsScreen}><Zap size={15}/><span>Automations</span>{runningAutomations>0&&<span className="nav-tool-count" aria-label={`${runningAutomations} running`}>{runningAutomations}</span>}</button>
         <button type="button" className={`tool-button${state.screen==='pulls'?' is-active':''}`} title="Pull requests across every folder" aria-current={state.screen==='pulls'?'page':undefined} onClick={()=>openPullsScreen()}><GitPullRequest size={15}/><span>Pull requests</span></button>
-        <button type="button" className={`tool-button${state.screen==='issues'?' is-active':''}`} title="Issues across every folder" aria-current={state.screen==='issues'?'page':undefined} onClick={()=>openIssuesScreen()}><CircleDot size={15}/><span>Issues</span></button>
-        <HubEntry screen={state.screen} page="ledger" icon={<LedgerIcon size={15}/>} label={NAMES.ledger} title="Every agent turn: receipts, timeline and costs"/>
 
       </div>
       <div className="visually-hidden" aria-live="polite">{selection.selected.size>0?`${plural(selection.selected.size, 'chat')} selected`:''}</div>
@@ -632,7 +641,7 @@ export function Sidebar(): React.ReactElement {
         {shown.pinned && pinned.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('pinned')} onOpenChange={value=>toggleGroup('pinned',value)}>
             <GroupHead title="Pinned" tooltip="Pinned · drag or ⌥⇧↑/⌥⇧↓ to reorder" chats={pinned} icon={<Pin size={12}/>}/>
-            <Collapsible.Panel className="nav-group-panel" {...pinDrag.containerProps}>{rows(pinned,context,pinDrag.itemProps)}</Collapsible.Panel>
+            <Collapsible.Panel className="nav-group-panel" {...pinDrag.containerProps}>{rows(pinned,context,pinDrag.itemProps,true)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
         {shown.folders && !(isWebHost()&&!isServerAdmin()&&snapshot.folders.length===0) && <section className="nav-block" aria-label="Folders" {...folderDrag.containerProps}>
@@ -693,30 +702,20 @@ export function Sidebar(): React.ReactElement {
         {shown.chats && snoozedChats.length > 0 && (
           <Collapsible.Root className="nav-section" open={isOpen('snoozed')} onOpenChange={value=>toggleGroup('snoozed',value)}>
             <GroupHead title={`Snoozed (${snoozedChats.length})`} tooltip="Snoozed chats come back unread, with one notification, when they wake" chats={snoozedChats} icon={<AlarmClock size={12}/>}/>
-            <Collapsible.Panel className="nav-group-panel">{rows(snoozedChats,context)}</Collapsible.Panel>
+            <Collapsible.Panel className="nav-group-panel">{rows(snoozedChats,context,undefined,true)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
         {shown.chats && archived.length > 0 && (
           <Collapsible.Root className="nav-section" open={archivedOpen} onOpenChange={setShowArchived}>
             <GroupHead title={`Archived (${archived.length})`} icon={<Archive size={12}/>}/>
-            <Collapsible.Panel className="nav-group-panel">{rows(archived,context)}</Collapsible.Panel>
+            <Collapsible.Panel className="nav-group-panel">{rows(archived,context,undefined,true)}</Collapsible.Panel>
           </Collapsible.Root>
         )}
       </div>
       <footer className="nav-footer">
         <UpdateFooterAction/>
-        <button type="button" className="nav-footer-action" onClick={()=>openAppSettings('general')}>
-          <SlidersHorizontal size={15} aria-hidden="true"/><span>Settings</span>
-        </button>
-        {!isWebHost()&&<button type="button" className="nav-footer-action" onClick={()=>openPluginsScreen('skills')}>
-          <Puzzle size={15} aria-hidden="true"/><span>Skills &amp; plugins</span>
-        </button>}
-        {isWebHost()&&!isServerAdmin()?<button type="button" className="nav-footer-action" onClick={()=>openAppSettings('server')}>
-          <CircleUserRound size={15} aria-hidden="true"/><span>My account</span>
-        </button>:<button type="button" className="nav-footer-action" onClick={openProvidersTab}>
-          <CircleUserRound size={15} aria-hidden="true"/><span>Accounts &amp; providers</span>
-        </button>}
         <WelcomeGuideButton/>
+        <SidebarIconBar screen={state.screen}/>
       </footer>
       {editedProject&&<EditProjectDialog project={toProjectDetails(editedProject)} allFolders={snapshot.folders} open={projectEdit?.mode==='edit'||projectEdit?.mode==='rename'} selectName={projectEdit?.mode==='rename'}
         onClose={()=>setProjectEdit(current=>current?.mode==='archive'?current:null)} onSaved={project=>notifySuccess(`Saved ${project.name}.`)} onArchive={()=>setProjectEdit({id:editedProject.id,mode:'archive'})}/>}
@@ -788,10 +787,22 @@ function TaskGlyph({task}:{task:WorkspaceTask}):React.ReactElement {
 }
 
 /** The linked Paperclip's projects under Projects, tagged Paperclip, with their tasks as chat-like rows (subtasks nested). */
-function HubEntry({screen,page,icon,label,title}:{screen:string;page:HubPage;icon:React.ReactNode;label:string;title:string}):React.ReactElement {
+/** Round 2 (item 7): the places you visit now and then, as one row of small icons at the foot of the sidebar: Issues,
+ *  Ledger, Usage, Settings and Plugins, each with a tooltip. Accounts and providers live in Settings › Providers. */
+function SidebarIconBar({screen}:{screen:AppState['screen']}):React.ReactElement {
   const route=useHubRoute();
-  const active=screen==='hub'&&route.page===page;
-  return <button type="button" className={`tool-button${active?' is-active':''}`} aria-current={active?'page':undefined} title={title} onClick={()=>openHub(page)}>{icon}<span>{label}</span></button>;
+  const ledger=screen==='hub'&&route.page==='ledger';
+  const web=isWebHost(),member=web&&!isServerAdmin();
+  const items:{key:string;label:string;icon:React.ReactNode;active:boolean;run:()=>void;hidden?:boolean}[]=[
+    {key:'issues',label:'Issues',icon:<CircleDot size={16}/>,active:screen==='issues',run:()=>openIssuesScreen()},
+    {key:'ledger',label:NAMES.ledger,icon:<LedgerIcon size={16}/>,active:ledger,run:()=>openHub('ledger')},
+    {key:'usage',label:'Usage',icon:<ChartColumn size={16}/>,active:screen==='usage',run:openUsageScreen},
+    {key:'settings',label:member?'My account':'Settings',icon:<SlidersHorizontal size={16}/>,active:screen==='settings',run:()=>openAppSettings(member?'server':'general')},
+    {key:'plugins',label:'Skills & plugins',icon:<Puzzle size={16}/>,active:screen==='plugins',run:()=>openPluginsScreen('skills'),hidden:web},
+  ];
+  return <nav className="nav-icon-bar" aria-label="More places" data-testid="sidebar-icon-bar">
+    {items.filter(item=>!item.hidden).map(item=><Tip key={item.key} label={item.label} side="top"><button type="button" className={`icon-button nav-icon-bar-button${item.active?' is-active':''}`} aria-label={item.label} aria-current={item.active?'page':undefined} onClick={item.run}>{item.icon}</button></Tip>)}
+  </nav>;
 }
 
 const taskRank=(t:WorkspaceTask)=>t.live?0:t.status==='in_review'||t.status==='blocked'?1:t.status==='in_progress'||t.status==='todo'?2:t.status==='backlog'?3:t.status==='done'?4:5;

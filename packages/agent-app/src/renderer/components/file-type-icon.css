@@ -1,10 +1,43 @@
-/* File-type tones reuse the :root palette; muted so the tree reads as text first. */
-.file-type-icon { flex: none; color: var(--text-faint); }
-.file-type-icon[data-tone='folder'] { color: var(--text-dim); }
-.file-type-icon[data-tone='accent'] { color: color-mix(in srgb, var(--accent) 88%, var(--text-faint)); }
-.file-type-icon[data-tone='ok'] { color: color-mix(in srgb, var(--ok) 88%, var(--text-faint)); }
-.file-type-icon[data-tone='warn'] { color: color-mix(in srgb, var(--warn) 84%, var(--text-faint)); }
-.file-type-icon[data-tone='danger'] { color: color-mix(in srgb, var(--danger) 82%, var(--text-faint)); }
-.file-type-icon[data-tone='orange'] { color: color-mix(in srgb, var(--warn) 62%, var(--danger)); }
-.file-type-icon[data-tone='violet'] { color: color-mix(in srgb, var(--accent) 55%, var(--danger)); }
-.file-type-icon[data-tone='dim'] { color: var(--text-faint); }
+:root {
+  --ft-ts: #4f8ad1; --ft-js: #d2b43c; --ft-py: #4c9aa8; --ft-rs: #d47a45; --ft-go: #3fb0c6; --ft-java: #d0694a; --ft-ruby: #cf5a5a;
+  --ft-c: #7f8fd6; --ft-swift: #e08646; --ft-php: #9b8ad8; --ft-web: #e07a4f; --ft-style: #a07ad8; --ft-code: #8d97a8;
+  --ft-config: #9aa072; --ft-json: #c9a64a; --ft-docs: #8da2c0; --ft-image: #b57ac2; --ft-data: #5fae7c; --ft-shell: #74b36a;
+  --ft-lock: #8a8f98; --ft-archive: #a58e6a; --ft-pdf: #d8605e; --ft-office: #5c8fd6; --ft-media: #b07bc9; --ft-folder: #7d93b2;
+}
+/* File-type icons. Round 2 (item 9): every file name carries a glyph in a muted hue for its type family: code by language,
+   then config, docs, images, data, shell, lock files, archives and folders. Hues are mixed towards the faint text colour
+   so they read as a hint on black and on white; the file name itself stays in the text colour. */
+.file-type-icon {
+  --ft-mix: 80%;
+  flex: none; color: var(--text-faint);
+}
+:root[data-theme="light"] .file-type-icon { --ft-mix: 88%; }
+.file-type-icon[data-family] { color: color-mix(in oklab, var(--ft-code) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='plain'] { color: var(--text-faint); }
+.file-type-icon[data-family='ts'] { color: color-mix(in oklab, var(--ft-ts) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='js'] { color: color-mix(in oklab, var(--ft-js) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='py'] { color: color-mix(in oklab, var(--ft-py) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='rs'] { color: color-mix(in oklab, var(--ft-rs) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='go'] { color: color-mix(in oklab, var(--ft-go) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='java'] { color: color-mix(in oklab, var(--ft-java) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='ruby'] { color: color-mix(in oklab, var(--ft-ruby) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='c'] { color: color-mix(in oklab, var(--ft-c) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='swift'] { color: color-mix(in oklab, var(--ft-swift) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='php'] { color: color-mix(in oklab, var(--ft-php) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='web'] { color: color-mix(in oklab, var(--ft-web) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='style'] { color: color-mix(in oklab, var(--ft-style) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='config'] { color: color-mix(in oklab, var(--ft-config) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='json'] { color: color-mix(in oklab, var(--ft-json) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='docs'] { color: color-mix(in oklab, var(--ft-docs) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='image'] { color: color-mix(in oklab, var(--ft-image) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='data'] { color: color-mix(in oklab, var(--ft-data) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='shell'] { color: color-mix(in oklab, var(--ft-shell) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='lock'] { color: color-mix(in oklab, var(--ft-lock) 40%, var(--text-faint)); }
+.file-type-icon[data-family='archive'] { color: color-mix(in oklab, var(--ft-archive) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='pdf'] { color: color-mix(in oklab, var(--ft-pdf) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='office'] { color: color-mix(in oklab, var(--ft-office) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-family='media'] { color: color-mix(in oklab, var(--ft-media) var(--ft-mix), var(--text-faint)); }
+.file-type-icon[data-tone='folder'] { color: color-mix(in oklab, var(--ft-folder) var(--ft-mix), var(--text-faint)); }
+/* A file name that carries an icon inline (reply links, diff rows, chips): the icon sits on the text's x-height. */
+.file-type-inline { display: inline-block; vertical-align: -2px; margin-right: 4px; }
+.tool-file-type { display: inline-block; vertical-align: -2px; margin-right: 5px; }

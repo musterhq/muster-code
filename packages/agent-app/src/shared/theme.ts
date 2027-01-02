@@ -243,9 +243,11 @@ export const MUSTER_LIGHT: Theme = {id: 'muster-light', name: 'Muster Light', ba
 /** Design 2027-01: a true-black canvas (like T3's default dark) with a darker, calmer blue. Sidebar and menus sit one
  *  and two steps above black so the layout still reads without borders. */
 export const MUSTER_BLACK: Theme = make('muster-black', 'Muster Black', 'dark', {
-  bg: '#000000', raised: '#0c0c0c', nav: '#0a0a0a', menu: '#121212', text: '#ececec', accent: '#4c77ad', link: '#79a0d4', selection: '#1c3150',
-  danger: '#ee6a80', ok: '#74b292', warn: '#e6ac62', primary: '#ececec', primaryFg: '#0a0a0a', onAccent: '#ffffff',
-  alpha: [4.5, 7.5, 8, 70, 46], files: ['#6f9fdc', '#d9b860', '#8cc370', '#e57f72', '#b89ae0', '#5fb9b5'],
+  bg: '#000000', raised: '#0c0c0c', nav: '#0a0a0a', menu: '#121212', text: '#f5f5f5', accent: '#4c77ad', link: '#79a0d4', selection: '#1c3150',
+  danger: '#ee6a80', ok: '#74b292', warn: '#e6ac62', primary: '#f5f5f5', primaryFg: '#0a0a0a', onAccent: '#ffffff',
+  // Round 2: text one step whiter and secondary text less grey, measured against the reference app's dark theme
+  // (primary oklab 0.97 ≈ #f5f5f5, sidebar titles at 75%).
+  alpha: [4.5, 7.5, 8, 76, 54], files: ['#6f9fdc', '#d9b860', '#8cc370', '#e57f72', '#b89ae0', '#5fb9b5'],
   info: '#8aa9cf', violet: '#a3a6e0', pink: '#d48fba', sunken: '#000000', hueL: '62%',
 }, '255 255 255', '#000', 'rgb(0 0 0 / 60%)');
 

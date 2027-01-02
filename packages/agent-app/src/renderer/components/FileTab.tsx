@@ -1,4 +1,5 @@
 import {FileFeedback} from './FileFeedback';
+import {FileTypeIcon} from './FileTypeIcon';
 import React, {useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback} from 'react';
 import {Menu} from '@base-ui/react/menu';
 import {Check, ChevronDown, ChevronUp, Copy, Slash, History as BlameIcon, MessageSquarePlus, Pencil, Search, TriangleAlert, WrapText, X as XIcon} from 'lucide-react';
@@ -68,7 +69,7 @@ function FileBreadcrumbs({folderName, folderPath, path, onBrowse}: {folderName: 
   const {head, middle, tail} = breadcrumbSegments(path);
   const crumb = (part: string, index: number, className = 'crumb') => <React.Fragment key={index}>
     <Slash size={11} aria-hidden="true" className={className.includes('crumb-middle') ? 'crumb-middle' : undefined}/>
-    {index === parts.length - 1 ? <span className="crumb-current" aria-current="page" title={path}>{part}</span> :
+    {index === parts.length - 1 ? <span className="crumb-current" aria-current="page" title={path}><FileTypeIcon path={path} size={13} className="file-type-inline"/>{part}</span> :
       <button type="button" className={className} title={parts.slice(0,index+1).join('/')} onClick={() => onBrowse(parts.slice(0,index+1).join('/'))}>{part}</button>}
   </React.Fragment>;
   return <div className="file-breadcrumbs-row">

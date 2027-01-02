@@ -54,6 +54,8 @@ export function EffortBars({ effort, size = 12 }: { effort: ReasoningEffort; siz
 }
 export const EFFORT_HINTS: Record<ReasoningEffort, string> = { low: 'Quick edits', medium: 'Everyday work', high: 'Hard problems', xhigh: 'Deepest, slowest' };
 
+export {shortModelName} from './modelNames.ts';
+
 /** "claude-sonnet-5-5" → "Sonnet 5.5", "gpt-6-codex" → "GPT-6 Codex", tags stay as typed. */
 export function modelLabel(id: string | undefined): string {
   if (!id) return '';

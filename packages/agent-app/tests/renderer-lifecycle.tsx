@@ -190,7 +190,8 @@ assert.ok(inlineChangesButton,'completed file edits have a review control in the
 assert.equal(document.querySelectorAll('.turn-change-preview .inline-diff-row.is-add').length,2,'the main conversation renders added code inline with syntax-aware patch rows');
 assert.equal(document.querySelectorAll('.turn-change-preview .inline-diff-row.is-del').length,1,'the main conversation renders removals inline rather than opening a second pane');
 assert.ok(document.querySelector('.summary-card'),'opening an inline diff leaves the summary card in place');
-const settingsButton=Array.from(document.querySelectorAll<HTMLButtonElement>('.nav-footer-action')).find(button=>button.textContent?.trim()==='Settings')!;
+// Round 2: Settings is a labelled icon in the sidebar's bottom row.
+const settingsButton=Array.from(document.querySelectorAll<HTMLButtonElement>('.nav-icon-bar-button')).find(button=>button.getAttribute('aria-label')==='Settings')!;
 assert.ok(settingsButton,'app-level display preferences have a reachable Settings destination');settingsButton.click();await delay(50);
 store.setSettingsSection('chat');
 // The lazy Settings chunk is revealed through Suspense (React throttles that reveal up to ~300 ms); wait for it instead of guessing.

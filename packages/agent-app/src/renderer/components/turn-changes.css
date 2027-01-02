@@ -63,3 +63,7 @@
 .changes-pill-failed { display:inline-flex; align-items:center; gap:4px; margin-left:6px; color:var(--danger); font-size:var(--fs-12); min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .changes-pill-retry { display:inline-flex; align-items:center; gap:3px; margin-left:4px; padding:1px 6px; border:1px solid var(--hairline); border-radius:var(--radius); background:transparent; color:var(--text); font:inherit; font-size:var(--fs-12); }
 .changes-pill-retry:hover { background:var(--bg-hover); }
+/* Round 2: the changed files' type icons in the pill (overlapping, like stacked chips) and in the file list. */
+.changes-pill-types { display:inline-flex; align-items:center; margin-right:6px; }
+.changes-pill-types { gap:3px; }
+.turn-change-preview header > .file-type-icon { flex:none; margin-right:6px; }

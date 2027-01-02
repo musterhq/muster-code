@@ -1,11 +1,11 @@
 import { isWebHost } from '../webHost.ts';
-import {AppWindow,Archive,ArchiveRestore,AtSign,Boxes,BookmarkPlus,CircleDot,Folder,FolderKanban,GitCompare,Goal,Lightbulb,ListOrdered,Monitor,Paperclip,PenLine,Server,Sparkles,SquarePen,SquareSlash,SquareTerminal} from 'lucide-react';
+import {AppWindow,Archive,ArchiveRestore,AtSign,Boxes,BookmarkPlus,CircleDot,FolderKanban,GitCompare,Goal,Lightbulb,ListOrdered,Monitor,Paperclip,PenLine,Server,Sparkles,SquarePen,SquareSlash,SquareTerminal} from 'lucide-react';
 import React from 'react';
 import type {FileEntry,ItemIcon,PluginEntry,SkillEntry} from '../../shared/protocol';
 import {mcpMark} from '../mcpIcons';
 import {MAX_ATTACHED_SKILL_BYTES} from '../../shared/protocol';
 import {COMPOSER_COMMANDS,previewLimit,rankSections,scoreItem,scoreQueryMatch,slashScore} from './composerMenus';
-import {fileVisual} from './fileVisual';
+import {FileTypeIcon} from './FileTypeIcon';
 import {PluginIcon} from './PluginIcon';
 import { plural } from '../../shared/wording.ts';
 
@@ -64,10 +64,10 @@ export function buildSlashRows(query: string, skills: readonly SkillEntry[], onS
 export function buildMentionRows(input: { query: string; files: readonly FileEntry[]; plugins: readonly PluginEntry[]; onFile(entry: FileEntry): void; onPlugin(plugin: PluginEntry): void; extra?: { title: string; rows: MenuRow[] }[] }): MenuRow[] {
   const { query: q, files, plugins, onFile, onPlugin, extra = [] } = input;
   const entryRow = (entry: FileEntry): MenuRow => {
-    const { Icon, hue } = entry.kind === 'directory' ? { Icon: Folder, hue: 38 } : fileVisual(entry.name);
     const parent = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
     return { key: `${entry.kind}:${entry.path}`, section: entry.kind === 'file' ? 'Files' : 'Folders', label: entry.name || entry.path, description: parent || undefined,
-      icon: <Icon size={15} className="is-hued" style={hue === null ? undefined : { '--h': hue } as React.CSSProperties} />, score: q ? scoreItem(entry.name, entry.path, q) ?? 50 : 0, run: () => onFile(entry) };
+      // Round 2: the same file-type icon as the tree, reply links and diff cards.
+      icon: <FileTypeIcon path={entry.path} directory={entry.kind === 'directory'} size={15} />, score: q ? scoreItem(entry.name, entry.path, q) ?? 50 : 0, run: () => onFile(entry) };
   };
   const fileRows = files.filter(entry => entry.kind === 'file').map(entryRow).slice(0, q ? MENU_LIMIT : 6);
   const folderRows = files.filter(entry => entry.kind === 'directory').map(entryRow).slice(0, q ? MENU_LIMIT : 6);

@@ -205,8 +205,8 @@ export const FileTree = React.memo(function FileTreeView({
     if (entry.kind === 'directory') {
       const open = isExpanded(folderId, entry.path);
       return <li key={entry.path} role="none">
-        <div className="tree-item-line" onContextMenu={event => { event.preventDefault(); (event.currentTarget.querySelector('.file-action-trigger') as HTMLElement | null)?.click(); }}>
-          <button
+        <div className="tree-item-line">
+          <FileContextMenu folderId={folderId} path={entry.path} kind="directory"><button
             type="button"
             role="treeitem"
             aria-level={level}
@@ -220,7 +220,7 @@ export const FileTree = React.memo(function FileTreeView({
             {open ? <ChevronDown size={13} aria-hidden="true"/> : <ChevronRight size={13} aria-hidden="true"/>}<FileTypeIcon path={entry.path} directory open={open}/>
             <span>{entry.name}</span>
             <GitDot badge={badges.get(`dir:${entry.path}`)} folder/>
-          </button>
+          </button></FileContextMenu>
           <FileActions folderId={folderId} path={entry.path} kind="directory"/>
         </div>
         {open && <FileTree folderId={folderId} path={entry.path} activePath={activePath} level={level + 1}/>}

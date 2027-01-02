@@ -58,7 +58,7 @@ import {noProviderPromptShown} from '../setupFlow';
 import { device } from '../../shared/device-noun.ts';
 import { sandboxRouteSupported } from '../../shared/sandbox-routes.ts';
 import { sandboxRouteWarning, useChatEnvironment } from './EnvironmentFooter';
-import { EffortBars, isRouterProvider, ModelMark, modelVendor } from './modelVendor';
+import { shortModelName, EffortBars, isRouterProvider, ModelMark, modelVendor } from './modelVendor';
 import { Loader } from './TurnStatus';
 
 const COMMAND_ICONS: Record<ComposerCommandId, LucideIcon> = {plan:Lightbulb,goal:Goal,project:FolderKanban,sketch:PenLine,terminal:SquareTerminal,model:Cpu,reasoning:Brain,access:CircleAlert,new:SquarePen,browser:Globe,stop:Square,compact:Shrink,fork:GitBranch,rename:Pencil,status:Gauge,mcp:Server,init:FilePlus,review:GitCompare};
@@ -1479,7 +1479,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
           <ProviderUsageHover providerId={chat.providerId || undefined}>
           <button ref={modelTrigger} data-testid="composer-model" type="button" className="composer-model-button" aria-label={[`Model: ${modelName}`, speedLabel].filter(Boolean).join(', ')} aria-haspopup="dialog" aria-expanded={modelOpen} disabled={state.providers.phase === 'loading' && !modelOptions.length}
             title={[modelTitle, speedLabel].filter(Boolean).join(' · ')} data-provider-missing={providerMissing || !chat.providerId ? 'true' : undefined} onClick={() => { setMenu(null); setModelError(''); setModelOpen(value => !value); }}>
-            {selectedModel && chatProvider && <ModelMark model={selectedModel} provider={chatProvider} size={14} routerBadge={isRouterProvider(chatProvider) && Boolean(modelVendor(selectedModel))} />}<span className="composer-model">{modelName}</span>{modelEfforts.length > 0 && <><EffortBars effort={effort} size={12} /><span className="composer-effort-label">{EFFORT_LABELS[effort]}</span></>}{speedLabel && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{speedLabel}</span>}<ChevronDown size={12} aria-hidden="true" />
+            {selectedModel && chatProvider && <ModelMark model={selectedModel} provider={chatProvider} size={14} routerBadge={isRouterProvider(chatProvider) && Boolean(modelVendor(selectedModel))} />}<span className="composer-model">{selectedModel && chatProvider ? shortModelName(modelName) : modelName}</span>{modelEfforts.length > 0 && <><EffortBars effort={effort} size={12} /><span className="composer-effort-label">{EFFORT_LABELS[effort]}</span></>}{speedLabel && <span className={`composer-fast-label${fast.willUse ? '' : ' is-paused'}`} data-testid="composer-fast-label">{speedLabel}</span>}<ChevronDown size={12} aria-hidden="true" />
           </button>
           </ProviderUsageHover>
           {modelError && <span className="composer-model-error" role="alert">{modelError}</span>}

@@ -34,7 +34,7 @@ import {findMentionSpans} from '../mentionChips';
 import {resolveToolPath} from './toolPresentation';
 import {tokenStyle} from '../agentIdentity';
 import {captureAnchor,isAtBottom,recallPosition,rememberPosition,resolveAnchorIndex,type ReadingAnchor} from './chatContinuity';
-import {boundaryReply,createTimelineProjection,findTranscriptMatches,joinTurns,summarizeOlderTurns,turnAtRow,type TranscriptMatch,type TurnSummary} from './timeline-navigation-model';
+import {boundaryReply,createTimelineProjection,findTranscriptMatches,joinTurns,summarizeOlderTurns,summarizeRailMarks,turnAtRow,type RailMark,type TranscriptMatch,type TurnSummary} from './timeline-navigation-model';
 import {TimelineNavigation} from './TimelineNavigation';
 import {ForkOrigin,MessageEditor,MessageMeta,type MessageActions} from './MessageMeta';
 import {ImportOrigin,importedNotice} from './ImportConversations';
@@ -255,6 +255,8 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
   const {rows,turns:loadedTurns,rowIndexes}=useMemo(()=>project(items),[items,project]);
   const olderReply=useMemo(()=>boundaryReply(olderTurns,rows),[olderTurns,rows]);
   const turns=useMemo(()=>joinTurns(olderTurns,loadedTurns,olderReply),[olderTurns,loadedTurns,olderReply]);
+  const railMarksRef=useRef<ReadonlyMap<string,readonly RailMark[]>|undefined>(undefined);
+  const railMarks=useMemo(()=>railMarksRef.current=summarizeRailMarks(rows,railMarksRef.current),[rows]);
   const dividers=useMemo(()=>dividerRows(rows),[rows]);
   const modelMarks=useMemo(()=>modelChangeRows(rows),[rows]);
   const live=running??items.some(item=>item.status==='running');
@@ -550,7 +552,7 @@ export function Timeline({ items, chatId, onScrolled, running, planMode=false, e
   };
   return (
     <div className={`timeline-shell${turns.length?' timeline-with-navigation':''}`}>
-    <TimelineNavigation turns={turns} currentId={currentTurn} canGoBack={backCount>0} onTurn={jumpToTurn} onBack={jumpBack} onLatest={jumpToLatest} searchQuery={searchQuery} onSearch={setSearchQuery} searchCount={searchMatches.length} searchIndex={searchIndex} onSearchStep={stepSearch}/>
+    <TimelineNavigation turns={turns} marks={railMarks} currentId={currentTurn} canGoBack={backCount>0} onTurn={jumpToTurn} onBack={jumpBack} onLatest={jumpToLatest} searchQuery={searchQuery} onSearch={setSearchQuery} searchCount={searchMatches.length} searchIndex={searchIndex} onSearchStep={stepSearch}/>
     <LaterEditsContext.Provider value={editHistory}><div className="timeline" ref={scrollRef} onScroll={onScroll}>
       <div
         ref={innerRef}
@@ -664,7 +666,8 @@ export function ChatView(): React.ReactElement {
     <ProjectConversation key={chat.id} projectId={project?.id} items={timeline.value??[]}>
     <div className={chat.assistant?'chat is-assistant':'chat'}>
       <header className="chat-head" data-scrolled={scrolled||undefined}>
-        <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
+        {/* Round 2: a chat you stopped shows no Interrupted mark; the resume control is its own piece of work. */}
+        {headStatus!=='interrupted'&&<StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />}
         {chat.assistant?<AssistantProfile key={chat.id} chat={chat}/>:<ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>}
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
         {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}

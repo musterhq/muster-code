@@ -1,8 +1,9 @@
 import React,{useEffect,useState} from 'react';
-import {FileContextMenu,fileActions} from './FileContextMenu';
+import {FileContextMenu,fileLinkHandlers} from './FileContextMenu';
 import {PreviewCard} from '@base-ui/react/preview-card';
 import {Menu} from '@base-ui/react/menu';
-import {Braces, GitPullRequest, Copy, Eye, ExternalLink, FileCode2, FileImage, FileSpreadsheet, FileText, FolderOpen, FolderPlus, Presentation, Settings2, SquareTerminal} from 'lucide-react';
+import {GitPullRequest, Copy, Eye, ExternalLink, FileText, FolderOpen, FolderPlus} from 'lucide-react';
+import {FileTypeIcon} from './FileTypeIcon';
 import {ArtifactViewer} from './ArtifactViewer';
 import type {ExternalFileInfo, OpenWithApp} from '../../shared/domains/files-protocol';
 import type {Folder} from '../../shared/protocol';
@@ -70,7 +71,7 @@ function FileReference({reference,children}:{reference:NonNullable<ReturnType<ty
   return()=>{live=false;};
  },[open,reference.folderId,reference.path,reference.line]);
  return <FileContextMenu folderId={reference.folderId} path={reference.path}><PreviewCard.Root open={open} onOpenChange={setOpen}>
-  <PreviewCard.Trigger render={<button type="button"/>} className="md-resource-link md-file-link" aria-label={`${reference.path}${reference.line?':'+reference.line:''} — Click to preview, double-click to open`} delay={450} closeDelay={120} onClick={()=>{setOpen(false);fileActions.preview(reference.folderId,reference.path,reference.line);}} onDoubleClick={()=>{setOpen(false);fileActions.open(reference.folderId,reference.path,reference.line);}}><FileGlyph path={reference.path}/>{children}</PreviewCard.Trigger>
+  <PreviewCard.Trigger render={<button type="button"/>} className="md-resource-link md-file-link" aria-label={`${reference.path}${reference.line?':'+reference.line:''} — Click to preview, double-click to open`} delay={450} closeDelay={120} {...fileLinkHandlers(reference.folderId,reference.path,reference.line,()=>setOpen(false))}><FileGlyph path={reference.path}/>{children}</PreviewCard.Trigger>
   <PreviewCard.Portal><PreviewCard.Positioner side="top" sideOffset={8} className="file-preview-positioner"><PreviewCard.Popup className="file-reference-preview" data-native-preview-overlay>
    <header><FileText size={14}/><span>{reference.path}{reference.line?':'+reference.line:''}</span></header>
    {preview?.text&&<pre>{preview.text}</pre>}
@@ -112,25 +113,9 @@ function ExternalFileReference({path,line,chatId,children}:{path:string;line?:nu
  </Menu.Root></>;
 }
 
-/** File-type glyph for a file link: an icon and a hue by extension (tokens in styles.css). */
-const FILE_KINDS:Array<[RegExp,React.ComponentType<{size?:number}>,string]>=[
- [/\.(tsx?|go|c|h|cc|cpp|hpp|cs|sql|dart)$/i,FileCode2,'blue'],
- [/\.(py|pyi|ipynb)$/i,FileCode2,'teal'],
- [/\.(jsx?|mjs|cjs)$/i,FileCode2,'yellow'],
- [/\.(rs|rb|java|kts?|scala|erl|exs?|html?|php)$/i,FileCode2,'red'],
- [/\.(css|scss|less|swift|vue|svelte|graphql|gql|proto)$/i,FileCode2,'purple'],
- [/\.(sh|bash|zsh|fish|ps1)$/i,SquareTerminal,'green'],
- [/\.(jsonc?|lock)$/i,Braces,'yellow'],
- [/\.(ya?ml|toml|ini|cfg|conf|env|tf|tfvars|hcl|plist|xml)$/i,Settings2,'red'],
- [/(^|\/)(Dockerfile|Makefile|Procfile|Gemfile|Rakefile|Justfile|Caddyfile|Brewfile)$/,Settings2,'blue'],
- [/\.(csv|tsv|xlsx?|xlsm|ods)$/i,FileSpreadsheet,'green'],
- [/\.(pptx?|odp)$/i,Presentation,'red'],
- [/\.(png|jpe?g|gif|svg)$/i,FileImage,'purple'],
-];
+/** Round 2: a file link's glyph is the shared file-type icon (family hue, file-type-icon.css); the name stays link blue. */
 export function FileGlyph({path}:{path:string}):React.ReactElement{
- const kind=FILE_KINDS.find(([test])=>test.test(path));
- const Icon=kind?.[1]??FileText;
- return <span className="md-file-glyph" data-hue={kind?.[2]??'text'} aria-hidden="true"><Icon size={13}/></span>;
+ return <FileTypeIcon path={path} className="md-file-glyph"/>;
 }
 
 /** Mentions resolved per folder and path, shared by every reply in the window. */

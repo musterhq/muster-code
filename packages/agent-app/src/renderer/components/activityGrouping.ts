@@ -100,6 +100,40 @@ export function segmentActivity(items:TimelineItem[],prior?:ReadonlyMap<string,S
   }
   return out;
 }
+/** Round 2: one row per sub-agent. The design shows each agent as a row where it started, so a later finished or failed
+ *  row for the same agent (in this group, or after a start an earlier group showed) would list it twice. The start row
+ *  takes the agent's latest state instead: from this group's later events, else from the chat-wide roster. */
+export function collapseSubagentRows(segments:ActivitySegment[],prior?:ReadonlyMap<string,SubagentLifecycleEvent>,roster?:readonly SubagentActivity[]):ActivitySegment[] {
+  if(!segments.some(segment=>segment.kind==='subagents'))return segments;
+  const latest=new Map<string,SubagentRowAgent>();
+  for(const segment of segments)if(segment.kind==='subagents'&&segment.event!=='started')for(const agent of segment.agents)latest.set(agent.id,agent);
+  const known=new Map((roster??[]).map(agent=>[agent.id,agent]));
+  const started=new Set<string>();
+  const out:ActivitySegment[]=[];
+  for(const segment of segments){
+    if(segment.kind!=='subagents'){out.push(segment);continue;}
+    if(segment.event==='started'){
+      const agents=segment.agents.map(agent=>{
+        started.add(agent.id);
+        const end=latest.get(agent.id);
+        if(end)return {...agent,...end,model:agent.model??end.model,startedAt:agent.startedAt??end.startedAt};
+        if(agent.state!=='idle')return agent;
+        const kind=subagentState(known.get(agent.id)?.state).kind;
+        if(kind==='done')return {...agent,state:'done' as const};
+        if(kind==='failed'){const reason=known.get(agent.id)?.error;return {...agent,state:'failed' as const,...(reason?{reason}:{})};}
+        return agent;
+      });
+      // With the finished rows gone, starts that sat either side of them are one group again.
+      const previous=out.at(-1);
+      if(previous?.kind==='subagents'&&previous.event==='started')out[out.length-1]={...previous,agents:[...previous.agents,...agents.filter(agent=>!previous.agents.some(seen=>seen.id===agent.id))]};
+      else out.push({...segment,agents});
+      continue;
+    }
+    const agents=segment.agents.filter(agent=>!started.has(agent.id)&&prior?.get(agent.id)!=='started');
+    if(agents.length)out.push(agents.length===segment.agents.length?segment:{...segment,agents});
+  }
+  return out;
+}
 export function namesLabel(names:string[]):string {return names.length<2?names[0]??'':`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`;}
 /** A failed row's reason line: one agent's reason, or none when the provider gave none. */
 export function subagentRowReason(row:{event:SubagentLifecycleEvent;agents:{reason?:string}[]}):string|undefined {

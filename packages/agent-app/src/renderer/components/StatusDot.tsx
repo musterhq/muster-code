@@ -32,7 +32,8 @@ const ICON: Record<ChatStatus,typeof MessageCircle> = {
   limited: Hourglass,
 };
 
-/** An unseen result replaces the quiet chat glyph with a blue dot until the chat is opened; failures keep their icon. */
+/** An unseen result replaces the quiet chat glyph with a blue mark until the chat is opened; failures keep their icon.
+ *  Round 2: the mark is a small blue disc with a check (finished, not yet read). The sidebar sizes it (sidebar-polish.css). */
 export function StatusDot({ status, showLabel=false, unread=false }: { status: ChatStatus; showLabel?: boolean; unread?: boolean }): React.ReactElement {
   const Icon=ICON[status];
   const dot=unread&&Icon===MessageCircle;
@@ -45,7 +46,7 @@ export function StatusDot({ status, showLabel=false, unread=false }: { status: C
       aria-label={label}
       title={label}
     >
-      {dot?<span className="status-unread-dot" aria-hidden="true"/>:<Icon size={13} strokeWidth={1.8} aria-hidden="true" />}
+      {dot?<span className="status-unread-dot" aria-hidden="true"><svg viewBox="0 0 10 10" width="8" height="8" className="status-unread-check"><path d="M2.4 5.2 4.2 7 7.6 3.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg></span>:<Icon size={13} strokeWidth={1.8} aria-hidden="true" />}
       {showLabel&&<span className="status-label">{LABEL[status]}</span>}
     </span>
   );

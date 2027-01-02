@@ -50,6 +50,8 @@ import {requestedProject, requestedTicket, serverBridge} from './webHost.ts';
 import {openAppSettings} from './store';
 import {openProject} from './projectFocus';
 import './app-shell.css';
+import './muster-black.css';
+import {UsagePlaceholder} from './components/UsagePlaceholder';
 import {StopChildrenHost} from './components/StopChildrenSheet';
 
 /** Storage can be unavailable (private data dir, quota); a failed save must never break a resize. */
@@ -195,7 +197,7 @@ export function App(): React.ReactElement {
         </div>
         {/* 'providers' and 'plugins' are no longer standalone screens: openProvidersTab()/openPluginsScreen()
             route through Settings so their entry points always land in the same shell, at their section. */}
-        {state.screen!=='work'&&<LazyBoundary label={state.screen}>{state.screen === 'projects' ? <LazyProjectsScreen onBack={closeSettings} onStartChat={(projectId:string, folderId:string)=>void createChat(folderId, projectId).then(() => focusComposer())} /> : state.screen === 'memory' ? <LazyMemoryScreen key={state.memoryFolderId ?? 'personal'} /> : state.screen === 'settings' ? <LazyPreferencesScreen/> : state.screen === 'automations' ? <LazyAutomationsScreen/> : state.screen === 'hub' ? <LazyHubScreen/> : state.screen === 'compare' && state.compareId ? <LazyCompareScreen key={state.compareId} id={state.compareId}/> : state.screen === 'pulls' ? <LazyPullRequestsScreen/> : state.screen === 'issues' ? <LazyIssuesScreen/> : null}</LazyBoundary>}
+        {state.screen!=='work'&&<LazyBoundary label={state.screen}>{state.screen === 'projects' ? <LazyProjectsScreen onBack={closeSettings} onStartChat={(projectId:string, folderId:string)=>void createChat(folderId, projectId).then(() => focusComposer())} /> : state.screen === 'memory' ? <LazyMemoryScreen key={state.memoryFolderId ?? 'personal'} /> : state.screen === 'settings' ? <LazyPreferencesScreen/> : state.screen === 'automations' ? <LazyAutomationsScreen/> : state.screen === 'hub' ? <LazyHubScreen/> : state.screen === 'compare' && state.compareId ? <LazyCompareScreen key={state.compareId} id={state.compareId}/> : state.screen === 'pulls' ? <LazyPullRequestsScreen/> : state.screen === 'issues' ? <LazyIssuesScreen/> : state.screen === 'usage' ? <UsagePlaceholder/> : null}</LazyBoundary>}
         {state.screen==='work'&&state.boot.phase==='ready'&&<AreaBoundary area="the summary card" scope="card"><SummaryCard/></AreaBoundary>}
       </main>
       <AreaBoundary area="the right pane" scope="pane"><ResourcePane suspended={state.screen!=='work'} /></AreaBoundary>

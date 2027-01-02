@@ -72,8 +72,10 @@ function Shell(){const draft=drafts.useNewChatDraft();return <><Sidebar/>{draft.
 const errors:unknown[]=[];const root=createRoot(document.getElementById('root')!,{onUncaughtError:error=>errors.push(error)});
 await store.boot();root.render(<Shell/>);await delay(60);
 assert.equal(errors.length,0,String(errors[0]??''));assert.ok(document.querySelector('[aria-label="1 active chats"]'),'running group count remains visible when collapsed');
-const footerLabels=Array.from(document.querySelectorAll<HTMLElement>('.nav-footer-action')).map(button=>button.textContent);
-assert.deepEqual(footerLabels,['Settings','Skills & plugins','Accounts & providers'],'sidebar utilities remain legible at the minimum navigation width');
+// Round 2: the utilities are one row of labelled icon buttons; Accounts & providers moved into Settings › Providers.
+const footerLabels=Array.from(document.querySelectorAll<HTMLElement>('.nav-footer .nav-icon-bar-button')).map(button=>button.getAttribute('aria-label'));
+assert.deepEqual(footerLabels,['Issues','Ledger','Usage','Settings','Skills & plugins'],'sidebar utilities stay reachable at the minimum navigation width');
+assert.equal(Array.from(document.querySelectorAll<HTMLElement>('.nav-toolbar .tool-button')).filter(button=>/^(Issues|Ledger)$/.test(button.textContent?.trim()??'')).length,0,'Issues and Ledger left the top list');
 const sections=()=>Array.from(document.querySelector('.nav-scroll')!.children).map(el=>el.getAttribute('aria-label')??el.querySelector('.nav-section-title')?.textContent);
 assert.deepEqual(sections(),['Folders','Projects','Chats','Archived (1)'],'folders, projects, folderless chats, then archived');
 assert.ok(!document.querySelector('[data-chat-id="old"]'),'archived starts collapsed');
@@ -177,7 +179,8 @@ const draftPlusRow=async(label:string)=>{(document.querySelector('[data-testid="
 // CHAT-09: the draft shows the runtime default model (hybrow/Claude Fable) — not modelOptions[0] (Terra One) — so
 // what the user sees matches what a plain send actually uses.
 drafts.openNewChat({folderId:'folder'});await delay(30);
-assert.equal(document.querySelector('[data-testid="new-chat"] .composer-model')?.textContent,'Claude Fable','the runtime default, not the first provider in the list');
+// Round 2 (item 11): beside its logo the chip names the model without its vendor word.
+assert.equal(document.querySelector('[data-testid="new-chat"] .composer-model')?.textContent,'Fable','the runtime default, not the first provider in the list');
 // F9: a user/project default (chat.defaults) is what the draft shows, and a reused unused chat that predates it is
 // switched to it on send, so the chip never lies about the model the chat runs on.
 userDefault=true;listener({type:'chatDefaultsChanged'});await delay(40);

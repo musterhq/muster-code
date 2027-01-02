@@ -10,3 +10,12 @@
 .file-context-menu [role='menuitem'][data-highlighted] > svg, .file-context-menu [role='menuitem'][data-highlighted] kbd { color: inherit; }
 .file-context-menu kbd { margin-left: auto; padding-left: 16px; color: var(--text-faint); font: inherit; font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
 .file-context-sep { height: 1px; margin: 4px 6px; background: var(--hairline); }
+/* Round 2: the app icons, the Open with submenu and folder rows. */
+.file-context-app-icon { flex: none; width: 16px; height: 16px; margin: -1px; object-fit: contain; }
+.file-context-menu .file-context-submenu-trigger { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--radius-6); color: var(--text); font-size: var(--fs-13); cursor: default; outline: none; }
+.file-context-menu .file-context-submenu-trigger > svg:first-child { flex: none; color: var(--text-faint); }
+.file-context-menu .file-context-submenu-trigger[data-popup-open]:not([data-highlighted]) { background: var(--bg-hover); }
+.file-context-menu .file-context-submenu-trigger[data-disabled] { opacity: .45; }
+.file-context-chevron { margin-left: auto; color: var(--text-faint); }
+.file-context-apps { min-width: 200px; }
+.file-context-note { padding: 6px 8px; color: var(--text-faint); font-size: var(--fs-12); }

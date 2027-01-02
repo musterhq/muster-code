@@ -23,6 +23,7 @@ import {accessOptions,FullAccessConfirm} from './FullAccessConfirm';
 import {autoApprovalSupported} from '../../shared/provider-lanes';
 import {attachmentKey,attachmentName,imageBlindModel,imageBlindWarning,chipPayload,chipToken,skillToken,COMPOSER_COMMANDS,EFFORT_LABELS,findTokenRanges,formatBytes,insertToken,MAX_ATTACHMENT_BYTES,MAX_ATTACHMENTS,readFolderAccess,readMentionQuery,readSlashQuery,saveFolderAccess,setFullAccessSkip,slashScore,slashStartsInput,skipsFullAccessConfirm,SKILL_RECORDER_PROMPT,type ComposerAccess,type ComposerChip,type ComposerCommandId} from './composerMenus';
 import {ModelPicker} from './ModelPicker';
+import {EffortBars,isRouterProvider,ModelMark,modelVendor,shortModelName} from './modelVendor';
 import {isWebHost} from '../webHost';
 import {useModelControlsVisible} from '../teamPolicy';
 import {ProviderUsageWarning} from './ProviderUsage';
@@ -142,6 +143,8 @@ export function NewChatScreen():React.ReactElement {
   const createdModel=chosenModel??startDefault??{providerId:firstReady.providerId,id:firstReady.model};
   const displayModel=modelOptions.find(model=>model.providerId===createdModel.providerId&&model.id===createdModel.id);
   const modelName=displayModel?.name??(state.providers.phase==='loading'?'Loading…':(createdModel.providerId?createdModel.id.split('/').pop()||'No model':'Connect a model'));
+  // Round 2: the chip matches the composer's: the model's mark, its short name and the effort bars.
+  const displayProvider=providers.find(provider=>provider.id===createdModel.providerId);
   const modelEfforts=displayModel?.efforts??[];
   const defaultEffort:ReasoningEffort=(!chosenModel&&startDefault?.effort)||displayModel?.defaultEffort||'medium';
   // #841: a route whose approvals Muster cannot answer runs Auto as Workspace; the Auto row says so.
@@ -590,7 +593,7 @@ export function NewChatScreen():React.ReactElement {
           {modelControls&&<div className="composer-model-picker">
             <button type="button" className="composer-model-button" aria-label={`Model: ${modelName}`} aria-haspopup="dialog" aria-expanded={toolMenu==='model'} disabled={busy||(!modelOptions.length&&state.providers.phase!=='loading')}
               title="Select model" onClick={()=>setToolMenu(current=>current==='model'?null:'model')}>
-              <span className="composer-model">{modelName}</span>{modelEfforts.length>0&&<span className="composer-effort-label">{EFFORT_LABELS[effort??defaultEffort]}</span>}<ChevronDown size={12} aria-hidden="true"/>
+              {displayModel&&displayProvider&&<ModelMark model={displayModel} provider={displayProvider} size={14} routerBadge={isRouterProvider(displayProvider)&&Boolean(modelVendor(displayModel))}/>}<span className="composer-model">{displayModel&&displayProvider?shortModelName(modelName):modelName}</span>{modelEfforts.length>0&&<><EffortBars effort={effort??defaultEffort} size={12}/><span className="composer-effort-label">{EFFORT_LABELS[effort??defaultEffort]}</span></>}<ChevronDown size={12} aria-hidden="true"/>
             </button>
           </div>}
           {dictation.supported&&<Tip label={listening?'Stop and transcribe (Esc cancels)':transcribing?'Transcribing…':`Dictate (hold ${DICTATION_SHORTCUT_LABEL()} to talk)`}><button type="button" data-testid="composer-mic" className={`composer-mic${listening?' is-listening':''}${transcribing?' is-transcribing':''}`} aria-label={listening?'Stop dictation':transcribing?'Transcribing':'Dictate'} aria-pressed={listening} aria-keyshortcuts="Meta+Shift+D Control+Shift+D" disabled={busy||transcribing} onClick={dictation.toggle}>{transcribing?<LoaderCircle size={15} className="composer-spin"/>:<Mic size={15}/>}</button></Tip>}
