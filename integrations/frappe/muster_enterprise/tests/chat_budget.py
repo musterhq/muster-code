@@ -10,6 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 frappe = sys.modules["frappe"] = MagicMock()
 frappe.whitelist = lambda **kw: lambda fn: fn
 frappe.PermissionError = PermissionError
+try:
+    import requests  # noqa: F401  Ships with Frappe on a bench; a bare Python has none, and the calls are patched below.
+except ImportError:
+    sys.modules["requests"] = MagicMock()
 from muster_enterprise import agent, api, flow_chat
 
 USER = "staff@example.test"
