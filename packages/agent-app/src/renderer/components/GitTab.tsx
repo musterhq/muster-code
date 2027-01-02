@@ -6,11 +6,10 @@ import {ciRepairActive, type CiRepair} from '../../shared/domains/ci-protocol';
 import {invoke} from '../bridge';
 import {forgeTerms} from '../../shared/forge';
 import {branchPullRequest} from '../branchPullRequest';
-import {openGitTab, setGitView, type GitView, type WorkspaceTab} from '../store';
+import {openGitTab, openPullsScreen, setGitView, type GitView, type WorkspaceTab} from '../store';
 import {useStoreSelector} from '../useStore';
 import {checksTone} from '../gitStatus';
 import {LazyBoundary, LazyGitHistoryTab, LazyPullRequestTab} from '../lazyScreens';
-import {PullRequestLog} from './PullRequestLog';
 import {ChangesView, NotARepository} from './ChangesView';
 import {GitConflictBanner} from './ConflictTab';
 import {CiRepairControls, useCiRepair} from './CiRepair';
@@ -121,7 +120,8 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
   const branch = status ? (status.detached ? 'Detached HEAD' : status.branch || 'No branch') : undefined;
   const canCreate = !!(status?.remoteUrl || status?.forgeUrl) && !status.detached && !showPr;
   const segments: GitView[] = ['changes', 'history', ...(showPr ? ['pullRequest' as const] : [])];
-  const current = view==='pullLog' ? 'pullLog' : segments.includes(view) ? view : 'changes';
+  // #1331: the repository's pull requests moved to the Pull requests screen; a saved tab still on the old list shows Changes.
+  const current = segments.includes(view) ? view : 'changes';
   const onKey = (event: React.KeyboardEvent) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
@@ -133,14 +133,14 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
   return <div className="git-tab" data-testid="git-tab" data-view={current}>
     <header className="git-tab-head">
       <div className="git-segments" role="tablist" aria-label="Git views" onKeyDown={onKey}>
-        {segments.map(id => <button key={id} type="button" role="tab" id={`git-segment-${folderId}-${id}`} aria-selected={current === id} tabIndex={current === id || (current==='pullLog' && id==='changes') ? 0 : -1} className="git-segment" data-view={id} onClick={() => go(id)}>
+        {segments.map(id => <button key={id} type="button" role="tab" id={`git-segment-${folderId}-${id}`} aria-selected={current === id} tabIndex={current === id ? 0 : -1} className="git-segment" data-view={id} onClick={() => go(id)}>
           {id === 'changes' ? <GitCompare size={13} aria-hidden="true"/> : id === 'history' ? <GitCommitHorizontal size={13} aria-hidden="true"/> : creating ? <GitPullRequestCreate size={13} aria-hidden="true"/> : <PrStateIcon state={shownPr?.state ?? 'open'} draft={shownPr?.isDraft} size={13}/>}
           <span>{id === 'pullRequest' ? (creating ? `New ${terms.noun}` : <>{terms.Noun} <span className="git-segment-num">{terms.sigil}{prNumber}</span></>) : VIEW_LABEL[id]}</span>
           {id === 'changes' && !!changeCount && <span className="git-segment-count">{changeCount}</span>}
           {id === 'pullRequest' && latest && tone && <span className={`git-dot ci-state is-${tone}`} data-check={tone} title={`Checks: ${latest.passed} passed, ${latest.failed} failing, ${latest.pending} running`}/>}
         </button>)}
       </div>
-      <button type="button" className="git-head-action" aria-label="Pull requests" aria-pressed={current==='pullLog'} onClick={()=>go(current==='pullLog'?'changes':'pullLog')}>Pull requests</button>
+      <Tip label={`Pull requests of ${folderName}`}><button type="button" className="git-head-action" aria-label="Pull requests" onClick={()=>openPullsScreen({folderId})}>Pull requests</button></Tip>
       <span className="git-tab-spacer"/>
       {canCreate && <Tip label={`Open a ${terms.noun} for ${status!.branch}`}><button type="button" className="git-head-action" onClick={() => go('pullRequest')}><GitPullRequestCreate size={13} aria-hidden="true"/><span>Create {terms.short}</span></button></Tip>}
       {branch && <Tip label={status?.upstream ? `${branch} tracks ${status.upstream}${status.upstreamGone ? ' (deleted on the remote)' : ''}` : status?.detached ? 'No branch is checked out' : `${branch} is not published to a remote yet`}>
@@ -151,8 +151,7 @@ export function GitTab({tab}: {tab: WorkspaceTab}): React.ReactElement {
       <GitConflictBanner folderId={folderId}/>
       {showBanner && prNumber && <CiBanner folderId={folderId} number={prNumber} summary={latest!} checks={checks} chatId={chatId} sigil={terms.sigil} onViewChecks={() => { setPrSection(value => ({section: 'checks', n: (value?.n ?? 0) + 1})); go('pullRequest'); }}/>}
     </div>
-    <div className="git-tab-body" role={current==='pullLog'?'region':'tabpanel'} aria-label={current==='pullLog'?'Repository pull requests':undefined} aria-labelledby={current==='pullLog'?undefined:`git-segment-${folderId}-${current}`}>
-      {current === 'pullLog' && <PullRequestLog key={folderId} folderId={folderId}/>}
+    <div className="git-tab-body" role="tabpanel" aria-labelledby={`git-segment-${folderId}-${current}`}>
       {current === 'changes' && <ChangesView folderId={folderId} repo={repo} reviewing={view==='review'} onReview={active=>go(active?'review':'changes')}/>}
       {current === 'history' && <LazyBoundary label="history"><LazyGitHistoryTab tab={tab} embedded/></LazyBoundary>}
       {current === 'pullRequest' && <LazyBoundary label="pull request"><LazyPullRequestTab tab={{...tab, prNumber}} section={prSection}/></LazyBoundary>}

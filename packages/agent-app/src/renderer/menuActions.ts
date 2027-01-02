@@ -14,13 +14,13 @@ import {installWebHistory,type HistoryWindow} from './webHistory';
 import {isWebHost} from './webHost';
 import {installSwipeNavigation} from './swipeNavigation';
 import {
-  activeChat,closeTab,getState,notifyError,notifySuccess,openAppSettings,openAutomationsScreen,openMemoryScreen,openProjectsScreen,type SettingsSection,
+  activeChat,closeTab,getState,notifyError,notifySuccess,openAppSettings,openAutomationsScreen,openMemoryScreen,openProjectsScreen,openPullsScreen,type SettingsSection,
   selectChat,setNavHidden,setResourcesHidden,subscribeStore,toggleSummary,updateChat,wakeChat,
 } from './store';
 
 // --- Back / forward --------------------------------------------------------
 // History is over locations, like a browser: a chat, a Settings section, Memory for a folder, a hub page (one ticket, one agent), or a whole screen.
-const SCREENS:Record<string,()=>void>={projects:openProjectsScreen,automations:openAutomationsScreen,hub:()=>restoreHub({page:'inbox',arg:null,from:null,fromArg:null})};
+const SCREENS:Record<string,()=>void>={projects:openProjectsScreen,automations:openAutomationsScreen,pulls:()=>openPullsScreen(),hub:()=>restoreHub({page:'inbox',arg:null,from:null,fromArg:null})};
 export function currentLocation():string|null {
   const s=getState();
   if(s.screen==='work')return s.activeChatId?`chat:${s.activeChatId}`:null;

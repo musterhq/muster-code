@@ -14,7 +14,7 @@ import { chatOrder } from '../navHistory';
 import { readChatSort } from '../chatNavigation';
 import { addFolderToDraft, closeNewChat, getNewChatDraft, openNewChat, useNewChatDraft } from '../newChatDraft';
 import { toggleTerminal } from './ProcessesTab';
-import { activeChat, getState, openGitTab, openAppSettings, openAutomationsScreen, openFile, openMemoryScreen, openPluginsScreen, openProjectsScreen, openProvidersTab, selectChat, stopChat } from '../store';
+import { activeChat, getState, openGitTab, openAppSettings, openAutomationsScreen, openFile, openMemoryScreen, openPluginsScreen, openProjectsScreen, openProvidersTab, openPullsScreen, selectChat, stopChat } from '../store';
 import { openProject } from '../projectFocus';
 import { openHub } from '../hubStore';
 import { openNewTask, openShortcutsCheatsheet } from './WorkShortcuts';
@@ -390,6 +390,7 @@ function SpotlightSearchPanel({ onClose, initialQuery = '' }: { onClose: () => v
     if (id === 'go-inbox') { openHub('inbox'); return; }
     if (id === 'go-dashboard') { openHub('dashboard'); return; }
     if (id === 'go-tasks') { openHub('tasks'); return; }
+    if (id === 'go-pulls') { openPullsScreen(); return; }
     if (id === 'go-roster') { openHub('roster'); return; }
     if (id === 'go-outputs') { openHub('outputs'); return; }
     if (id === 'go-ledger') { openHub('ledger'); return; }

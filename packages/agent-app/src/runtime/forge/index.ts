@@ -7,7 +7,7 @@ import {promises as fs} from 'node:fs';
 import {checkLog as githubCheckLog} from '../github-ci.ts';
 import {
   addComment, addReviewComment, conversation, createDraft, createPullRequest, getPullRequest, listChecks, listFiles, listThreads,
-  markReady, mergePullRequest, replyToThread, repoInfo, requestReviewers, resolveThread, submitReview,
+  markReady, mergePullRequest, replyToThread, repoInfo, requestReviewers, resolveThread, searchPullRequests, submitReview,
 } from '../github.ts';
 import {compareUrl, gitStatus, listPullRequests} from '../git-local.ts';
 import {bitbucketForge} from './bitbucket.ts';
@@ -23,6 +23,7 @@ export const githubForge: Forge = {
   kind: 'github',
   repo: async (root, refresh, viewer) => ({...await repoInfo(root, refresh, viewer), forge: 'github'}),
   list: root => listPullRequests(root),
+  search: searchPullRequests,
   compareUrl: root => compareUrl(root),
   draft: createDraft,
   create: createPullRequest,

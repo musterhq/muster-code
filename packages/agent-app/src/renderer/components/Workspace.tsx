@@ -31,6 +31,7 @@ import {
   openBrowserTab,
   openChangesTab,
   openGitTab,
+  openPullsScreen,
   openFile,
   openFilesTab,
   notifyError,
@@ -309,7 +310,7 @@ function ResourceLaunchers({draft}: {draft?: {folderId?: string; projectId?: str
       <GitBranch size={17} aria-hidden="true"/><span><strong>Git workspace</strong><small>{folder.name} · Review changes and commit history</small></span><ChevronRight size={15} aria-hidden="true"/>
     </button>}
     {folder && <button type="button" className="workspace-git-link" aria-label={`Pull requests for ${folder.name}`}
-      onClick={()=>{showInDraft(`git:${folder.id}`);openGitTab(folder.id,folder.name,'pullLog');}}>
+      onClick={()=>openPullsScreen({folderId:folder.id})}>
       <GitPullRequest size={17} aria-hidden="true"/><span><strong>Pull requests</strong><small>Watch checks, reviews and merges</small></span><ChevronRight size={15} aria-hidden="true"/>
     </button>}
     {recent.length>0 && <div className="workspace-recent"><div className="workspace-start-heading">Recently closed</div>

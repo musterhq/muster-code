@@ -124,7 +124,11 @@ export type FileBody = {native?: boolean; text: string; truncated: boolean; revi
 export interface AppState {
   /** Settings › Chat "Follow-up behavior": what Enter does while a turn runs (this Mac). */
   followUpMode: FollowUpMode;
-  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare';
+  screen: 'work' | 'providers' | 'projects' | 'plugins' | 'memory' | 'settings' | 'automations' | 'hub' | 'compare' | 'pulls';
+  /** screen 'pulls' (#1331): one folder to open the list on (the Git tab's Pull requests button); taken once by the screen. */
+  pullsFolderId?: string;
+  /** Bumps on each openPullsScreen, so a second visit with a folder re-applies it. */
+  pullsRequest?: number;
   /** screen 'compare' (#175): the comparison on screen. */
   compareId?: string;
   /** Scheduled agent work; kept live by `automationsChanged` events once loaded. */
@@ -1568,6 +1572,10 @@ export function openProvidersTab(): void {
   void loadProviders(true);
 }
 export function openProjectsScreen(): void { set({ screen: 'projects', revealed: {} }); }
+/** #1331: the Pull requests screen, across every folder, or opened on one folder. */
+export function openPullsScreen(options: {folderId?: string} = {}): void {
+  set({screen: 'pulls', revealed: {}, pullsFolderId: options.folderId, pullsRequest: (state.pullsRequest ?? 0) + 1});
+}
 export function openAutomationsScreen(): void { openAssistantRoutine(); }
 export function openAssistantRoutine(assistantId?:string): void { set({ screen: 'automations', routineAssistantId:assistantId, revealed: {} }); void loadAutomations(true); }
 /** Inbox, Roster, Ledger, Outputs and task threads (#115). Which one is on screen lives in hubStore. */
