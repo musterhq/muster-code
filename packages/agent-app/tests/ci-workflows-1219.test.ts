@@ -300,10 +300,10 @@ test('Windows CI packages exactly what the release packages', t => {
 });
 
 // Spec: MUS-SPEC-18-1219D (docs/spec/clauses/18-updates-release-and-packaging.md#mus-spec-18-1219d)
-test('the macOS unit tests run in three shards and every test file runs exactly once', t => {
+test('the macOS unit tests run in two shards and every test file runs exactly once', t => {
   const ci = workflow('agent-app-ci.yml');
   const mac = ci.jobs['macos-tests'];
-  assert.deepEqual(mac.strategy.matrix.shard, [1, 2, 3]);
+  assert.deepEqual(mac.strategy.matrix.shard, [1, 2]);
   assert.equal(mac.strategy['fail-fast'], false, 'one failing shard does not hide the others');
   const unit = step(mac, s => s.name === 'Unit tests');
   assert.equal(unit.run.trim(), 'npm run test:shard');
@@ -334,10 +334,10 @@ test('the macOS unit tests run in three shards and every test file runs exactly 
     env: {PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, SHARD_LOG: log, ...(shard ? {MUSTER_TEST_SHARD: shard} : {})},
   });
   const seen: string[][] = [];
-  for (const index of [1, 2, 3]) {
+  for (const index of [1, 2]) {
     const log = join(dir, `shard-${index}.log`);
     writeFileSync(log, '');
-    const result = shell(`${index}/3`, log);
+    const result = shell(`${index}/2`, log);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
     seen.push(readFileSync(log, 'utf8').trim().split('\n').filter(Boolean));
   }
