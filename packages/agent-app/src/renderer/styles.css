@@ -594,10 +594,10 @@ textarea:focus-visible {
 
 .approval-card {
   max-width: 720px;
-  border: 1px solid var(--warn);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius);
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--warn) 7%, transparent);
+  background: transparent;
 }
 .approval-text { white-space: pre-wrap; margin-bottom: 8px; }
 .approval-actions { display: flex; gap: 8px; }
