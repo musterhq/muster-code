@@ -575,7 +575,7 @@ The model button says Fast when the chat will ask for the faster tier and Fast p
 <a id="mus-spec-01-974a"></a>
 #### MUS-SPEC-01-974A: Refresh the checkout warning as runs settle
 
-- Precondition: A second chat tries to send in a busy folder.
+- Precondition: A chat that edited the same uncommitted file as a running chat in its folder tries to send. A new chat never asks (#1355).
 - Action: Interrupt the blocker, start a different sibling, finish it and confirm Send now.
 - Expected result: Only current blockers appear. The draft never sends silently, and confirmation sends exactly once.
 - Test: `packages/agent-app/tests/finishing-919.browser.tsx::the checkout warning follows the current run and waits for confirmation when the checkout becomes free`

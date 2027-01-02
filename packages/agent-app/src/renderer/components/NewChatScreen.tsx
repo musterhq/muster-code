@@ -461,7 +461,7 @@ export function NewChatScreen():React.ReactElement {
     setComposerDraft(id,text);
     setNewChatText('');closeNewChat();
     void selectChat(id);
-    // CHAT-06: a second run in a checkout where another chat is working asks first (worktree / queue / run / cancel).
+    // #1355: a new chat starts in this checkout with no question, even while another chat works here.
     await sendWithCheckoutGuard(id,{hasAttachments:attachmentIds.length>0},at=>
       sendMessage(at,text,extras,at===id?attachmentIds:[]));
     reset();
