@@ -18,6 +18,9 @@ Boundaries:
 | [MUS-SPEC-22-1339A](22-engineering-standards.md#mus-spec-22-1339a) | `npm test` covers both enterprise folders, and the ownership guard reports an enterprise test or DOM fixture that no runner owns. | [`enterprise tests beside their components run under npm test and the guard flags one that does not`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1339B](22-engineering-standards.md#mus-spec-22-1339b) | Both folders run, `*_db.py` and `reconcile.py` are skipped with a reason, the counts are printed, and one failing file makes the run fail with its error shown. | [`the offline runner runs tests and tests_local, skips site and CLI files and fails on any failure`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
 | [MUS-SPEC-22-1339C](22-engineering-standards.md#mus-spec-22-1339c) | The enterprise job installs the headless Chromium, runs both enterprise folders and fails on a skipped test; the Frappe job runs the offline runner; the verify job needs and checks both. | [`CI runs the enterprise tests with a browser and the Frappe offline tests, and the merge gate waits for both`](../../../packages/agent-app/tests/enterprise-frappe-1339.test.ts) |
+| [MUS-SPEC-22-1134C](22-engineering-standards.md#mus-spec-22-1134c) | Release server runners get PostgreSQL from a pinned, checksum-verified download within a time limit, never from Homebrew, and the whole server suite still runs. | [`release server runners get PostgreSQL from a pinned, checked download within a time limit, never from Homebrew`](../../../packages/agent-app/tests/release-gates.test.ts) |
+| [MUS-SPEC-22-1134B](22-engineering-standards.md#mus-spec-22-1134b) | Each server runtime must match the requested operating system and CPU before packaging and after extraction. | [`the release matrix verifies Intel and Apple silicon server runtimes before and after packaging`](../../../packages/agent-app/tests/release-gates.test.ts) |
+| [MUS-SPEC-22-1134A](22-engineering-standards.md#mus-spec-22-1134a) | Server release tests run with PostgreSQL and a working platform sandbox, and the packaged tarball is smoke-tested. | [`server packaging provisions PostgreSQL and checks the native worker sandbox before tests`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1129A](22-engineering-standards.md#mus-spec-22-1129a) | Every app test has an owner and a separately driven fixture is never run as a standalone renderer test. | [`every app test file belongs to a runner or a documented support role`](../../../packages/agent-app/tests/test-coverage.test.ts) |
 | [MUS-SPEC-22-1050A](22-engineering-standards.md#mus-spec-22-1050a) | Require successful results on both platforms. | [`required verify rejects failed, skipped and cancelled platform jobs`](../../../packages/agent-app/tests/release-gates.test.ts) |
 | [MUS-SPEC-22-1019C](22-engineering-standards.md#mus-spec-22-1019c) | Use the same server address from a phone. | [`hosted assistant shows the same server address for phone sign-in`](../../../packages/agent-app/tests/muster-server-components.tsx) |
@@ -46,6 +49,39 @@ Boundaries:
 | [MUS-SPEC-22-876B](22-engineering-standards.md#mus-spec-22-876b) | The Linux build job and the Ubuntu 24.04 container job both call the script for their apt packages and no longer run apt-get install themselves. | [`both Linux jobs install their apt packages through the retrying script`](../../../packages/agent-app/tests/ci-apt-install.test.ts) |
 
 ### Case format
+
+<a id="mus-spec-22-1134c"></a>
+#### MUS-SPEC-22-1134C: release server runners get PostgreSQL from a pinned, checked download within a time limit, never from Homebrew
+
+- Precondition: A release reaches the server matrix: Apple silicon and Intel Macs, each on its own CPU, and Linux. Homebrew has no Intel bottles, so installing PostgreSQL with it on the Intel Mac compiled from source until the 40-minute job limit ended the release.
+- Action: Inspect the server job's steps, then run its prerequisites script with stand-in tools for a fresh download on each Mac CPU, a cached download, a damaged cache, a download whose checksum does not match, a failed download, a download missing a tool, Linux with and without PostgreSQL, and an unknown runner.
+- Expected result: The job never runs Homebrew. On macOS the script uses one pinned download for both CPUs: EnterpriseDB's universal PostgreSQL 17 binaries zip, the macOS download postgresql.org links to. It unpacks only the command-line tools, their libraries and their data, and only after the zip's SHA-256 matches. It reuses a matching cached copy without downloading, and refuses and removes a mismatch. Downloads are retried and time-limited, and the step has a 10-minute limit. Linux uses the newest PostgreSQL the runner ships and turns on the sandbox tests. initdb, pg_ctl, postgres, pg_dump and pg_restore must all be present before they go on PATH; otherwise the step fails rather than letting the PostgreSQL suites skip. The server suite that follows is unchanged.
+- Test: `packages/agent-app/tests/release-gates.test.ts::release server runners get PostgreSQL from a pinned, checked download within a time limit, never from Homebrew`
+- Environment: Node test runner and bash, with stand-in curl, unzip, sandbox-exec, sudo and bwrap. No GitHub Actions run.
+- Known gaps: Pull requests do not start the release workflow, so the real download and the server suite on macOS run only in a release; the first proof on the Intel Mac comes from the next release. The pinned zip was checked locally on Apple silicon: both CPU slices in every tool, its libraries all inside the zip, EnterpriseDB's Developer ID signature, and initdb, start, a query, pg_dump, pg_restore and stop.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
+
+<a id="mus-spec-22-1134b"></a>
+#### MUS-SPEC-22-1134B: the release matrix verifies Intel and Apple silicon server runtimes before and after packaging
+
+- Precondition: The release uses separate Mac server runtimes for x64 and arm64.
+- Action: Inspect runtime selection, the build check and the startup check inside the extracted server package.
+- Expected result: Each server runtime must match the requested operating system and CPU before packaging and after extraction.
+- Test: `packages/agent-app/tests/release-gates.test.ts::the release matrix verifies Intel and Apple silicon server runtimes before and after packaging`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
+
+<a id="mus-spec-22-1134a"></a>
+#### MUS-SPEC-22-1134A: server packaging provisions PostgreSQL and checks the native worker sandbox before tests
+
+- Precondition: A tagged commit passes all required workflows and reaches the server packaging matrix.
+- Action: Check the Linux and macOS runner setup before the server suite and package smoke check.
+- Expected result: Server release tests run with PostgreSQL and a working platform sandbox, and the packaged tarball is smoke-tested.
+- Test: `packages/agent-app/tests/release-gates.test.ts::server packaging provisions PostgreSQL and checks the native worker sandbox before tests`
+- Environment: Local Node test and CI on the proposed commit.
+- Known gaps: This test does not exercise production accounts.
+- Evidence: local; cd packages/agent-app && node --max-old-space-size=1536 --experimental-transform-types --import ./tests/pin-device-platform.mjs --test --test-concurrency=1 tests/release-gates.test.ts (macOS 27.3.1); exit 0; 5 passed, 0 failed, 0 skipped; commit 10957fb3fff29af2148030c022e05f6854831ded
 
 <a id="mus-spec-22-1129a"></a>
 #### MUS-SPEC-22-1129A: every app test file belongs to a runner or a documented support role

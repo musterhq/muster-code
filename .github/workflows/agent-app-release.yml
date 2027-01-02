@@ -484,6 +484,7 @@ jobs:
         include:
           - runner: macos-15
             platform: darwin-arm64
+          # Each Mac build is tested on its own CPU. PostgreSQL comes from a pinned download, not Homebrew (#1134).
           - runner: macos-15-intel
             platform: darwin-x64
           - runner: ubuntu-24.04
@@ -502,10 +503,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: packages/agent-app/.nvmrc
+          architecture: ${{ matrix.platform == 'darwin-arm64' && 'arm64' || 'x64' }}
           cache: npm
           cache-dependency-path: |
             packages/agent-app/package-lock.json
             packages/server/package-lock.json
+      - name: Verify server runtime architecture
+        env:
+          EXPECTED: ${{ matrix.platform }}
+        run: |
+          actual="$(node -p "process.platform + '-' + process.arch")"
+          [[ "$actual" == "$EXPECTED" ]] || { echo "::error::Expected $EXPECTED, got $actual"; exit 1; }
       - name: Check versions
         run: |
           APP="$(node -p "require('./packages/agent-app/package.json').version")"
@@ -515,30 +523,17 @@ jobs:
       - name: Build the agent runtime and renderer
         working-directory: packages/agent-app
         run: npm ci --no-audit --no-fund && npm run build
+      # The macOS PostgreSQL download, one universal zip for both Macs; the script checks its SHA-256 again on every use (#1134).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: runner.os == 'macOS'
+        with:
+          path: ~/.cache/muster-ci/postgres
+          key: postgres-${{ runner.os }}-${{ hashFiles('packages/agent-app/scripts/ci-server-prerequisites.sh') }}
       - name: Prepare server integration test prerequisites
+        # PostgreSQL on PATH and a working worker sandbox; a hang here must not use up the job.
+        timeout-minutes: 10
         shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            # Match the isolated worker setup in agent-app-ci.yml.
-            command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq bubblewrap; }
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            bwrap --ro-bind / / --unshare-all /usr/bin/true
-            bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
-          else
-            bin=""
-            for formula in postgresql@17 postgresql@16 postgresql@15 postgresql@14 postgresql@18; do
-              candidate="$(brew --prefix)/opt/$formula/bin"
-              if [[ -x "$candidate/initdb" ]]; then bin="$candidate"; break; fi
-            done
-            if [[ -z "$bin" ]]; then
-              brew install postgresql@17
-              bin="$(brew --prefix postgresql@17)/bin"
-            fi
-          fi
-          "$bin/initdb" --version
-          "$bin/pg_ctl" --version
-          echo "$bin" >> "$GITHUB_PATH"
+        run: bash packages/agent-app/scripts/ci-server-prerequisites.sh "$HOME/.cache/muster-ci/postgres"
       - name: Verify and build the server
         working-directory: packages/server
         run: |
@@ -554,6 +549,8 @@ jobs:
         run: |
           DIR="$RUNNER_TEMP/smoke" && mkdir -p "$DIR" && tar -xf release-dist/muster-server-*-${{ matrix.platform }}.tar.xz -C "$DIR"
           BIN="$(echo "$DIR"/muster-server-*/bin/muster-server)"
+          NODE="$(dirname "$BIN")/node"
+          test "$("$NODE" -p "process.platform + '-' + process.arch")" = "${{ matrix.platform }}"
           "$BIN" --version
           echo 'smoke-test-password-1' | "$BIN" init --data-dir "$DIR/data" --username smoke --port 17999 --password-stdin
           "$BIN" doctor --data-dir "$DIR/data"
