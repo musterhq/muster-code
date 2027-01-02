@@ -1,0 +1,54 @@
+/* #1331 part 6: the pull request Code tab. Muster tokens only. */
+.prd-code:has(> .prc) { padding-top: 0; }
+.prc { display: grid; gap: 10px; min-width: 0; }
+.prc-sticky { position: sticky; top: 0; z-index: 2; display: grid; gap: 8px; margin: 0 -16px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--hairline); }
+.prc-toolbar { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 26px; color: var(--text-dim); font-size: var(--fs-12); }
+.prc-scope { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 280px; height: 26px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: var(--radius-6); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--fs-12); font-weight: 500; cursor: pointer; }
+.prc-scope:hover:not(:disabled), .prc-scope[data-popup-open] { background: var(--bg-hover); }
+.prc-scope:disabled { opacity: .6; cursor: default; }
+.prc-scope.is-static { cursor: default; color: var(--text-dim); }
+.prc-scope-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prc-sha { flex: none; font-family: var(--mono); font-size: var(--fs-11); color: var(--text-faint); }
+.ui-menu.ui-menu.prc-scope-menu { max-width: min(28rem, calc(100vw - 2rem)); max-height: 360px; overflow: auto; }
+.prc-scope-menu .prd-menu-radio { gap: 8px; }
+.prc-commit-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prc-menu-note { margin: 4px 8px; color: var(--text-faint); font-size: var(--fs-11); }
+.prc-meta { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.prc-count { flex: none; }
+.prc-viewed-count { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; }
+.prc-hint { display: inline-flex; align-items: center; color: var(--text-faint); }
+.prc-hint.is-warn { color: var(--warn); }
+.prc-tools { margin-left: auto; display: inline-flex; gap: 12px; }
+
+.prc-file-head { cursor: default; padding: 4px 10px 4px 4px; gap: 8px; }
+.prc-file-toggle { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 0; border-radius: var(--radius-6); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.prc-file-toggle:hover { background: var(--bg-hover); }
+.prc-viewed { display: inline-flex; align-items: center; gap: 5px; flex: none; padding-left: 6px; border-left: 1px solid var(--hairline); color: var(--text-dim); font-size: var(--fs-11); cursor: pointer; user-select: none; }
+.prc-viewed input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.prc-changed { color: var(--warn); }
+.prc-file[data-viewed] .pr-file-path { color: var(--text-dim); }
+
+.prc-pending { border-style: dashed; }
+.prc-pending-head { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: var(--fs-12); }
+.prc-pending-head > span { flex: 1; min-width: 0; }
+.prc-pending .pr-markdown { margin-top: 4px; font-size: var(--fs-13); }
+.prc-draft { display: grid; gap: 6px; }
+.prc-draft-label { margin: 0; color: var(--text-dim); font-size: var(--fs-12); }
+.prc-draft textarea, .prc-summary { box-sizing: border-box; width: 100%; resize: vertical; border: 1px solid var(--hairline); border-radius: var(--radius-6); background: var(--bg-raised); color: var(--text); font: inherit; font-size: var(--fs-13); padding: 6px 8px; }
+
+.prc-pending-bar { display: grid; gap: 8px; padding: 6px 8px 6px 10px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--hairline)); border-radius: var(--radius-8); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); font-size: var(--fs-12); }
+.prc-pending-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.prc-pending-row > svg { color: var(--accent); flex: none; }
+.prc-pending-count { font-weight: 600; color: var(--text); white-space: nowrap; }
+.prc-pending-row > .prd-dim { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prc-pending-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.prc-stale { margin: 0; }
+.prc-submit-popover { display: grid; gap: 8px; }
+.prc-submit-popover .prd-popover-title, .prc-submit-popover .prd-popover-muted { margin: 0; }
+.prc-verdicts { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; }
+.prc-verdict { display: flex; align-items: flex-start; gap: 8px; padding: 5px 6px; border-radius: var(--radius-6); cursor: pointer; }
+.prc-verdict:hover { background: var(--bg-hover); }
+.prc-verdict input { margin: 2px 0 0; accent-color: var(--accent); }
+.prc-submit-actions { justify-content: flex-end; margin-top: 0; }
+/* Threads, pending comments and the draft sit inside diff rows: they read in the interface font, not the code font. */
+.prc-file .pr-line-threads { font-family: var(--ui); white-space: normal; }

@@ -453,7 +453,7 @@ export async function listFiles(root:string, number:number, refresh = false, hea
         const status = str(row.status, 'modified');
         items.push({path: str(row.filename), ...(str(row.previous_filename) ? {previousPath: str(row.previous_filename)} : {}),
           status: (FILE_STATUSES.has(status) ? status : 'modified') as GitHubPullFile['status'], additions: num(row.additions), deletions: num(row.deletions),
-          ...(typeof row.patch === 'string' ? {patch: row.patch} : {})});
+          ...(typeof row.patch === 'string' ? {patch: row.patch} : {}), ...(str(row.sha) ? {sha: str(row.sha)} : {})});
       }
       if (!Array.isArray(rows) || rows.length < 100) break;
       if (page === FILE_PAGES) more = true;
@@ -615,24 +615,26 @@ export async function requestReviewers(root:string, number:number, reviewers:unk
 
 /** A review lands on the head the reader was shown (`expectedHeadSha`, #1331): GitHub takes it as `commit_id`, and a head
  *  that moved since is refused here, so a review is never sent against commits nobody saw. Without it, the current head. */
-export async function submitReview(root:string, number:number, event:unknown, body:unknown, expectedHeadSha?:unknown):Promise<{ok:true}> {
+/** `comments`: #1331 part 6's pending line comments (already shaped for GitHub by github-pr-code.ts), sent in this same
+ *  review. With comments the summary is optional. */
+export async function submitReview(root:string, number:number, event:unknown, body:unknown, expectedHeadSha?:unknown, comments?:ReadonlyArray<Record<string, unknown>>):Promise<{ok:true}> {
   const real = await fs.realpath(root); const n = prNumber(number);
   if (event !== 'APPROVE' && event !== 'REQUEST_CHANGES' && event !== 'COMMENT') throw new GitHubError('validation', 'Choose Approve, Request changes or Comment.');
-  const summary = text(body, 'a review summary', 65_000, event !== 'APPROVE');
+  const summary = text(body, 'a review summary', 65_000, event !== 'APPROVE' && !comments?.length);
   const expected = expectedHeadSha === undefined || expectedHeadSha === null || expectedHeadSha === '' ? undefined : text(expectedHeadSha, 'the head commit', 64);
   const pr = await getPullRequest(real, n, true); const s = await slug(real);
   if (expected !== undefined && pr.headSha.toLowerCase() !== expected.toLowerCase()) {
     invalidate(real, `pr:${n}:`);
     throw new GitHubError('conflict', `New commits were pushed to this pull request since you loaded it. The head is now ${pr.headSha.slice(0, 7)}, not ${expected.slice(0, 7)}. Load the new commits and review them first.`, 409);
   }
-  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: expected ?? pr.headSha, ...(summary ? {body: summary} : {})}})
+  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: expected ?? pr.headSha, ...(summary ? {body: summary} : {}), ...(comments?.length ? {comments} : {})}})
     .catch((error:unknown) => { throw reviewError(error); });
   invalidate(real, `pr:${n}:`);
   return {ok: true};
 }
 
 /** #1317: GitHub's 422 review refusals ("Unprocessable Entity: Can not approve your own pull request") in plain words. */
-function reviewError(error:unknown):unknown {
+export function reviewError(error:unknown):unknown {
   if (!(error instanceof GitHubError) || error.code !== 'validation') return error;
   const text = error.message;
   const plain = /approve your own/i.test(text) ? 'You can’t approve your own pull request. Leave a comment instead.'
