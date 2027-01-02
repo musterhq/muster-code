@@ -120,7 +120,7 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
     'github.pr.resolve': async input => { const {path, forge} = await at(input); return forge.resolve(path, number(input.number), input.threadId, input.resolved === true); },
     'github.pr.ready': async input => { const {path, forge} = await at(input); return forge.ready(path, number(input.number)); },
     'github.pr.requestReview': async input => { const {path, forge} = await at(input); return forge.requestReviewers(path, number(input.number), input.reviewers); },
-    'github.pr.review': async input => { const {path, forge} = await at(input); return forge.review(path, number(input.number), input.event, input.body); },
+    'github.pr.review': async input => { const {path, forge} = await at(input); return forge.review(path, number(input.number), input.event, input.body, input.expectedHeadSha); },
     'github.issue.summary': async input => {
       const {path, forge} = await at(input);
       if (forge.kind !== 'github') throw new Error('Issues are read from GitHub only for now.');
@@ -161,6 +161,11 @@ export function createGitHubDomain(context: DomainContext): DomainModule {
       return result;
     },
     'github.pr.autoMerge': async input => { const {path, forge} = await at(input); return forge.autoMerge ? forge.autoMerge(path, number(input.number), input.enable === true, input.method, input.expectedHeadSha) : unsupported(forge.kind, 'Auto-merge'); },
+    // #1331 part 5: the Timeline and the reviewer and label pickers.
+    'github.pr.activity': async input => { const {path, forge} = await at(input); return forge.activity ? forge.activity(path, number(input.number), refresh(input)) : unsupported(forge.kind, 'The activity timeline'); },
+    'github.pr.candidates': async input => { const {path, forge} = await at(input); return forge.candidates ? forge.candidates(path, number(input.number), refresh(input)) : unsupported(forge.kind, 'Labels and reviewers from here'); },
+    'github.pr.labels': async input => { const {path, forge} = await at(input); return forge.setLabels ? forge.setLabels(path, number(input.number), input.labels) : unsupported(forge.kind, 'Changing labels from here'); },
+    'github.pr.removeReviewers': async input => { const {path, forge} = await at(input); return forge.removeReviewers ? forge.removeReviewers(path, number(input.number), input.reviewers) : unsupported(forge.kind, 'Taking back review requests from here'); },
     'github.pr.checkout': async input => {
       const {target, path, forge} = await at(input);
       if (input.mode !== 'worktree' && input.mode !== 'local') throw new Error('Choose where to check it out.');

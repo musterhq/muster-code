@@ -1,0 +1,11 @@
+/* #1331: the shared pick-many menu (after T3 Code's PullRequestCandidatePicker, MIT, Copyright (c) 2026 T3 Tools Inc.),
+   drawn with Muster's menu and theme tokens. */
+.candidate-picker-trigger { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-6); background: transparent; color: var(--text-faint); cursor: pointer; }
+.candidate-picker-trigger:hover:not(:disabled), .candidate-picker-trigger[data-popup-open] { background: var(--bg-hover); color: var(--text); }
+.candidate-picker-trigger:disabled { opacity: .45; cursor: default; }
+.ui-menu.ui-menu.candidate-picker { min-width: 260px; max-width: 360px; max-height: 340px; overflow-y: auto; }
+.candidate-picker-description { color: var(--text-faint); }
+.candidate-picker-kind { flex: none; color: var(--text-faint); font-size: var(--fs-11); }
+.candidate-picker-note { color: var(--text-faint); font-size: var(--fs-12); white-space: normal; }
+.candidate-picker-error { align-items: flex-start; }
+.candidate-picker-error-text { white-space: normal; color: var(--text-dim); font-size: var(--fs-12); line-height: 1.45; }

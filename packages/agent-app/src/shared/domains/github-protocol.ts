@@ -38,6 +38,8 @@ export interface GitHubPullRequest {
   mergeableState:string;
   additions:number; deletions:number; changedFiles:number; commits:number;
   labels?:string[]; requestedReviewers:string[]; createdAt:string; updatedAt:string;
+  /** #1331: teams asked to review, as `org/team-slug`; absent when the host does not say. */
+  requestedTeams?:string[];
   /** The author's avatar, when the host sends one. */
   avatarUrl?:string;
   /** `owner/name` of the repository holding the head branch (a fork for a fork's PR); null when that fork was deleted. */
@@ -258,6 +260,26 @@ export interface IssueDetail {
 }
 export interface IssueCandidates {labels:PullRequestLabel[]; assignees:PullRequestActor[]; truncated:boolean}
 
+// ---------------------------------------------------------------------------
+// #1331 part 5: the pull request Timeline's activity, and the reviewer and label pickers. Shapes ported from an
+// MIT-licensed upstream (see THIRD_PARTY_NOTICES.md). Every text field is the host's and is shown as text, never run.
+
+export type PullRequestActivityKind = 'commit'|'force-pushed'|'labeled'|'unlabeled'|'assigned'|'unassigned'|'review-requested'|'review-request-removed'
+  |'closed'|'reopened'|'merged'|'renamed'|'referenced'|'ready-for-review'|'converted-to-draft';
+export interface PullRequestActivityEvent {
+  id:string; kind:PullRequestActivityKind; actor:PullRequestActor|null; createdAt:string;
+  /** The label, person or `org/team`, new title or `owner/repo#n` the event names; null when it names none. */
+  detail:string|null;
+  commit?:{oid:string; headline:string; authors:PullRequestActor[]; additions:number|null; deletions:number|null};
+  forcePush?:{before:string|null; after:string|null};
+  reference?:{repository:string; number:number; kind:'pull-request'|'issue'; url:string};
+}
+/** The newest hundred events; `truncated` when older ones were left out. */
+export interface PullRequestActivity {events:PullRequestActivityEvent[]; truncated:boolean}
+/** Someone who can be asked for a review: a person (`login`) or a team (`org/slug`). */
+export interface PullRequestReviewerCandidate {kind:'user'|'team'; login:string; name?:string|null; avatarUrl:string|null}
+export interface PullRequestCandidates {labels:PullRequestLabel[]; reviewers:PullRequestReviewerCandidate[]; truncated:boolean}
+
 export interface GitHubCommands {
   /** #1331: issues across the named folders, one GraphQL search per account with one alias per repository. */
   'github.issue.search': {input:IssueSearchInput; output:IssueSearchResult};
@@ -297,7 +319,8 @@ export interface GitHubCommands {
   'github.pr.resolve': {input:{folderId:string; number:number; threadId:string; resolved:boolean}; output:{ok:true}};
   'github.pr.ready': {input:{folderId:string; number:number}; output:GitHubPullRequest};
   'github.pr.requestReview': {input:{folderId:string; number:number; reviewers:string[]}; output:GitHubPullRequest};
-  'github.pr.review': {input:{folderId:string; number:number; event:GitHubReviewEvent; body?:string}; output:{ok:true}};
+  /** `expectedHeadSha`: the head the reader was shown; the review is pinned to it and refused when the head moved (#1331). */
+  'github.pr.review': {input:{folderId:string; number:number; event:GitHubReviewEvent; body?:string; expectedHeadSha?:string}; output:{ok:true}};
   'github.pr.merge': {input:{folderId:string; number:number; method:GitHubMergeMethod; expectedHeadSha:string}; output:GitHubMergeResult};
   /** #1331: an issue's title and state for the chat's Linked items (GitHub only). */
   'github.issue.summary': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubIssueSummary};
@@ -313,6 +336,15 @@ export interface GitHubCommands {
   /** Read on open and on Refresh only (a GraphQL POST): background polling stays GET-only. */
   'github.pr.mergeRules': {input:{folderId:string; number:number; refresh?:boolean}; output:GitHubMergeRules};
   'github.pr.checkout': {input:{folderId:string; number:number; mode:'worktree'|'local'}; output:GitHubCheckoutResult};
+  // #1331 part 5: the Timeline and the pickers.
+  /** Commits, force-pushes, label, assignee and reviewer changes, state changes and references (a GraphQL read). */
+  'github.pr.activity': {input:{folderId:string; number:number; refresh?:boolean}; output:PullRequestActivity};
+  /** The repository's labels and the people and teams who can be asked for a review. */
+  'github.pr.candidates': {input:{folderId:string; number:number; refresh?:boolean}; output:PullRequestCandidates};
+  /** Sets the labels: adds and removes the difference. */
+  'github.pr.labels': {input:{folderId:string; number:number; labels:string[]}; output:{labels:PullRequestLabel[]}};
+  /** Takes back review requests from people (`login`) or teams (`org/slug`). */
+  'github.pr.removeReviewers': {input:{folderId:string; number:number; reviewers:string[]}; output:GitHubPullRequest};
 }
 export type GitHubEvent = never;
 export const GITHUB_COMMANDS = {
@@ -325,4 +357,5 @@ export const GITHUB_COMMANDS = {
   'github.pr.requestReview': true, 'github.pr.review': true, 'github.pr.merge': true, 'github.issue.summary': true,
   'github.pr.update': true, 'github.pr.convertToDraft': true, 'github.pr.updateBranch': true, 'github.pr.deleteBranch': true,
   'github.pr.autoMerge': true, 'github.pr.mergeRules': true, 'github.pr.checkout': true,
+  'github.pr.activity': true, 'github.pr.candidates': true, 'github.pr.labels': true, 'github.pr.removeReviewers': true,
 } as const satisfies Record<keyof GitHubCommands, true>;

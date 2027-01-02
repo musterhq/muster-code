@@ -13,6 +13,7 @@ import {
 import {
   addIssueComment, getIssue, issueCandidates, issueComments, searchIssues, setIssueAssignees, setIssueLabels, setIssueState, updateIssue,
 } from '../github-issues.ts';
+import {pullRequestActivity, pullRequestCandidates, removeReviewers, setPullRequestLabels} from '../github-pr-activity.ts';
 import {compareUrl, gitStatus, listPullRequests} from '../git-local.ts';
 import {bitbucketForge} from './bitbucket.ts';
 import {resetHostedCache} from './common.ts';
@@ -58,6 +59,10 @@ export const githubForge: Forge = {
   autoMerge: setAutoMerge,
   fetchHead: fetchPullHead,
   checkoutHere,
+  activity: pullRequestActivity,
+  candidates: pullRequestCandidates,
+  setLabels: setPullRequestLabels,
+  removeReviewers,
 };
 
 /** The forge for this folder's branch remote (or origin). Anything that is not GitLab or Bitbucket is GitHub, as before. */

@@ -261,10 +261,17 @@ export function toPullRequest(raw:Record<string, unknown>):GitHubPullRequest {
     additions: num(raw.additions), deletions: num(raw.deletions), changedFiles: num(raw.changed_files), commits: num(raw.commits),
     ...(Array.isArray(raw.labels) ? {labels:raw.labels.map(label=>str(label?.name)).filter(Boolean)} : {}),
     requestedReviewers: Array.isArray(raw.requested_reviewers) ? raw.requested_reviewers.map(login) : [],
+    ...(Array.isArray(raw.requested_teams) ? {requestedTeams: requestedTeams(raw.requested_teams, base)} : {}),
     createdAt: str(raw.created_at), updatedAt: str(raw.updated_at),
     ...(avatar ? {avatarUrl: avatar} : {}), ...(headRepo !== undefined ? {headRepo} : {}), ...(str(base.sha) ? {baseSha: str(base.sha)} : {}),
     ...('auto_merge' in raw ? {autoMerge: autoMerge ? {method: mergeMethodOf(autoMerge.merge_method)} : null} : {}),
   };
+}
+
+/** #1331: teams asked to review, as `org/slug` (a team belongs to the base repository's organization). */
+function requestedTeams(teams:unknown[], base:Record<string, unknown>):string[] {
+  const org = str(((base.repo as {owner?:{login?:unknown}} | undefined)?.owner)?.login);
+  return teams.map(team => str((team as {slug?:unknown} | null)?.slug)).filter(Boolean).map(slug => org ? `${org}/${slug}` : slug);
 }
 
 function prNumber(value:unknown):number {
@@ -606,12 +613,19 @@ export async function requestReviewers(root:string, number:number, reviewers:unk
   return getPullRequest(real, n, true);
 }
 
-export async function submitReview(root:string, number:number, event:unknown, body:unknown):Promise<{ok:true}> {
+/** A review lands on the head the reader was shown (`expectedHeadSha`, #1331): GitHub takes it as `commit_id`, and a head
+ *  that moved since is refused here, so a review is never sent against commits nobody saw. Without it, the current head. */
+export async function submitReview(root:string, number:number, event:unknown, body:unknown, expectedHeadSha?:unknown):Promise<{ok:true}> {
   const real = await fs.realpath(root); const n = prNumber(number);
   if (event !== 'APPROVE' && event !== 'REQUEST_CHANGES' && event !== 'COMMENT') throw new GitHubError('validation', 'Choose Approve, Request changes or Comment.');
   const summary = text(body, 'a review summary', 65_000, event !== 'APPROVE');
+  const expected = expectedHeadSha === undefined || expectedHeadSha === null || expectedHeadSha === '' ? undefined : text(expectedHeadSha, 'the head commit', 64);
   const pr = await getPullRequest(real, n, true); const s = await slug(real);
-  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: pr.headSha, ...(summary ? {body: summary} : {})}})
+  if (expected !== undefined && pr.headSha.toLowerCase() !== expected.toLowerCase()) {
+    invalidate(real, `pr:${n}:`);
+    throw new GitHubError('conflict', `New commits were pushed to this pull request since you loaded it. The head is now ${pr.headSha.slice(0, 7)}, not ${expected.slice(0, 7)}. Load the new commits and review them first.`, 409);
+  }
+  await request(real, {method: 'POST', path: `${repoPath(s)}/pulls/${n}/reviews`, body: {event: event as GitHubReviewEvent, commit_id: expected ?? pr.headSha, ...(summary ? {body: summary} : {})}})
     .catch((error:unknown) => { throw reviewError(error); });
   invalidate(real, `pr:${n}:`);
   return {ok: true};
@@ -1114,4 +1128,5 @@ export const githubApi = {
   graphql: <T = unknown>(cwd:string, query:string, variables:Record<string, unknown>):Promise<T> => graphql<T>(cwd, query, variables),
   /** #1331: drop a repository's cached reads whose key starts with `prefix`. */
   invalidate: (root:string, prefix?:string):void => invalidate(root, prefix),
+  prNumber: (value:unknown):number => prNumber(value),
 };
