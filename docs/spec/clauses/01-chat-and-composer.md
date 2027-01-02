@@ -24,7 +24,7 @@ Boundaries:
 | [MUS-SPEC-01-928B](01-chat-and-composer.md#mus-spec-01-928b) | Every provider run uses the selected checkout; the edited conversation retains the folder binding. | [`folder-backed edits and follow-ups stay in the selected checkout`](../../../packages/agent-app/tests/fork-edit.test.ts) |
 | [MUS-SPEC-01-938A](01-chat-and-composer.md#mus-spec-01-938a) | The transcript follows the composer at wide and split widths without losing the draft. | [`the chat and composer share a reading column as the workspace resizes`](../../../packages/agent-app/tests/finishing-919.browser.tsx) |
 | [MUS-SPEC-01-95A](01-chat-and-composer.md#mus-spec-01-95a) | An imported Codex chat and an imported Claude Code chat each record the model and provider their own session ran, in the import note. | [`an imported chat records the model and provider its own session ran`](../../../packages/agent-app/tests/conversation-import.test.ts) |
-| [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat note shows the session model and provider as plain text, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
+| [MUS-SPEC-01-95B](01-chat-and-composer.md#mus-spec-01-95b) | The imported-chat header chip reads only "From <source>"; its tooltip names the session model and provider, with no control to change them. | [`the imported chat note shows the session model and provider read-only`](../../../packages/agent-app/tests/import-origin-dom.tsx) |
 | [MUS-SPEC-01-554A](01-chat-and-composer.md#mus-spec-01-554a) | The message box has `dir="auto"`, so it follows the direction of what is typed (the draft here is Arabic). | [`the message field follows the direction of what is typed`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
 | [MUS-SPEC-01-554B](01-chat-and-composer.md#mus-spec-01-554b) | Every chat title in the sidebar has `dir="auto"`, including an Arabic title. | [`sidebar chat titles follow their own text direction`](../../../packages/agent-app/tests/composer-rtl-dom.tsx) |
 | [MUS-SPEC-01-554C](01-chat-and-composer.md#mus-spec-01-554c) | Each of your messages in the transcript has `dir="auto"`, for an Arabic message and an English one. | [`each user message takes its text direction from its own first strong character`](../../../packages/agent-app/tests/chat-rtl-dom.tsx) |
@@ -88,8 +88,8 @@ Boundaries:
 #### MUS-SPEC-01-95B: The imported-chat note shows the session model read-only
 
 - Precondition: An imported chat whose import note holds the model `gpt-6-codex` and the provider `openai`.
-- Action: Open the chat, and look at the note at the top.
-- Expected result: The note names the model and the provider as plain text. It has no button, input or menu for either. A note with no model records shows no model text.
+- Action: Open the chat, and look at the origin chip in the chat header.
+- Expected result: The chip reads only "From Codex", with no line of its own under the header. Its tooltip and accessible name name the model and the provider. It has no button, input or menu for either. A chip with no model recorded shows no model text.
 - Test: `packages/agent-app/tests/import-origin-dom.tsx::the imported chat note shows the session model and provider read-only`
 - Environment: DOM suite in linkedom; the real ImportOrigin component.
 - Known gaps: Does not render the whole chat screen.

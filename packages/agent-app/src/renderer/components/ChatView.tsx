@@ -632,12 +632,12 @@ export function ChatView(): React.ReactElement {
         <StatusDot status={headStatus} showLabel={headStatus!=='idle'&&headStatus!=='completed'} />
         {chat.assistant?<AssistantProfile key={chat.id} chat={chat}/>:<ConversationTitle key={chat.id} chat={chat} folderPath={folder?.path}/>}
         {folder && <span className="chat-head-folder" title={folder.path}><Folder size={12} aria-hidden="true"/>{folder.name}</span>}
+        {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
         <TeamFaces/>
         <CompareChip chatId={chat.id}/>
         {(headStatus==='reconnecting'||stream.transport!=='connected')&&<ReconnectingPill/>}
       </header>
       {chat.originChatId&&(()=>{const origin=state.snapshot?.chats.find(c=>c.id===chat.originChatId);return <ForkOrigin title={origin?.title} onOpen={origin?()=>void selectChat(origin.id):undefined}/>;})()}
-      {timeline.phase==='ready'&&(()=>{const imported=importedNotice(history);return imported?.data?<ImportOrigin data={imported.data}/>:null;})()}
       <RecoveryNotice key={`${chat.id}:${chat.providerThreadId ?? ""}:${chat.providerTurnId ?? ""}:${chat.recovery?.kind ?? ""}`} chat={chat} onRetry={retryId?()=>retryTurn(chat.id,retryId):undefined}/>
       {timeline.phase === 'loading' || timeline.phase === 'idle' ? (
         <div className="chat-loading" role="status">

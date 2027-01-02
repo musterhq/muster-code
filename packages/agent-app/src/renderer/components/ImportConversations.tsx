@@ -209,7 +209,6 @@ export function ImportPreviewPanel({ preview, selected, selectable, busy, onTogg
   </section>;
 }
 
-/** Chat-header badge for an imported chat (from the leading `imported` notice's data). Styled like the fork origin note. */
 /** The notice an imported chat starts with ("Imported from …"). */
 export function importedNotice(items: readonly TimelineItem[]): TimelineItem | undefined {
   return items.find(item => item.kind === 'notice' && item.data?.kind === 'imported');
@@ -222,9 +221,10 @@ export function ImportOrigin({ data }: { data: Record<string, unknown> }): React
   const at = typeof data.importedAt === 'string' ? relativeLabel(data.importedAt) : undefined;
   // The session's own model and provider, as recorded at import. Read-only text: the chat's composer picks what Muster runs next.
   const ran = [typeof data.model === 'string' ? data.model : '', typeof data.provider === 'string' ? data.provider : ''].filter(Boolean);
-  return <div className="fork-origin import-origin" role="note" data-testid="import-origin"><Download size={12} aria-hidden="true"/>
-    Imported from {label.replace(/ export$/, '')}{cwd ? <> · originally in <span title={typeof data.cwd === 'string' ? data.cwd : undefined}>{cwd}</span></> : null}{ran.length ? <> · ran <span className="import-origin-model" data-testid="import-origin-model">{ran.length === 2 ? `${ran[0]} on ${ran[1]}` : ran[0]}</span></> : null}{at ? <> · {at}</> : null}
-  </div>;
+  // A short part of the chat header (#1358); the folder, model and date live in the tooltip instead of a long line of their own.
+  const name = label.replace(/ export$/, '');
+  const details = [`Imported from ${name}`, cwd ? `originally in ${typeof data.cwd === 'string' ? data.cwd : cwd}` : '', ran.length ? `ran ${ran.length === 2 ? `${ran[0]} on ${ran[1]}` : ran[0]}` : '', at ?? ''].filter(Boolean).join(' · ');
+  return <span className="chat-head-origin import-origin" role="note" data-testid="import-origin" title={details} aria-label={details}><Download size={12} aria-hidden="true"/>{`From ${name}`}</span>;
 }
 
 function ImportSummary({ result, onOpen }: { result: ImportRunResult; onOpen(chatId: string): void }): React.ReactElement {
