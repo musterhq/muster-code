@@ -678,7 +678,7 @@ export function Composer({ chat }: { chat: Chat }): React.ReactElement {
     if (isCheckoutQueued(chat.id)) { flash('Already queued · starts when the other chat in this folder finishes'); return; }
     recall.current = null;
     const ids = readyIds, sentContext = new Set(contextChips.map(chip => chip.id)), sentChips = new Set(chips.map(chip => chip.token)), payload = chipPayload(text, chips, vocabulary), goal = chat.goal, body = outgoing(text), extras = { ...payload, ...(storedEffort ? { effort } : {}), ...(fast.explicit !== undefined ? { fast: fast.explicit } : {}) };
-    // CHAT-06: another chat running in this checkout → worktree / queue / run anyway / cancel, before anything starts.
+    // CHAT-06: asks (worktree / queue / run anyway / cancel) only when this chat and a running chat here edited the same file.
     void sendWithCheckoutGuard(chat.id, { hasAttachments: ids.length > 0 }, target => sendMessage(target, body, extras, target === chat.id ? ids : [])).then(sent => {
       if (!sent || currentDraft.current.chatId !== chat.id) return;
       // Only what was sent goes: a chip added while the send was in flight stays for the next message.
