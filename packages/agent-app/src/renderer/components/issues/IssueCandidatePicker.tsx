@@ -1,65 +1,27 @@
 /**
  * #1331 Issues screen: the label and assignee pickers of the issue panel. A searchable menu of the repository's labels
  * (colour dot, description, tick when applied) or assignable people (avatar, tick when assigned). Picks are collected while
- * the menu is open and written once when it closes; a failed write puts the issue's own values back and says why.
+ * the menu is open and written once when it closes; a failed write puts the issue's own values back and says why. The menu
+ * itself is the shared pick-many menu (components/pickers/CandidatePicker), also used by the pull request pickers.
  *
  * Portions derived from T3 Code (IssueLabelPicker and IssueAssigneePicker of apps/web/src/components/issue/IssueDetailPanel.tsx
  * and apps/web/src/components/pullRequest/PullRequestCandidatePicker.tsx at 62a7f1bc), Copyright (c) 2026 T3 Tools Inc.,
  * MIT License. See THIRD_PARTY_NOTICES.md.
  */
-import React, {useEffect, useState, type ReactNode} from 'react';
+import React, {useState} from 'react';
 import {Menu} from '@base-ui/react/menu';
-import {Check, Loader2, Tag, UserPlus} from 'lucide-react';
+import {Check, Tag, UserPlus} from 'lucide-react';
 import type {IssueCandidates, PullRequestActor, PullRequestLabel} from '../../../shared/domains/github-protocol';
 import {invoke} from '../../bridge';
-import {cleanIpcError} from '../resourceErrors';
-import {foldSearch, pullRequestLabelColor} from '../pulls/pullRequestList.logic';
+import {CandidatePicker, candidateMatches as matches, pickerWrite, togglePick, usePickerCandidates} from '../pickers/CandidatePicker';
+import {pullRequestLabelColor} from '../pulls/pullRequestList.logic';
 import {PullRequestActorAvatar} from '../pulls/pullRequestPresentation';
-import {pickerWrite, togglePick} from './issueList.logic';
 import {issueFailure} from './issueToasts';
 
-const matches = (query: string, ...fields: ReadonlyArray<string | null | undefined>) => {
-  const needle = foldSearch(query.trim());
-  return !needle || fields.some(field => field != null && foldSearch(field).includes(needle));
-};
-
 /** The repository's labels and people, read when a picker first opens (and again after a failed read). */
-function useCandidates(folderId: string, open: boolean) {
-  const [answer, setAnswer] = useState<{data: IssueCandidates | null; error: string | null; pending: boolean; folderId: string} | null>(null);
-  const held = answer?.folderId === folderId && answer.error === null;
-  useEffect(() => {
-    if (!open || held) return;
-    let live = true;
-    setAnswer({data: null, error: null, pending: true, folderId});
-    invoke('github.issue.candidates', {folderId}).then(data => { if (live) setAnswer({data, error: null, pending: false, folderId}); },
-      cause => { if (live) setAnswer({data: null, error: cleanIpcError(cause), pending: false, folderId}); });
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per folder while open
-  }, [open, folderId]);
-  return answer?.folderId === folderId ? answer : {data: null, error: null, pending: open, folderId};
-}
-
-function PickerShell({icon, label, allowed, disabledReason, open, onOpenChange, query, onQuery, searchLabel, pending, error, errorLabel, empty, emptyLabel, noMatch, noMatchLabel, truncated, truncatedLabel, children}: {
-  icon: ReactNode; label: string; allowed: boolean; disabledReason: string; open: boolean; onOpenChange: (open: boolean) => void;
-  query: string; onQuery: (query: string) => void; searchLabel: string; pending: boolean; error: string | null; errorLabel: string;
-  empty: boolean; emptyLabel: string; noMatch: boolean; noMatchLabel: string; truncated: boolean; truncatedLabel: string; children: ReactNode;
-}) {
-  return <Menu.FilterProvider filter={null}><Menu.Root open={open} onOpenChange={next => onOpenChange(next)}>
-    <Menu.Trigger className="icon-button issue-picker-trigger" aria-label={label} title={allowed ? label : disabledReason} disabled={!allowed}>{icon}</Menu.Trigger>
-    <Menu.Portal><Menu.Positioner side="bottom" align="start" sideOffset={4} className="ui-menu-positioner">
-      <Menu.Popup className="ui-menu pulls-menu issue-picker">
-          <Menu.Input className="pulls-menu-search" autoFocus value={query} onChange={event => onQuery(event.currentTarget.value)} placeholder={searchLabel} aria-label={searchLabel}/>
-          <Menu.List>
-            {pending ? <Menu.Item disabled><Loader2 size={13} className="is-spinning" aria-hidden="true"/><span>Loading…</span></Menu.Item>
-              : error !== null ? <Menu.Item disabled title={error}>{errorLabel}</Menu.Item>
-                : empty ? <Menu.Item disabled>{emptyLabel}</Menu.Item>
-                  : noMatch ? <Menu.Item disabled>{noMatchLabel}</Menu.Item> : children}
-            {truncated && !pending && error === null ? <Menu.Item disabled className="issue-picker-note">{truncatedLabel}</Menu.Item> : null}
-          </Menu.List>
-      </Menu.Popup>
-    </Menu.Positioner></Menu.Portal>
-  </Menu.Root></Menu.FilterProvider>;
-}
+const useCandidates = (folderId: string, open: boolean) => usePickerCandidates<IssueCandidates>(folderId, open, () => invoke('github.issue.candidates', {folderId}));
+/** The shared pick-many menu with the issue panel's own icon button. */
+const PickerShell = (props: Omit<React.ComponentProps<typeof CandidatePicker>, 'triggerClassName'>) => <CandidatePicker {...props} triggerClassName="icon-button issue-picker-trigger"/>;
 
 export function IssueLabelPicker({folderId, number, labels, allowed, disabledReason, onChanged}: {
   folderId: string; number: number; labels: ReadonlyArray<PullRequestLabel>; allowed: boolean; disabledReason: string;
@@ -90,7 +52,7 @@ export function IssueLabelPicker({folderId, number, labels, allowed, disabledRea
       const on = selected.has(label.name.toLowerCase());
       return <Menu.CheckboxItem key={label.name.toLowerCase()} checked={on} closeOnClick={false} onCheckedChange={() => setPicked(current => togglePick(current, label.name))}>
         <span aria-hidden="true" className="pulls-label-dot" {...(dot ? {style: {'--label': dot} as React.CSSProperties} : {})}/>
-        <span className="pulls-menu-text" dir="auto">{label.name}{label.description ? <span className="issue-picker-description"> · <bdi>{label.description}</bdi></span> : null}</span>
+        <span className="pulls-menu-text" dir="auto">{label.name}{label.description ? <span className="candidate-picker-description"> · <bdi>{label.description}</bdi></span> : null}</span>
         {on ? <Check size={13} className="pulls-menu-check" aria-label="Applied"/> : null}
       </Menu.CheckboxItem>;
     })}
@@ -124,7 +86,7 @@ export function IssueAssigneePicker({folderId, number, assignees, allowed, disab
       const on = selected.has(actor.login.toLowerCase());
       return <Menu.CheckboxItem key={actor.login.toLowerCase()} checked={on} closeOnClick={false} onCheckedChange={() => setPicked(current => togglePick(current, actor.login))}>
         <PullRequestActorAvatar actor={actor}/>
-        <span className="pulls-menu-text">{actor.login}{actor.name ? <span className="issue-picker-description"> · {actor.name}</span> : null}</span>
+        <span className="pulls-menu-text">{actor.login}{actor.name ? <span className="candidate-picker-description"> · {actor.name}</span> : null}</span>
         {on ? <Check size={13} className="pulls-menu-check" aria-label="Assigned"/> : null}
       </Menu.CheckboxItem>;
     })}

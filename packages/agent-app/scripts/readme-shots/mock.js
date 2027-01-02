@@ -236,6 +236,9 @@ const handlers = {
   'computer.control': ({chatId, owner}) => { setTimeout(() => emit({type: 'computerControl', chatId, owner}), 0); return {chatId, owner}; },
   'settings.terminalShells': () => ({shells: [{id: 'zsh', label: 'zsh', path: '/bin/zsh'}, {id: 'bash', label: 'bash', path: '/bin/bash'}], selected: {file: '/bin/zsh'}}),
   'github.pr.checks': () => ({headSha: commits[0].sha, items: [], summary: {passed: 4, failed: 0, pending: 1, skipped: 0}}),
+  // #1331 part 5: the pull request Timeline's activity and the pickers' candidates always answer an object in the runtime.
+  'github.pr.activity': () => ({events: [], truncated: false}),
+  'github.pr.candidates': () => ({labels: [], reviewers: [], truncated: false}),
 
 
   // ---- projects ------------------------------------------------------------------------------

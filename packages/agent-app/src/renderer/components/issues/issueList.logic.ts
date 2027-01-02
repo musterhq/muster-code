@@ -93,16 +93,8 @@ export function issueEventSentence(event: Pick<IssueEvent, 'kind' | 'detail'>): 
   }
 }
 
-/** A picker's choice list: the names picked so far flipped by one toggle. */
-export function togglePick(picked: ReadonlyArray<string>, name: string): string[] {
-  const key = name.toLowerCase();
-  return picked.some(item => item.toLowerCase() === key) ? picked.filter(item => item.toLowerCase() !== key) : [...picked, name];
-}
-/** The names to write when a picker closes, or null when they equal what the issue has. */
-export function pickerWrite(current: ReadonlyArray<string>, picked: ReadonlyArray<string>): string[] | null {
-  const had = new Set(current.map(name => name.toLowerCase())), want = new Set(picked.map(name => name.toLowerCase()));
-  return had.size === want.size && [...had].every(name => want.has(name)) ? null : [...picked];
-}
+/** The pick helpers are shared with the pull request pickers (components/pickers). */
+export {pickerWrite, togglePick} from '../pickers/pickerSelection.ts';
 
 /** What the state menu offers: closing reasons for an open issue, Reopen for a closed one (GitHub cannot change a reason). */
 export function issueStateChoices(state: IssueState, states: ReadonlyArray<IssueState>): Array<{target: IssueStateTarget; label: string; state: IssueState}> {

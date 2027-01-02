@@ -7,7 +7,7 @@
 import type {CiCheckLog} from '../../shared/domains/ci-protocol.ts';
 import type {
   GitHubChecks, GitHubConversation, GitHubCreateDraft, GitHubIssueComment, GitHubMergeResult, GitHubMergeRules, GitHubPullFiles, GitHubPullRequest, GitHubRepo, GitHubReviewThread,
-  IssueCandidates, IssueComment, IssueDetail, IssueSearchInput, IssueSearchResult, IssueState, PullRequestActor, PullRequestLabel,
+  IssueCandidates, IssueComment, IssueDetail, IssueSearchInput, IssueSearchResult, IssueState, PullRequestActivity, PullRequestActor, PullRequestCandidates, PullRequestLabel,
   PullRequestSearchInput, PullRequestSearchResult,
 } from '../../shared/domains/github-protocol.ts';
 import type {ForgeKind} from '../../shared/forge.ts';
@@ -59,7 +59,8 @@ export interface Forge {
   resolve(root: string, number: number, threadId: unknown, resolved: boolean): Promise<{ok: true}>;
   ready(root: string, number: number): Promise<GitHubPullRequest>;
   requestReviewers(root: string, number: number, reviewers: unknown): Promise<GitHubPullRequest>;
-  review(root: string, number: number, event: unknown, body: unknown): Promise<{ok: true}>;
+  /** `expectedHeadSha`: the head the reader was shown; hosts that can pin a review to it do (#1331). */
+  review(root: string, number: number, event: unknown, body: unknown, expectedHeadSha?: unknown): Promise<{ok: true}>;
   // #1331: the detail panel. Optional: a host without one answers `unsupported` naming the host.
   /** The PR plus `behindBy`, `viewerPermissions` and `capabilities`. */
   detail?(root: string, number: number, refresh?: boolean): Promise<GitHubPullRequest>;
@@ -72,4 +73,9 @@ export interface Forge {
   /** Fetch the head and name its local branch (`exists`: that branch is already here). */
   fetchHead?(root: string, number: number): Promise<{sha: string; branch: string; exists: boolean}>;
   checkoutHere?(root: string, number: number): Promise<{branch: string}>;
+  // #1331 part 5: the Timeline's activity and the reviewer and label pickers. A host without them answers `unsupported`.
+  activity?(root: string, number: number, refresh?: boolean): Promise<PullRequestActivity>;
+  candidates?(root: string, number: number, refresh?: boolean): Promise<PullRequestCandidates>;
+  setLabels?(root: string, number: number, labels: unknown): Promise<{labels: PullRequestLabel[]}>;
+  removeReviewers?(root: string, number: number, reviewers: unknown): Promise<GitHubPullRequest>;
 }

@@ -51,6 +51,7 @@ const rows = [
     reviews: own ? [] : [{id: 2, author: 'lee', state: 'APPROVED', body: 'Looks good once the last helper moves.', submittedAt: new Date(Date.now() - 10 * 60_000).toISOString()}]};
   if (command === 'github.pr.files') return {headSha: pr.headSha, items: [], truncated: false};
   if (command === 'github.pr.threads') return {items: []};
+  if (command === 'github.pr.activity') return {events: [], truncated: false};
   if (command === 'ci.repair.list') return [];
   if (command === 'app.snapshot') return {version: 1, chats: [], folders: [{id: 'f', name: 'widgets', path: '/widgets'}], projects: [], activeChatId: null};
   return undefined;
